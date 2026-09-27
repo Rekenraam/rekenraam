@@ -163,55 +163,24 @@ closed by T-107; the FX display conversion remains independent of R16.
 
 ### G-08 Amount input is not locale-aware `[~]`
 
-Found while doing G-02's first half, 2026-08-08. `frontend/src/lib/money/amount.ts`
-reads "," as a thousands separator, which is right for the only locale the app
-shipped when this was written (`en`) and wrong the moment a decimal-comma
-locale is added: a user typing `1,50` means 1.5, not 150. Five non-English
-locales (es, fr, nl, de, ru) shipped 2026-08-19 (see `todo.md`), which makes
-this a live gap rather than a hypothetical one — none of the five is a
-decimal-comma locale for `Intl` **display** purposes yet, since `formatQuantity`
-already reads the separator from the active locale; only **input parsing**
-still hard-codes the `en` convention.
+**Priority P1 — cross-border entry correctness.** Display formatting already
+uses the active locale, and malformed grouping is rejected, so the earlier
+100× interpretation bug is fenced. Editable amount parsing still uses an
+English-style separator regardless of the active locale. A user entering
+`1,50` in a decimal-comma locale cannot use the expected input form.
 
-The immediate hazard is closed (see `docs/reviews/resolved-backlog-2026-07.md`
-T-45/T-47) — malformed grouping is now rejected rather than silently mangled,
-so the user gets a rejection instead of a 100× error. What is missing is the
-real fix: resolve the separator from the active locale, in both directions
-(parsing input and rendering an editable value back into a form field), the
-way `app/import_locale.go` does for file imports.
+**Current evidence (2026-09-27):** `frontend/src/lib/money/amount.ts` owns
+`parseDecimalAmount` and `formatLedgerAmount`; locale-aware display lives in
+`frontend/src/lib/money/format.ts`. Five drafted non-English locales are already
+selectable. The old historical investigation is in Git history; T-45/T-47 in
+`docs/reviews/resolved-backlog-2026-07.md` cover the silent misparse that is
+already fixed.
 
-Deliberately not done yet: guessing per-value is how T-36 happened, and this
-blocks nothing today, but it is a prerequisite for the multi-currency/expat
-direction in `docs/roadmap.md` and should be picked up before a decimal-comma
-locale (es/fr/nl/de/ru all use one) reaches real users.
-
-**The display-layer half of this item is resolved; only input parsing is
-still open.** `dinero.js` 2.0.2 was a declared dependency with zero imports
-anywhere in `frontend/src`. `docs/conventions.md` claimed it was used "for all
-frontend money arithmetic … input parsing," which was never true — parsing has
-always been hand-rolled, correctly, because Dinero's default calculator is JS
-numbers and breaks past `Number.MAX_SAFE_INTEGER`.
-
-Decided 2026-08-08, at the start of R2's remaining reports work, because
-cashflow and CSV output both needed a named display formatter and deferring
-again would have meant a third round of inline formatting:
-
-- **`Intl.NumberFormat` alone is enough; `dinero.js` was removed** from
-  `frontend/package.json`. Dinero formats through `Intl` regardless, so it adds
-  no capability; reaching it safely would mean wiring its BigInt calculator to
-  get arithmetic we already do and test directly; and it models money as an
-  amount in a currency with one fixed exponent, which cannot represent a book
-  holding a 24-scale crypto quantity beside a 2-scale euro.
-- The formatter that already existed — `formatQuantity`, previously buried in
-  `$lib/transactions/transaction-labels.ts` and imported by seven unrelated
-  modules including reports — moved to **`frontend/src/lib/money/format.ts`**,
-  the read-only display half of `$lib/money`. `format.test.ts` pins how it
-  differs from `amount.ts`'s editable `formatLedgerAmount` so neither half
-  drifts into the other's job.
-
-What remains under G-08 is only the input direction: resolving the separator
-from the active locale when parsing, and when rendering an editable value back
-into a form field.
+**Done when:** resolve separators from the active locale for both editable
+input and form rehydration, reject ambiguous grouping, and test `en` plus all
+five non-English locales with exact coefficients beyond JavaScript's safe
+integer range. Preserve the locale-independent API/storage format and the
+existing import-file-level separator decision.
 
 ### T-54 Price derivation lives in opaque JSON, not an indexed table `[ ]`
 
@@ -360,74 +329,25 @@ correction; R18 owns the later multi-basis reporting engine.
 
 ### T-75 Generic transaction lifecycle can strand investment lots `[~]`
 
-T-75a closed 2026-08-30. Every investment-domain or lot-linked transaction now
-returns `INVESTMENT_WORKFLOW_REQUIRED` before generic update, correction,
-promotion, void/unvoid, soft-delete/restore, or draft hard-delete can write.
-Investment entry rejects non-posted status before journal or lot mutation. The
-transaction detail and trash UI remove unsafe actions. The self-check now uses
-the union of posted security-holding and lot positions and reconciles both
-quantity and basis against immutable events. Proven by
-`TestGenericLifecycleRejectsInvestmentLinkedTransactionsBeforeMutation`,
-`TestInvestmentWritesRejectDraftBeforeJournalOrLotMutation`,
-`TestRejectedSellEditCannotRewriteRealizedGainProceeds`,
-`TestInvestmentLifecycle_GenericDeleteReturnsInvestmentWorkflowRequired`, and
-the named self-check corruption cases. T-75b remains scheduled in R16.
+**Priority P0 for T-75b — current R16 correction gate.** T-75a closed on
+2026-08-30: generic update, correction, promotion, void/unvoid, soft-delete,
+restore and draft deletion now reject investment-linked transactions with
+`INVESTMENT_WORKFLOW_REQUIRED`. Investment creation is posted-only, unsafe UI
+actions are hidden, and self-check compares journal and lot positions. These
+checks prevent the original corruption paths while the native command is built.
 
-**Files:** `backend/internal/app/transactions_write.go` (update, correction,
-void/unvoid, soft-delete/restore); `backend/internal/app/investments.go` and
-`backend/internal/db/investments.go` (atomic trade/lot writes);
-`frontend/src/lib/transactions/transaction-detail-panel.svelte` (unconditional
-actions); `backend/internal/app/self_check.go` (`lotReconciliationCheck`).
+**Current evidence (2026-09-27):** R16 slices 4a–4e read immutable long-position
+intents, simulate replay reversibly, store numbered effective allocation
+revisions, select the latest revision for gains and self-check, and export the
+revision history. Investment-native correction and backdated writes remain
+fenced. See `docs/implemented.md` and
+`docs/plans/investment-operation-refactor-plan.md` slice 4.
 
-Posted investment creation commits journal postings and lot consequences
-together, but the ordinary transaction lifecycle later changes only the journal.
-Editing or voiding a buy can leave an open lot the posted ledger no longer holds;
-editing or voiding a sell can leave its lots consumed. Soft-delete and restore have the same
-problem, and realized-gain reads continue to consume the durable disposal events.
-The current self-check is diagnostic after the damage and constructs its key set
-only from open lots, so it misses a journal position whose relevant lots are all
-closed.
-
-There are two additional reachable forms of the same disagreement:
-
-- investment inputs accept a caller-supplied `status`; a `draft` therefore
-  creates or consumes lots even though drafts are outside the ledger;
-- realized-gain proceeds join the disposal back to
-  `current_transaction_versions`, so a generic edit of the sell cash posting can
-  rewrite historical proceeds while the stored disposed basis stays frozen.
-
-The current self-check compares quantities only. It cannot detect the T-74 basis
-divergence, so basis/event checks are required rather than merely strengthening
-the existing quantity comparison.
-
-Land in two safe increments:
-
-1. **Immediate fence:** identify transactions referenced by investment lots or
-   lot events and reject generic financial edit/correction/lifecycle mutations
-   with a stable error directing the caller to an investment workflow. Hide or
-   replace the unsafe UI actions, but enforce the rule in the service so API
-   callers cannot bypass it. Require investment creation to be `posted` until a
-   future investment-aware draft promotion/discard workflow exists. Non-financial
-   descriptive edits may remain allowed only when proven not to affect the
-   subledger.
-2. **Complete lifecycle:** add investment-native correction/reversal behavior
-   that versions or appends compensating subledger events and changes the journal
-   in the same SQLite transaction, through the existing reconciliation guard.
-   Never delete the original lot history.
-
-Strengthen the self-check in the first increment: compare the union of posted
-holding keys and lot keys, include zero/open/closed edge cases, validate event
-quantity and basis conservation, and name the transaction/position causing a
-failure. Detection does not replace the write guard.
-
-**R12a acceptance gate:** end-to-end service tests attempt every generic lifecycle
-action against a buy and a fully-closing sell and prove no partial mutation;
-draft investment creation is refused before journal or lot writes; realized
-proceeds cannot be rewritten through a generic transaction version; the
-self-check catches both lot-only and journal-only positions, including
-all-lots-closed. **R16 acceptance:** investment-native correction tests prove
-journal, lots, gains, audit event, and reconciliation invalidation commit or roll
-back together.
+**T-75b done when:** a native correction/reversal posts audited reversal and
+replacement journal rows (or reversal alone), updates lot projections and
+effective allocations, handles dependent disposals, price provenance, imports,
+and reconciliation impact in one transaction, and proves rollback across all
+four basis methods. Preserve original source facts and the generic fence.
 
 ## Documentation/code audit follow-ups (2026-08-31)
 
