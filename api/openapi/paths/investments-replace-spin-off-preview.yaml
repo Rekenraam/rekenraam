@@ -1,0 +1,54 @@
+post:
+  summary: Preview a spin-off replacement
+  description: >-
+    Returns the corrected spin-off's links and totals, computed at the
+    replaced spin-off's slot without it, plus the checkpoints and gain changes
+    the replacement writer would cause, from a rolled-back run (#183).
+  parameters:
+    - in: path
+      name: transaction_id
+      required: true
+      schema: { type: integer, format: int64 }
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../openapi.yaml#/components/schemas/SpinOffReplacementRequest"
+  responses:
+    "200":
+      description: Plan and impact computed
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/SpinOffPreviewResponse"
+    "400":
+      description: Invalid request, unchanged terms or missing reason
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "401":
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "404":
+      description: Posted spin-off not found
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: Already corrected, changed, no holdings at the corrected slot, or a later operation impossible
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "422":
+      description: Corrected ratio not representable
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"

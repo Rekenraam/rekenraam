@@ -3,8 +3,9 @@ post:
   description: >
     Runs the complete spin-off writer in a rolled-back transaction. Returns
     every link (parent units, new units, allocated and remaining basis and
-    original date), the totals per cost currency and every active checkpoint
-    the writer would invalidate. No durable change or temporary ID escapes;
+    original date), the totals per cost currency, every active checkpoint
+    the writer would invalidate and the committed gains a backdated spin-off
+    revises (#183). No durable change or temporary ID escapes;
     commit rechecks everything.
   requestBody:
     required: true
@@ -32,7 +33,7 @@ post:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "409":
-      description: INVESTMENT_SPIN_OFF_NO_HOLDINGS, INVESTMENT_EVENT_OUT_OF_ORDER or INVESTMENT_POSITION_SIDE_CONFLICT
+      description: INVESTMENT_SPIN_OFF_NO_HOLDINGS, INVESTMENT_TRANSFER_DEPENDENCY or INVESTMENT_POSITION_SIDE_CONFLICT
       content:
         application/json:
           schema:
