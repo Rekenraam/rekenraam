@@ -99,6 +99,9 @@ below continue alongside it and do not block it.
    attempts that ran of the canonical repository's first run (its first
    attempt was cancelled at start). That breach is tracked
    separately in [#94](https://github.com/Rekenraam/rekenraam/issues/94).
+   Its matched pair (ADR 0016 result note, 2026-11-29) shows no work
+   regression and no act-threshold breach on the six-CPU shape; the hosted
+   runs got about half the parallel CPU. The resource decision is the owner's.
    Release remains on hold; these gates do not block accepted
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.
