@@ -268,10 +268,18 @@ runs timed out in `internal/app`. Both
 [PR #93](https://github.com/Rekenraam/rekenraam/pull/93) runs passed, at
 218.0 s and 270.2 s, so the bound is marginal rather than certain to fail. The
 deadline, `-p 2`, coverage, durability, cache and schema policies are
-unchanged. The owner decides between accepting
-intermittent red `main`, a larger runner, or a deadline amendment with matched
-evidence. [#94](https://github.com/Rekenraam/rekenraam/issues/94) stays open
-until that decision is recorded here or three consecutive push-to-`main` Backend Tests runs pass.
+unchanged.
+
+**Owner decision (2026-11-29).** The repository becomes public once this
+result merges. GitHub's standard Linux runner for public repositories has four
+vCPUs, the shape the green archive runs fit, at no charge. So `runs-on`, the
+five-minute deadline and `-p 2` stay as they are: no paid plan, no larger
+runner and no deadline amendment. A larger runner was considered and not
+taken; it would need a paid organization plan and is billed per minute even on
+a public repository. Rollout check, after publication: the Backend Tests and
+Backend Coverage capacity lines on `main` report `cpus=4`, and three
+consecutive push-to-`main` Backend Tests runs pass. If either fails, the
+larger-runner or deadline choice returns to the owner with those logs.
 
 ## References
 
