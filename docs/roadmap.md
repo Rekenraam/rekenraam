@@ -209,8 +209,9 @@ Deliver incrementally, tracked in #441, in this order:
    delivered 2026-11-22. Planning and Reports overviews (#450) delivered
    2026-11-25.
 5. **Object navigation (#442):** the switcher as scoped search, pinned
-   accounts and breadcrumbs, after #448 and the owner-run real-book count
-   (#449).
+   accounts and breadcrumbs, after #448. Review D11 (decided 2026-11-28,
+   #449) sets six pins for everyday accounts, brokerages in their own group,
+   and a switcher search that covers institution and country.
 6. **Personalization (#438):** delivered.
 7. **Search depth (#439):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.

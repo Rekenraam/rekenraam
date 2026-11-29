@@ -97,7 +97,7 @@ and the Home page settings. The full capability map is in the
 Record task time, wrong turns, context loss and whether each figure's scope
 was understood against today's app for the same tasks. No owner task timings,
 real-book counts or usability acceptance have been recorded by building this
-artifact. D11's real-book inventory (#449) remains #442's prerequisite for final grouping.
+artifact. #442's final grouping and pin limit follow review D11 (decided 2026-11-28, #449).
 
 ## Validation
 

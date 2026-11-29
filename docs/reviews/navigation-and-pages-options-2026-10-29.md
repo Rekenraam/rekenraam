@@ -302,7 +302,7 @@ Details of the switcher:
   accounts; by tree for categories; held, then no longer held, for
   instruments.
 - Each row shows the name, currency and balance (respecting hide amounts);
-  institution and last four digits are searchable.
+  institution, its country and last four digits are searchable (D11).
 - Closed and archived items are behind *Show closed*, never mixed in.
 - Accessible as a combobox; full-screen on phones; keyboard: open with the
   name button, type to filter.
@@ -398,11 +398,38 @@ near-duplicate payees, and without a page the owner has no way to tidy them.
 
 ### D11. Check the estimates against a real book
 
-**Recommendation:** before slice 1 fixes the switcher's grouping and the pin
-limit, count the owner's real book: postable accounts by class and kind,
-holdings per broker, closed accounts, categories by depth, payees, and
-postings per account over 90 days. A short read-only script against a backup
-copy is enough. Record the result here.
+**Recommendation:** the path map's figures are estimates for a typical book.
+Fix the switcher's grouping and the pin limit for the assumed maximum usage
+instead, so that long lists stay usable. A read-only count of a backup copy
+(#449) is an optional check against those targets, and its output stays
+private.
+
+**Decision (2026-11-28):** set from the assumed maximum usage of a
+long-running book across several countries. Lists, switchers and pickers stay
+usable with dozens of active accounts across ten or more institutions,
+hundreds of accounts over a book's life (most closed or archived), and more
+than 100 instruments.
+
+- **Pins:** up to six, for everyday accounts. Brokerages are not pinned:
+  every active brokerage is listed in its own *Brokerages* group beside the
+  pins (Ledger menu, Home's Accounts widget), and the pin suggestion skips
+  them.
+- **Switcher:** grouping unchanged; the scoped search also matches the
+  institution's name and country; groups with no match are hidden; *Show
+  closed* is grouped and searchable. Tests use synthetic fixtures sized to the
+  target: 400 accounts (80 active across 12 institutions) and 150
+  instruments.
+- **Ledger overview (#448):** unchanged.
+- **Transaction entry:** account choices are grouped by institution and
+  searchable (#694).
+- **Categories and payees:** no change.
+
+`python3 scripts/count-book.py <copy of a backup>` (#449) can check a book
+against these targets later. It prints counts without names or amounts, and
+its output stays private; see [Real-book count
+(D11)](../developer-workflow.md#real-book-count-d11). Its pin distribution,
+`postings_in_window.pin_eligible_account_rows`, covers active account-index
+rows other than holdings (D7) and brokerages.
 
 ### D12. Page shell
 

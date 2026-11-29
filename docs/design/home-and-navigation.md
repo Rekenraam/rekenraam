@@ -1332,9 +1332,9 @@ on.
   prefilled from the page. A brokerage offers the Investment mode beside
   Withdrawal, Deposit and Transfer, so ordinary cash movements and fees stay
   in the same entry.
-- Before #442 fixes grouping and the pin limit, count a real book (#449) (accounts
-  by kind, holdings per broker, closed accounts, categories by depth, payees,
-  postings per account over 90 days) and record the result in the review.
+- #442's grouping and pin limit follow review D11 (decided 2026-11-28, #449):
+  six pins for everyday accounts, brokerages in their own group, and account
+  search by institution and country.
 
 ### Other shell details
 
@@ -1373,7 +1373,7 @@ Sequencing belongs in the roadmap; acceptance in the issues.
 | Planning and Reports overviews | #450 |
 | Payees page | #443 |
 | Tags view | #444 |
-| Real-book count (D11), owner-run | #449 |
+| D11 targets and the count script | #449 |
 | Object switcher, pins and breadcrumbs | #442 |
 | Personalization: layout migration and API, headline choices, Customize panel (also in Settings › Preferences), ⋯ actions with Undo, sizes and settings | #438 |
 | Search depth: payee actions with prefilled editor and last-used category, full-text transaction search | #439 |
