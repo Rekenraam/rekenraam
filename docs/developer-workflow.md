@@ -1428,12 +1428,16 @@ node --test e2e/global-setup.test.mjs
 ```
 
 Every `./scripts/test-backend.sh` run, with or without `GO_PHASE_TIMINGS`,
-first prints one `Go runtime capacity:` line: the CPU count Go sees (the
-affinity mask), Go's effective `GOMAXPROCS`, the CPU model, the Go version and
-the platform. `scripts/go-runtime-capacity.go` runs with the toolchain and
-environment that run the tests, so a `GOMAXPROCS` setting, `taskset` or a
-cgroup CPU limit shows there. Compare package times across hosts or runs only
-when this line matches; hosted runners do not promise a fixed shape
+first prints one `Go runtime capacity:` line: the CPU count in the process's
+affinity mask, Go's effective `GOMAXPROCS`, the CPU model, the Go version and
+the platform. `scripts/go-runtime-capacity.go` runs from `backend/` through the
+same `go` launcher and environment as the tests, so a `GOMAXPROCS` setting or a
+`taskset` mask shows there. It is a snapshot of the affinity and Go's scheduler
+setting, not a measure of CPU quota: Go rounds a cgroup quota up and counts
+it as at least two, so one-CPU and two-CPU quotas can both print
+`gomaxprocs=2`. For a cgroup comparison, read the quota itself (`cpu.max` in
+the process's cgroup v2 directory). Compare package times across hosts or runs
+only when this line matches; hosted runners do not promise a fixed shape
 ([#94](https://github.com/Rekenraam/rekenraam/issues/94)).
 
 Module downloads are timed before Go compilation. Backend vet is timed
