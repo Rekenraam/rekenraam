@@ -36,6 +36,14 @@ if [ -n "$unformatted" ]; then
   exit 1
 fi
 
+# Runner capacity, printed on every run (#94). Package times only compare
+# across hosts and runs when the CPU count, model and GOMAXPROCS the tests got
+# are known. The program is standard-library only and excluded from ./..., so
+# it runs outside the module, with the toolchain resolved here in backend/ (as
+# for gofmt above). Resolved after the cd, `go` would pick the machine default.
+GO_SELECTED="$(go env GOROOT)/bin/go"
+(cd "$ROOT/scripts" && GOTOOLCHAIN=local "$GO_SELECTED" run ./go-runtime-capacity.go)
+
 go_download_phase
 go_phase vet go vet ./...
 

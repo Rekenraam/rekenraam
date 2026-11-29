@@ -1427,6 +1427,15 @@ python3 scripts/test-ci-go-cache.py
 node --test e2e/global-setup.test.mjs
 ```
 
+Every `./scripts/test-backend.sh` run, with or without `GO_PHASE_TIMINGS`,
+first prints one `Go runtime capacity:` line: the CPU count Go sees (the
+affinity mask), Go's effective `GOMAXPROCS`, the CPU model, the Go version and
+the platform. `scripts/go-runtime-capacity.go` runs with the toolchain and
+environment that run the tests, so a `GOMAXPROCS` setting, `taskset` or a
+cgroup CPU limit shows there. Compare package times across hosts or runs only
+when this line matches; hosted runners do not promise a fixed shape
+([#94](https://github.com/Rekenraam/rekenraam/issues/94)).
+
 Module downloads are timed before Go compilation. Backend vet is timed
 separately, then an instrumented compile/link/default-vet pass uses
 `go test -exec /bin/true -count=1`: no TestMain or test body runs, and synthetic
