@@ -36,7 +36,7 @@ JavaScript. The website has no analytics or external assets.
 Default output targets `https://rekenraam.com`. To check a project-path build:
 
 ```sh
-SITE_ORIGIN=https://sergeyfarin.github.io SITE_BASE_PATH=/rekenraam pnpm website:build
+SITE_ORIGIN=https://rekenraam.github.io SITE_BASE_PATH=/rekenraam pnpm website:build
 SITE_BASE_PATH=/rekenraam pnpm website:preview
 ```
 

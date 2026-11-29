@@ -49,7 +49,7 @@ scan results and limits.
 The [2026-10-20 runtime-image review](reviews/runtime-image-advisory-audit-2026-10-20.md)
 records a fresh image/DB scan, actual ELF/process/health-check boundaries,
 the complete package/version/advisory matrix, a repeated Compose drill and
-the owner-disposition blocker on #337. Its reproduction section separates the
+the owner-disposition blocker on [#11](https://github.com/Rekenraam/rekenraam/issues/11). Its reproduction section separates the
 networked database download from the network-disabled exported-tar scan.
 The [bundled native SQLite review (#354)](reviews/native-sqlite-advisory-audit-2026-10-20.md)
 authenticates source/compile options and exercises real search/JSON/verify/restore
@@ -95,7 +95,7 @@ supplies the probe and its evidence.
 
 The [2026-11-10 admission review](reviews/sqlite-driver-admission-2026-11-10.md)
 recorded exit **1** for SQLite 3.54.1 with the expected `checksum mismatch`;
-`refreshFTS5StructuresTx` therefore stays. #541 owns the upstream report.
+`refreshFTS5StructuresTx` therefore stays. [#38](https://github.com/Rekenraam/rekenraam/issues/38) owns the upstream report.
 
 ### Install
 
@@ -158,7 +158,7 @@ The site uses `/` for English, `/nl/` for Dutch and `/ru/` for Russian.
 Catalogs and all user-facing metadata live under `website/locales/`.
 The build validates the shipped and partial catalogs and publishes the locales
 listed in `frontend/project.inlang/settings.json`. Native-language review
-remains #102.
+remains [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 All images/CSS/scripts are local. There are no analytics or external fonts.
 
 The README's spending screenshot is reused during the build. It is a diagonal
@@ -184,7 +184,7 @@ alternative text.
 For a temporary project-path build instead of a custom domain:
 
 ```sh
-SITE_ORIGIN=https://sergeyfarin.github.io SITE_BASE_PATH=/rekenraam pnpm website:build
+SITE_ORIGIN=https://rekenraam.github.io SITE_BASE_PATH=/rekenraam pnpm website:build
 SITE_BASE_PATH=/rekenraam pnpm website:preview
 ```
 
@@ -194,7 +194,7 @@ and alternate-language links, a sitemap, robots.txt, a 404 page and `.nojekyll`.
 #### GitHub Pages publication
 
 Preparing the source and building an artifact do not publish the site. Keep
-the existing roadmap's release/announcement gates and #335's separate public
+the existing roadmap's release/announcement gates and [#9](https://github.com/Rekenraam/rekenraam/issues/9)'s separate public
 hosting authorization. The manual **Website** workflow defaults to
 `publish=false`, producing a review artifact without deployment. No push or
 ordinary CI run deploys the website.
@@ -351,7 +351,7 @@ the measured production-query cost (**+16% to +63%**), the clean uncached pair
 firing the 270 s act threshold, and the advisory reconciliation. The owner
 performance acceptance is the remaining decision; the production pin stays
 v1.14.52 until merge. The #403 FTS5 workaround remains
-required under 3.54.1; #541 owns the upstream report.
+required under 3.54.1; [#38](https://github.com/Rekenraam/rekenraam/issues/38) owns the upstream report.
 
 **Commit durability follow-up (2026-10-12):**
 [ADR 0015](adrs/0015-sqlite-commit-durability.md) requires WAL/FULL for the
@@ -673,8 +673,10 @@ built on a newer libc may not run on an older host: build for the actual target
 baseline or use the container. The delivery review records measured local and
 container dependencies and same-input repeated-build hashes.
 
-### Release candidates (#333)
+### Release candidates
 
+Release artifact work is tracked in
+[#8](https://github.com/Rekenraam/rekenraam/issues/8).
 [ADR 0020](adrs/0020-release-signing-and-platform-targets.md) adopts Sigstore
 keyless GitHub Actions OIDC signing with Cosign. Initial server targets are
 Linux amd64 and arm64 on Ubuntu 24.04 / glibc 2.39. Build jobs use native
@@ -691,10 +693,12 @@ verifies its signature, expected identity, file hashes and tamper controls.
 No ordinary build job gets an OIDC grant.
 
 After the workflow has been committed and pushed, an operator can request a
-candidate explicitly:
+candidate explicitly. Name the repository in every release command: a checkout
+whose remote still points at the archive would otherwise dispatch or download
+the archive's workflow:
 
 ```sh
-gh workflow run release-candidate.yml --ref main -f version=v0.1.0-rc.1
+gh workflow run release-candidate.yml --repo Rekenraam/rekenraam --ref main -f version=v0.1.0-rc.1
 ```
 
 Download only the final `signed-release-candidate` Actions artifact; the
@@ -712,9 +716,9 @@ Install the pinned Cosign 3.1.4 from its
 Verify before extracting or running a downloaded executable:
 
 ```sh
-gh run download RUN_ID -n signed-release-candidate -D /tmp/rekenraam-candidate
+gh run download RUN_ID --repo Rekenraam/rekenraam -n signed-release-candidate -D /tmp/rekenraam-candidate
 ./scripts/verify-release.sh /tmp/rekenraam-candidate \
-  https://github.com/sergeyfarin/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
+  https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
 ```
 
 The expected identity above is the verifier's trust policy; do not substitute
@@ -725,7 +729,7 @@ wrong-identity/manifest/archive controls, run:
 
 ```sh
 ./scripts/test-release-signature.sh /tmp/rekenraam-candidate \
-  https://github.com/sergeyfarin/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
+  https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
 ```
 
 Local packaging requires a clean committed checkout and the Linux native
@@ -795,7 +799,7 @@ CI uploads browser timings on successful and failed runs, separately from its
 failure-only debug artifacts.
 
 A failed attempt keeps a lightweight Playwright trace and a final screenshot
-under `e2e/test-results/<case>/` (#414): the trace has every action's
+under `e2e/test-results/<case>/` ([#14](https://github.com/Rekenraam/rekenraam/issues/14)): the trace has every action's
 actionability log, so you can see where a click or fill waited, plus call
 stacks and console output. DOM snapshots, trace screenshots and browser network
 capture are off by default: full tracing measured 25–35% slower and the light
@@ -819,7 +823,7 @@ snapshots and sources, so the resulting ZIP still has no DOM or network evidence
 (#473). CI and the normal wrappers leave `E2E_FULL_TRACE` unset.
 
 `investments-capital-return-reads.spec.ts` additionally keeps DOM snapshots and
-browser network evidence for its seven cases (#414), with trace screenshots
+browser network evidence for its seven cases ([#14](https://github.com/Rekenraam/rekenraam/issues/14)), with trace screenshots
 and sources still off. Its reversal phases are named timing steps, so a stalled
 click is separate from navigation, reason entry and submit. All other specs
 retain the global light trace, and `E2E_FULL_TRACE=1` upgrades this scoped spec
@@ -921,7 +925,7 @@ pnpm test:release-preflight
 - Frontend code lives in `frontend/`; SvelteKit builds static output that is copied into `backend/internal/web/dist/` for the single binary.
 - Frontend foundation libraries are pinned in `frontend/package.json`: Tailwind CSS, Bits UI, shadcn-svelte, Paraglide JS, `@tanstack/svelte-query`, `@tanstack/svelte-table`, `openapi-typescript`, `openapi-fetch`, `date-fns`, and MiniSearch. Add TanStack Virtual only when a concrete screen needs it.
 - Money parsing, editable prefills and exact arithmetic belong to `frontend/src/lib/money/amount.ts`; read-only display belongs to `frontend/src/lib/money/format.ts` (`formatQuantity`). These use strings/BigInt and `Intl.NumberFormat`, with no money-formatting dependency. Use `date-fns` for date manipulation and `Intl.DateTimeFormat` for final locale-aware date display. See [the formatting conventions](conventions.md#frontend-conventions) and the frontend-screen skill.
-- The frontend runs **TypeScript 6.0** as a deliberate, tested exception: `openapi-typescript` 7.13 still declares `peerDependencies.typescript: ^5.x`, but schema generation, `pnpm --dir frontend run check` and the build pass on 6.0 with unchanged generated output. Re-run those three checks on every TypeScript or generator bump, and fall back to the newest 5.x if generation breaks. TypeScript 7 still breaks the schema generator; that upgrade stays tracked as T-48 [#112](https://github.com/sergeyfarin/rekenraam/issues/112), which the 6.0 upgrade does not close.
+- The frontend runs **TypeScript 6.0** as a deliberate, tested exception: `openapi-typescript` 7.13 still declares `peerDependencies.typescript: ^5.x`, but schema generation, `pnpm --dir frontend run check` and the build pass on 6.0 with unchanged generated output. Re-run those three checks on every TypeScript or generator bump, and fall back to the newest 5.x if generation breaks. TypeScript 7 still breaks the schema generator; that upgrade stays tracked as T-48 [#2](https://github.com/Rekenraam/rekenraam/issues/2), which the 6.0 upgrade does not close.
 - Frontend message catalogs live in `frontend/messages/`, split by domain as `frontend/messages/<domain>/<locale>.json`. Keep message IDs flat and prefixed by domain or screen intent instead of using one growing locale file or deep nested objects. Generated Paraglide output lives in `frontend/src/lib/paraglide/`. Regenerate the typed message layer with `pnpm --dir frontend run paraglide:compile` when changing catalog structure outside the normal `dev`, `check`, or `build` scripts.
 - Shipping locales are `en, nl, ru`, listed in `frontend/project.inlang/settings.json`. All configured message directories compile into the single `m` namespace, so **a key must be unique across all configured domains** — which file it lives in is grouping, not namespacing.
 - Add each new message to the maintained locales (`en`, `nl`, `ru`) in the
@@ -934,7 +938,7 @@ pnpm test:release-preflight
   compile isolated fixtures with an incomplete Spanish catalog to verify it.
   Add new terms to `docs/localization-glossary.md` before translating them.
 - **Locale resolution is configured in two places that must agree**: `strategy` in `frontend/vite.config.ts` and the `--strategy` flag on the `paraglide:compile` script in `frontend/package.json`. Both list `localStorage`, `preferredLanguage`, `baseLocale` — the CLI flag is variadic, so the names are space-separated there, not comma-separated. If they drift, the plugin's compile usually wins and hides the mistake — until something skips it and the app silently ships English only.
-- Run `pnpm --dir frontend run catalogs:check` to compare maintained and partial catalogs against the Inlang base locale, including keys, placeholders, nonempty values and shared-namespace collisions. Frontend dev/check/build and the shared frontend/CI gate run it automatically. Catalog parity does not establish native terminology approval; use [the #102 review packet](reviews/localization-native-review-2026-10-13.md). `e2e/playwright/language.spec.ts` covers the switcher end to end and deliberately asserts strings from both the app and settings catalogs, since a missing file would otherwise show up only as English on half a screen.
+- Run `pnpm --dir frontend run catalogs:check` to compare maintained and partial catalogs against the Inlang base locale, including keys, placeholders, nonempty values and shared-namespace collisions. Frontend dev/check/build and the shared frontend/CI gate run it automatically. Catalog parity does not establish native terminology approval; use the [review packet](reviews/localization-native-review-2026-10-13.md) for [#1](https://github.com/Rekenraam/rekenraam/issues/1). `e2e/playwright/language.spec.ts` covers the switcher end to end and deliberately asserts strings from both the app and settings catalogs, since a missing file would otherwise show up only as English on half a screen.
 - Multi-state Svelte routes should stay thin route entrypoints. Move reusable workflow UI and route-specific helpers into feature folders under `frontend/src/lib/`, as with `frontend/src/lib/install-gate/`.
 - Frontend OpenAPI types are generated from `api/openapi/openapi.yaml` into `frontend/src/lib/api/schema.d.ts`. The root OpenAPI file is only the entrypoint: keep top-level metadata, global components, and `$ref` registrations there rather than inline path or schema bodies.
 - Add new API endpoints by creating or extending a path item under `api/openapi/paths/`, then referencing that file from `api/openapi/openapi.yaml` under `paths`. Keep each path item focused on one route pattern such as `institutions.yaml` or `institution-versions.yaml`.
@@ -1184,10 +1188,23 @@ installation. See *Project Lifecycle And Migration Immutability* in
 
 ### GitHub repository selection
 
+The canonical repository is
+[`Rekenraam/rekenraam`](https://github.com/Rekenraam/rekenraam) (cutover
+2026-11-29). The former `sergeyfarin/rekenraam` is a private, read-only
+archive of closed issues, historical pull requests and branches; its open
+issues moved to the canonical repository under new numbers. Never open
+issues or pull requests there. A clone made before the cutover still points
+at the archive: repoint it with
+`git remote set-url origin https://github.com/Rekenraam/rekenraam.git`.
+How old and new numbers appear in repository files is in
+[Work Tracking](conventions.md#work-tracking).
+
 Bare issue or PR numbers and repository-wide commands target the canonical
 repository. An explicit PR URL identifies the repository for that review.
 For a bare number, use the configured `upstream` remote when present.
-Otherwise inspect `origin` and use its GitHub parent if it is a fork:
+Otherwise inspect `origin` and use its GitHub parent if it is a fork. The
+result must be exactly `Rekenraam/rekenraam`: any other repository, including
+the archive under a later name, stops the recipe.
 
 ```sh
 repo=$(
@@ -1199,6 +1216,10 @@ repo=$(
     resolved_repo=$(jq -er 'if .isFork then
       .parent | select(.owner.login and .name) | "\(.owner.login)/\(.name)"
       else .nameWithOwner end' <<< "$repository") || exit 1
+  fi
+  if [ "$resolved_repo" != Rekenraam/rekenraam ]; then
+    echo "remote resolves to ${resolved_repo:-nothing}, not Rekenraam/rekenraam; repoint it" >&2
+    exit 1
   fi
   printf '%s\n' "${resolved_repo:?resolve repo first}"
 )
@@ -1313,7 +1334,7 @@ Workflow conventions:
   each pull request update (GitHub's `refs/pull/N/merge` merge context) and
   each `workflow_dispatch`. A push to any other branch runs nothing on its own;
   open a pull request, or dispatch it with
-  `gh workflow run ci.yml --ref <branch>` to validate a branch without one. A
+  `gh workflow run ci.yml --repo Rekenraam/rekenraam --ref <branch>` to validate a branch without one. A
   newer run cancels only an in-flight run of the same event and ref, so a main
   push never cancels a dispatch and pull requests never cancel each other.
   There are no path filters or job-level `if:` conditions, so the checks
@@ -1481,7 +1502,7 @@ before accepting. For a verified event with one eligible long holding, use
 already been posted on the split date. For multiple long holdings, record each
 split manually, then select **Ignore** on the suggestion.
 Suggestions involving short positions require manual review. The split form
-applies only to long lots. [#621](https://github.com/sergeyfarin/rekenraam/issues/621)
+applies only to long lots. [#60](https://github.com/Rekenraam/rekenraam/issues/60)
 tracks linking across holdings. Provider observations and revisions are part
 of the installation's private evidence and backups.
 

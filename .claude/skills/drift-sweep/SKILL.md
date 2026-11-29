@@ -64,7 +64,10 @@ the issue it waits on close?
   acceptance item.
 - The `v0.1.0` milestone against the roadmap's accepted gates. Report the
   difference; changing membership is the owner's.
-- Issue numbers cited in active docs that point at closed or retitled issues.
+- Issue numbers cited in active docs that point at closed or retitled issues,
+  and open work still cited by a bare `#nn` or an archive
+  (`sergeyfarin/rekenraam`) URL instead of an explicit canonical link
+  ([Work Tracking](../../../docs/conventions.md#work-tracking)).
 
 Fix statuses and links. Report anything that implies a change of order.
 

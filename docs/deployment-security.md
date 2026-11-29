@@ -246,7 +246,7 @@ utilities. Rebuild regularly; this does not mean the image has no advisories.
 The [2026-10-20 image review](reviews/runtime-image-advisory-audit-2026-10-20.md)
 classifies the current residual inventory against the actual app linkage and
 fixed loopback health check. No application exploit was reproduced; this is
-not a zero-advisory or blanket safety claim. **Release is on hold and #337
+not a zero-advisory or blanket safety claim. **Release is on hold and [#11](https://github.com/Rekenraam/rekenraam/issues/11)
 is blocked on the owner's explicit disposition of the recorded inventory and
 limits.** The separate [bundled SQLite review
 (#354)](reviews/native-sqlite-advisory-audit-2026-10-20.md) is complete: malformed

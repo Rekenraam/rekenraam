@@ -1,9 +1,9 @@
-# Household contracts plan (#520)
+# Household contracts plan ([#31](https://github.com/Rekenraam/rekenraam/issues/31))
 
 Status: **proposal, 2026-11-07. Not accepted and not on the roadmap.**
 [`docs/roadmap.md`](../roadmap.md) owns sequencing; the current UI-overhaul
 initiative takes precedence. Delivery tracking lives on
-[#520](https://github.com/sergeyfarin/rekenraam/issues/520).
+[#31](https://github.com/Rekenraam/rekenraam/issues/31).
 
 The proposed promise:
 
@@ -183,7 +183,7 @@ Each slice is independently useful and keeps the app runnable.
 
 ## Acceptance outline
 
-The detailed acceptance criteria live on #520 before implementation starts.
+The detailed acceptance criteria live on [#31](https://github.com/Rekenraam/rekenraam/issues/31) before implementation starts.
 The durable boundaries this plan sets:
 
 - No contract operation creates, edits or voids a ledger entry.

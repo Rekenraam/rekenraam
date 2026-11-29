@@ -155,8 +155,8 @@ updates with links and finishes there.
 
 ```
 /sweep-bug-class 13
-/sweep-bug-class the bug fixed in #577
-/sweep-bug-class audit the bug fixed in #577
+/sweep-bug-class the bug fixed in #<number>
+/sweep-bug-class audit the bug fixed in #<number>
 ```
 
 The first two run the full sweep. The audit returns each hit and its verdict
@@ -228,7 +228,7 @@ Agent guidance follows decisions; it does not anticipate them.
 
 - **`v0.1.0` is tagged.** Migrations become immutable, compatibility of stored
   and exported data starts to matter, and several skills restate pre-release
-  rules. The changes are listed on #586 and are made when the tag exists.
+  rules. The changes are listed on [#51](https://github.com/Rekenraam/rekenraam/issues/51) and are made when the tag exists.
 - **A desktop edition is accepted.** `AGENTS.md` currently locks the product
   shape to one Go binary serving a static frontend and forbids desktop-only
   assumptions. A spike does not change that. An accepted ADR does, and the

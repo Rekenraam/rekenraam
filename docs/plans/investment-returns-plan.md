@@ -37,15 +37,15 @@ This supersedes the earlier tracking choice to keep #119 open for them.
 
 | Delivered outcome | Commit evidence | Independent cases / regression owner |
 |---|---|---|
-| Live TTWROR/IRR, values, external flows and honest unavailable reasons | [e30413a5](https://github.com/sergeyfarin/rekenraam/commit/e30413a5), [ae084c4d](https://github.com/sergeyfarin/rekenraam/commit/ae084c4d), [790bd788](https://github.com/sergeyfarin/rekenraam/commit/790bd788) | `investment_returns_calc_test.go`, `investment_returns_test.go`; literal return cases and exact daily arithmetic |
-| URL-held selection and repairable coverage on the returns screen | [f0b3b8ec](https://github.com/sergeyfarin/rekenraam/commit/f0b3b8ec), [e533a101](https://github.com/sergeyfarin/rekenraam/commit/e533a101), [181087fc](https://github.com/sergeyfarin/rekenraam/commit/181087fc) | `returns-model.test.ts`, `investment-returns.spec.ts`; stale FX leg, missing/stale notices and historical account choices |
-| Cumulative series with a closing point identical to the headline | [df4a75b1](https://github.com/sergeyfarin/rekenraam/commit/df4a75b1), [8585b604](https://github.com/sergeyfarin/rekenraam/commit/8585b604) | C1–C8 and `TestReturnsSeriesClosingGapOutranksAnEarlierGap`; chart-only coverage stays separate |
-| Closing allocation by account, asset type and currency | [62f9201d](https://github.com/sergeyfarin/rekenraam/commit/62f9201d), [52065a30](https://github.com/sergeyfarin/rekenraam/commit/52065a30) | A1–A8 in `investment_returns_allocation_test.go`; long/short, unknown values and explicit overflow |
-| Declared price/total-return benchmarks, split-neutral quotes and FX gaps | [eeab1a2a](https://github.com/sergeyfarin/rekenraam/commit/eeab1a2a), [6cfd060d](https://github.com/sergeyfarin/rekenraam/commit/6cfd060d), [351039f4](https://github.com/sergeyfarin/rekenraam/commit/351039f4) | `investment_returns_benchmark_test.go`, `investment_returns_split_order_test.go`; independent basis/FX/split cases |
-| Immutable saved runs, integrity on every read and exact saved-scale display | [f9195d67](https://github.com/sergeyfarin/rekenraam/commit/f9195d67), [506b1e46](https://github.com/sergeyfarin/rekenraam/commit/506b1e46), [a371481e](https://github.com/sergeyfarin/rekenraam/commit/a371481e) | `TestReturnsRunReproducesAfterBackdatedBuy`, `TestReturnsRunValidationPaginationAndReadOnlyRetrieval`; export, restore, tampering, page boundaries and omitted/null/zero validation |
-| Browser entry/correction of benchmark-only total-return prices | [86c48efb](https://github.com/sergeyfarin/rekenraam/commit/86c48efb) | `TestManualTotalReturnPriceFeedsOnlyATotalReturnBenchmark`, `pricing-management.spec.ts` |
-| Instrument sleeves and ex-date receivables with correction cancellation | [7d1996c3](https://github.com/sergeyfarin/rekenraam/commit/7d1996c3), [819b78ce](https://github.com/sergeyfarin/rekenraam/commit/819b78ce), [03ce3680](https://github.com/sergeyfarin/rekenraam/commit/03ce3680), [05aece6e](https://github.com/sergeyfarin/rekenraam/commit/05aece6e) | I1–I12b; `TestInstrumentReturnsReversedAmbiguousIncomeLeavesTheSleeve`, `TestInstrumentReturnsHoldingRepairCancelsTheAmbiguousPaymentInLieu`, `TestReturnsCorrectedPayerAcrossScopeCreatesNoGain`, `TestReturnsCancelledForeignDividendLeavesNoCoverageDependency` |
-| Live/saved instrument panel and truthful fallback treatment | [6dedbb83](https://github.com/sergeyfarin/rekenraam/commit/6dedbb83), [b9c57ea3](https://github.com/sergeyfarin/rekenraam/commit/b9c57ea3) | `TestReturnsRunSavedBeforeInstrumentsReopensUnchanged`, `TestReturnsRunFreezesInstrumentReturns`; phone/tablet/desktop browser acceptance |
+| Live TTWROR/IRR, values, external flows and honest unavailable reasons | [e30413a5](https://github.com/Rekenraam/rekenraam/commit/e30413a5), [ae084c4d](https://github.com/Rekenraam/rekenraam/commit/ae084c4d), [790bd788](https://github.com/Rekenraam/rekenraam/commit/790bd788) | `investment_returns_calc_test.go`, `investment_returns_test.go`; literal return cases and exact daily arithmetic |
+| URL-held selection and repairable coverage on the returns screen | [f0b3b8ec](https://github.com/Rekenraam/rekenraam/commit/f0b3b8ec), [e533a101](https://github.com/Rekenraam/rekenraam/commit/e533a101), [181087fc](https://github.com/Rekenraam/rekenraam/commit/181087fc) | `returns-model.test.ts`, `investment-returns.spec.ts`; stale FX leg, missing/stale notices and historical account choices |
+| Cumulative series with a closing point identical to the headline | [df4a75b1](https://github.com/Rekenraam/rekenraam/commit/df4a75b1), [8585b604](https://github.com/Rekenraam/rekenraam/commit/8585b604) | C1–C8 and `TestReturnsSeriesClosingGapOutranksAnEarlierGap`; chart-only coverage stays separate |
+| Closing allocation by account, asset type and currency | [62f9201d](https://github.com/Rekenraam/rekenraam/commit/62f9201d), [52065a30](https://github.com/Rekenraam/rekenraam/commit/52065a30) | A1–A8 in `investment_returns_allocation_test.go`; long/short, unknown values and explicit overflow |
+| Declared price/total-return benchmarks, split-neutral quotes and FX gaps | [eeab1a2a](https://github.com/Rekenraam/rekenraam/commit/eeab1a2a), [6cfd060d](https://github.com/Rekenraam/rekenraam/commit/6cfd060d), [351039f4](https://github.com/Rekenraam/rekenraam/commit/351039f4) | `investment_returns_benchmark_test.go`, `investment_returns_split_order_test.go`; independent basis/FX/split cases |
+| Immutable saved runs, integrity on every read and exact saved-scale display | [f9195d67](https://github.com/Rekenraam/rekenraam/commit/f9195d67), [506b1e46](https://github.com/Rekenraam/rekenraam/commit/506b1e46), [a371481e](https://github.com/Rekenraam/rekenraam/commit/a371481e) | `TestReturnsRunReproducesAfterBackdatedBuy`, `TestReturnsRunValidationPaginationAndReadOnlyRetrieval`; export, restore, tampering, page boundaries and omitted/null/zero validation |
+| Browser entry/correction of benchmark-only total-return prices | [86c48efb](https://github.com/Rekenraam/rekenraam/commit/86c48efb) | `TestManualTotalReturnPriceFeedsOnlyATotalReturnBenchmark`, `pricing-management.spec.ts` |
+| Instrument sleeves and ex-date receivables with correction cancellation | [7d1996c3](https://github.com/Rekenraam/rekenraam/commit/7d1996c3), [819b78ce](https://github.com/Rekenraam/rekenraam/commit/819b78ce), [03ce3680](https://github.com/Rekenraam/rekenraam/commit/03ce3680), [05aece6e](https://github.com/Rekenraam/rekenraam/commit/05aece6e) | I1–I12b; `TestInstrumentReturnsReversedAmbiguousIncomeLeavesTheSleeve`, `TestInstrumentReturnsHoldingRepairCancelsTheAmbiguousPaymentInLieu`, `TestReturnsCorrectedPayerAcrossScopeCreatesNoGain`, `TestReturnsCancelledForeignDividendLeavesNoCoverageDependency` |
+| Live/saved instrument panel and truthful fallback treatment | [6dedbb83](https://github.com/Rekenraam/rekenraam/commit/6dedbb83), [b9c57ea3](https://github.com/Rekenraam/rekenraam/commit/b9c57ea3) | `TestReturnsRunSavedBeforeInstrumentsReopensUnchanged`, `TestReturnsRunFreezesInstrumentReturns`; phone/tablet/desktop browser acceptance |
 
 Application/API test files above live under `backend/internal/app/` and
 `backend/internal/api/`; the model tests live under
@@ -71,7 +71,7 @@ and the focusable scrolling table at tablet width.
 The closing change updates documentation/tracking only. It validates links,
 named tests, commit ancestry and the diff; it does not rerun runtime suites or
 claim a new release certification. Owner household/deployment and restore/export
-acceptance remain [#336](https://github.com/sergeyfarin/rekenraam/issues/336),
+acceptance remain [#10](https://github.com/Rekenraam/rekenraam/issues/10),
 separate from deterministic R13 acceptance. The roadmap retains all release gates.
 
 ### Retained work and accepted limits
@@ -79,7 +79,7 @@ separate from deterministic R13 acceptance. The roadmap retains all release gate
 The [target-allocation proposal](investment-target-allocation-plan.md) records
 the concrete #411 contract and independent examples prepared on 2026-11-06.
 The owner selected per-instrument targets and current-target history, with
-geographic exposure tracked separately in #514 and ETF look-through in #513.
+geographic exposure tracked separately in [#29](https://github.com/Rekenraam/rekenraam/issues/29) and ETF look-through in [#28](https://github.com/Rekenraam/rekenraam/issues/28).
 The owner added an allocation-over-time chart and saved-target-change inspection.
 The owner settled the shared Investment pool scope, including deposits/CDs and
 explicit exclusions independent of total net worth. #411 delivers that separate
@@ -89,12 +89,12 @@ or saved runs.
 | Disposition | Owner / reason |
 |---|---|
 | **Delivered separately: target allocation and drift** | [#411](https://github.com/sergeyfarin/rekenraam/issues/411), 2026-11-06, under its [accepted contract](investment-target-allocation-plan.md): Investment pool, direct instrument/cash targets, actual series and saved-change history. The R13 saved-run contract remains unchanged. |
-| **Deferred: advisory rebalancing** | [#412](https://github.com/sergeyfarin/rekenraam/issues/412). Requires the target model from #411 and an accepted funding/rounding/coverage policy. No broker execution or automatic postings are implied. |
+| **Deferred: advisory rebalancing** | [#12](https://github.com/Rekenraam/rekenraam/issues/12). Requires the target model from #411 and an accepted funding/rounding/coverage policy. No broker execution or automatic postings are implied. |
 | **Retain: honest unavailable figures** | Ambiguous income, unclassified exchanges, missing required prices/FX, non-positive capital and unproven IRR roots stay unavailable under the named rules. Do not invent attribution or pick a numerical root to make a percentage appear. |
 | **Retain: bounded short detection / no short-sleeve return** | D5 is accepted. Named short operations and end-of-day balances are detected; arbitrary plain intraday exposure is not reconstructed. Short sleeves retain supported values/gain but no percentage return. A different method requires a new accepted contract. |
 | **Retain: benchmark source limits** | Manual total-return entry now ships. Price-return benchmarks exclude distributions and depend on recorded splits; an unrecorded split cannot be detected. Live benchmark adapters and broker comparisons remain optional future integrations with separate evidence, not a reason to reopen #119. |
 | **Retain: saved-run presentation limits** | Figures, ids, dates and saved scales are frozen. Names resolve as they are today; older runs are not rebuilt. Freezing descriptive metadata would require a separately justified versioned extension. |
-| **Deferred: performance evidence at scale** | [#413](https://github.com/sergeyfarin/rekenraam/issues/413). The large-book harness seeds no investments, so the returns read, `instruments=true` (one `compute` per sleeve) and saved runs have no wall-time or heap measurement. Measure and bound first; optimise only on evidence. |
+| **Deferred: performance evidence at scale** | [#13](https://github.com/Rekenraam/rekenraam/issues/13). The large-book harness seeds no investments, so the returns read, `instruments=true` (one `compute` per sleeve) and saved runs have no wall-time or heap measurement. Measure and bound first; optimise only on evidence. |
 | **Retain: not in `instrument_returns_v1`** | Native (quote-currency) per-instrument returns, per-instrument benchmark comparison and contribution-to-return attribution (Brinson and similar) are outside the accepted contract (*API, screen, saved runs*). Each needs its own contract; none is planned. |
 | **Retain: valuation recognition, not full accrual accounting** | Recorded ex-date dividends/payments in lieu affect net worth and returns as receivables/payables; posting-date income, spending, cashflow, registers, reconciliation and forecast are unchanged. Separate receivable accounts and partial-payment workflows are not delivered. |
 
@@ -1261,7 +1261,7 @@ written.
 
 Slices 8–9 complete the accepted instrument contract. Targets and rebalancing
 are separate from the instrument-return contract: #411 is delivered in its
-own live view; #412 stays deferred. See the acceptance disposition above.
+own live view; [#12](https://github.com/Rekenraam/rekenraam/issues/12) stays deferred. See the acceptance disposition above.
 
 ## Slices
 
@@ -1315,6 +1315,6 @@ own live view; #412 stays deferred. See the acceptance disposition above.
 
 Targets are delivered separately in [#411](https://github.com/sergeyfarin/rekenraam/issues/411)
 under the [target contract](investment-target-allocation-plan.md); rebalancing
-remains deferred in [#412](https://github.com/sergeyfarin/rekenraam/issues/412).
+remains deferred in [#12](https://github.com/Rekenraam/rekenraam/issues/12).
 No trade execution is implied. Security-level returns (`instrument_returns_v1`,
 slices 8–9) are delivered, as recorded above.

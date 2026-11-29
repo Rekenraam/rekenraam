@@ -40,7 +40,7 @@ continue to govern valuation, incomplete data and the read-only ledger boundary.
   this slice. Per-instrument comparison values come from the same exact
   account/commodity balances before grouping and rounding.
 - Owner additionally requested a market-exposure view, usable without targets,
-  then explicitly chose a separate geographic-exposure enhancement (#514).
+  then explicitly chose a separate geographic-exposure enhancement ([#29](https://github.com/Rekenraam/rekenraam/issues/29)).
   #411 keeps its instrument targets and the existing quote-currency view; see
   *Market and look-through follow-ups*. No listing/currency-based geographic
   inference is authorized by this request.
@@ -192,7 +192,7 @@ concern about unexplained differing totals across pages.
   immutable allocation. The live UI explains that saving a returns run does
   not save targets or drift; target revision history remains separate.
 - No rebalancing advice, trade recommendations, orders, ledger postings,
-  cost-basis changes or tax optimization. Advisory rebalancing stays in #412.
+  cost-basis changes or tax optimization. Advisory rebalancing stays in [#12](https://github.com/Rekenraam/rekenraam/issues/12).
 
 ## Allocation over time and saved target changes (owner request)
 
@@ -246,7 +246,7 @@ ETF look-through.
   missing price must not make a later fully valued allocation unavailable;
   cumulative TTWROR's dependency/reason policy is not reused for this purpose.
 - ETF value appears once as the directly owned instrument. Underlying-company
-  exposure belongs in #513 and never enters this stack alongside its ETF.
+  exposure belongs in [#28](https://github.com/Rekenraam/rekenraam/issues/28) and never enters this stack alongside its ETF.
 
 ### Saved-change markers and accessible history
 
@@ -300,7 +300,7 @@ The owner requested two independent exposure views during contract review.
 Both are separate enhancements and do not block #411:
 
 - **Market/geography and quote currency**, separately tracked in
-  [#514](https://github.com/sergeyfarin/rekenraam/issues/514), available even
+  [#29](https://github.com/Rekenraam/rekenraam/issues/29), available even
   with no target set. Proposed interpretation: geographic investment allocation and quote currency
   are separate axes, optionally crossed in a table. Listing exchange, fund
   domicile, country classification, investment mandate and underlying-company
@@ -309,10 +309,10 @@ Both are separate enhancements and do not block #411:
   explicit region definitions. Existing MIC/country fields alone cannot prove
   an ETF's geographic allocation. Missing or mixed allocations need visible
   unknown/multi-region treatment or sourced weighted breakdowns. The owner
-  accepted separate enhancement scope; #514 retains the detailed geography
+  accepted separate enhancement scope; [#29](https://github.com/Rekenraam/rekenraam/issues/29) retains the detailed geography
   meaning, source and classification contract for its own acceptance.
 - **Direct plus ETF look-through security exposure** is separately tracked in
-  [#513](https://github.com/sergeyfarin/rekenraam/issues/513), created at the
+  [#28](https://github.com/Rekenraam/rekenraam/issues/28), created at the
   owner's request. It does not change per-instrument targets or the selected
   current-target history policy. Dated holdings, stable security identities,
   partial coverage, direct/indirect breakdown and double-count prevention need
@@ -369,5 +369,5 @@ commodity identities referenced by any saved revision, including older scopes;
 unused-record cleanup cannot delete them or let their IDs be reused. An unresolved historical account from pre-existing data is displayed by
 stable ID and can be removed explicitly from current membership; no historical
 revision is rewritten. The current read retains all revisions. Bounded history
-pagination and measured large-history behavior are tracked in #517; adding a
+pagination and measured large-history behavior are tracked in [#30](https://github.com/Rekenraam/rekenraam/issues/30); adding a
 silent limit is not an acceptable substitute for complete audit access.

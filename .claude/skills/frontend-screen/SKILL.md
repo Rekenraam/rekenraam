@@ -82,7 +82,7 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   a link to a filtered destination must list what Home named (`?status=unusable|stale`).
 - Global search is `#lib/search/search-field.svelte` (#457). Mount one shortcut
   owner; `variant="home"` is Home's bar, the default is the header's *Search
-  Ctrl K* button opening a centred dialog (#490). Other UI (#442's switcher)
+  Ctrl K* button opening a centred dialog (#490). Other UI ([#19](https://github.com/Rekenraam/rekenraam/issues/19)'s switcher)
   calls `openSearch({ scope, onSelect })` from `#lib/search/search-launcher.ts`.
   Search never opens over a modal or an open editor; an inline editor without
   a navigation discard check attaches `editorHold` (`#lib/components/editor-hold.svelte.ts`). Keep page
@@ -91,7 +91,7 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   leaving a pathname, never on navigation completion or same-page URL repair;
   a completed selection must not close a newly opened search (#472). The design's
   [search contract](../../../docs/design/home-and-navigation.md#shared-search-foundation-457)
-  records retained #437/#439/#442 scope. Home mounts it as its command bar and
+  records retained #437/[#16](https://github.com/Rekenraam/rekenraam/issues/16)/[#19](https://github.com/Rekenraam/rekenraam/issues/19) scope. Home mounts it as its command bar and
   the header omits its own instance there (#477).
 - Adding a transaction from anywhere is `addTransaction()`
   (`#lib/transactions/add-transaction.svelte.ts`): the page's own editor when
@@ -122,7 +122,7 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   catalogs run `pnpm --dir frontend run catalogs:missing`;
   `pnpm --dir frontend run catalogs:check` rejects a stale
   `src/lib/i18n/missing.json` and gates dev/check/build and CI. Native
-  terminology review remains separate (#102). If English wording changes
+  terminology review remains separate ([#1](https://github.com/Rekenraam/rekenraam/issues/1)). If English wording changes
   meaning and you do not update es/fr/de in the same change, delete those keys
   from the partial catalogs so they appear in the missing list.
 - Never concatenate translated fragments into sentences; use message parameters.

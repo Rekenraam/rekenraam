@@ -333,7 +333,7 @@ correction fences, gain acknowledgement and checkpoint guard. A corrected
 split's facts, effects, revisions and journals stay immutable; self-check
 includes its inverse journal and expects no effects from a split that is no
 longer effective. Verified Trading 212 mapping remains deferred
-([T-130 #145](https://github.com/sergeyfarin/rekenraam/issues/145)). Linked cash
+([T-130 #4](https://github.com/Rekenraam/rekenraam/issues/4)). Linked cash
 in lieu is implemented as described below.
 
 **Journal-free admission (#146, 2026-10-13).** A new split with no eligible
@@ -429,7 +429,7 @@ the predecessor excluded. A currently closed position remains correctable.
 Every investment mutation invalidates this dated read along with the existing
 positions/lots/gains/correction reads. Cash-in-lieu unknown-basis admission
 remains refused pending [#169](https://github.com/sergeyfarin/rekenraam/issues/169);
-Trading 212 fractional-share mapping stays in review until #145 supplies verified
+Trading 212 fractional-share mapping stays in review until [#4](https://github.com/Rekenraam/rekenraam/issues/4) supplies verified
 evidence. The [2026-10-13 provider evidence recheck](../reviews/trading212-split-evidence-2026-10-13.md)
 records official schema/help findings, the original-response capture requirement
 and the missing ratio/date/entitlement and cash-in-lieu evidence.
@@ -464,7 +464,7 @@ that allocation rather than rewriting the 8.00 EUR receipt.
    entry (#167) was delivered 2026-10-10; resolution recovery (#168) remains
    a separate contract.
    Provider suggestions stay in review until their command and verified
-   mapping are supported; #145 tracks that boundary (the #111 producer maps
+   mapping are supported; [#4](https://github.com/Rekenraam/rekenraam/issues/4) tracks that boundary (the #111 producer maps
    dividends only).
 4. Mobile entry and unresolved labels ship for the bounded family. Dated
    historical-entry selectors (#166), stronger provenance declarations (#170),

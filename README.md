@@ -231,7 +231,7 @@ Sigstore keyless signing; it does not publish a release. Local packaging starts
 with `./scripts/build-release-candidate.sh v0.1.0-rc.1 amd64 dist/candidate-linux`
 from a clean committed Linux checkout. Candidate download verification and
 the remaining release gates are documented in
-[Release candidates](docs/developer-workflow.md#release-candidates-333).
+[Release candidates](docs/developer-workflow.md#release-candidates).
 
 | Path | What's there |
 |---|---|
@@ -246,7 +246,7 @@ the remaining release gates are documented in
 
 Start with the [documentation map](docs/README.md). The
 [roadmap](docs/roadmap.md) sets the work order, open work is tracked in
-[GitHub Issues](https://github.com/sergeyfarin/rekenraam/issues), and product
+[GitHub Issues](https://github.com/Rekenraam/rekenraam/issues), and product
 and architecture decisions live in the
 [requirements](docs/product-requirements.md),
 [conventions](docs/conventions.md) and [ADRs](docs/adrs/). Security reports go

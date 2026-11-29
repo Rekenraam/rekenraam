@@ -230,8 +230,8 @@ valuation ceiling together.
 Live observation boundaries keep the supplied recording instant (#609,
 `TestRateTableUsesThePinnedOwnerDay`). Blank pricing workspace diagnostics use
 the same ceiling, and an explicit diagnostic date retains its meaning
-(`TestPricingWorkspaceUsesThePinnedOwnerDay`). #608 (transaction response
-enrichment) and #610 (other services' own zone reads) track the remaining
+(`TestPricingWorkspaceUsesThePinnedOwnerDay`). [#56](https://github.com/Rekenraam/rekenraam/issues/56) (transaction response
+enrichment) and [#57](https://github.com/Rekenraam/rekenraam/issues/57) (other services' own zone reads) track the remaining
 instances. Guard:
 `TestOwnerTodayCallersHaveNoPinnedDay` fails when a function both pins and
 calls `OwnerTodayAt`, and requires every other `OwnerTodayAt` caller to be

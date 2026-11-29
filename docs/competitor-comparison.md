@@ -110,11 +110,11 @@ What this means for Rekenraam:
    jurisdiction tax rules remain outside that delivery. #237/#238 are delivered;
    R13's accepted TTWROR/IRR, allocation, benchmark and per-instrument views
    followed by 2026-10-26, with immutable saved output. Targets/drift (#411)
-   and advisory rebalancing (#412) remain deliberately deferred. This closes
+   and advisory rebalancing ([#12](https://github.com/Rekenraam/rekenraam/issues/12)) remain deliberately deferred. This closes
    the local implementation gap without claiming identical vendor semantics.
 4. **Treat locale input and owner-local dates as trust work.** Locale amount
    parsing (#100) and owner-local date defaults (#101) are delivered. Native
-   terminology review (#102) remains before calling the five drafted
+   terminology review ([#1](https://github.com/Rekenraam/rekenraam/issues/1)) remains before calling the five drafted
    translations complete or using them in a migration demo.
 5. **Keep R6 and broader feeds later.** Actual and Firefly III document
    richer import automation, but Rekenraam already has usable CSV/QIF entry.
@@ -133,7 +133,7 @@ while Ghostfolio's linked README calls its period measure ROAI. These are not
 interchangeable labels for the same output. Rekenraam now has an accepted
 formula, external-flow, allocation-denominator and missing-value contract with
 independent expected cases. Allocation targets (#411) and advisory rebalancing
-(#412) still require their own contracts; delivered returns do not imply them.
+([#12](https://github.com/Rekenraam/rekenraam/issues/12)) still require their own contracts; delivered returns do not imply them.
 
 The July survey and September strategy review remain dated research. Their
 claims of category leadership, uniqueness, demand, prices or willingness to
@@ -189,7 +189,7 @@ with an AI agent, an MCP server or bank sync.
 Two further projects are noted without a row.
 [Paisa](https://github.com/ananthakumaran/paisa) (3,236 stars) describes
 itself as built on the ledger double-entry tool, so it belongs with the
-plain-text-accounting audience that adoption asset #335 already addresses.
+plain-text-accounting audience that adoption asset [#9](https://github.com/Rekenraam/rekenraam/issues/9) already addresses.
 [FireFunds](https://github.com/nicolopozzato/firefunds) (created 2026-10-19,
 18 commits, no stars) claims double entry with average-cost investments and
 lists imports and reconciliation as planned; it is the only 2026 entry found
@@ -249,7 +249,7 @@ The owner stated the order of success on 2026-11-15, recorded in
 [the requirements](product-requirements.md): personal utility first, then
 popularity and recognition. Each has its own test.
 
-- **Personal utility** is tested by the owner's household dry run (#336) and
+- **Personal utility** is tested by the owner's household dry run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) and
   by continued use after it: import, reconciliation, correction, reports,
   backup and restore on real records. Competitors do not change this test.
   If the dry run shows that the owner would rather not keep their books here,
@@ -259,7 +259,7 @@ popularity and recognition. Each has its own test.
   stated question, and it does not displace work the owner needs for the first.
 
 Proposals raised by this review. The roadmap's order is unchanged, and its
-open product decisions now list #582 and #583. The owner confirmed the first
+open product decisions now list [#49](https://github.com/Rekenraam/rekenraam/issues/49) and [#50](https://github.com/Rekenraam/rekenraam/issues/50). The owner confirmed the first
 proposal on 2026-11-14 and the others await a decision:
 
 1. Keep the `v0.1.0` and announcement gates ahead of further investment depth.
@@ -268,7 +268,7 @@ proposal on 2026-11-14 and the others await a decision:
    paths when R6 is scheduled.
 3. Decide explicitly whether a read-only MCP server fits the read-only stance
    toward outside systems. The October recheck above did not authorize one.
-   [#582](https://github.com/sergeyfarin/rekenraam/issues/582) keeps it
+   [#49](https://github.com/Rekenraam/rekenraam/issues/49) keeps it
    optional and starts from one concrete job the owner would use, such as
    explaining a reconciliation discrepancy, before any wider set of tools. It
    is outside the `v0.1.0` milestone.
@@ -285,11 +285,11 @@ proposal on 2026-11-14 and the others await a decision:
    installation. The
    [feasibility review](reviews/desktop-application-feasibility-2026-09-19.md)'s
    one-OS spike is proposed in
-   [#583](https://github.com/sergeyfarin/rekenraam/issues/583), after the
+   [#50](https://github.com/Rekenraam/rekenraam/issues/50), after the
    `v0.1.0` tag, and it must record which installation problem it solves and
    by how much. Native desktop and mobile apps stay out of scope in the
    requirements until an ADR changes that; a native mobile app is not
-   proposed. Whether #582 or #583 comes first follows the success order: the
+   proposed. Whether [#49](https://github.com/Rekenraam/rekenraam/issues/49) or [#50](https://github.com/Rekenraam/rekenraam/issues/50) comes first follows the success order: the
    one the owner would use themself.
 6. Before any decision to adopt or join another project, run a bounded trial
    of the owner's required workflows in open-net-worth and Sure. This is not

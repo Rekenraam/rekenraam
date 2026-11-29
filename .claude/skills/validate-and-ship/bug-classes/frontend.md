@@ -233,7 +233,7 @@ Creates that duplicate on retry (#660) are guarded by request keys
 unresolved save under the same key, including after a 5xx on an edited save
 or `IDEMPOTENCY_KEY_RESULT_UNAVAILABLE` (committed, result not stored yet). Open instance: a preview-first investment
 create reopened after a lost response must preview again, and that preview
-refuses what the lost save already moved (#677).
+refuses what the lost save already moved ([#84](https://github.com/Rekenraam/rekenraam/issues/84)).
 
 Reconcile could write a checkpoint while a posting deselection was still
 being saved (#633). Use the same readiness check in the button and its
@@ -272,10 +272,10 @@ another tab, and marking it leads the owner to revoke a working token. Only
 a server-side link to the attempt could attribute it; the guidance stays
 neutral. A
 revocation scrubs only its own credential's disclosure (#682 review). After a
-reload the page cannot know the codes were replaced (#683). The #644
+reload the page cannot know the codes were replaced ([#87](https://github.com/Rekenraam/rekenraam/issues/87)). The #644
 sweep classified 203 write call sites (64 read-only previews); its open
 instances were #660 (creates that duplicate on retry, fixed), #661 (fixed) and
-#662 (rows left on screen after a guarded delete or correction). Not
+[#77](https://github.com/Rekenraam/rekenraam/issues/77) (rows left on screen after a guarded delete or correction). Not
 mechanically detectable: whether a repeat is harmless depends on the endpoint.
 
 ## 90. Cached figures rendered after a failed refresh

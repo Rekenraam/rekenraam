@@ -121,9 +121,9 @@ match the server's (only a new record is). Resolve assignments by ID, never from
 the capped catalog, which archived rows can crowd (#657, item 1), and in
 batches no larger than the lookup accepts: a record can carry more tags than one
 request may name, and one refused lookup hid every tag control. The
-archived-account template pause (#283) is the same shape; open siblings are the archived payee on a transaction (#631), an archived
-category or payee on an import rule (#652) and archived tags on a correction
-(#653). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+archived-account template pause (#283) is the same shape; open siblings are the archived payee on a transaction ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), an archived
+category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)) and archived tags on a correction
+([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
@@ -178,10 +178,10 @@ and a review list that fills an account must send its mark to the browser and
 back. Check the dependency in every writer that commits a journal, not only
 the shared create: repairs and a command's later journals bypass it
 (`TestDividendDefaultRepointedBeforeRepairOrReplacementCommitIsRefused`).
-The amount is the open gap (#684). An owner's choice
+The amount is the open gap ([#88](https://github.com/Rekenraam/rekenraam/issues/88)). An owner's choice
 that stops being offered stays visible and blocks the save; clearing it
 silently lets the server substitute the stored default. Named checks: `TestCategoryDisableKeepsItsLastPostingDay`,
 `TestCategoryDisableRefusesALaterPosting`,
 `TestCategoryDisableDayAllowanceLeavesOtherContracts`,
 `TestCategoryDisableDayMigrationUpgradesAnExistingDatabase`,
-`category-disable-day.spec.ts`. Re-entry through restore is #665.
+`category-disable-day.spec.ts`. Re-entry through restore is [#78](https://github.com/Rekenraam/rekenraam/issues/78).

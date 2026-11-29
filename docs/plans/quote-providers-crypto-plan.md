@@ -39,7 +39,7 @@ observed facts for an explicitly identified listing: its provider instrument
 ID, plus MIC where relevant. It never receives database IDs, holdings or
 accounts, and it never decides what the owner received. Application services
 map those facts into proposals and ledger commands. A future corporate-action
-or split capability (#256, #145) follows the same pattern. Its request and
+or split capability ([#6](https://github.com/Rekenraam/rekenraam/issues/6), [#4](https://github.com/Rekenraam/rekenraam/issues/4)) follows the same pattern. Its request and
 observation shapes come from verified provider payloads, not from a speculative
 interface. The unused application-level placeholders from the June 2026
 scaffold (`InstrumentSearchProvider`, `DividendProvider`,

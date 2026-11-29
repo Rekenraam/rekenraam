@@ -11,7 +11,7 @@ atomicity constraints remain in force.
 
 Trading 212 is one input source. Its adapter coverage has sometimes been treated
 as a completion gate for the wider app: #229's instrument-attribution work was
-held open for a legacy import fallback, while #136, #145 and #176 wait for
+held open for a legacy import fallback, while [#3](https://github.com/Rekenraam/rekenraam/issues/3), [#4](https://github.com/Rekenraam/rekenraam/issues/4) and [#5](https://github.com/Rekenraam/rekenraam/issues/5) wait for
 provider-specific evidence. Manual correction, partial attribution and other
 sources must remain useful even when a provider never supplies a field or event.
 
@@ -106,5 +106,5 @@ mapping. Adapter fixtures retain that separate evidence gate.
   ships no new runtime workflow or schema.
 - #242 remains a reproducible app review/repair defect: the adapter already
   resolves the payer, but a missing local income default causes its loss.
-  Unsupported event automation (#136/#145/#176) remains evidence-gated without
+  Unsupported event automation ([#3](https://github.com/Rekenraam/rekenraam/issues/3)/[#4](https://github.com/Rekenraam/rekenraam/issues/4)/[#5](https://github.com/Rekenraam/rekenraam/issues/5)) remains evidence-gated without
   restricting the existing native correction, split or short-position features.
