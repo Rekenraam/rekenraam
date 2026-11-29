@@ -106,5 +106,5 @@ mapping. Adapter fixtures retain that separate evidence gate.
   ships no new runtime workflow or schema.
 - #242 remains a reproducible app review/repair defect: the adapter already
   resolves the payer, but a missing local income default causes its loss.
-  Unsupported event automation ([#3](https://github.com/Rekenraam/rekenraam/issues/3)/#145/#176) remains evidence-gated without
+  Unsupported event automation ([#3](https://github.com/Rekenraam/rekenraam/issues/3)/[#4](https://github.com/Rekenraam/rekenraam/issues/4)/[#5](https://github.com/Rekenraam/rekenraam/issues/5)) remains evidence-gated without
   restricting the existing native correction, split or short-position features.

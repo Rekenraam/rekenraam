@@ -4,7 +4,7 @@ Status: **shipped R16 design contract**, reconciled 2026-10-17. The agreed
 lifecycle gates, including named shorts and compound actions, are delivered;
 #255 adds payment in lieu; #388/#389 refine its attribution on 2026-10-23.
 ADRs 0012, 0013, 0017 and 0019 govern. Provider mappings
-[#3](https://github.com/Rekenraam/rekenraam/issues/3)/#145/#176/#256 remain separately evidence-gated. This contract records
+[#3](https://github.com/Rekenraam/rekenraam/issues/3)/[#4](https://github.com/Rekenraam/rekenraam/issues/4)/[#5](https://github.com/Rekenraam/rekenraam/issues/5)/[#6](https://github.com/Rekenraam/rekenraam/issues/6) remain separately evidence-gated. This contract records
 both admitted behavior and retained limits; the capability ledger distinguishes
 actual delivery from proposed extensions.
 
@@ -28,7 +28,7 @@ separates native domain commands from verified provider mappings. Build and test
 manual entry/correction with local evidence. Optional attribution may remain
 unresolved with visible coverage; unknown required effects stay in review until
 the owner supplies them or links a valid manual operation. Preserve the current
-unknown-basis and named-command contracts. [#3](https://github.com/Rekenraam/rekenraam/issues/3)/#145/#176 gate their automatic
+unknown-basis and named-command contracts. [#3](https://github.com/Rekenraam/rekenraam/issues/3)/[#4](https://github.com/Rekenraam/rekenraam/issues/4)/[#5](https://github.com/Rekenraam/rekenraam/issues/5) gate their automatic
 adapter semantics only. Manual short/cover import linking (#245, shipped) does not require
 those mappings, and never infers a short or corporate action from a raw code.
 

@@ -91,7 +91,7 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   leaving a pathname, never on navigation completion or same-page URL repair;
   a completed selection must not close a newly opened search (#472). The design's
   [search contract](../../../docs/design/home-and-navigation.md#shared-search-foundation-457)
-  records retained #437/#439/#442 scope. Home mounts it as its command bar and
+  records retained #437/[#16](https://github.com/Rekenraam/rekenraam/issues/16)/[#19](https://github.com/Rekenraam/rekenraam/issues/19) scope. Home mounts it as its command bar and
   the header omits its own instance there (#477).
 - Adding a transaction from anywhere is `addTransaction()`
   (`#lib/transactions/add-transaction.svelte.ts`): the page's own editor when
