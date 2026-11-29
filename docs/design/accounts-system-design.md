@@ -486,7 +486,7 @@ Same-date changes remain allowed, ordered by `MAX(version_seq) + 1`.
 governs.** This applies to updates and lifecycle commands. Creates still check
 today only: a category starts at the book's genesis date, so a check over its
 window would forbid reusing a name another category held in the past. The
-decision for categories and payees created with a past date is #569.
+decision for categories and payees created with a past date is [#44](https://github.com/Rekenraam/rekenraam/issues/44).
 A version governs from its `effective_from` until the entity's
 next later version. With no later version, it governs through today, even
 when it is dated in the past. Checking only `effective_from` misses later
@@ -554,7 +554,7 @@ other field keeps that date's value, including fields the form does not show.
 Two cases
 remain out of reach: setting a field to the value it has today, and clearing
 a field that is empty today but set on that date. Both look unchanged, so they
-are not sent. #568 loads the as-of values into the form.
+are not sent. [#43](https://github.com/Rekenraam/rekenraam/issues/43) loads the as-of values into the form.
 
 **The response is today's state.** A successful update answers with the entity
 as it stands today, not the inserted version. An earlier correction governs
@@ -565,7 +565,7 @@ Accounts follow the same rule (#566, above).
 
 Versions written by earlier builds are not detected or repaired. Before
 v0.1.0 only development databases hold them. Restoring a category whose parent
-is archived is still accepted, as before; the product decision is #565.
+is archived is still accepted, as before; the product decision is [#42](https://github.com/Rekenraam/rekenraam/issues/42).
 
 The shared form error boundary presents the backdating refusal in all six
 locales. No version is moved, deleted or voided by this workflow.
@@ -933,7 +933,7 @@ Recommended account shapes:
 - Property or vehicle: asset/property or asset/vehicle, default commodity set to
   the relevant valuation commodity. Value changes are entered values kept
   beside the ledger, never adjustment postings or silent account edits
-  ([ADR 0021](../adrs/0021-entered-asset-values.md), #454). The ledger holds
+  ([ADR 0021](../adrs/0021-entered-asset-values.md), [#23](https://github.com/Rekenraam/rekenraam/issues/23)). The ledger holds
   purchase, improvements and sale; a pension or other statement-based account
   can opt into entered values the same way.
 
@@ -1053,7 +1053,7 @@ history. The rules below are shared; each kind's design links here.
   soft-deleted, future-dated ones included, and writes no version or audit row
   when it refuses. It counts only postings the new version strands: ones the
   version governing them before the write accepted. A posting an older version
-  already refuses (for example after *Allows postings* was turned off, #680) is
+  already refuses (for example after *Allows postings* was turned off, [#86](https://github.com/Rekenraam/rekenraam/issues/86)) is
   not reported against the new version and does not block it; it keeps its own
   repair.
 - **Everyday choices read today's status.** Pickers, payee defaults and import
@@ -1071,13 +1071,13 @@ history. The rules below are shared; each kind's design links here.
 - **Retained versus new links.** An edit that restates a link the record
   already carries keeps it; naming an archived tag or payee anywhere it is not
   already assigned is a fresh link and is refused. Tags follow this today
-  ([Categories And Tags](#categories-and-tags), #650); archived payees on an existing transaction are #631.
+  ([Categories And Tags](#categories-and-tags), #650); archived payees on an existing transaction are [#66](https://github.com/Rekenraam/rekenraam/issues/66).
 - **Descriptive edits keep structural links.** A description-only edit, with
   `keep_journal` or restating the same posting lines, writes new posting
   versions, so each is judged against its own entry date: an entry on a
   disabled category's disable day saves; one stranded after an older
   version's dates answers `400 VALIDATION_FAILED` until repaired. How the
-  editor shows a retained archived category or account is #671.
+  editor shows a retained archived category or account is [#83](https://github.com/Rekenraam/rekenraam/issues/83).
 - **Stored automation targets versus new generation and application.** A
   stored import rule or recurring template keeps naming an archived target and
   stays readable and repairable (#283, #656). Applying an import rule skips it
@@ -1111,7 +1111,7 @@ history. The rules below are shared; each kind's design links here.
   review instead of posted. Every journal that took an account from the
   default re-resolves it in its write, including import repairs and a
   correction's replacement journal.
-  A default-filled withholding *amount* is not yet checked at commit (#684).
+  A default-filled withholding *amount* is not yet checked at commit ([#88](https://github.com/Rekenraam/rekenraam/issues/88)).
   The form resolves a default the way the server
   does: in effect on the entry's date, the commodity's own before the global
   one, latest effective date first, and again when the date changes. Toggling
@@ -1127,7 +1127,7 @@ history. The rules below are shared; each kind's design links here.
 - **Ledger re-entry versus a fresh posting.** Unvoid and restore put existing
   postings back in the ledger; they are judged by their own entry dates, like
   an edit, not by today. Unvoid writes posting versions and meets the trigger;
-  restore and both previews do not check yet (#665). A fresh posting is a new
+  restore and both previews do not check yet ([#78](https://github.com/Rekenraam/rekenraam/issues/78)). A fresh posting is a new
   entry under the same date rule.
 - **Dated category restore as recovery (pre-release data).** A book written
   before the disable check existed can hold a posting dated after its

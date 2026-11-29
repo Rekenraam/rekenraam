@@ -4,7 +4,7 @@ Status: **partly delivered** (reconciled 2026-10-17). The Twelve Data reviewed
 dividend producer (#111), provider revision evidence (#254), short payment in
 lieu (#255) and existing-payment linking (#258) ship. IBKR Flex, GoCardless
 and other bank/broker adapters remain proposals; Twelve Data split mapping is
-evidence-blocked in #256. The July provider availability/price assessment is
+evidence-blocked in [#6](https://github.com/Rekenraam/rekenraam/issues/6). The July provider availability/price assessment is
 historical and must be rechecked at each adapter start. Feature plan for
 expanding online connections beyond Trading 212 (R7, shipped). Governed by
 `docs/product-requirements.md`; sequencing is decided in `docs/roadmap.md`
@@ -326,8 +326,8 @@ market-data registry's `PriceProvider` alongside FX. `DividendProvider` and
    native dividend command after owner completion, or link to an
    owner-recorded dividend. Other event families still need their own
    verified source mapping and reviewed admission to their named command
-   (Trading 212 split fills #145, execution cancellation #136, provider
-   short/cover rows #176). A dividend owed on a short position proposes the
+   (Trading 212 split fills [#4](https://github.com/Rekenraam/rekenraam/issues/4), execution cancellation [#3](https://github.com/Rekenraam/rekenraam/issues/3), provider
+   short/cover rows [#5](https://github.com/Rekenraam/rekenraam/issues/5)). A dividend owed on a short position proposes the
    native payment-in-lieu operation (#255, 2026-10-17), completed by the
    owner. Incomplete or unsupported events remain informational. Lack of an automated source never
    disables those native commands or their corrections.
@@ -402,7 +402,7 @@ for linking instead ([#258](https://github.com/sergeyfarin/rekenraam/issues/258)
 short in another stays informational. There is no scheduler and no automation-rule auto-post; the
 owner triggers *Check provider dividends*.
 
-### Twelve Data splits — contract reviewed, not mapped ([#256](https://github.com/sergeyfarin/rekenraam/issues/256), 2026-10-17)
+### Twelve Data splits — contract reviewed, not mapped ([#6](https://github.com/Rekenraam/rekenraam/issues/6), 2026-10-17)
 
 A second bounded mapping, Twelve Data `GET /splits` → `split` provider events
 admitted through the native split command, was evaluated against the same
@@ -437,7 +437,7 @@ field semantics or live responses for a known forward **and** reverse split
 (with a known ex-date) pin them. Owners record splits manually through the
 native split command in the meantime. This is a Twelve Data evidence gap only;
 per ADR 0017 it neither blocks nor is blocked by Trading 212 split fills
-([#145](https://github.com/sergeyfarin/rekenraam/issues/145)).
+([#4](https://github.com/Rekenraam/rekenraam/issues/4)).
 
 ### Massive US split suggestions ([#615](https://github.com/sergeyfarin/rekenraam/issues/615))
 
@@ -464,7 +464,7 @@ link a matching posted split by exact holding, instrument, date and ratio.
 With multiple long holdings, record each split manually and dismiss the
 suggestion. The native split form operates on long lots, so suggestions
 involving short positions require manual review. Linking across holdings is
-tracked in [#621](https://github.com/sergeyfarin/rekenraam/issues/621).
+tracked in [#60](https://github.com/Rekenraam/rekenraam/issues/60).
 Unheld splits are skipped. If a historical lookup cannot verify the listing
 on the date of a newly observed held split, the suggestion shows the identity
 issue for manual review. Revisions track changes to Massive’s split fields,

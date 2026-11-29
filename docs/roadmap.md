@@ -6,7 +6,7 @@ initiatives and the current focus within them. Governed by
 
 Other questions have exactly one home each:
 
-- Ticket acceptance, state, priority and discussion: [GitHub Issues](https://github.com/sergeyfarin/rekenraam/issues).
+- Ticket acceptance, state, priority and discussion: [GitHub Issues](https://github.com/Rekenraam/rekenraam/issues).
 - What ships today: [implemented features](implemented.md).
 - All R-number references, including completed initiatives: [initiative index](implemented.md#roadmap-initiative-index).
 - Feature design contracts: `docs/plans/` and `docs/design/`. They never define a sequence.
@@ -60,16 +60,19 @@ below continue alongside it and do not block it.
 
 1. **Resolve the remaining owner/release gates in parallel with maintenance.**
    The accepted gate issues are collected in the
-   [`v0.1.0` milestone](https://github.com/sergeyfarin/rekenraam/milestone/1).
+   [`v0.1.0` milestone](https://github.com/Rekenraam/rekenraam/milestone/1).
    The milestone records which issues gate the release; this document keeps
    their order. Proposals are not gates and stay out of the milestone until
    the owner accepts them.
-   [#260](https://github.com/sergeyfarin/rekenraam/issues/260) remains open for
+   [#7](https://github.com/Rekenraam/rekenraam/issues/7) remains open for
    actual owner deployment/household evidence
-   [#336](https://github.com/sergeyfarin/rekenraam/issues/336) and owner
+   [#10](https://github.com/Rekenraam/rekenraam/issues/10) and owner
    image-advisory disposition
-   [#337](https://github.com/sergeyfarin/rekenraam/issues/337). The signed candidate workflow has passed.
-   [#333](https://github.com/sergeyfarin/rekenraam/issues/333) retains the
+   [#11](https://github.com/Rekenraam/rekenraam/issues/11). The signed candidate workflow passed in the
+   archive repository before the 2026-11-29 cutover. A hosted candidate run in
+   `Rekenraam/rekenraam` must still prove the new signing identity
+   ([ADR 0020](adrs/0020-release-signing-and-platform-targets.md)).
+   [#8](https://github.com/Rekenraam/rekenraam/issues/8) retains the
    owner-authorized public release cut. The
    upstream driver prerequisite
    [#356](https://github.com/sergeyfarin/rekenraam/issues/356) closed on
@@ -86,33 +89,34 @@ below continue alongside it and do not block it.
    faster, application race package 16–17% faster on one host). With QPSG, two
    uncached full gates on the six-CPU threshold host measured the application
    package at 192.4 / 212.8 s, so the act threshold no longer fires; the
-   investigate median waits for six successful `main` CI runs
-   ([#560](https://github.com/sergeyfarin/rekenraam/issues/560)). Release remains on hold; these gates do not block accepted
-   maintenance. Adoption assets #335 stay P3 for later release preparation.
+   investigate median waits for six successful `main` CI runs (three of six
+   were recorded before the cutover, median 220.8 s; see
+   [ADR 0016](adrs/0016-native-backend-test-resources.md)). Release remains on hold; these gates do not block accepted
+   maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.
 
    **Supported household preview.** The owner accepted an early migration
-   freeze as proposed in [#572](https://github.com/sergeyfarin/rekenraam/issues/572).
-   The first household database (#336) is supported from the commit that
-   lands the existing chain's checksum pins
-   ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)).
+   freeze as proposed in [#45](https://github.com/Rekenraam/rekenraam/issues/45).
+   The first household database ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) is supported from the commit that
+   lands the existing chain's checksum pins (merged 2026-11-26 as
+   [`8c0768b6`](https://github.com/Rekenraam/rekenraam/commit/8c0768b6)).
    Independent schema work includes proving
    SQLite's CHECK-change procedure while moving only individually justified
    constraints
-   [#574](https://github.com/sergeyfarin/rekenraam/issues/574). #572 also
+   [#46](https://github.com/Rekenraam/rekenraam/issues/46). [#45](https://github.com/Rekenraam/rekenraam/issues/45) also
    proposes a container image built from the candidate binary
-   [#575](https://github.com/sergeyfarin/rekenraam/issues/575), which the dry
+   [#47](https://github.com/Rekenraam/rekenraam/issues/47), which the dry
    run can use, and published to GHCR at the release cut
-   [#577](https://github.com/sergeyfarin/rekenraam/issues/577). The container
+   [#48](https://github.com/Rekenraam/rekenraam/issues/48). The container
    publication decision is still open.
 2. **Track the remaining bounded maintenance follow-ups.**
 
-   - [#414](https://github.com/sergeyfarin/rekenraam/issues/414), P3:
+   - [#14](https://github.com/Rekenraam/rekenraam/issues/14), P3:
      investigate the capital-return reversal browser stall on recurrence.
      [Fresh bounds and scoped diagnostics](reviews/capital-return-stall-2026-10-29.md)
      retain the unconfirmed cause; failure traces include DOM/network evidence
      for this spec and separate reversal-phase timings.
-   - [#416](https://github.com/sergeyfarin/rekenraam/issues/416): confirm the
+   - [#15](https://github.com/Rekenraam/rekenraam/issues/15): confirm the
      dividend-entry contrast fix on hosted CI after publication. The
      [local fix and regression evidence](reviews/dividend-entry-contrast-2026-10-29.md)
      are delivered with all existing accessibility coverage retained.
@@ -125,27 +129,27 @@ below continue alongside it and do not block it.
    change is claimed.
 
 3. **Continue independent readiness work.**
-   [#102](https://github.com/sergeyfarin/rekenraam/issues/102) needs native
+   [#1](https://github.com/Rekenraam/rekenraam/issues/1) needs native
    terminology review. Assign a reviewer per drafted non-English language
    using the [review packet](reviews/localization-native-review-2026-10-13.md)
    and record sign-off before calling those catalogs complete.
-   Recheck [#112](https://github.com/sergeyfarin/rekenraam/issues/112)'s upstream
+   Recheck [#2](https://github.com/Rekenraam/rekenraam/issues/2)'s upstream
    TypeScript/OpenAPI-generator compatibility when considering the upgrade;
    its old blocker text is not fresh compatibility evidence.
 
 ### Current product initiative — UI overhaul
 
 Implement the owner-approved [Home and navigation design](design/home-and-navigation.md)
-recorded in [commit `457dd74`](https://github.com/sergeyfarin/rekenraam/commit/457dd74a8344caa962bfdf29fe8dd18a69254102),
+recorded in [commit `457dd74`](https://github.com/Rekenraam/rekenraam/commit/457dd74a8344caa962bfdf29fe8dd18a69254102),
 with its [v3 mockup](design/home-mockup/README.md). The design is approved;
 its header, registry, tab-route, hide-amounts, shared-search and attention slices
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
 and the shell #436 closed on 2026-11-09. The owner made the overhaul the
-current initiative on 2026-10-29, after the remaining maintenance items (#414, #416)
+current initiative on 2026-10-29, after the remaining maintenance items ([#14](https://github.com/Rekenraam/rekenraam/issues/14), [#15](https://github.com/Rekenraam/rekenraam/issues/15))
 were judged not to block it; they, owner-dependent readiness and release
 evidence continue in parallel.
 
-Deliver incrementally, tracked in #441, in this order:
+Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18), in this order:
 
 1. **Shell and search (#436, closed 2026-11-09):** replace the sidebar and duplicate top bar with
    a light header (Home, section links that open each section's Overview, a
@@ -161,13 +165,13 @@ Deliver incrementally, tracked in #441, in this order:
    Section-owned Ledger and Planning paths #460 are delivered with legacy
    redirects; #448 has replaced the temporary Accounts list with Ledger
    Overview. Page actions, widths and `?` help #459 are delivered and closed;
-   the shared Home → register → reconciliation journey is #442's acceptance.
+   the shared Home → register → reconciliation journey is [#19](https://github.com/Rekenraam/rekenraam/issues/19)'s acceptance.
    The last acceptance item, menus and search passing axe in every locale,
    closed #436 on 2026-11-09.
 2. **Home (#437):** two-line briefing, central command bar, shortcut tiles led
    by Add transaction, compact default My Home and real-size More to explore
    widgets, backed by a composed Home read and a shared transaction-entry
-   dialog. Its status line links to the **Review page (#453)**, which lists
+   dialog. Its status line links to the **Review page ([#22](https://github.com/Rekenraam/rekenraam/issues/22))**, which lists
    everything needing attention and the status of background work. Split into
    #476 (composed read and briefing), #477 (command bar, shortcuts and entry
    dialog), #478 (My Home widgets) and #479 (More to explore), all delivered;
@@ -178,27 +182,27 @@ Deliver incrementally, tracked in #441, in this order:
    choices, journals no editor restates locked to what they describe).
    Linking a statement row to a transfer entered by hand (#485) was delivered
    2026-11-01 (±5-day window). Pairing two imported rows into one transfer is
-   its own issue with its correction and provenance contract (#487). Currency
-   sub-accounts on demand for multi-currency providers (#486) follow once its
+   its own issue with its correction and provenance contract ([#25](https://github.com/Rekenraam/rekenraam/issues/25)). Currency
+   sub-accounts on demand for multi-currency providers ([#24](https://github.com/Rekenraam/rekenraam/issues/24)) follow once its
    parent-posting, migration, historical-reconciliation and report-total
    questions are decided. The reconciliation out-of-date rule with its
    account-list state and Home widget (#482) was delivered 2026-11-18. Pinned
-   accounts on the Accounts widget arrive with #442 and entered values in the
-   briefing with #454.
+   accounts on the Accounts widget arrive with [#19](https://github.com/Rekenraam/rekenraam/issues/19) and entered values in the
+   briefing with [#23](https://github.com/Rekenraam/rekenraam/issues/23).
 3. **Shell look (owner, 2026-11-01):** olive two-tint header rows
    with the current section as a joined tab (#489, delivered 2026-11-08) and
    a *Search Ctrl K* button opening the centred search (#490, delivered
-   2026-11-08). One selected style for chips and view toggles (#523), found
+   2026-11-08). One selected style for chips and view toggles ([#32](https://github.com/Rekenraam/rekenraam/issues/32)), found
    while delivering #489, waits for the owner's choice of style. The
    task rail was withdrawn on 2026-11-05: where a right-hand panel earns its
    place is under [side panels](design/home-and-navigation.md#side-panels),
-   and report filters (#492) moved to *Deliberately later*.
+   and report filters ([#26](https://github.com/Rekenraam/rekenraam/issues/26)) moved to *Deliberately later*.
    **Transaction entry (owner, 2026-11-05), tracked in #491:** one *New
    transaction* workflow from every entry point, with modes chosen by
    account context ([design](design/home-and-navigation.md#transaction-entry)).
    Slices in order: shell, four stable tabs, shared entry context and editable account (#506, delivered 2026-11-05);
    Investment mode and settlement candidates (#507, delivered 2026-11-07); preservation across
-   changes (#508, delivered 2026-11-08); #491 is closed. *Move to account…* for posted transactions (#509) is
+   changes (#508, delivered 2026-11-08); #491 is closed. *Move to account…* for posted transactions ([#27](https://github.com/Rekenraam/rekenraam/issues/27)) is
    independent and starts with an audit of the existing edit and correction
    paths.
 4. **Pages in their new places**, in any order after #436: settings in five
@@ -208,26 +212,26 @@ Deliver incrementally, tracked in #441, in this order:
    (#443) delivered 2026-11-21, and tag management under Categories (#444)
    delivered 2026-11-22. Planning and Reports overviews (#450) delivered
    2026-11-25.
-5. **Object navigation (#442):** the switcher as scoped search, pinned
+5. **Object navigation ([#19](https://github.com/Rekenraam/rekenraam/issues/19)):** the switcher as scoped search, pinned
    accounts and breadcrumbs, after #448. Review D11 (decided 2026-11-28,
    #449) sets six pins for everyday accounts, brokerages in their own group,
    and a switcher search that covers institution and country.
 6. **Personalization (#438):** delivered.
-7. **Search depth (#439):** prefilled expense entry from a payee result with
+7. **Search depth ([#16](https://github.com/Rekenraam/rekenraam/issues/16)):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.
-8. **Widget depth (#440):** lazy expanded returns, allocation and forecast
+8. **Widget depth ([#17](https://github.com/Rekenraam/rekenraam/issues/17)):** lazy expanded returns, allocation and forecast
    charts, then further widgets for existing capabilities: the forecast's
-   lowest balance and first negative date (#533), savings rate (#534) and
-   cash runway (#535), each from an existing read with no widget-only rule.
+   lowest balance and first negative date ([#34](https://github.com/Rekenraam/rekenraam/issues/34)), savings rate ([#35](https://github.com/Rekenraam/rekenraam/issues/35)) and
+   cash runway ([#36](https://github.com/Rekenraam/rekenraam/issues/36)), each from an existing read with no widget-only rule.
 9. **Power use**, any time after #436: compact and comfortable density for
-   registers and transactions (#451) and two-key navigation shortcuts (#452).
+   registers and transactions ([#20](https://github.com/Rekenraam/rekenraam/issues/20)) and two-key navigation shortcuts ([#21](https://github.com/Rekenraam/rekenraam/issues/21)).
 
 Navigation decisions (#435) are recorded in the design, and the
 [navigation prototype](design/navigation-prototype/README.md) shows the
 result after two owner reviews. Preserve every existing route (kept or
 redirected) and financial contract, explicit scope/completeness,
 localization, both themes and usable phone/keyboard flows. README
-screenshots (#335) follow #436 and #437.
+screenshots ([#9](https://github.com/Rekenraam/rekenraam/issues/9)) follow #436 and #437.
 R7a's broader entry helpers and configurable shortcut presets remain separate.
 
 ## Deliberately later
@@ -269,30 +273,30 @@ These are valuable, but they are not allowed to displace the current plan:
 - General report snapshots beyond R18’s saved operational investment
   gains/statement documents, multi-user, and household features. Core
   reporting-currency conversion remains part of the existing report surface.
-- Geographic allocation [#514](https://github.com/sergeyfarin/rekenraam/issues/514),
-  constituent look-through [#513](https://github.com/sergeyfarin/rekenraam/issues/513)
-  and advisory rebalancing [#412](https://github.com/sergeyfarin/rekenraam/issues/412)
+- Geographic allocation [#29](https://github.com/Rekenraam/rekenraam/issues/29),
+  constituent look-through [#28](https://github.com/Rekenraam/rekenraam/issues/28)
+  and advisory rebalancing [#12](https://github.com/Rekenraam/rekenraam/issues/12)
   remain independent P3 extensions requiring accepted contracts. #411 delivers
   direct instrument targets and the named Investment pool independently, at
   the owner's request on 2026-11-06. Rebalancing depends on its target model;
   no trade execution is implied. Bounded allocation revision-history reads
-  remain a P3 follow-up in [#517](https://github.com/sergeyfarin/rekenraam/issues/517).
+  remain a P3 follow-up in [#30](https://github.com/Rekenraam/rekenraam/issues/30).
 - Large-investment-book returns measurement
-  [#413](https://github.com/sergeyfarin/rekenraam/issues/413), P3: measure the
+  [#13](https://github.com/Rekenraam/rekenraam/issues/13), P3: measure the
   live read (including `instruments=true`) and saved runs against the #405
   baseline. The current large-book harness seeds no investments; this is
   evidence work, not a gate for accepted R13 delivery.
-- Values you enter [#454](https://github.com/sergeyfarin/rekenraam/issues/454):
+- Values you enter [#23](https://github.com/Rekenraam/rekenraam/issues/23):
   house, vehicle and pension values with a per-account update interval, so
   net worth reports them as missing or out of date like prices. Storage is
   decided ([ADR 0021](adrs/0021-entered-asset-values.md): dated values beside
-  the ledger, never postings); ready in three slices. #437 and #453 do not
+  the ledger, never postings); ready in three slices. #437 and [#22](https://github.com/Rekenraam/rekenraam/issues/22) do not
   wait for it.
-- Savings goals [#536](https://github.com/sergeyfarin/rekenraam/issues/536):
+- Savings goals [#37](https://github.com/Rekenraam/rekenraam/issues/37):
   targets and progress over account balances, never postings. Needs an
   accepted plan and a product-requirements change before any slice.
 - Report filters taking less space above the figures
-  [#492](https://github.com/sergeyfarin/rekenraam/issues/492): a compact
+  [#26](https://github.com/Rekenraam/rekenraam/issues/26): a compact
   filter bar or a right-hand panel, chosen after a task check. Other
   side-panel candidates (import row review, budget totals) are listed under
   [side panels](design/home-and-navigation.md#side-panels).
@@ -305,10 +309,10 @@ These are valuable, but they are not allowed to displace the current plan:
 
 Finish the UI overhaul and prepare the v0.1 testing candidate on the shipped
 schema and dated-edit contracts (owner decision, 2026-11-20). Record examples
-encountered during the household dry run (#336). After testing, resume on
-[#611](https://github.com/sergeyfarin/rekenraam/issues/611) with the candidate
+encountered during the household dry run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). After testing, resume on
+[#58](https://github.com/Rekenraam/rekenraam/issues/58) with the candidate
 revision, any changed behavior, and what the household actually needed.
-#568 and #569 await that decision. The unchanged-link fix in #602, the UI
+[#43](https://github.com/Rekenraam/rekenraam/issues/43) and [#44](https://github.com/Rekenraam/rekenraam/issues/44) await that decision. The unchanged-link fix in [#54](https://github.com/Rekenraam/rekenraam/issues/54), the UI
 and the existing release gates can proceed independently. Keeping the model,
 changing a particular reader or editor, and a targeted storage change remain
 open outcomes. [Research, alternatives and June experiment](reviews/reference-history-after-v0.1-testing.md)
@@ -319,10 +323,10 @@ These follow-ups need verified provider semantics before automatic admission:
 
 | Adapter-only follow-up | Required evidence |
 |---|---|
-| [#136](https://github.com/sergeyfarin/rekenraam/issues/136), Trading 212 execution cancellations | Execution identity, cancellation/revision relationship and financial effects |
-| [#145](https://github.com/sergeyfarin/rekenraam/issues/145), Trading 212 splits | Ratio, effective date and entitlement payloads |
-| [#176](https://github.com/sergeyfarin/rekenraam/issues/176), provider short/cover rows | Explicit provider side semantics and representative payloads |
-| [#256](https://github.com/sergeyfarin/rekenraam/issues/256), Twelve Data splits | Unambiguous forward/reverse ratio and effective-date semantics |
+| [#3](https://github.com/Rekenraam/rekenraam/issues/3), Trading 212 execution cancellations | Execution identity, cancellation/revision relationship and financial effects |
+| [#4](https://github.com/Rekenraam/rekenraam/issues/4), Trading 212 splits | Ratio, effective date and entitlement payloads |
+| [#5](https://github.com/Rekenraam/rekenraam/issues/5), provider short/cover rows | Explicit provider side semantics and representative payloads |
+| [#6](https://github.com/Rekenraam/rekenraam/issues/6), Twelve Data splits | Unambiguous forward/reverse ratio and effective-date semantics |
 
 These gates apply to those mappings alone. Manual operations, file workflows,
 other adapters and existing reviewed suggestions retain their own acceptance.
@@ -336,8 +340,8 @@ and record either the parity gained or the deliberate gap retained.
 
 The [comparison's 2026-10-26 local status update](competitor-comparison.md)
 records the delivery boundaries at that review date. #411 now adds direct
-instrument targets independently; geographic exposure (#514), constituent
-look-through (#513), advisory rebalancing (#412), R6 import depth and R7a
+instrument targets independently; geographic exposure ([#29](https://github.com/Rekenraam/rekenraam/issues/29)), constituent
+look-through ([#28](https://github.com/Rekenraam/rekenraam/issues/28)), advisory rebalancing ([#12](https://github.com/Rekenraam/rekenraam/issues/12)), R6 import depth and R7a
 convenience remain deliberate gaps.
 The planned UI overhaul addresses Home discovery and navigation; those
 presentation gaps remain until it ships, without changing financial metric or
@@ -358,23 +362,23 @@ candidate needs fresh evidence for its actual baseline.
 
 ### Household preview
 
-- Install a signed candidate from the freeze commit on `main` or a later one
-  (#576). The household database must upgrade in place through `v0.1.0`.
+- Install a signed candidate from the freeze commit on `main` (`8c0768b6`) or
+  a later one. The household database must upgrade in place through `v0.1.0`.
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. During the dry run, review the languages you use and
-  record the findings under #102.
+  record the findings under [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 
 ### Before the v0.1.0 tag
 
 Accepted gate issues carry the
-[`v0.1.0` milestone](https://github.com/sergeyfarin/rekenraam/milestone/1).
+[`v0.1.0` milestone](https://github.com/Rekenraam/rekenraam/milestone/1).
 
 - Run the documented release preflight and record candidate/deployment identity.
 - Complete the actual owner household dry run, including import, entry,
-  reconciliation, reports, export, backup and tested restore (#336).
+  reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
 - Record an explicit list of investment limits and resolve the retained
-  image-advisory disposition (#337). The driver prerequisite (#356) closed on
+  image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)). The driver prerequisite (#356) closed on
   2026-11-11.
 - Confirm the release includes the household freeze and checksum pins for
   every later migration.
@@ -386,15 +390,15 @@ paths. Confirm complete-history secret-scan evidence and GitHub secret-scanning
 and push-protection settings for the candidate; a checkout alone cannot
 establish remote settings. The
 [dated deployment audit](reviews/deployment-audit-2026-10-18.md) supplies bounded
-historical evidence; actual settings/custody acceptance remains #336 and
-runtime-image disposition remains #337.
+historical evidence; actual settings/custody acceptance remains [#10](https://github.com/Rekenraam/rekenraam/issues/10) and
+runtime-image disposition remains [#11](https://github.com/Rekenraam/rekenraam/issues/11).
 
 ### Before public announcement or marketplace listings
 
-1. Complete native terminology sign-off (#102); see Current focus and the
+1. Complete native terminology sign-off ([#1](https://github.com/Rekenraam/rekenraam/issues/1)); see Current focus and the
    [review packet](reviews/localization-native-review-2026-10-13.md).
 2. Produce signed release artifacts with checksums and reproducibility notes
-   [#333](https://github.com/sergeyfarin/rekenraam/issues/333). The owner accepted
+   [#8](https://github.com/Rekenraam/rekenraam/issues/8). The owner accepted
    Sigstore keyless GitHub Actions OIDC/Cosign and initial Linux amd64/arm64
    targets on 2026-10-28 ([ADR 0020](adrs/0020-release-signing-and-platform-targets.md)).
    Complete the manual candidate workflow's native-platform, signature/tamper
@@ -404,15 +408,15 @@ runtime-image disposition remains #337.
    all migration checksums pinned.
    Future Wails/Windows packaging can add Authenticode before final checksums;
    no desktop implementation or Windows signing-provider choice is implied.
-   Proposed in #572 and not accepted: a public multi-architecture image
-   ([#577](https://github.com/sergeyfarin/rekenraam/issues/577)), published at
+   Proposed in [#45](https://github.com/Rekenraam/rekenraam/issues/45) and not accepted: a public multi-architecture image
+   ([#48](https://github.com/Rekenraam/rekenraam/issues/48)), published at
    the release cut, as the artifact marketplace listings consume.
-3. Prepare adoption assets [#335](https://github.com/sergeyfarin/rekenraam/issues/335):
+3. Prepare adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9):
    seeded demo, README screenshots and a short migration walkthrough, leading
    with exact decimals, append-only versions and trial balance for the
    plain-text-accounting audience.
 
-Deployment acceptance remains required (#336). An internet-exposed installation
+Deployment acceptance remains required ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). An internet-exposed installation
 requires HTTPS, retained secret-key configuration and actual owner MFA enrollment,
 plus the current operator/security checks in
 [deployment guidance](deployment-security.md). Trusted-device management and
@@ -425,12 +429,12 @@ Resolve these only when their related slice becomes current work:
 
 - The highest-priority mobile workflow, beyond the required responsive core.
 - Whether to run the one-OS desktop spike now that a stable Wails v3 exists
-  ([#583](https://github.com/sergeyfarin/rekenraam/issues/583), proposed
+  ([#50](https://github.com/Rekenraam/rekenraam/issues/50), proposed
   2026-11-14, after the `v0.1.0` tag). Native desktop apps stay out of scope
   until an ADR supersedes that requirement; see the
   [feasibility review](reviews/desktop-application-feasibility-2026-09-19.md).
 - Whether an optional read-only MCP server fits the product direction
-  ([#582](https://github.com/sergeyfarin/rekenraam/issues/582), proposed
+  ([#49](https://github.com/Rekenraam/rekenraam/issues/49), proposed
   2026-11-14).
 - Attachment storage, retention, access-control, backup and encryption model.
   A proposed resolution exists in [the receipts plan](plans/receipts-plan.md)

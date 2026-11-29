@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-10-29), owner decision on #454 (option A: dated values kept
+Accepted (2026-10-29), owner decision on [#23](https://github.com/Rekenraam/rekenraam/issues/23) (option A: dated values kept
 beside the ledger, not balance-adjustment postings). Applies ADR 0012's
 separation of canonical facts from valuation projections to assets that no
 provider prices, and ADR 0017's incomplete-data rules to their values.
@@ -99,10 +99,10 @@ Two storage models were considered:
 
 ## Implementation And Validation
 
-Delivery is tracked in #454 in three slices: estimates with roll-forward,
+Delivery is tracked in [#23](https://github.com/Rekenraam/rekenraam/issues/23) in three slices: estimates with roll-forward,
 update intervals, closure and coverage; then `assessed` values and the
 per-account basis choice; then depreciation schedules. Net worth, Home (#437)
-and the Review page (#453) read one shared valuation coverage.
+and the Review page ([#22](https://github.com/Rekenraam/rekenraam/issues/22)) read one shared valuation coverage.
 
 Backend tests derive net worth by hand for missing, out-of-date, revised, voided
 and rolled-forward values across a date range, including the boundary before the

@@ -44,7 +44,7 @@ queued expiry, committed admission versus revoke/recovery, security-event
 failure and expired native restores. They complement these real clients; the
 fixture cannot move a production clock or instrument SQLite's C internals.
 This evidence covers this private proxy topology, not actual owner hosting
-acceptance (#336) or every client's redirect configuration. The deliberate
+acceptance ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) or every client's redirect configuration. The deliberate
 curl `--location-trusted` negative control forwards to our controlled recipient
 and proves unsafe client configuration is observable; it is not a recommended
 client option.

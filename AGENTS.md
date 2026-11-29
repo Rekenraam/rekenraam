@@ -30,7 +30,7 @@ For current execution state, read these (governed by the sources above):
 
 If a change introduces a durable new rule, update the relevant document in the same change.
 
-Use GitHub `#numbers` for active work; do not allocate new local issue IDs.
+Use GitHub issues in the canonical repository `Rekenraam/rekenraam` for active work; do not allocate new local issue IDs. In repository files, link a canonical issue explicitly (`[#12](https://github.com/Rekenraam/rekenraam/issues/12)`): a bare `#nn` there is a reference to the private archive `sergeyfarin/rekenraam`, whose numbers overlap the canonical ones. `docs/conventions.md` → Work Tracking has the full rule.
 Follow `docs/conventions.md` → Work Tracking for issue readiness and closure.
 
 ## Task Modes

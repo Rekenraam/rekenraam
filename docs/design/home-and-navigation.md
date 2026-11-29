@@ -4,7 +4,7 @@ Owner-approved design direction, 2026-10-27, for the new Home page and the
 application shell around it. It records what was agreed after three mockup
 rounds; it does not set delivery order. Order lives in the
 [roadmap](../roadmap.md) and acceptance in GitHub issues under tracking
-#441 (listed in [Delivery slices](#delivery-slices)). The
+[#18](https://github.com/Rekenraam/rekenraam/issues/18) (listed in [Delivery slices](#delivery-slices)). The
 navigation decisions of 2026-10-29 (#435) are recorded in
 [Navigation beyond the header](#navigation-beyond-the-header); their options
 and reasoning are in the
@@ -61,7 +61,7 @@ Background and reasoning:
   out of date", "180 prices out of date", "3 values out of date". Missing
   outranks out of date; whatever does not lead joins "N more". A named item
   may wrap on a phone; "N more →" never splits. Recording entered values and
-  their intervals is #454.
+  their intervals is [#23](https://github.com/Rekenraam/rekenraam/issues/23).
 - Home names nothing that grows with the book: accounts, instruments and
   review items appear as counts, never as lists.
 - Customization never changes financial data.
@@ -248,7 +248,7 @@ involved; then
 the work, naming two kinds at most. What does not lead is one "N more" link to
 Review; price and rate attention units are not counted again behind a
 valuation lead. A failed attention refresh replaces the line even while
-earlier counts are cached, so an old "All clear" never outlives it. Values the owner enters join through #454.
+earlier counts are cached, so an old "All clear" never outlives it. Values the owner enters join through [#23](https://github.com/Rekenraam/rekenraam/issues/23).
 
 ### What belongs in the briefing
 
@@ -267,14 +267,14 @@ and search; not a section. One read (the attention read) feeds it, the
 header count and Home's line.
 
 - **Needs action:** drafts, import batches, missing or out-of-date prices,
-  rates and entered values (#454), dividend suggestions, failed backups, self-check or refresh runs. Each is one
+  rates and entered values ([#23](https://github.com/Rekenraam/rekenraam/issues/23)), dividend suggestions, failed backups, self-check or refresh runs. Each is one
   grouped line with a count and a link to the page that resolves it, never one
   line per instrument or row.
 - **Notes:** informational items that need no action now.
 - **Status:** the state of background work, whether or not anything is
   wrong: last backup and retention, ledger self-check, price and FX refresh,
   each online connection's last download, staged file imports, and entered
-  values once #454 lands. Each row links
+  values once [#23](https://github.com/Rekenraam/rekenraam/issues/23) lands. Each row links
   to where it is configured.
 - The page states when it was checked; a failed check says so with Retry and
   never shows "All clear".
@@ -302,7 +302,7 @@ external reference, notes), the transactions API `q` and `payee_id`
 parameters with matching Transactions URL filters, and MiniSearch-based
 payee matching in the frontend. #443 adds payee results and their Transactions
 links to the shared catalog. The prefilled payee action, last-used category
-and Everything result remain #439. The grouping foundation is delivered in
+and Everything result remain [#16](https://github.com/Rekenraam/rekenraam/issues/16). The grouping foundation is delivered in
 #457, and the Home placement and shared entry dialog in #477.
 
 Delivered in #477 (2026-10-31): Home renders the shared search with
@@ -380,8 +380,8 @@ Commands open an unsaved transaction editor or toggle browser presentation
 URL trigger is consumed so refresh does not reopen a dismissed working copy;
 existing Transactions filters stay in place.
 Payee actions/last-used category and the Everything transaction search result
-remain #439. Recent objects, pins, hierarchy/institution grouping and switching
-while preserving context remain #442. Those existing issues own the follow-up
+remain [#16](https://github.com/Rekenraam/rekenraam/issues/16). Recent objects, pins, hierarchy/institution grouping and switching
+while preserving context remain [#19](https://github.com/Rekenraam/rekenraam/issues/19). Those existing issues own the follow-up
 acceptance; this foundation does not claim their behavior.
 
 
@@ -406,7 +406,7 @@ Transactions and Spending by category. **Transfer** joined second with its
 transfer entry (#481, 2026-11-01: different posting days, cross-currency
 transfers with exact sent and received amounts, and a fee recorded on Bank
 fees rather than in the transfer), so phones show Add transaction, Transfer
-and Import file. The account-register tile (“Checking”) waits for pins (#442)
+and Import file. The account-register tile (“Checking”) waits for pins ([#19](https://github.com/Rekenraam/rekenraam/issues/19))
 or the layout document (#438), since nothing yet says which account it
 opens. ⋯ menus, *Add shortcut* and editing are #438. Phones show three tiles
 and a More disclosure listing the rest in order, so a tile moved past the
@@ -679,7 +679,7 @@ The account model permits a holding outside a brokerage container and does not e
 | Entry shell and routing: one *New transaction*, four stable tabs with labels and accents, shared entry context with basic preservation and preview invalidation, editable account | #506, delivered 2026-11-05 |
 | Investment mode: brokerage and holding contexts, Activity selector, settlement candidates | #507, delivered 2026-11-07 |
 | Activity-specific restoration across activities and accounts, full acceptance coverage | #508, delivered 2026-11-08 |
-| Move to account for posted transactions | #509 |
+| Move to account for posted transactions | [#27](https://github.com/Rekenraam/rekenraam/issues/27) |
 
 #491 tracked the first three slices and closed with #508. Move to account is its own issue.
 
@@ -869,7 +869,7 @@ beyond choosing and ordering rows (`HomeService`, `home_widgets.go`):
 |---|---|---|
 | Spending this month | Spending report, by category, 1st of the month to owner-local today, every account, default currency | Converted total (null rather than partial), exact per-currency totals, the report's first three rows in its order, category count |
 | Budgets | Budget month | Expense total in one currency (the default currency when it has an expense target, else the lowest that does) and the count of other currencies; three targeted categories, over budget first (most over first), then by share of target used, compared exactly. No target: *not set up* |
-| Accounts | Account balances at today, posted, taken from the briefing's fold (the same running balances, one pass over the ledger) | Open asset and liability accounts at top level (holdings and nested accounts roll into their parent), largest value in the default currency first; an account without a value ranks after those with one. A balance in one currency shows in that currency. Pins replace the ranking with #442 |
+| Accounts | Account balances at today, posted, taken from the briefing's fold (the same running balances, one pass over the ledger) | Open asset and liability accounts at top level (holdings and nested accounts roll into their parent), largest value in the default currency first; an account without a value ranks after those with one. A balance in one currency shows in that currency. Pins replace the ranking with [#19](https://github.com/Rekenraam/rekenraam/issues/19) |
 | Recurring | Recurring templates and the shared review counts | Active (enabled, unarchived) count, drafts and blocked (both shown, and either keeps the widget set up), three schedules by the next due date the Recurring page shows, each with its debit total per commodity |
 | Net worth trend (wide) | Net worth series, monthly, from the end of the month twelve months ago to today, folded in the same ledger read as the headlines | Points (null where incomplete; the last two are the headline's start and value) and the change from first to last, present only when both are. One snapshot with the briefing, so it fails with it |
 
@@ -902,7 +902,7 @@ Changes that select a new account scope or period refresh the composed read.
 |---|---|---|---|
 | Everyday | Cashflow | Cashflow report, 1st of the month to owner-local today, its default liquid-cash scope, one bucket, default currency | Money in, money out, transfers (net) and the operating net, each converted only when every posting it sums converts, else exact per currency; transfers that do not convert keep their exact amounts and the card says so (*partial*), never a silent zero |
 | Wealth & investments | Holdings | Holding accounts from the briefing's fold, valued with the accounts widget's rate table (net worth's valuation) | Open positions with a balance, the largest three by value with instrument and brokerage; an unpriced position has no value and ranks last. The summary's own `missing` and `stale` inputs, the prices and the rates behind foreign holdings, judged as the headline judges its own, make it *partial* or *stale* |
-| | Returns | The latest saved returns run, frozen | Time-weighted return (and annualized when the run has one) for the run's period, labelled *Saved run* with its save date; *Open* links `?run_id=` and Returns opens and focuses that run (its period alone would start a live read over another scope). No run is *not set up* with a link to calculate. Home never calculates a return; live figures are #440 |
+| | Returns | The latest saved returns run, frozen | Time-weighted return (and annualized when the run has one) for the run's period, labelled *Saved run* with its save date; *Open* links `?run_id=` and Returns opens and focuses that run (its period alone would start a live read over another scope). No run is *not set up* with a link to calculate. Home never calculates a return; live figures are [#17](https://github.com/Rekenraam/rekenraam/issues/17) |
 | | Allocation | The same saved run's allocation | By asset type, largest value first, weights as the run froze them; `known_only` is *partial* with the count of balances without a value |
 | | Dividend income | Income coverage summary (`SummaryOnly`) | Instruments with confirmed dividends; unassigned investment cash per currency is cash, never income, and leads as payments to assign |
 | Planning | Forecast | None (the recurring summary Home already has) | Labelled *Estimate*, names the 90-day horizon and the active schedules it projects, calculated when opened; no schedule is *not set up* |
@@ -1128,7 +1128,7 @@ archived too), so an Archived filter lists them flat, each linking to its
 register, including archived accounts folded into another row (a holding
 under a cash account). The status filter is kept in the URL (`?status=`), so
 Back from a register returns to the same list; the generic Ledger breadcrumb
-leads to the default view. Pins and the object switcher remain #442.
+leads to the default view. Pins and the object switcher remain [#19](https://github.com/Rekenraam/rekenraam/issues/19).
 
 `GET /api/v1/ledger/overview` and `GET /api/v1/ledger/accounts/{account_id}`
 compose metadata and financial summaries. The index follows the response's
@@ -1223,7 +1223,7 @@ editor that is already open, and otherwise open the
 Transactions editor).
 Register and category titles name the object, with the parent tab as the
 breadcrumb; the *Accounts › Brokerage* and category-tree trails and the
-switcher in the title slot remain #442.
+switcher in the title slot remain [#19](https://github.com/Rekenraam/rekenraam/issues/19).
 
 ### Side panels
 
@@ -1261,10 +1261,10 @@ ticking rows. Both are valid; each page chooses.
 
 **Candidates, deferred** (each needs its own case):
 - **Import batch review:** the selected row's details, its link or match
-  candidates (#485) and pairing (#487), and the rule that matched. This is
+  candidates (#485) and pairing ([#25](https://github.com/Rekenraam/rekenraam/issues/25)), and the rule that matched. This is
   the strongest candidate: the review table is wide, and row decisions need
   context.
-- **Report filters** (#492): a wide-screen filter panel, against a compact
+- **Report filters** ([#26](https://github.com/Rekenraam/rekenraam/issues/26)): a wide-screen filter panel, against a compact
   summary bar that expands in place. Decide with a task check on Spending,
   Cashflow and Net worth.
 - **Budgets:** the month's totals (left to assign, overspent) kept in view
@@ -1332,7 +1332,7 @@ on.
   prefilled from the page. A brokerage offers the Investment mode beside
   Withdrawal, Deposit and Transfer, so ordinary cash movements and fees stay
   in the same entry.
-- #442's grouping and pin limit follow review D11 (decided 2026-11-28, #449):
+- [#19](https://github.com/Rekenraam/rekenraam/issues/19)'s grouping and pin limit follow review D11 (decided 2026-11-28, #449):
   six pins for everyday accounts, brokerages in their own group, and account
   search by institution and country.
 
@@ -1366,7 +1366,7 @@ Sequencing belongs in the roadmap; acceptance in the issues.
 | Shell: header, section links and settings menu, tab row of real routes, route registry, hide amounts, shared search, attention read; retires the sidebar and the duplicate top bar | #436 (header, registry and tab routes #455; hide amounts #456; search #457; attention read #458; page header, widths and `?` help #459) |
 | Route paths of pages outside their section | #460 |
 | Home: briefing, command bar, shortcuts with the shared Add transaction dialog, default My Home and More to explore, composed Home read | #437 (read and briefing #476; command bar, shortcuts and entry #477; My Home widgets #478, delivered; More to explore #479, delivered) |
-| Review page: everything needing attention and background status | #453 |
+| Review page: everything needing attention and background status | [#22](https://github.com/Rekenraam/rekenraam/issues/22) |
 | Settings in five pages; Trash becomes Transactions › Deleted; ledger export moves to Reports › Export | #446 |
 | Import views: Files, Connections, Rules and profiles, Dividends | #447 |
 | Ledger overview: accounts by institution, Institutions view, brokerage as one account, *New transaction* in brokerage context | #448 |
@@ -1374,17 +1374,17 @@ Sequencing belongs in the roadmap; acceptance in the issues.
 | Payees page | #443 |
 | Tags view | #444 |
 | D11 targets and the count script | #449 |
-| Object switcher, pins and breadcrumbs | #442 |
+| Object switcher, pins and breadcrumbs | [#19](https://github.com/Rekenraam/rekenraam/issues/19) |
 | Personalization: layout migration and API, headline choices, Customize panel (also in Settings › Preferences), ⋯ actions with Undo, sizes and settings | #438 |
-| Search depth: payee actions with prefilled editor and last-used category, full-text transaction search | #439 |
-| Widget depth: lazy expanded returns, allocation and forecast charts; further widgets | #440 |
-| Density: compact and comfortable rows | #451 |
+| Search depth: payee actions with prefilled editor and last-used category, full-text transaction search | [#16](https://github.com/Rekenraam/rekenraam/issues/16) |
+| Widget depth: lazy expanded returns, allocation and forecast charts; further widgets | [#17](https://github.com/Rekenraam/rekenraam/issues/17) |
+| Density: compact and comfortable rows | [#20](https://github.com/Rekenraam/rekenraam/issues/20) |
 | Shell look: olive two-tint rows, joined section tab, green place markers, card contrast (delivered 2026-11-08) | #489 |
 | Search button with centred search dialog (delivered 2026-11-08) | #490 |
 | One transaction entry: shell and ordinary modes (#506, delivered), Investment mode (#507, delivered), preservation (#508, delivered) | #491, closed 2026-11-08 |
-| Move to account for posted transactions | #509 |
-| Report filters take less space above the figures (later: filter bar or side panel, after a task check) | #492 |
-| Two-key navigation shortcuts | #452 |
+| Move to account for posted transactions | [#27](https://github.com/Rekenraam/rekenraam/issues/27) |
+| Report filters take less space above the figures (later: filter bar or side panel, after a task check) | [#26](https://github.com/Rekenraam/rekenraam/issues/26) |
+| Two-key navigation shortcuts | [#21](https://github.com/Rekenraam/rekenraam/issues/21) |
 
 ## Considered and dropped
 
@@ -1427,8 +1427,8 @@ registry-driven tab badges, Home's status line (#476) and the bounded
 `/app/review` landing page. It refreshes every 30 seconds while visible, on
 focus, after successful typed-client writes and on explicit Retry. Home's
 briefing follows the [briefing contract](#briefing-contract-476); Review's Needs action / Notes / Status design, per-source
-last-run details and retention remain #453. Entered values join this read when
-#454 supplies the shared coverage; their absence is not a claim about asset
+last-run details and retention remain [#22](https://github.com/Rekenraam/rekenraam/issues/22). Entered values join this read when
+[#23](https://github.com/Rekenraam/rekenraam/issues/23) supplies the shared coverage; their absence is not a claim about asset
 valuation completeness. FX pair discovery includes nonzero posted currency
 balances on asset/liability accounts, including closed accounts, alongside
 account defaults and configured pairs (#464). The

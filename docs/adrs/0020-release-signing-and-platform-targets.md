@@ -3,7 +3,7 @@
 ## Status
 
 Accepted 2026-10-28 by the owner for
-[#333](https://github.com/sergeyfarin/rekenraam/issues/333).
+[#8](https://github.com/Rekenraam/rekenraam/issues/8).
 The owner moved the migration freeze to the first supported household
 installation ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)).
 
@@ -69,7 +69,7 @@ Use minimal job permissions, pin release signing tooling, keep OIDC out of
 ordinary build jobs and test real verification, including changed files and
 wrong signer identity. Signing establishes origin/integrity, not financial
 correctness or deployment acceptance. Hosted OIDC and native ARM evidence must
-be recorded before #333's candidate acceptance is complete; local key-pair
+be recorded before [#8](https://github.com/Rekenraam/rekenraam/issues/8)'s candidate acceptance is complete; local key-pair
 tests cannot substitute for them.
 
 ## References

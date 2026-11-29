@@ -11,7 +11,7 @@ Please do not report suspected vulnerabilities in public issues or discussions.
 
 Use GitHub's private vulnerability reporting for this repository:
 
-https://github.com/sergeyfarin/rekenraam/security/advisories/new
+https://github.com/Rekenraam/rekenraam/security/advisories/new
 
 Include a clear description of the issue, reproduction steps or proof of
 concept if available, affected versions or commits, and any impact you have
@@ -27,11 +27,10 @@ runs `govulncheck` for the Go backend in `.github/workflows/govulncheck.yml`.
 
 Repository administrators should also enable the strongest GitHub secret
 scanning and push-protection controls available for the repository before making
-the repository public. If the repository is user-owned and private, GitHub may
-not show a repository-level Secret Protection enablement button unless the
-account is covered by GitHub Advanced Security/Enterprise Managed Users; verify
-the controls again after the repository becomes public or move the repository
-under an organization with Secret Protection available.
+the repository public. The repository is owned by the `Rekenraam`
+organization. While it is private, GitHub may not offer repository-level
+Secret Protection unless the organization has GitHub Advanced Security;
+verify the controls again after the repository becomes public.
 
 Admin setup checklist:
 
@@ -40,8 +39,8 @@ Admin setup checklist:
 3. If "Secret Protection" is available, enable it for the repository.
 4. If repository-level push protection is available, enable it under the secret
    scanning or Secret Protection settings.
-5. If those controls are not available while the repo is private and
-   user-owned, note that GitHub runs secret scanning automatically for public
+5. If those controls are not available while the repository is private, note
+   that GitHub runs secret scanning automatically for public
    repositories and user push protection is enabled by default for pushes to
    public repositories; re-check these controls immediately after the repo is
    public.

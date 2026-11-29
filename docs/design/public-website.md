@@ -1,8 +1,8 @@
 # Public project website
 
 Owner-approved direction, 2026-10-28; related adoption work is
-[#335](https://github.com/sergeyfarin/rekenraam/issues/335). This is the
-website slice, not acceptance of #335's demo and migration walkthrough.
+[#9](https://github.com/Rekenraam/rekenraam/issues/9). This is the
+website slice, not acceptance of [#9](https://github.com/Rekenraam/rekenraam/issues/9)'s demo and migration walkthrough.
 
 ## Presentation and copy
 
@@ -51,7 +51,7 @@ and German catalogs stay in source. All website catalogs must match the English
 keys and placeholders and contain nonempty strings. All page copy, metadata,
 captions, alternative text, notices and controls come from these catalogs.
 Language selection uses ordinary links and works without JavaScript. Native
-review for the website and app catalogs remains with #102.
+review for the website and app catalogs remains with [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 
 Load all website assets from the site's own origin. Do not add analytics,
 tracking scripts, remote fonts, forms for financial data or app API calls.
@@ -62,7 +62,7 @@ Screenshots are English and explicitly labeled as fictional sample data.
 
 The site has no interactive app demo yet. A future demo must distinguish
 supported sample-book interactions from the real app and preserve the
-provider-independent/privacy requirements in #335. Preparing this website does
+provider-independent/privacy requirements in [#9](https://github.com/Rekenraam/rekenraam/issues/9). Preparing this website does
 not satisfy that issue or authorize a public launch.
 
 ## Hosting boundary

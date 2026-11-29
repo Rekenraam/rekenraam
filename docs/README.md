@@ -9,7 +9,7 @@ does a new document go?"** The current-state files and GitHub Issues answer
 | File | Answers | Update discipline |
 |---|---|---|
 | [roadmap.md](roadmap.md) | What are we building next, in what order, and what is the current focus? | The **only** place order lives. Update when scope, order or focus changes; remove focus items when they ship; governed by `product-requirements.md` |
-| [GitHub Issues](https://github.com/sergeyfarin/rekenraam/issues) | What does each ticket require, and is it open? | Acceptance, state, priority, discussion and PR links. Issues never restate the overall order |
+| [GitHub Issues](https://github.com/Rekenraam/rekenraam/issues) | What does each ticket require, and is it open? | Acceptance, state, priority, discussion and PR links. Issues never restate the overall order |
 | [backlog.md](backlog.md) | Which GitHub issue owns an old local code? | Historical aliases only; no new local IDs, status, priority or order |
 | [implemented.md](implemented.md) | What ships today, backend vs UI? | Reconcile with the codebase when a slice lands |
 
@@ -18,8 +18,13 @@ The boundary between them: **roadmap** holds order and current focus,
 historical aliases to issues, and **implemented** is the capability ledger.
 Feature plans and ADRs hold durable behavior and scope decisions; live delivery
 checklists belong to issues. Each fact has exactly one home; elsewhere, link to it.
-GitHub issue [#120](https://github.com/sergeyfarin/rekenraam/issues/120) was
-retired on 2026-10-09. Its older progress comments remain history; use this
+Issues are in the canonical `Rekenraam/rekenraam` repository since the
+2026-11-29 cutover. Closed issues and historical pull requests stay in the
+private `sergeyfarin/rekenraam` archive under their old numbers, and a bare
+`#nn` in a document is an archive number
+([Work Tracking](conventions.md#work-tracking)).
+The archive's retired index issue #120 (2026-10-09) holds older
+progress comments as history; use this
 map and the roadmap for current navigation. Post progress on the relevant
 feature issue and update the current-state documents in the same delivery
 or sequencing change.
@@ -59,12 +64,12 @@ Paper & pine design, factual copy, six-locale static build and separate
 publication boundary. [Website source](../website/README.md) documents local
 commands and synthetic screenshot capture; deployment instructions are in
 [Public website](developer-workflow.md#public-website). This is only part of
-the adoption work tracked by #335; the interactive demo and migration
+the adoption work tracked by [#9](https://github.com/Rekenraam/rekenraam/issues/9); the interactive demo and migration
 walkthrough remain separate.
 
 The [post-test reference-history review](reviews/reference-history-after-v0.1-testing.md)
 records the June experiment, the competing proposals, peer workflows and the
-household observations that will inform the decision on #611.
+household observations that will inform the decision on [#58](https://github.com/Rekenraam/rekenraam/issues/58).
 
 The [Home and navigation design](design/home-and-navigation.md) records the
 owner-approved Home page and light application shell (2026-10-27), with its
@@ -73,7 +78,7 @@ owner-approved Home page and light application shell (2026-10-27), with its
 [revised proposal](reviews/focus-first-ui-proposal-revision-2026-10-27.md)
 keep the reasoning. The
 [navigation and pages review](reviews/navigation-and-pages-options-2026-10-29.md)
-holds the options behind its navigation decisions (#435). Delivery is tracked in #441.
+holds the options behind its navigation decisions (#435). Delivery is tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18).
 The [shell look and task rail mockup](design/shell-look-mockup/README.md)
 shows the owner's 2026-11-01 revisions: olive two-tint header rows, a
 *Search Ctrl K* button and a right-hand task rail; the rail was withdrawn on
@@ -118,13 +123,13 @@ opportunities and the two separately delivered browser fixes #433/#434.
 [ADR 0021](adrs/0021-entered-asset-values.md) records the owner decision
 (2026-10-29) that house, vehicle and pension values are dated values beside the
 ledger rather than adjustment postings, with estimate and assessed (WOZ) bases,
-roll-forward, update intervals and depreciation schedules; #454 delivers it.
+roll-forward, update intervals and depreciation schedules; [#23](https://github.com/Rekenraam/rekenraam/issues/23) delivers it.
 
 [ADR 0020](adrs/0020-release-signing-and-platform-targets.md) records the owner
 decision for keyless release signing, initial Linux targets and the future
 Windows native-signing boundary. Candidate preparation and verification
-commands live in [Developer Workflow](developer-workflow.md#release-candidates-333);
-#333 owns remaining candidate/release acceptance.
+commands live in [Developer Workflow](developer-workflow.md#release-candidates);
+[#8](https://github.com/Rekenraam/rekenraam/issues/8) owns remaining candidate/release acceptance.
 
 [ADR 0018](adrs/0018-personal-access-token-boundary.md) and the
 [personal-access-token contract](plans/personal-access-tokens-plan.md) define
@@ -133,7 +138,7 @@ The [2026-10-20 delivery evidence](reviews/personal-access-tokens-delivery-2026-
 records its service/API/browser acceptance. The [independent audit](reviews/personal-access-token-audit-2026-10-20.md)
 completes #357 with queued-expiry finding #359 fixed and reproducible
 HTTPS/client/native-restore/browser evidence; adjacent expiry audit #360 and
-actual owner deployment #336 remain separate.
+actual owner deployment [#10](https://github.com/Rekenraam/rekenraam/issues/10) remain separate.
 
 [ADR 0017](adrs/0017-provider-independent-features-and-incomplete-data.md) defines
 provider-independent features, explicit incomplete attribution and manual repair.
@@ -175,10 +180,10 @@ Latest application-state reconciliation and audit proposal:
 It reconciles recent closures, maps all feature/design references and all app
 areas to twelve bounded audits, and distinguishes review completed from audit
 execution pending. The roadmap retains order and R13 readiness;
-[#260](https://github.com/sergeyfarin/rekenraam/issues/260) tracks audit execution.
+[#7](https://github.com/Rekenraam/rekenraam/issues/7) tracks audit execution.
 The [first identity/setup/privacy audit](reviews/setup-auth-privacy-audit-2026-10-17.md)
 is complete with fixes, including the #262 reauthentication budget. Subsequent
-area dispositions and remaining work live in the roadmap and #260. The
+area dispositions and remaining work live in the roadmap and [#7](https://github.com/Rekenraam/rekenraam/issues/7). The
 [prices/FX/durable-work audit](reviews/pricing-durable-work-audit-2026-10-18.md)
 records #274's real-worker recovery and browser evidence, corrected findings
 #314/#316, and the publication-gap finding #315. Its
@@ -272,7 +277,7 @@ It records findings at that date; use GitHub Issues for their current status.
 
 Provider evidence:
 [2026-10-13 Trading 212 split recheck and collection guide](reviews/trading212-split-evidence-2026-10-13.md)
-records the evidence still required by #145.
+records the evidence still required by [#4](https://github.com/Rekenraam/rekenraam/issues/4).
 
 Recent change and issue-closure audits:
 [2026-10-12 investment schema closure audit](reviews/investment-schema-closure-audit-2026-10-12.md),

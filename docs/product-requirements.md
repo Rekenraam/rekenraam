@@ -91,7 +91,7 @@ Owner decision (2026-10-15), governed by
 ## Entered Asset Values
 
 Owner decision (2026-10-29), governed by
-[ADR 0021](adrs/0021-entered-asset-values.md), with delivery tracked in #454:
+[ADR 0021](adrs/0021-entered-asset-values.md), with delivery tracked in [#23](https://github.com/Rekenraam/rekenraam/issues/23):
 
 - A house, vehicle, pension or other asset no provider prices gets dated values
   the owner enters, kept beside the ledger. The ledger records only real money
@@ -149,7 +149,7 @@ Already locked before domain work:
 
 These can wait until the related feature slice:
 
-- First non-English UI languages (target set decided 2026-08-19: Spanish, French, Dutch, German, Russian). Dutch and Russian ship in v0.1.0. The Spanish, French and German catalogs stay in source until complete (#579). Native terminology review remains #102.
+- First non-English UI languages (target set decided 2026-08-19: Spanish, French, Dutch, German, Russian). Dutch and Russian ship in v0.1.0. The Spanish, French and German catalogs stay in source until complete (#579). Native terminology review remains [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 - Attachment storage.
 - General report snapshots beyond the delivered R18 operational gains/statement documents.
 - Import formats beyond CSV.
@@ -174,7 +174,7 @@ These apply across all feature phases.
   part of the transfer: it is its own expense posting (Bank fees by default),
   charged on top by the account that paid it, on that account's day. Unlike
   an investment trade's charges, it never enters any basis. A multi-currency
-  provider keeps one account per currency (#486).
+  provider keeps one account per currency ([#24](https://github.com/Rekenraam/rekenraam/issues/24)).
 - Editing a transaction never changes a financial fact the owner did not
   change: amounts, days, accounts, currencies, memos and recorded choices
   survive any editor's read and save, and switching between editing modes.
@@ -520,7 +520,7 @@ Goal: add power-user workflows after the core ledger is stable.
   must be named explicitly as a short sale and represented as a short position;
   an ordinary negative holding must not silently acquire that meaning. Named
   short sale and cover entry, side-aware reads, dated replay and native
-  correction exist (#173–#175); verified provider import is #176.
+  correction exist (#173–#175); verified provider import is [#5](https://github.com/Rekenraam/rekenraam/issues/5).
 - Investment monetary coefficients cross the JSON API as canonical decimal
   strings, including requests, lot basis, proceeds, and gains. The current
   backend int64 range remains an admission limit; browser Number conversion
@@ -594,7 +594,7 @@ Goal: add power-user workflows after the core ledger is stable.
   records acceptance of this bounded delivery on 2026-10-26. Target allocation
   and drift [#411](https://github.com/sergeyfarin/rekenraam/issues/411) have their
   own accepted contract below. Advisory rebalancing
-  [#412](https://github.com/sergeyfarin/rekenraam/issues/412) remains a separate
+  [#12](https://github.com/Rekenraam/rekenraam/issues/12) remains a separate
   deferred extension requiring its own accepted contract; neither automatic
   trade execution nor tax optimization is implied.
 - Target allocation #411 uses an explicit shared Investment pool, including
@@ -609,8 +609,8 @@ Goal: add power-user workflows after the core ledger is stable.
   Cash balances net within that bucket, with the negative-account subtotal
   disclosed separately; security long/short rows stay separate. Returns keeps
   its own account selection and must disclose that a link to Allocation
-  switches to the saved investment pool. Geography #514 and constituent
-  look-through #513 remain independent features.
+  switches to the saved investment pool. Geography [#29](https://github.com/Rekenraam/rekenraam/issues/29) and constituent
+  look-through [#28](https://github.com/Rekenraam/rekenraam/issues/28) remain independent features.
 
 ### Later
 

@@ -137,7 +137,7 @@ but this is the second thing to check with a native speaker.
 
 ## CSV mapping and account security
 
-Draft terms for #102, subject to native review along with the ledger glossary.
+Draft terms for [#1](https://github.com/Rekenraam/rekenraam/issues/1), subject to native review along with the ledger glossary.
 CSV mapping assigns source columns to import fields; it does not change a
 statement or previously imported transactions. Debit/credit here name the
 bank file's columns, not a new ledger posting convention.
@@ -153,7 +153,7 @@ bank file's columns, not a new ledger posting convention.
 Recovery codes each work once; the setup key is the shared authenticator
 secret, not a recovery code. Keep that distinction in enrollment and sign-in.
 Review instructions and approval evidence belong in
-[the #102 review packet](reviews/localization-native-review-2026-10-13.md).
+the [review packet](reviews/localization-native-review-2026-10-13.md) for [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 
 ## Register
 
@@ -176,7 +176,7 @@ Personal-access-token management (#334) uses “Personal access tokens” / “T
 de acceso personal” / “Jetons d’accès personnels” / “Persoonlijke toegangstokens” /
 “Persönliche Zugriffstoken” / “Персональные токены доступа” in en/es/fr/nl/de/ru.
 Scope labels describe readable data; they do not imply write permission. These
-translations retain the existing native-review status (#102).
+translations retain the existing native-review status ([#1](https://github.com/Rekenraam/rekenraam/issues/1)).
 
 - **Russian brings a three-form plural rule** (1 / 2–4 / 5+) and Cyrillic. Any
   message that counts things needs checking against it rather than assuming the
