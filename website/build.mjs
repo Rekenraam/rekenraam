@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const directory = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(directory, '..');
 const languageNames = { en: 'English', nl: 'Nederlands', de: 'Deutsch', fr: 'Français', es: 'Español', ru: 'Русский' };
-const source = 'https://github.com/sergeyfarin/rekenraam';
+const source = 'https://github.com/Rekenraam/rekenraam';
 
 export function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);

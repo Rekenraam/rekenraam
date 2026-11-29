@@ -62,6 +62,12 @@ test('the website publishes and advertises only shipped app locales', async t =>
     const hosts = linkedHosts(html);
     for (const fontHost of fontHosts) assert.ok(!hosts.has(fontHost), `${locale}: loads ${fontHost}`);
     assert.ok(html.includes("script-src 'self'"));
+    // Every source, issue and document link names the canonical repository.
+    const repositoryLinks = [...html.matchAll(/href="(https:\/\/github\.com\/[^"]*)"/g)].map(match => new URL(match[1]));
+    assert.ok(repositoryLinks.length > 0, `${locale}: no repository links`);
+    for (const link of repositoryLinks) {
+      assert.ok(link.pathname === '/Rekenraam/rekenraam' || link.pathname.startsWith('/Rekenraam/rekenraam/'), `${locale}: ${link.href}`);
+    }
   }
   assert.ok((await readFile(join(result.outputDirectory, '404.html'), 'utf8')).includes('content="noindex"'));
   // Compare parsed <loc> entries exactly rather than substring-matching the XML.
@@ -76,9 +82,9 @@ test('the website publishes and advertises only shipped app locales', async t =>
 test('a project Pages base path keeps language links and assets under that path', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'rekenraam-site-base-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  await build({ outputDirectory: directory, basePath: '/rekenraam', origin: 'https://sergeyfarin.github.io' });
+  await build({ outputDirectory: directory, basePath: '/rekenraam', origin: 'https://rekenraam.github.io' });
   const html = await readFile(join(directory, 'nl/index.html'), 'utf8');
-  assert.ok(html.includes('href="https://sergeyfarin.github.io/rekenraam/nl/"'));
+  assert.ok(html.includes('href="https://rekenraam.github.io/rekenraam/nl/"'));
   for (const match of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
     assert.ok(match[1].startsWith('/rekenraam/'), `Unprefixed link: ${match[1]}`);
   }
