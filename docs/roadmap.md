@@ -88,10 +88,18 @@ below continue alongside it and do not block it.
    ([QPSG review](reviews/sqlite-qpsg-2026-11-11.md): production paths 39–55%
    faster, application race package 16–17% faster on one host). With QPSG, two
    uncached full gates on the six-CPU threshold host measured the application
-   package at 192.4 / 212.8 s, so the act threshold no longer fires; the
-   investigate median waits for six successful `main` CI runs (three of six
-   were recorded before the cutover, median 220.8 s; see
-   [ADR 0016](adrs/0016-native-backend-test-resources.md)). Release remains on hold; these gates do not block accepted
+   package at 192.4 / 212.8 s, so the act threshold no longer fires. On
+   2026-11-12 [ADR 0016](adrs/0016-native-backend-test-resources.md) recorded
+   three of the six successful `main` CI runs its investigate median needs
+   (median 220.8 s). The latest six successful archive `main` runs before the
+   cutover (2026-11-24 to 2026-11-26) have an `internal/app` median of
+   182.6 s, below the 210 s investigate line; ADR 0016 does not record them
+   yet. Since 2026-11-29, Backend Tests on `main` has timed out in
+   `internal/app` on every completed run: the archive's last run and both
+   attempts that ran of the canonical repository's first run (its first
+   attempt was cancelled at start). That breach is tracked
+   separately in [#94](https://github.com/Rekenraam/rekenraam/issues/94).
+   Release remains on hold; these gates do not block accepted
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.
 
