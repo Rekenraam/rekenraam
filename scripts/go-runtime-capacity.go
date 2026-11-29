@@ -1,10 +1,14 @@
 //go:build ignore
 
-// Prints the CPU capacity Go test binaries see, once per backend gate (#94).
-// scripts/test-backend.sh runs it with the toolchain that compiles the tests,
-// in the same environment, so the reported GOMAXPROCS is the one the test
-// processes get: GOMAXPROCS from the environment when set, otherwise Go's own
-// choice from the CPU affinity mask and any cgroup CPU limit.
+// Prints the CPU capacity Go test binaries see, once per backend gate
+// (https://github.com/Rekenraam/rekenraam/issues/94).
+// scripts/test-backend.sh runs it from backend/ with the same go launcher and
+// environment as the tests, so the reported GOMAXPROCS is the one the test
+// processes start with: GOMAXPROCS from the environment when set, otherwise
+// Go's default from the CPU affinity mask and any cgroup CPU quota. The line
+// is a snapshot of that setting, not of the quota itself: Go rounds a quota up
+// and counts it as at least two (runtime adjustCgroupGOMAXPROCS), so a one-CPU
+// and a two-CPU quota both print gomaxprocs=2 on a wider affinity mask.
 package main
 
 import (
