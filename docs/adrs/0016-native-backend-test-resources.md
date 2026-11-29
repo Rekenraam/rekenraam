@@ -254,10 +254,14 @@ seconds than the green ones, on the same `ubuntu-26.04` image. Those ratios fit
 a runner that went from four vCPUs to two. GitHub's standard Linux runner has
 four vCPUs for public repositories and two for private ones. Both repositories
 are private now; when the archive's visibility changed relative to its last
-run is not recorded here. No run before this change logged its core count, so
-that cause is not yet confirmed. From this change on, the wrapper prints a
-`Go runtime capacity:` line on every run (see *Go caches and measurements* in
-`docs/developer-workflow.md`).
+run is not recorded here. No earlier run logged its core count. From this
+change on, the wrapper prints a `Go runtime capacity:` line on every run (see
+*Go caches and measurements* in `docs/developer-workflow.md`). Its first hosted
+run ([PR #95](https://github.com/Rekenraam/rekenraam/pull/95), run
+46291402981) reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core
+Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
+Its Backend Tests timed out in `internal/app` at 300.1 s (race-tests 346.00 s
+wall, 392.07 s user, 154.24 s sys: 1.58 CPU-seconds per wall-second).
 
 At 1.46–1.8 CPU-seconds per wall-second, four of the six 2026-11-29 hosted
 runs timed out in `internal/app`. Both
