@@ -693,10 +693,12 @@ verifies its signature, expected identity, file hashes and tamper controls.
 No ordinary build job gets an OIDC grant.
 
 After the workflow has been committed and pushed, an operator can request a
-candidate explicitly:
+candidate explicitly. Name the repository in every release command: a checkout
+whose remote still points at the archive would otherwise dispatch or download
+the archive's workflow:
 
 ```sh
-gh workflow run release-candidate.yml --ref main -f version=v0.1.0-rc.1
+gh workflow run release-candidate.yml --repo Rekenraam/rekenraam --ref main -f version=v0.1.0-rc.1
 ```
 
 Download only the final `signed-release-candidate` Actions artifact; the
@@ -714,7 +716,7 @@ Install the pinned Cosign 3.1.4 from its
 Verify before extracting or running a downloaded executable:
 
 ```sh
-gh run download RUN_ID -n signed-release-candidate -D /tmp/rekenraam-candidate
+gh run download RUN_ID --repo Rekenraam/rekenraam -n signed-release-candidate -D /tmp/rekenraam-candidate
 ./scripts/verify-release.sh /tmp/rekenraam-candidate \
   https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
 ```
@@ -1200,7 +1202,9 @@ How old and new numbers appear in repository files is in
 Bare issue or PR numbers and repository-wide commands target the canonical
 repository. An explicit PR URL identifies the repository for that review.
 For a bare number, use the configured `upstream` remote when present.
-Otherwise inspect `origin` and use its GitHub parent if it is a fork:
+Otherwise inspect `origin` and use its GitHub parent if it is a fork. The
+result must be exactly `Rekenraam/rekenraam`: any other repository, including
+the archive under a later name, stops the recipe.
 
 ```sh
 repo=$(
@@ -1213,8 +1217,8 @@ repo=$(
       .parent | select(.owner.login and .name) | "\(.owner.login)/\(.name)"
       else .nameWithOwner end' <<< "$repository") || exit 1
   fi
-  if [ "${resolved_repo,,}" = sergeyfarin/rekenraam ]; then
-    echo "remote resolves to the archive; repoint it to Rekenraam/rekenraam" >&2
+  if [ "$resolved_repo" != Rekenraam/rekenraam ]; then
+    echo "remote resolves to ${resolved_repo:-nothing}, not Rekenraam/rekenraam; repoint it" >&2
     exit 1
   fi
   printf '%s\n' "${resolved_repo:?resolve repo first}"
@@ -1330,7 +1334,7 @@ Workflow conventions:
   each pull request update (GitHub's `refs/pull/N/merge` merge context) and
   each `workflow_dispatch`. A push to any other branch runs nothing on its own;
   open a pull request, or dispatch it with
-  `gh workflow run ci.yml --ref <branch>` to validate a branch without one. A
+  `gh workflow run ci.yml --repo Rekenraam/rekenraam --ref <branch>` to validate a branch without one. A
   newer run cancels only an in-flight run of the same event and ref, so a main
   push never cancels a dispatch and pull requests never cancel each other.
   There are no path filters or job-level `if:` conditions, so the checks

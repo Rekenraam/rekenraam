@@ -166,6 +166,15 @@ class ReleaseArtifacts(unittest.TestCase):
             stated = set(re.findall(r"https://github\.com/[^/\s`]+/[^/\s`]+/\.github/workflows/release-candidate\.yml@[^\s`,]+", text))
             self.assertEqual(stated, {identity}, document)
 
+    def test_release_commands_name_the_canonical_repository(self):
+        # A checkout whose remote still points at the archive must not
+        # dispatch or download the archive's release workflow.
+        text = (release.ROOT / "docs/developer-workflow.md").read_text()
+        commands = re.findall(r"^gh (?:workflow run release-candidate\.yml|run download)\b.*$", text, re.M)
+        self.assertGreaterEqual(len(commands), 2)
+        for command in commands:
+            self.assertIn(" --repo Rekenraam/rekenraam ", f"{command} ", command)
+
 
 if __name__ == "__main__":
     unittest.main()
