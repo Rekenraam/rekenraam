@@ -716,7 +716,7 @@ Verify before extracting or running a downloaded executable:
 ```sh
 gh run download RUN_ID -n signed-release-candidate -D /tmp/rekenraam-candidate
 ./scripts/verify-release.sh /tmp/rekenraam-candidate \
-  https://github.com/sergeyfarin/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
+  https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
 ```
 
 The expected identity above is the verifier's trust policy; do not substitute
@@ -727,7 +727,7 @@ wrong-identity/manifest/archive controls, run:
 
 ```sh
 ./scripts/test-release-signature.sh /tmp/rekenraam-candidate \
-  https://github.com/sergeyfarin/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
+  https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main
 ```
 
 Local packaging requires a clean committed checkout and the Linux native

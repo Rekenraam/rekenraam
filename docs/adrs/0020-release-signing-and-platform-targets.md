@@ -37,9 +37,14 @@ separate deployment, household and advisory gates.
    Runner labels are not immutable toolchain pins; retain exact build inputs
    and the limits of same-environment evidence.
 4. Prepare candidates through a manual, candidate-only workflow on `main` in
-   `sergeyfarin/rekenraam`. Its identity is
-   `https://github.com/sergeyfarin/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main`,
-   issued by `https://token.actions.githubusercontent.com`. It accepts only
+   `Rekenraam/rekenraam`. Its identity is
+   `https://github.com/Rekenraam/rekenraam/.github/workflows/release-candidate.yml@refs/heads/main`,
+   issued by `https://token.actions.githubusercontent.com`. Cosign compares
+   the identity exactly, so it uses GitHub's canonical `Rekenraam/rekenraam`
+   casing. (Amended 2026-11-29 at the repository cutover: the canonical
+   repository moved from `sergeyfarin/rekenraam`, which remains a private
+   archive. A candidate signed there carries that repository's identity and
+   verifies only against it; it is not evidence for this identity.) It accepts only
    `vMAJOR.MINOR.PATCH-rc.N` labels, uploads Actions artifacts and has no
    contents-write permission. It never creates a Git tag or GitHub release.
    Candidate labels identify builds, not installed product releases.

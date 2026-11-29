@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 import unittest
@@ -145,9 +146,25 @@ class ReleaseArtifacts(unittest.TestCase):
         self.assertNotIn("git push", workflow)
         self.assertNotIn("id-token: write", workflow.split("  sign:\n")[0])
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
-        self.assertIn("github.repository == 'sergeyfarin/rekenraam'", workflow)
+        self.assertIn("github.repository == 'Rekenraam/rekenraam'", workflow)
         self.assertIn("ubuntu-24.04-arm", workflow)
         self.assertIn("needs: build", workflow)
+
+    def test_signing_identity_names_the_guarded_repository(self):
+        # Actions compares github.repository case-insensitively, but Cosign
+        # matches the certificate identity exactly, so the expected identity
+        # must use GitHub's canonical owner/name casing everywhere it is stated.
+        identity = ("https://github.com/Rekenraam/rekenraam/"
+                    ".github/workflows/release-candidate.yml@refs/heads/main")
+        workflow = (release.ROOT / ".github/workflows/release-candidate.yml").read_text()
+        sign_job = workflow.split("  sign:\n")[1]
+        self.assertIn(f"./scripts/test-release-signature.sh dist/candidate \\\n            {identity}\n", sign_job)
+        for document in ("docs/developer-workflow.md",
+                         "docs/adrs/0020-release-signing-and-platform-targets.md"):
+            text = (release.ROOT / document).read_text()
+            self.assertIn(identity, text, document)
+            stated = set(re.findall(r"https://github\.com/[^/\s`]+/[^/\s`]+/\.github/workflows/release-candidate\.yml@[^\s`,]+", text))
+            self.assertEqual(stated, {identity}, document)
 
 
 if __name__ == "__main__":
