@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -342,9 +343,7 @@ func effectiveHomeLayout(layout, defaults HomeLayout, accounts []HomeLayoutAccou
 	layout.Widgets = widgets
 
 	options := make(map[string]HomeWidgetOptions)
-	for widget, option := range defaults.WidgetOptions {
-		options[widget] = option
-	}
+	maps.Copy(options, defaults.WidgetOptions)
 	for widget, option := range layout.WidgetOptions {
 		if validHomeWidgetOptions(widget, option) {
 			if !available(option.AccountIDs) {
