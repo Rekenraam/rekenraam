@@ -193,6 +193,8 @@ func (s *AttentionService) Read(ctx context.Context, ownerUserID int64) Attentio
 				// Prices calls a price beyond the reports' valuation window
 				// out of date, but valuation cannot use it: it blocks the
 				// totals it feeds, so here it is missing, as Home says.
+				// Inside the window Prices has already asked the report's
+				// rate table, so a stale pair here is one valuation uses.
 				if coverage.Status == "missing" || coverage.AgeDays == nil || *coverage.AgeDays > workspace.ValuationWindowDays {
 					missing++
 					source.MissingCode = codes[pair[0]]

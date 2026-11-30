@@ -212,10 +212,17 @@ func (s *PricingService) missingChainedRateLegs(ctx context.Context, baseID int6
 // record conflicting splits on. Each quote currency's pairs are judged by the
 // report's own rate table (RateTable.DirectGap), not a second copy of its
 // rules, so Prices lists every input Home and the reports call missing.
+// A pair out of date by the owner's policy but inside the reports' window is
+// judged too: valuation would use it, unless the rate table refuses it, and
+// Review says an out-of-date price is used at its last value
+// (Rekenraam/rekenraam#22 review). Beyond the window a pair stays stale here.
 func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, coverage []PricingCoverage, kinds map[int64]string, asOf string, boundary db.ObservationBoundary) error {
+	judged := func(item PricingCoverage) bool {
+		return item.Status == "usable" || (item.Status == "stale" && item.AgeDays != nil && *item.AgeDays <= DefaultRateStalenessDays)
+	}
 	byQuote := map[int64][]int64{}
 	for _, item := range coverage {
-		if item.Status == "usable" && kinds[item.QuoteCommodityID] == "currency" {
+		if judged(item) && kinds[item.QuoteCommodityID] == "currency" {
 			byQuote[item.QuoteCommodityID] = append(byQuote[item.QuoteCommodityID], item.BaseCommodityID)
 		}
 	}
@@ -230,7 +237,7 @@ func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, coverage 
 	for index := range coverage {
 		item := &coverage[index]
 		table := tables[item.QuoteCommodityID]
-		if item.Status != "usable" || table == nil {
+		if !judged(*item) || table == nil {
 			continue
 		}
 		if gap, failed := table.DirectGap(item.BaseCommodityID, asOf); failed {

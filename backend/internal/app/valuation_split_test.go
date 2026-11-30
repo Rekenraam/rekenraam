@@ -178,6 +178,16 @@ func TestPricingCoverageRefusesARecentQuoteAcrossConflictingSplits(t *testing.T)
 	require.Equal(t, RateMissingConflictingSplits, across.Reason)
 	require.NotNil(t, across.Observation, "the quote stays visible with why it cannot be used")
 
+	// Out of date by the policy yet inside the reports' window, valuation
+	// still refuses it: Review must not say it is used at its last value
+	// (Rekenraam/rekenraam#22 review).
+	outOfDate := stock("2026-02-05")
+	require.NotNil(t, outOfDate.AgeDays)
+	require.Greater(t, *outOfDate.AgeDays, DefaultPricingStalenessDays)
+	require.LessOrEqual(t, *outOfDate.AgeDays, DefaultRateStalenessDays)
+	require.Equal(t, "missing", outOfDate.Status)
+	require.Equal(t, RateMissingConflictingSplits, outOfDate.Reason)
+
 	f.price(t, "2026-02-04", 5000)
 	require.Equal(t, "usable", stock("2026-02-04").Status, "a quote after the split day is unaffected")
 }
