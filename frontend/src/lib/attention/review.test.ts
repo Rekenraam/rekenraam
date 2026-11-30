@@ -114,7 +114,9 @@ describe('Review status', () => {
     const connection = rows.find(row => row.key === 'connection-3')!;
     expect(connection.running).toBe(true);
     expect(connection.lines.map(line => line.text)).toEqual(['Running now']);
-    expect(refreshAllTargets(data.status)).toEqual([{ kind: 'refresh' }, { kind: 'connection', id: 3 }]);
+    // Every provider is asked itself: the general sweep stops at the first
+    // provider that serves a pair.
+    expect(refreshAllTargets(data.status)).toEqual([{ kind: 'refresh' }, { kind: 'source', id: 7, fxRates: false }, { kind: 'connection', id: 3 }]);
   });
 
   it('counts only file imports under File imports, never a staged broker download', () => {

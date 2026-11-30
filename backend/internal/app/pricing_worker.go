@@ -31,10 +31,14 @@ const maxFXCoverageAttempts = 8
 // takes the start from FXDemand instead.
 const fxHoldingWakeupReason = "holding_entered"
 
+// SourceID keeps a refresh asked of one provider on that provider in its
+// queued backfill and every retry or continuation, never falling back
+// (Rekenraam/rekenraam#22 review). Zero is a general sweep.
 type fxCoverageWorkPayload struct {
 	Reason      string            `json:"reason"`
 	StartDate   string            `json:"start_date"`
 	CurrencyID  int64             `json:"currency_id,omitempty"`
+	SourceID    int64             `json:"source_id,omitempty"`
 	ThroughDate string            `json:"through_date,omitempty"`
 	Next        *fxCoverageCursor `json:"next,omitempty"`
 	Retry       *fxCoverageCursor `json:"retry,omitempty"`
@@ -162,7 +166,7 @@ func (s *PricingService) processFXCoverageWork(ctx context.Context, logger *slog
 }
 
 func validFXCoverageProgress(payload fxCoverageWorkPayload) bool {
-	if payload.Next != nil && payload.Retry != nil {
+	if (payload.Next != nil && payload.Retry != nil) || payload.SourceID < 0 {
 		return false
 	}
 	if payload.ThroughDate != "" {

@@ -27,7 +27,7 @@ func (s *PricingService) runFXCoverage(ctx context.Context, ownerUserID int64, p
 	if err != nil {
 		return PricingRefreshRun{}, nil, err
 	}
-	runSourceID, err := s.refreshRunSourceID(ctx, policy, 0)
+	runSourceID, err := s.refreshRunSourceID(ctx, policy, payload.SourceID)
 	if err != nil {
 		return PricingRefreshRun{}, nil, err
 	}
@@ -150,7 +150,7 @@ scan:
 			}
 			remaining-- // Failures and earlier-date responses also consume the budget.
 			counters.Total++
-			outcome, refreshErr := s.refreshFXTargetWithDemand(ctx, ownerUserID, target, policy, 0, date, startedAt, demand)
+			outcome, refreshErr := s.refreshFXTargetWithDemand(ctx, ownerUserID, target, policy, payload.SourceID, date, startedAt, demand)
 			if ctx.Err() != nil {
 				return fail(ctx.Err())
 			}
@@ -162,7 +162,7 @@ scan:
 				if payload.Retry != nil {
 					retryErr = refreshErr
 				} else {
-					encoded, err := json.Marshal(fxCoverageWorkPayload{Reason: "retry", Retry: &fxCoverageCursor{BaseID: target.Base.ID, QuoteID: target.Quote.ID, Date: date}})
+					encoded, err := json.Marshal(fxCoverageWorkPayload{Reason: "retry", SourceID: payload.SourceID, Retry: &fxCoverageCursor{BaseID: target.Base.ID, QuoteID: target.Quote.ID, Date: date}})
 					if err != nil {
 						return fail(err)
 					}

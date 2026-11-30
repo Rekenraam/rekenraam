@@ -224,14 +224,16 @@ export function statusRows(data: Attention, locale: string): StatusRow[] {
 }
 
 /**
- * Refresh all: price and rate refresh as a whole (which also queues every
- * source's prices), then each connection. One request per kind of work,
- * never one per source already covered.
+ * Refresh all: every row's own refresh, in row order. The general refresh
+ * tries one provider per pair and stops at the first that serves it, so it
+ * can leave a listed provider untouched; each provider is then asked
+ * explicitly, as its own row would ask it (Rekenraam/rekenraam#22 review).
  */
 export function refreshAllTargets(status: AttentionStatus): RefreshTarget[] {
   if (status.state !== 'ready') return [];
   const targets: RefreshTarget[] = [];
   if (status.refresh) targets.push({ kind: 'refresh' });
+  for (const source of status.market_sources) targets.push({ kind: 'source', id: source.id, fxRates: source.fx_rates });
   for (const connection of status.connections) targets.push({ kind: 'connection', id: connection.id });
   return targets;
 }
