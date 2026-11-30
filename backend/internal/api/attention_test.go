@@ -34,6 +34,21 @@ func TestAttentionAuthenticationEmptyReadPurityAndPartialFailure(t *testing.T) {
 	}
 	require.NoError(t, database.QueryRow(`SELECT count(*) FROM audit_events`).Scan(&after))
 	assert.Equal(t, before, after)
+	// A fresh book: notes and status read, with nothing run yet.
+	require.Len(t, result.Notes, 1)
+	assert.Equal(t, "reconciliation", result.Notes[0].ID)
+	assert.Equal(t, "ready", result.Notes[0].State)
+	require.NotNil(t, result.Notes[0].Count)
+	assert.Zero(t, *result.Notes[0].Count)
+	assert.Equal(t, "ready", result.Status.State)
+	assert.NotEmpty(t, result.Status.TimeZone)
+	require.NotNil(t, result.Status.Backups)
+	assert.Nil(t, result.Status.Backups.LastSuccessAt)
+	assert.True(t, result.Status.Backups.Enabled)
+	require.NotNil(t, result.Status.SelfCheck)
+	require.NotNil(t, result.Status.Refresh)
+	assert.Empty(t, result.Status.Connections)
+	assert.Contains(t, res.Body.String(), `"market_sources":[]`, "an empty list, never null")
 	// One failed source must leave healthy zeroes and an explicit null/error.
 	_, err := database.Exec(`DROP TABLE pricing_refresh_state`)
 	require.NoError(t, err)
@@ -51,6 +66,11 @@ func TestAttentionAuthenticationEmptyReadPurityAndPartialFailure(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, res.Body.String(), "no such table")
+	// The status section shares the dropped table and fails on its own.
+	assert.Equal(t, "error", result.Status.State)
+	assert.Equal(t, "INTERNAL_ERROR", result.Status.ErrorCode)
+	assert.Nil(t, result.Status.Backups)
+	assert.Equal(t, "ready", result.Notes[0].State)
 }
 
 func TestAttentionCountsBatchesOnceAndLatestRunRecovery(t *testing.T) {

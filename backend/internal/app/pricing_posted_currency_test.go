@@ -69,7 +69,7 @@ func TestPricingPostedCurrencyCoverageAgreesWithReportingAndAttention(t *testing
 		return result
 	}
 	attentionRates := func() int {
-		result := NewAttentionService(attentionTestReader{}, f.pricing).Read(ctx)
+		result := NewAttentionService(attentionTestReader{}, f.pricing, attentionTestReconciliation{}).Read(ctx, 1)
 		require.True(t, result.Complete)
 		for _, source := range result.Sources {
 			if source.ID == "rates" {

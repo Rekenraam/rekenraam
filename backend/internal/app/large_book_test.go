@@ -288,9 +288,11 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	settings := NewSettingsService(db.NewSettingsRepository(writer))
 	pricing := NewPricingService(db.NewPricingRepository(writer))
 	pricing.SetSettings(settings)
-	attention := NewAttentionService(db.NewAttentionRepository(writer), pricing)
+	transactions := NewTransactionService(db.NewTransactionRepository(writer), db.NewPayeeRepository(writer), db.NewAccountRepository(writer), db.NewCommodityRepository(writer))
+	transactions.SetPricingRepository(db.NewPricingRepository(writer))
+	attention := NewAttentionService(db.NewAttentionRepository(writer), pricing, transactions)
 	probe = startResourceProbe()
-	counts := attention.Read(context.Background())
+	counts := attention.Read(context.Background(), 1)
 	attentionUsage := probe.finish()
 	t.Logf("attention: wall=%s allocated=%dMiB peak-heap=%dMiB", attentionUsage.Wall.Round(time.Millisecond), attentionUsage.Allocated>>20, attentionUsage.PeakHeap>>20)
 	assert.True(t, counts.Complete, "%+v", counts.Sources)
@@ -312,8 +314,6 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	// Home loads with the shell. Both headlines come from one ledger read and
 	// one fold, not one per headline; each default widget is one canonical
 	// read (#478), never one per account, category or schedule.
-	transactions := NewTransactionService(db.NewTransactionRepository(writer), db.NewPayeeRepository(writer), db.NewAccountRepository(writer), db.NewCommodityRepository(writer))
-	transactions.SetPricingRepository(db.NewPricingRepository(writer))
 	homeService := NewHomeService(transactions, NewBudgetService(db.NewBudgetRepository(writer), settings),
 		NewRecurringService(db.NewRecurringRepository(writer), transactions, settings),
 		NewInvestmentService(db.NewInvestmentRepository(writer), nil, transactions, nil),

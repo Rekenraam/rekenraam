@@ -1024,6 +1024,18 @@ components:
       $ref: "./components/schemas/attention.yaml#/AttentionResponse"
     AttentionSource:
       $ref: "./components/schemas/attention.yaml#/AttentionSource"
+    AttentionNote:
+      $ref: "./components/schemas/attention.yaml#/AttentionNote"
+    AttentionRun:
+      $ref: "./components/schemas/attention.yaml#/AttentionRun"
+    AttentionBackupStatus:
+      $ref: "./components/schemas/attention.yaml#/AttentionBackupStatus"
+    AttentionMarketSourceStatus:
+      $ref: "./components/schemas/attention.yaml#/AttentionMarketSourceStatus"
+    AttentionConnectionStatus:
+      $ref: "./components/schemas/attention.yaml#/AttentionConnectionStatus"
+    AttentionStatus:
+      $ref: "./components/schemas/attention.yaml#/AttentionStatus"
     SearchCatalogItem:
       $ref: "./components/schemas/search.yaml#/SearchCatalogItem"
     SearchCatalogResponse:

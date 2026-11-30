@@ -41,6 +41,16 @@ func TestQuoteWorkerDurableDedupeRevisionHealthAndNoLedgerWrites(t *testing.T) {
 	require.NoError(t, f.database.QueryRow(`SELECT id FROM market_data_sources WHERE code='coingecko'`).Scan(&sourceID))
 	_, err := service.SaveSourceAssignment(ctx, PricingSourceAssignmentInput{OwnerUserID: 1, CommodityID: instrument.CommodityID, QuoteCommodityID: f.eurCommodityID, SourceID: sourceID, EffectiveFrom: "2020-01-01"})
 	require.NoError(t, err)
+	// Review refreshes one source (Rekenraam/rekenraam#22): another source queues nothing,
+	// a negative id is refused, and this source's id queues its pair.
+	count, err := service.QueueSourceQuoteRefresh(ctx, 1, sourceID+1000)
+	require.NoError(t, err)
+	assert.Zero(t, count)
+	_, err = service.QueueSourceQuoteRefresh(ctx, 1, -1)
+	assert.ErrorAs(t, err, &ValidationError{})
+	count, err = service.QueueSourceQuoteRefresh(ctx, 1, sourceID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
 	for range 2 {
 		count, err := service.QueueQuoteRefresh(ctx, 1)
 		require.NoError(t, err)

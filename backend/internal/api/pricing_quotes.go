@@ -16,12 +16,14 @@ func queueQuoteRefresh(logger *slog.Logger, auth *app.AuthService, pricing *app.
 		if !ok {
 			return
 		}
-		var body struct{}
+		var body struct {
+			SourceID int64 `json:"source_id"`
+		}
 		if err := decodeJSONBody(r, &body); err != nil {
 			writeDecodeError(w, err)
 			return
 		}
-		count, err := pricing.QueueQuoteRefresh(r.Context(), owner.ID)
+		count, err := pricing.QueueSourceQuoteRefresh(r.Context(), owner.ID, body.SourceID)
 		if err != nil {
 			writePricingServiceError(w, r, logger, "queue quote refresh", err)
 			return

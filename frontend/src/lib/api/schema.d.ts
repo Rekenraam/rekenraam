@@ -450,7 +450,7 @@ export interface paths {
         put?: never;
         /**
          * Queue assigned instrument quote refreshes
-         * @description Accepts durable work for active dated instrument/currency/provider assignments. Does not download synchronously. Exact active duplicates coalesce. Inspect refresh runs, source health and failed work for outcomes. The saved daily pricing schedule queues the same work.
+         * @description Accepts durable work for active dated instrument/currency/provider assignments. Does not download synchronously. Exact active duplicates coalesce. An optional source_id limits the work to that source's assignments. Inspect refresh runs, source health and failed work for outcomes. The saved daily pricing schedule queues the same work.
          */
         post: {
             parameters: {
@@ -463,7 +463,13 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description Queue only this source's assignments; omitted or 0 queues every source's.
+                         */
+                        source_id?: number;
+                    };
                 };
             };
             responses: {
@@ -5079,7 +5085,7 @@ export interface paths {
         };
         /**
          * Shared attention counts
-         * @description Composes current durable queues and owner-local pricing coverage without executing work or contacting providers. Sources are independent; a partial read returns 200 with per-source state/error_code and null unknown counts. total_known sums known action units, not distinct financial objects across sources. Never infer all-clear unless complete and total_known is zero. Session-only; no personal-access-token grant.
+         * @description Composes current durable queues and owner-local pricing coverage without executing work or contacting providers. Sources are independent; a partial read returns 200 with per-source state/error_code and null unknown counts. total_known sums known action units, not distinct financial objects across sources. Never infer all-clear unless complete and total_known is zero. Notes are informational and add nothing to total_known. Status reports background work (backups, self-check, price and rate refresh, provider sources, online connections) whether or not anything is wrong; a failed note or status read fails only itself. Session-only; no personal-access-token grant.
          */
         get: {
             parameters: {
@@ -30029,6 +30035,8 @@ export interface components {
             /** @description True for durable failures or any source read error. */
             has_failures: boolean;
             sources: components["schemas"]["AttentionSource"][];
+            notes: components["schemas"]["AttentionNote"][];
+            status: components["schemas"]["AttentionStatus"];
         };
         AttentionSource: {
             /** @enum {string} */
@@ -30048,8 +30056,83 @@ export interface components {
             failed: boolean;
             /** @description Import source only. Global Dividends view row count from its canonical queue membership. Those batches count once in imports, including historical repairs; never sum this row count into total_known. */
             dividend_review_count?: number | null;
+            /** @description Prices and rates only, when count is known. Pairs with no usable value; they block the totals they feed. */
+            missing_count?: number;
+            /** @description Prices and rates only, when count is known. Pairs valued from an out-of-date observation (the pricing policy's staleness); used at their last value. missing_count + stale_count = count. */
+            stale_count?: number;
+            /**
+             * Format: date
+             * @description Prices and rates only, present when stale_count > 0 and an observation date is known. The oldest out-of-date observation's valuation date.
+             */
+            oldest_stale_date?: string;
             /** @enum {string} */
             error_code?: "INTERNAL_ERROR";
+        };
+        /** @description Informational; needs no action now and adds nothing to total_known. A failed note never fails the counts. */
+        AttentionNote: {
+            /** @enum {string} */
+            id: "reconciliation";
+            /** @enum {string} */
+            state: "ready" | "error";
+            /** @description Accounts whose reconciliation is out of date under the book's reconciliation window; null when unknown. */
+            count: number | null;
+            /** @description Accounts with something to reconcile that were never reconciled; null when unknown. */
+            never_count: number | null;
+            out_of_date_after_days: number;
+            /**
+             * Format: date
+             * @description The oldest last statement date among out-of-date accounts.
+             */
+            oldest_date: string | null;
+            /** @enum {string} */
+            error_code?: "INTERNAL_ERROR";
+        };
+        AttentionRun: {
+            /** Format: date-time */
+            last_success_at: string | null;
+            /**
+             * Format: date-time
+             * @description Present only while a failure is newer than the last success (for a market source, while the refresh count calls it failing).
+             */
+            last_failure_at: string | null;
+            /** @description The latest run's own status; empty when nothing has run. */
+            latest_status: string;
+            running: boolean;
+        };
+        AttentionBackupStatus: components["schemas"]["AttentionRun"] & {
+            enabled: boolean;
+            retention_count: number;
+            retention_max_age_days: number | null;
+        };
+        AttentionMarketSourceStatus: components["schemas"]["AttentionRun"] & {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Refreshes instrument prices; POST /pricing/quotes/refresh with this source_id queues them. */
+            prices: boolean;
+            /** @description Refreshes exchange rates; POST /pricing/refresh/run with this source_id runs them and queues its prices. */
+            fx_rates: boolean;
+        };
+        AttentionConnectionStatus: components["schemas"]["AttentionRun"] & {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            source_kind: string;
+        };
+        /** @description The state of background work whether or not anything is wrong. Market sources are the active providers of prices or rates the book uses (its default, an open-ended assignment or any refresh history). A connection records only its latest attempt, so after a failure its last success is the start of its newest download that finished. A failed status read fails this section alone (state error, null rows), never the counts. */
+        AttentionStatus: {
+            /** @enum {string} */
+            state: "ready" | "error";
+            /** @enum {string} */
+            error_code?: "INTERNAL_ERROR";
+            /** @description The owner's IANA time zone, for showing times. */
+            time_zone: string;
+            backups: components["schemas"]["AttentionBackupStatus"] | null;
+            self_check: components["schemas"]["AttentionRun"] | null;
+            /** @description Price and rate refresh across every source. */
+            refresh: components["schemas"]["AttentionRun"] | null;
+            market_sources: components["schemas"]["AttentionMarketSourceStatus"][];
+            connections: components["schemas"]["AttentionConnectionStatus"][];
         };
         SearchCatalogItem: {
             /** @enum {string} */

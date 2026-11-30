@@ -1,0 +1,114 @@
+package db_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"rekenraam/backend/internal/db"
+	"rekenraam/backend/internal/testdb"
+)
+
+func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
+	t.Parallel()
+	database, _ := testdb.Open(t)
+	_, err := database.Exec(`INSERT INTO users(id,username,password_hash,is_owner,created_at,updated_at) VALUES(1,'owner','hash',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+ INSERT INTO books(id,code,name,owner_user_id,created_at,updated_at,updated_by_user_id) VALUES(1,'personal','Personal',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1);
+ INSERT INTO commodities(id,book_id,code,kind,is_builtin,created_at,created_by_user_id) VALUES
+ (10,1,'EUR','currency',1,'2026-01-01T00:00:00Z',1),(11,1,'USD','currency',1,'2026-01-01T00:00:00Z',1),(12,1,'GBP','currency',1,'2026-01-01T00:00:00Z',1);`)
+	require.NoError(t, err)
+	repository := db.NewAttentionRepository(database)
+	ctx := context.Background()
+
+	fresh, err := repository.Status(ctx, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "UTC", fresh.TimeZone, "an owner without preferences reads UTC")
+	assert.Nil(t, fresh.BackupPolicy)
+	assert.False(t, fresh.Backups.LastSuccessAt.Valid)
+	assert.Empty(t, fresh.Backups.LatestStatus)
+	assert.Empty(t, fresh.MarketSources, "seeded providers a book never used are not listed")
+	assert.Empty(t, fresh.Connections)
+
+	_, err = database.Exec(`INSERT INTO user_preferences(user_id,time_zone,created_at,created_by_user_id,updated_at,updated_by_user_id) VALUES(1,'Europe/Amsterdam','2026-01-01T00:00:00Z',1,'2026-01-01T00:00:00Z',1);
+ INSERT INTO backup_policies(book_id,enabled,retention_count,retention_max_age_days,created_at,updated_at) VALUES(1,1,7,30,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+ -- A failure before the last success is retired; one after it is shown.
+ INSERT INTO backup_runs(book_id,trigger,occurrence_key,status,target_path,finished_at,created_at,updated_at) VALUES
+ (1,'scheduled','a','failed','a','2026-02-01T03:15:00Z','2026-02-01T03:15:00Z','2026-02-01T03:15:00Z'),
+ (1,'scheduled','b','completed','b','2026-02-02T03:15:00Z','2026-02-02T03:15:00Z','2026-02-02T03:15:00Z');
+ INSERT INTO self_check_runs(book_id,trigger,status,warning_check_count,started_at,finished_at,created_at) VALUES
+ (1,'manual','warning',1,'2026-02-01T08:00:00Z','2026-02-01T08:01:00Z','2026-02-01T08:00:00Z');
+ INSERT INTO self_check_runs(book_id,trigger,status,started_at,finished_at,created_at) VALUES
+ (1,'manual','errored','2026-02-03T08:00:00Z','2026-02-03T08:00:30Z','2026-02-03T08:00:00Z');
+ -- ECB: its last run succeeded, but a pair's latest attempt there failed.
+ -- Frankfurter: a failed run then a newer success (recovered).
+ -- Yahoo: only an open-ended assignment, never run.
+ INSERT INTO market_data_ingest_runs(book_id,source_id,trigger,status,started_at,finished_at) VALUES
+ (1,2,'manual','succeeded','2026-02-04T16:00:00Z','2026-02-04T16:01:00Z'),
+ (1,3,'manual','failed','2026-02-04T09:00:00Z','2026-02-04T09:00:10Z'),
+ (1,3,'manual','succeeded','2026-02-05T09:00:00Z','2026-02-05T09:00:10Z');
+ INSERT INTO pricing_refresh_state(book_id,base_commodity_id,quote_commodity_id,source_id,last_attempt_at,last_error,updated_at) VALUES
+ (1,11,10,2,'2026-02-04T16:00:30Z','provider timeout','2026-02-04T16:00:30Z'),
+ (1,12,10,2,'2026-02-04T16:00:40Z',NULL,'2026-02-04T16:00:40Z');
+ INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,created_at,created_by_user_id) VALUES
+ (1,11,10,8,1,'active','2026-01-01','2026-01-01T00:00:00Z',1);
+ INSERT INTO import_connections(id,book_id,source_kind,display_name,secret_ciphertext,last_fetch_status,last_fetched_at,created_at,updated_at) VALUES
+ (21,1,'trading212','Failed broker','test-only','failed','2026-02-06T10:00:00Z','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z'),
+ (22,1,'trading212','Ready broker','test-only','ready','2026-02-06T11:00:00Z','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+ INSERT INTO import_batches(book_id,source_kind,status,source_meta_json,created_at,connection_id) VALUES
+ (1,'trading212','committed','{"fetch_status":"ready"}','2026-02-05T10:00:00Z',21),
+ (1,'trading212','previewing','{"fetch_status":"failed"}','2026-02-06T10:00:00Z',21);`)
+	require.NoError(t, err)
+
+	status, err := repository.Status(ctx, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "Europe/Amsterdam", status.TimeZone)
+	require.NotNil(t, status.BackupPolicy)
+	assert.Equal(t, 7, status.BackupPolicy.RetentionCount)
+	assert.Equal(t, int64(30), status.BackupPolicy.RetentionMaxAgeDays.Int64)
+	assert.Equal(t, "2026-02-02T03:15:00Z", status.Backups.LastSuccessAt.String)
+	assert.False(t, status.Backups.LastFailureAt.Valid, "an older failure is retired by a newer success")
+	assert.Equal(t, "completed", status.Backups.LatestStatus)
+
+	assert.Equal(t, "2026-02-01T08:01:00Z", status.SelfCheck.LastSuccessAt.String, "a warning run finished its checks")
+	assert.Equal(t, "2026-02-03T08:00:30Z", status.SelfCheck.LastFailureAt.String)
+
+	assert.Equal(t, "2026-02-05T09:00:10Z", status.Refresh.LastSuccessAt.String)
+	assert.False(t, status.Refresh.LastFailureAt.Valid)
+
+	require.Len(t, status.MarketSources, 3)
+	byCode := map[string]db.AttentionMarketSource{}
+	for _, source := range status.MarketSources {
+		byCode[source.Code] = source
+	}
+	ecb := byCode["ecb_euro_reference_rates"]
+	assert.Equal(t, "2026-02-04T16:01:00Z", ecb.State.LastSuccessAt.String)
+	assert.Equal(t, "2026-02-04T16:00:30Z", ecb.State.LastFailureAt.String, "a pair still failing there is a failure, as the refresh count says")
+	frankfurter := byCode["frankfurter"]
+	assert.Equal(t, "2026-02-05T09:00:10Z", frankfurter.State.LastSuccessAt.String)
+	assert.False(t, frankfurter.State.LastFailureAt.Valid, "a recovered source shows its success alone")
+	yahoo := byCode["yahoo_finance"]
+	assert.Equal(t, "yahoo_finance", yahoo.ProviderKey)
+	assert.False(t, yahoo.State.LastSuccessAt.Valid)
+	assert.Empty(t, yahoo.State.LatestStatus)
+
+	require.Len(t, status.Connections, 2)
+	failed, ready := status.Connections[0], status.Connections[1]
+	assert.Equal(t, "Failed broker", failed.Name)
+	assert.Equal(t, "2026-02-05T10:00:00Z", failed.State.LastSuccessAt.String, "the last download that finished")
+	assert.Equal(t, "2026-02-06T10:00:00Z", failed.State.LastFailureAt.String)
+	assert.Equal(t, "2026-02-06T11:00:00Z", ready.State.LastSuccessAt.String)
+	assert.False(t, ready.State.LastFailureAt.Valid)
+
+	_, err = database.Exec(`INSERT INTO market_data_ingest_runs(book_id,source_id,trigger,status,started_at) VALUES (1,3,'manual','running','2026-02-07T09:00:00Z');
+ UPDATE import_connections SET last_fetch_status='fetching' WHERE id=22;`)
+	require.NoError(t, err)
+	status, err = repository.Status(ctx, 1)
+	require.NoError(t, err)
+	assert.True(t, status.Refresh.Running)
+	for _, source := range status.MarketSources {
+		assert.Equal(t, source.Code == "frankfurter", source.State.Running, source.Code)
+	}
+	assert.True(t, status.Connections[1].State.Running)
+}

@@ -86,4 +86,8 @@ func TestQuoteRefreshAPIAcceptsWorkAndRequiresAuthCSRF(t *testing.T) {
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&accepted))
 	assert.Zero(t, accepted.QueuedCount)
 	doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/quotes/refresh", map[string]any{"unknown": true}, http.StatusBadRequest)
+	res = doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/quotes/refresh", map[string]any{"source_id": 8}, http.StatusAccepted)
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&accepted))
+	assert.Zero(t, accepted.QueuedCount)
+	doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/quotes/refresh", map[string]any{"source_id": -1}, http.StatusBadRequest)
 }

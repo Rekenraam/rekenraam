@@ -212,8 +212,17 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 
 // QueueQuoteRefresh accepts durable work and never downloads synchronously.
 func (s *PricingService) QueueQuoteRefresh(ctx context.Context, ownerID int64) (int, error) {
+	return s.QueueSourceQuoteRefresh(ctx, ownerID, 0)
+}
+
+// QueueSourceQuoteRefresh queues the quote refreshes one source is assigned,
+// or every source's when sourceID is zero (Review's per-source refresh, Rekenraam/rekenraam#22).
+func (s *PricingService) QueueSourceQuoteRefresh(ctx context.Context, ownerID int64, sourceID int64) (int, error) {
 	if ownerID <= 0 {
 		return 0, ValidationError{Message: "owner user is required"}
 	}
-	return s.enqueueQuoteRefresh(ctx, 0, "manual")
+	if sourceID < 0 {
+		return 0, ValidationError{Message: "source id is invalid"}
+	}
+	return s.enqueueQuoteRefresh(ctx, sourceID, "manual")
 }

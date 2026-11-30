@@ -807,3 +807,16 @@ func sourceAssignmentOperation(assignmentID int64) string {
 	}
 	return "pricing.source_assignment.create"
 }
+
+// ProviderCapabilities names what a source's registered provider can
+// refresh; an unregistered provider can refresh nothing.
+func (s *PricingService) ProviderCapabilities(providerKey string) marketdata.ProviderCapabilities {
+	if s.providerRegistry == nil {
+		return marketdata.ProviderCapabilities{}
+	}
+	provider, ok := s.providerRegistry.Provider(providerKey)
+	if !ok {
+		return marketdata.ProviderCapabilities{}
+	}
+	return provider.Capabilities()
+}
