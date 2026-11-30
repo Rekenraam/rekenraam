@@ -2333,5 +2333,186 @@
   "transactions_tags_archived_not_added": "Архивные метки не добавляются к новой транзакции.",
   "transactions_tags_archived_template_help": "Архивные метки остаются в этом шаблоне, но новые повторения блокируются, пока вы их не уберёте или не замените.",
   "transactions_posting_tags": "Метки строки",
-  "transactions_posting_tag_remove": "Убрать метку {name}"
+  "transactions_posting_tag_remove": "Убрать метку {name}",
+  "review_needs_action": "Требует действий",
+  "review_needs_action_empty": "Ничего не требует действий.",
+  "review_needs_action_checking": "Не все проверки завершены; могут появиться новые пункты.",
+  "review_notes": "Заметки",
+  "review_notes_empty": "Заметок нет.",
+  "review_status": "Состояние",
+  "review_status_error": "Не удалось прочитать состояние фоновых задач. Повторите проверку.",
+  "review_refresh_all": "Обновить всё",
+  "review_refresh": "Обновить",
+  "review_refresh_named": "Обновить: {name}",
+  "review_refreshing": "Обновление…",
+  "review_refresh_done": "Обновление запущено.",
+  "review_refresh_queued": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "В очереди {n} обновление цен.",
+        "countPlural=few": "В очереди {n} обновления цен.",
+        "countPlural=many": "В очереди {n} обновлений цен.",
+        "countPlural=*": "В очереди {n} обновления цен."
+      }
+    }
+  ],
+  "review_refresh_failed": "Не удалось обновить: {reason}",
+  "review_missing_blocks": "Итоги, которым они нужны, не показываются, пока их не добавят.",
+  "review_stale_used": "Используются по последнему значению; самое старое — от {date}.",
+  "review_stale_used_undated": "Используются по последнему значению.",
+  "review_note_reconciliation_out_of_date": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Сверка {n} счёта устарела",
+        "countPlural=few": "Сверка {n} счетов устарела",
+        "countPlural=many": "Сверка {n} счетов устарела",
+        "countPlural=*": "Сверка {n} счёта устарела"
+      }
+    }
+  ],
+  "review_note_reconciliation_window": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Последняя сверка — больше {n} дня назад.",
+        "countPlural=few": "Последняя сверка — больше {n} дней назад.",
+        "countPlural=many": "Последняя сверка — больше {n} дней назад.",
+        "countPlural=*": "Последняя сверка — больше {n} дня назад."
+      }
+    }
+  ],
+  "review_note_reconciliation_window_since": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Последняя сверка — больше {n} дня назад; самая старая выписка — от {date}.",
+        "countPlural=few": "Последняя сверка — больше {n} дней назад; самая старая выписка — от {date}.",
+        "countPlural=many": "Последняя сверка — больше {n} дней назад; самая старая выписка — от {date}.",
+        "countPlural=*": "Последняя сверка — больше {n} дня назад; самая старая выписка — от {date}."
+      }
+    }
+  ],
+  "review_note_reconciliation_never": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} счёт ни разу не сверялся",
+        "countPlural=few": "{n} счёта ни разу не сверялись",
+        "countPlural=many": "{n} счетов ни разу не сверялись",
+        "countPlural=*": "{n} счёта ни разу не сверялись"
+      }
+    }
+  ],
+  "review_note_reconciliation_error": "Давность сверок",
+  "review_status_running": "Выполняется",
+  "review_status_last_success": "Последний успех: {when}",
+  "review_status_last_failure": "Сбой: {when}",
+  "review_status_backups": "Резервные копии",
+  "review_status_backups_never": "Резервных копий пока нет.",
+  "review_status_backups_off": "Резервное копирование по расписанию выключено.",
+  "review_status_backups_retention": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Хранится {n} последняя копия.",
+        "countPlural=few": "Хранятся {n} последние копии.",
+        "countPlural=many": "Хранятся {n} последних копий.",
+        "countPlural=*": "Хранятся {n} последней копии."
+      }
+    }
+  ],
+  "review_status_backups_max_age": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Копии старше {n} дня удаляются.",
+        "countPlural=few": "Копии старше {n} дней удаляются.",
+        "countPlural=many": "Копии старше {n} дней удаляются.",
+        "countPlural=*": "Копии старше {n} дня удаляются."
+      }
+    }
+  ],
+  "review_status_self_check": "Самопроверка книги",
+  "review_status_self_check_never": "Ещё не запускалась.",
+  "review_status_refresh": "Обновление цен и курсов валют",
+  "review_status_refresh_never": "Обновлений ещё не было.",
+  "review_status_source_prices": "Цены",
+  "review_status_source_rates": "Курсы валют",
+  "review_status_source_both": "Цены и курсы валют",
+  "review_status_source_never": "Ещё не использовался для обновления.",
+  "review_status_sources_empty": "Онлайн-источник цен или курсов ещё не используется. Выберите его в разделе «Валюты» или у инструмента.",
+  "review_status_connection_never": "Ещё ничего не загружено.",
+  "review_status_connections_empty": "Онлайн-подключений пока нет. Подключите брокера в разделе «Импорт».",
+  "review_status_imports": "Импорт файлов",
+  "review_status_imports_none": "Ничего не подготовлено.",
+  "review_status_imports_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} пакет ждёт проверки.",
+        "countPlural=few": "{n} пакета ждут проверки.",
+        "countPlural=many": "{n} пакетов ждут проверки.",
+        "countPlural=*": "{n} пакета ждут проверки."
+      }
+    }
+  ]
 }

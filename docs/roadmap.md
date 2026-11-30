@@ -184,8 +184,9 @@ Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/i
 2. **Home (#437):** two-line briefing, central command bar, shortcut tiles led
    by Add transaction, compact default My Home and real-size More to explore
    widgets, backed by a composed Home read and a shared transaction-entry
-   dialog. Its status line links to the **Review page ([#22](https://github.com/Rekenraam/rekenraam/issues/22))**, which lists
-   everything needing attention and the status of background work. Split into
+   dialog. Its status line links to the **Review page** ([#22](https://github.com/Rekenraam/rekenraam/issues/22),
+   delivered 2026-11-30), which lists everything needing attention and the status of
+   background work. Split into
    #476 (composed read and briefing), #477 (command bar, shortcuts and entry
    dialog), #478 (My Home widgets) and #479 (More to explore), all delivered;
    #437 closed 2026-10-31. The Transfer tile and transfer entry (#481: same-
@@ -303,8 +304,8 @@ These are valuable, but they are not allowed to displace the current plan:
   house, vehicle and pension values with a per-account update interval, so
   net worth reports them as missing or out of date like prices. Storage is
   decided ([ADR 0021](adrs/0021-entered-asset-values.md): dated values beside
-  the ledger, never postings); ready in three slices. #437 and [#22](https://github.com/Rekenraam/rekenraam/issues/22) do not
-  wait for it.
+  the ledger, never postings); ready in three slices. #437 and [#22](https://github.com/Rekenraam/rekenraam/issues/22) (both delivered) did not
+  wait for it; its values join the Review page's lines when it lands.
 - Savings goals [#37](https://github.com/Rekenraam/rekenraam/issues/37):
   targets and progress over account balances, never postings. Needs an
   accepted plan and a product-requirements change before any slice.

@@ -5,6 +5,7 @@ import type { AttentionState } from '#lib/attention/model.ts';
 import { amountPrivacy } from '#lib/money/privacy.svelte.ts';
 import { homeLayout } from './home-fixture.ts';
 import { briefingHeadline, briefingStatus, headlineOptions, shownHeadlineID } from './briefing.ts';
+import { freshAttentionExtras } from '#lib/attention/attention-fixture.ts';
 
 const euro = (value: string) => ({ commodity_id: 1, quantity_value: value, quantity_scale: 2, normal_quantity_value: value });
 
@@ -39,7 +40,7 @@ function attention(sources: AttentionSource[], overrides: Partial<AttentionState
   const total = sources.reduce((sum, item) => sum + (item.count ?? 0), 0);
   return {
     isPending: false, isError: false, isFetching: false, refetch: () => {},
-    data: { checked_at: '2026-10-15T08:00:00Z', total_known: total, complete: sources.every(item => item.state === 'ready'), has_failures: sources.some(item => item.failed || item.state === 'error'), sources },
+    data: { checked_at: '2026-10-15T08:00:00Z', total_known: total, complete: sources.every(item => item.state === 'ready'), has_failures: sources.some(item => item.failed || item.state === 'error'), sources, ...freshAttentionExtras() },
     ...overrides
   };
 }
