@@ -306,4 +306,4 @@ decision. The wrapper/CI/default race gate is unchanged in this review.
   and synchronized plans. No schema, tax-profile or race-coverage change is
   included. No unrelated user changes were present or included.
 
-Preview implementation: [a25d2714](https://github.com/sergeyfarin/rekenraam/commit/a19b1344).
+Preview implementation: [a19b1344](https://github.com/sergeyfarin/rekenraam/commit/a19b1344).

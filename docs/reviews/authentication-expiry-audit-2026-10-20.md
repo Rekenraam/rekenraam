@@ -6,7 +6,7 @@
 This follows [#267's identity audit](identity-concurrency-audit-2026-10-17.md)
 and [#357's PAT audit](personal-access-token-audit-2026-10-20.md).
 
-The audit reproduced four bounded defects, repaired together in [ba3bc31e](https://github.com/sergeyfarin/rekenraam/commit/e7628dbdb0fdc61a1d1ee3f3ba8cfb9350959b93):
+The audit reproduced four bounded defects, repaired together in [e7628dbd](https://github.com/sergeyfarin/rekenraam/commit/e7628dbdb0fdc61a1d1ee3f3ba8cfb9350959b93):
 [#362](https://github.com/sergeyfarin/rekenraam/issues/362),
 [#363](https://github.com/sergeyfarin/rekenraam/issues/363),
 [#364](https://github.com/sergeyfarin/rekenraam/issues/364) and

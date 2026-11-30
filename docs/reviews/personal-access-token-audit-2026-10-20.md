@@ -6,9 +6,9 @@ browser-session/MFA/trusted-device paths. Actual owner deployment and household
 acceptance remain #336; this is not release sign-off.
 
 Baseline: `d550a668f8395729e8a8e7b90bbc55eab2876c58`.
-Fix: [`1d17d42a68acf4670840f43b24449a127243c61c`](https://github.com/sergeyfarin/rekenraam/commit/89951c9adfd1c18dc6b0a8ddf3ea5e6ba3551a9b).
+Fix: [`89951c9adfd1c18dc6b0a8ddf3ea5e6ba3551a9b`](https://github.com/sergeyfarin/rekenraam/commit/89951c9adfd1c18dc6b0a8ddf3ea5e6ba3551a9b).
 Final tested source and fixture:
-[`cf93a70ae760d08c8e8ac7ff9b0056ad4d39d91a`](https://github.com/sergeyfarin/rekenraam/commit/c709b913142067d1ee60ec0414470748bf592d7b),
+[`c709b913142067d1ee60ec0414470748bf592d7b`](https://github.com/sergeyfarin/rekenraam/commit/c709b913142067d1ee60ec0414470748bf592d7b),
 clean checkout. The evidence commit adds documentation only.
 
 ## Independent oracle and scope
@@ -121,7 +121,7 @@ on detached nodes. It keeps the 4.5:1 threshold, original axe diagnostics and
 production CSP. This fixes test instrumentation; it does not weaken policy or
 change the application's warning colours or financial behavior.
 
-Fix: [`02bc235f`](https://github.com/sergeyfarin/rekenraam/commit/06c29263beacf233e6c30029aeb4216a00df11d7). The fresh single-binary build, all five contrast controls,
+Fix: [`06c29263`](https://github.com/sergeyfarin/rekenraam/commit/06c29263beacf233e6c30029aeb4216a00df11d7). The fresh single-binary build, all five contrast controls,
 all eight real subview configurations and the shared browser smoke suite
 (363 cases) pass. The new controls also check style restoration.
 [Retained control/matrix evidence](evidence/pat-audit-2026-10-20/csp-followthrough.json)

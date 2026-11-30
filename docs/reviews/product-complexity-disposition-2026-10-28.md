@@ -149,7 +149,7 @@ observed hosted CI state.
 ## Publication — 2026-10-29
 
 At the owner's request, all five audit/fix commits were pushed to `origin/main`
-through [`90cd080f`](https://github.com/sergeyfarin/rekenraam/commit/11e8b626bc77976e0e45bbb481875e2fe0e4be1f).
+through [`11e8b626`](https://github.com/sergeyfarin/rekenraam/commit/11e8b626bc77976e0e45bbb481875e2fe0e4be1f).
 The remote `refs/heads/main` was verified at
 `90cd080f544b2ed2deb4ac0ed80331e1ec336a34`. This includes coverage/necessity
 outputs, both #433/#434 fixes and the final disposition; their commit/blob

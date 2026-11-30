@@ -257,16 +257,16 @@ are private now; when the archive's visibility changed relative to its last
 run is not recorded here. No earlier run logged its core count. From this
 change on, the wrapper prints a `Go runtime capacity:` line on every run (see
 *Go caches and measurements* in `docs/developer-workflow.md`). Its first hosted
-run ([PR #95](https://github.com/Rekenraam/rekenraam/pull/95), run
-46291402981) reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core
-Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
+run (PR 95 and its run 46291402981, in the repository as it was before the
+2026-11-30 history rewrite, now private as `Rekenraam/rekenraam-old`)
+reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
 Its Backend Tests timed out in `internal/app` at 300.1 s (race-tests 346.00 s
 wall, 392.07 s user, 154.24 s sys: 1.58 CPU-seconds per wall-second).
 
 At 1.46–1.8 CPU-seconds per wall-second, four of the six 2026-11-29 hosted
-runs timed out in `internal/app`. Both
-[PR #93](https://github.com/Rekenraam/rekenraam/pull/93) runs passed, at
-218.0 s and 270.2 s, so the bound is marginal rather than certain to fail. The
+runs timed out in `internal/app`. Both runs of the cutover PR 93 (same
+private pre-rewrite repository) passed, at 218.0 s and 270.2 s, so the bound
+is marginal rather than certain to fail. The
 deadline, `-p 2`, coverage, durability, cache and schema policies are
 unchanged.
 
