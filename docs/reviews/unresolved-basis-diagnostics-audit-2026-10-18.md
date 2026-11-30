@@ -16,7 +16,7 @@ record the behaviour as audited at the baseline.
 
 ## Baseline, scope and disposition
 
-Audited `cdfcc7c3b2cb6d26b80f435fd6b4bcd7f53c4573`, with an initially clean
+Audited `82ebbdf23b70ff89a4799b9e212d6ca784dd75ab`, with an initially clean
 tree, using isolated provider-free books and the existing investment fixtures,
 real application writers, complete self-check service and native SQLite
 backup/restore. The unchanged #266 register and actual authenticated HTTP

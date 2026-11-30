@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "issue": 381,
-  "published_source": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+  "published_source": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
   "date": "2026-10-22",
   "runs": {
     "ci": {
       "conclusion": "success",
       "createdAt": "2026-10-22T04:36:24Z",
       "databaseId": 39723309289,
-      "headSha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "headSha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "jobs": [
         {
           "completedAt": "2026-10-22T04:43:28Z",
@@ -492,7 +492,7 @@
     "codeql": {
       "conclusion": "success",
       "databaseId": 39723308030,
-      "headSha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "headSha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "status": "completed",
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39723308030"
     },
@@ -500,7 +500,7 @@
       "conclusion": "success",
       "createdAt": "2026-10-22T04:37:27Z",
       "databaseId": 39723407300,
-      "headSha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "headSha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "jobs": [
         {
           "completedAt": "2026-10-22T04:40:41Z",
@@ -1222,7 +1222,7 @@
   },
   "groups": {
     "app": {
-      "source": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "source": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "binary_sha256": "66978090a5f3d181b617aff068791721861a64b08848940989977b0262ad0cf8",
       "status": "passed",
       "start": "2026-10-22T04:37:32.613Z",
@@ -1247,7 +1247,7 @@
       "global_errors": 0
     },
     "audits": {
-      "source": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "source": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "binary_sha256": "94a327ccbaaada322c6d746ccbb8bac64e98d4627627be01b808c86a6839890a",
       "status": "passed",
       "start": "2026-10-22T04:37:26.281Z",
@@ -1272,7 +1272,7 @@
       "global_errors": 0
     },
     "release-preflight": {
-      "source": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30",
+      "source": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343",
       "binary_sha256": "04944b77bc76c55906b8aa9498226b9f4174a76d85b92a9e295464f86d608aeb",
       "status": "passed",
       "start": "2026-10-22T04:38:25.385Z",
@@ -8486,7 +8486,7 @@
         "repository_id": 1141445455,
         "head_repository_id": 1141445455,
         "head_branch": "main",
-        "head_sha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30"
+        "head_sha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343"
       }
     },
     {
@@ -8505,7 +8505,7 @@
         "repository_id": 1141445455,
         "head_repository_id": 1141445455,
         "head_branch": "main",
-        "head_sha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30"
+        "head_sha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343"
       }
     },
     {
@@ -8524,7 +8524,7 @@
         "repository_id": 1141445455,
         "head_repository_id": 1141445455,
         "head_branch": "main",
-        "head_sha": "b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30"
+        "head_sha": "231adc0c14bc8b7754c8b46a77a539a4ecb8f343"
       }
     }
   ],

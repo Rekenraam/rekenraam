@@ -867,7 +867,7 @@ func writeTrialBalanceCSV(out io.Writer, rowsByKey map[trialBalanceKey]*trialBal
 		//
 		//  - A figure that accumulated something keeps its own scale. Restating
 		//    figures at a common scale was tried in cashflow and reverted
-		//    (04a1d354): deepening costs a digit per decimal place against the
+		//    (2fce7492): deepening costs a digit per decimal place against the
 		//    38-digit ceiling, so the precision of one figure could push an
 		//    unrelated one past the limit.
 		//  - A figure that accumulated nothing takes the row's deepest scale.

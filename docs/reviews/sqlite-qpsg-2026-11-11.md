@@ -164,14 +164,14 @@ investigate method (b) needs; the pull-request runs do not count toward it:
 
 | Build | Commit | Run | `internal/app` |
 |---|---|---|---:|
-| 3.53.4 (main baseline) | `7d3d2059` | [42760293595](https://github.com/sergeyfarin/rekenraam/actions/runs/42760293595/job/129644138504) | 219.4 s |
-| 3.54.1 | `b6655526` | [42767669769](https://github.com/sergeyfarin/rekenraam/actions/runs/42767669769/job/129667989356) | 252.7 s |
-| 3.54.1 | `faeedf20` | [42876220590](https://github.com/sergeyfarin/rekenraam/actions/runs/42876220590/job/130040105987) | 253.2 s |
-| 3.54.1 + QPSG | `5e5cf679` | [42985705399](https://github.com/sergeyfarin/rekenraam/actions/runs/42985705399/job/130406232475) | **167.1 s** |
-| 3.54.1 + QPSG | `f95eabcb` | [42991474105](https://github.com/sergeyfarin/rekenraam/actions/runs/42991474105/job/130425311729) | **182.2 s** |
-| 3.54.1 + QPSG, first `main` run | `22c4f913` | [42995068138](https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504) | 216.6 s |
-| 3.54.1 + QPSG, second `main` run | `d1e7757a` | [43172981137](https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678) | 231.9 s |
-| 3.54.1 + QPSG, third `main` run | `ad3a2968` | [43175502690](https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028) | 220.8 s |
+| 3.53.4 (main baseline) | `63a7ba01` | [42760293595](https://github.com/sergeyfarin/rekenraam/actions/runs/42760293595/job/129644138504) | 219.4 s |
+| 3.54.1 | `29529ffb` | [42767669769](https://github.com/sergeyfarin/rekenraam/actions/runs/42767669769/job/129667989356) | 252.7 s |
+| 3.54.1 | `1eb92ee8` | [42876220590](https://github.com/sergeyfarin/rekenraam/actions/runs/42876220590/job/130040105987) | 253.2 s |
+| 3.54.1 + QPSG | `f686873e` | [42985705399](https://github.com/sergeyfarin/rekenraam/actions/runs/42985705399/job/130406232475) | **167.1 s** |
+| 3.54.1 + QPSG | `027b0e7b` | [42991474105](https://github.com/sergeyfarin/rekenraam/actions/runs/42991474105/job/130425311729) | **182.2 s** |
+| 3.54.1 + QPSG, first `main` run | `d20a8faa` | [42995068138](https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504) | 216.6 s |
+| 3.54.1 + QPSG, second `main` run | `1a14cea0` | [43172981137](https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678) | 231.9 s |
+| 3.54.1 + QPSG, third `main` run | `952790ee` | [43175502690](https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028) | 220.8 s |
 
 ADR 0016 measures its thresholds differently, so neither table is threshold
 evidence. Act needs two uncached `-p 2` full gates on the six-CPU threshold
@@ -183,7 +183,7 @@ the 2026-11-12 outcome.
 
 ## ADR 0016 threshold results (#560)
 
-Measured on 2026-11-12 at `ad3a2968` on the six-CPU threshold host: 6 vCPU AMD
+Measured on 2026-11-12 at `952790ee` on the six-CPU threshold host: 6 vCPU AMD
 EPYC 3251, 5.2 GiB RAM, Linux 7.0.0-43-generic, Go 1.27.4. Both runs used
 `GOFLAGS=-count=1 GO_PHASE_TIMINGS=1 ./scripts/test-backend.sh` (`-race -p 2
 -timeout=5m`) from a clean worktree with no other load. Both gates passed and
@@ -220,9 +220,9 @@ Only three exist so far:
 
 | # | Commit | Run | `internal/app` |
 |---|---|---|---:|
-| 1 | `22c4f913` | [42995068138](https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504) | 216.623 s |
-| 2 | `d1e7757a` | [43172981137](https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678) | 231.921 s |
-| 3 | `ad3a2968` | [43175502690](https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028) | 220.818 s |
+| 1 | `d20a8faa` | [42995068138](https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504) | 216.623 s |
+| 2 | `1a14cea0` | [43172981137](https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678) | 231.921 s |
+| 3 | `952790ee` | [43175502690](https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028) | 220.818 s |
 
 Their median is **220.818 s**, above the **210 s investigate threshold**, but
 three runs are not the six-run method (b) result. Method (a) needs the
@@ -240,7 +240,7 @@ architecture audit records 19 GiB RAM and Linux 6.8; this host reported 9.2 GiB
 at batch start, Linux 7.0.0, and 6.1 GiB afterward). This is therefore a
 supplementary observation, not ADR 0016 method (a) threshold evidence.
 
-Three uncached single-package runs of `./internal/app` at code `ad3a2968`
+Three uncached single-package runs of `./internal/app` at code `952790ee`
 (`go test -race -count=1 -timeout=10m -json ./internal/app`, test binary
 prebuilt) measured **202.953 / 243.625 / 258.336 s**, median **243.625 s**.
 All three passed with 2,700 leaves. The median is above the **210 s
@@ -281,8 +281,8 @@ Measured with the opt-in `TestSplitQueryCost` probe
 (`SPLIT_QUERY_COST=1`, `SPLIT_QUERY_OPS` buys, `SPLIT_QUERY_SPLITS` splits
 alternating 2:1 and 1:2, `SPLIT_QUERY_REPLACEMENTS` replacements of the last
 split; one holding, two instrument IDs). Each code version ran from its own
-clean worktree with the probe copied in: `main` at `22c4f913`, the first #562
-head `ead111ec`, and the final version `bcdb2467`. Medians of three
+clean worktree with the probe copied in: `main` at `d20a8faa`, the first #562
+head `6790fa94`, and the final version `6cc9353b`. Medians of three
 alternating rounds per version and build on the four-CPU workspace:
 
 | Case | Read | `main` | `main` + QPSG | first #562 + QPSG | Final | Final + QPSG |

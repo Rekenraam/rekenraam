@@ -1,7 +1,7 @@
 # Schema baseline and workflow review — 2026-10-26
 
 [#405](https://github.com/sergeyfarin/rekenraam/issues/405), against
-`9b414c08`, after #404 and the completed R13 core. The owner reconfirmed that
+`2cca909e`, after #404 and the completed R13 core. The owner reconfirmed that
 there are **no legacy databases**. The [plan](../plans/schema-baseline-plan.md)
 sets the delivery boundaries; the issue owns acceptance and the
 [roadmap](../roadmap.md) owns subsequent work order.
@@ -189,8 +189,8 @@ records SQLite, Flyway and 2024/2025 research sources and limits.
 
 ## Measurements and validation
 
-Implementation: `f4ee790fad60b01efb2262dc626efdb412c97b3b`; original source:
-`9b414c08`. The [measurement artifact](fixtures/schema-baseline-measurements-2026-10-26.json)
+Implementation: `6fc13934059fb0bcd308bec423669db550c4a3f3`; original source:
+`2cca909e`. The [measurement artifact](fixtures/schema-baseline-measurements-2026-10-26.json)
 contains source hashes, UTC start times, phase/package timings, case digests,
 case changes and native probe batches. The host exposed ten CPUs (AMD EPYC
 3251), 17.8 GiB at the recorded snapshot, Linux 6.8.0-147 and Go 1.27.3.
@@ -301,12 +301,12 @@ Local implementation and the required measured acceptance are complete.
 
 ## Post-push record (2026-10-26)
 
-Hosted CI at `4b3ef084` (the same runtime source as `f4ee790f`): Backend
+Hosted CI at `8ba735ad` (the same runtime source as `6fc13934`): Backend
 Tests, Backend Coverage, Frontend Check, Integrated Build and E2E Smoke
 (audits) pass. E2E Smoke (app) failed one of 438 cases. In
 `investments-capital-return-reads` (nl, mobile), the reversal click stalled in
 the browser for 28 s while every backend request finished in under 260 ms.
-No evidence links it to this change; it is #414. The next run, at `0ac0a6cf`,
+No evidence links it to this change; it is #414. The next run, at `6c1e110b`,
 passed every job, and #405 is closed.
 
 Follow-ups are tracked on GitHub: #417 (category-version deletion guard),

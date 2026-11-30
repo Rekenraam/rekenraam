@@ -662,7 +662,7 @@ Handler steps:
    `rekenraam-<occurrence>.sqlite.part`.
 4. Verify: `integrity_check` **and** `foreign_key_check` — which
    `VerifySQLiteBackup` has done since the deployment-hardening work of
-   2026-07-12 (`8398e99a`). Revisions 2-4 of this plan claimed the code ran only
+   2026-07-12 (`7f105ab6`). Revisions 2-4 of this plan claimed the code ran only
    the first and that slice 4 would close the gap; that was wrong, checked
    during slice 4, and the check needed no extending.
 5. Rename to the final name only after verification passes, so a `.part` file

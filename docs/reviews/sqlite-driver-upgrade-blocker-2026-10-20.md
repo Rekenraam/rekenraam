@@ -6,7 +6,7 @@
 > this record for the source-authentication and negative-control evidence.
 
 **Status on 2026-10-20: #356 remained OPEN / BLOCKED.** The prerequisite was rechecked at clean main
-`7b07a2f68bff878a45905b67294fa5135fc2b0ce`. There is still no released
+`0f25e920d0e69496407cbb0bcd9c21822e490bc9`. There is still no released
 `github.com/mattn/go-sqlite3` candidate carrying the required fixes. This
 review supplies a functional admission probe and verifies the official fixed
 engine independently; it does not deliver the application upgrade.

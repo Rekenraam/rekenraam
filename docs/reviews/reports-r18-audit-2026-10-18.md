@@ -11,7 +11,7 @@ not certification of the whole app or implementation of R13.
 
 ## Scope and baseline
 
-Audited baseline `f5b943c30ff71e90e611d8c2b4399c14537d6a74`, initially clean.
+Audited baseline `6e005fb2fc707d491c75724c80a559da21a0bc9e`, initially clean.
 The changes in this audit add focused consumer evidence and clarify existing
 filter documentation; production calculations, schema and API are unchanged.
 Reviewed R2 report/filter/FX readers and CSV consumers, R18 dated and alternative
@@ -214,7 +214,7 @@ The additional #318 audit is the only new closure dependency identified here.
 
 ## Export-acceptance disposition (#318)
 
-Reviewed at `7bb46d0f5b9b40e3c8c5997c403e398c19c5ef4f` on 2026-10-18,
+Reviewed at `35c88001e72584dc4c04e64c69124b34465905fe` on 2026-10-18,
 following the owner's request to work on #318. **Disposition: retain the shipped
 export boundary and explicitly replace the audit criterion.** The
 [governing saved-run plan](../plans/investment-reporting-plan.md#report-audit-and-export-acceptance-318)

@@ -6,7 +6,7 @@ Issue [#349](https://github.com/sergeyfarin/rekenraam/issues/349), parents
 
 ## Scope and reproducible evidence
 
-The original baseline is `02f1c54eca6ac502428b32ba3590d055dd8ddd2f`, with the
+The original baseline is `e9f4497d1e2c2939b430da3f382cfd645c9dfc79`, with the
 new opt-in test capture wrapper added. The first run reused 22 existing named
 HTTP consumers: 292 responses, 69 sampled operations and 201 distinct
 operation/status/test/error rows; 91 rows failed the declared response schema.
@@ -115,7 +115,7 @@ Validation completed before publication:
 | Final whole API race pass | `./scripts/go-backend.sh test -race ./internal/api -count=1 -timeout=5m`: passes, 182.344s. |
 | Final register-collection extension | Both named tag/exclusion contract regressions pass under race, 4.520s. This runs after the last register transaction-tag normalization. |
 | `./scripts/test-frontend.sh` | Generated client, zero Svelte errors/warnings, 66 catalog cases and 691 unit cases pass. |
-| Focused response/schema runner at `a4e488a22bb4e79d6621b014ea53fd25238e5f1b` | 425 actual responses, 80 operations, eight controls, zero new discrepancies. Clean committed source; known failures remain visible. |
+| Focused response/schema runner at `f45b85b057a1cc058f4a56cf9bbf229d727c525c` | 425 actual responses, 80 operations, eight controls, zero new discrepancies. Clean committed source; known failures remain visible. |
 | Source/evidence review | `git diff --check`, local evidence links and matrix/disposition consistency pass. |
 
 The full backend gate and whole API race pass preceded the final small register

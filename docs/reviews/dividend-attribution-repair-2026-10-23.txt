@@ -1,5 +1,5 @@
 #393 dividend/withholding attribution delivery validation — 2026-10-23
-Implementation base: be38634874d9299072e70f06b7657996da02be52
+Implementation base: 948f353a1b7c6e7873806c903dd22002944fee64
 Companion implementation commit owns the resulting code/docs.
 Native SQLite; Go race mode instruments Go/driver-wrapper code, not SQLite C.
 Synthetic isolated books only; no owner database or live provider used.

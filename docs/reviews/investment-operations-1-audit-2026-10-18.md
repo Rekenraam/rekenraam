@@ -12,7 +12,7 @@ needs the additional checks described below.
 
 ## Baseline and method
 
-Audited `c11fb917299f055ff5f237850df7cc9dd110e5ad` on `main`, initially clean.
+Audited `4a584d1f722d53ffaf4f427f1a640eb6c4600d6f` on `main`, initially clean.
 Only tests and this evidence/roadmap documentation are changed by this audit.
 The [#266 reference book](reference-book-audit-2026-10-17.md) was replayed
 through `TestReferenceBookProducesItsRegister`; its independent figures were

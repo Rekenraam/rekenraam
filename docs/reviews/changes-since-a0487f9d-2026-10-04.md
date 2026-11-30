@@ -1,8 +1,8 @@
-# Review of changes since a0487f9d (2026-10-04)
+# Review of changes since 7a24ad82 (2026-10-04)
 
 ## Scope and conclusion
 
-Reviewed `a0487f9d35e2066a2118785bc1134e582b539c31..49cbc88b61498a2674dd602c98e20c98d38cadc2`:
+Reviewed `7a24ad820aca70c278126ed9372aa53fab66f3bf..40f034f0bb2cc3a2d40722d8d76465cded9d8250`:
 31 commits, 485 changed files. The base commit is excluded. GitHub closure
 history was read using the base commit's timestamp, 2026-10-02 18:04:14 UTC,
 rather than the whole calendar day: 18 issues closed after that timestamp.
@@ -144,7 +144,7 @@ gap rather than a recommendation to reopen them automatically.
 
 [#144](https://github.com/sergeyfarin/rekenraam/issues/144) has progress notes,
 but its last note says native split reversal/replacement is still open. The
-subsequent `46731387` implementation and its tests support completion; the issue
+subsequent `58f3366a` implementation and its tests support completion; the issue
 never received the final disposition. Add concise commit/test references and
 explain remaining exclusions when maintaining these records. Several other
 issues also retain unchecked boxes, but their resolution comments supply the
@@ -202,24 +202,24 @@ identify local implementation; comments were read where present.
 
 | Issue | Implementation | Assessment |
 |---|---|---|
-| [#129](https://github.com/sergeyfarin/rekenraam/issues/129) shared gain disclosure | `e4888938`, `b588f061` | Appropriate bounded mechanism/manual-buy pilot; broader rollout explicitly separated. |
-| [#141](https://github.com/sergeyfarin/rekenraam/issues/141) rollout | `41a45708` | Protection implemented; API/browser evidence for imports/source revisions initially deferred to #143. Closure was qualified, rather than literal satisfaction of every original evidence checkbox. |
-| [#137](https://github.com/sergeyfarin/rekenraam/issues/137) splits | `dd5f33f2` | Manual entry and provider review/linking delivered, with finding 2's linking race; #144/#145/#146 and cash-in-lieu scope explicitly retained. Do not read this as automatic provider split mapping. |
-| [#138](https://github.com/sergeyfarin/rekenraam/issues/138) pooled transfers | `60a85c55` | Exact pooling/conservation tests support completion; missing resolution note. Later lineage refinement is #150. |
-| [#132](https://github.com/sergeyfarin/rekenraam/issues/132) backdating | `75635707` | Inbound and disposal replay tests cover four methods, ordering and refusal; missing resolution note. |
-| [#139](https://github.com/sergeyfarin/rekenraam/issues/139) replay decision/readers | `c4b258f5` | Good item-by-item disposition; explicitly delegates propagation, provenance constraint and verifier to #147/#148/#149. |
-| [#147](https://github.com/sergeyfarin/rekenraam/issues/147) propagation | `d418ea37` | Fixed-point substitution for the requested merged pass recorded in the ADR and closure; valid basic evidence, with finding 3's limit. Changed pooled lineage delegated to #150. |
-| [#144](https://github.com/sergeyfarin/rekenraam/issues/144) split correction/adjustment | `b904c26a`, `46731387` | Reversal/replacement, adjustment inversion and export tests support closure; last progress note remains stale. |
-| [#151](https://github.com/sergeyfarin/rekenraam/issues/151) journal labels | `46731387` | Shared localized title helper, backend label and holding-register browser case exist; missing resolution note. |
-| [#143](https://github.com/sergeyfarin/rekenraam/issues/143) import evidence | `dae255c3`, `864ac5a9` | Dev-only provider stub, API cases and mobile browser cases delivered. Buy-source browser case explicitly remains in #152; closure contains an acceptance exception, not evidence that every case passes. |
-| [#130](https://github.com/sergeyfarin/rekenraam/issues/130) dividend corrections | `99be4f05`, `125ded00` | Backend/API/mobile correction delivered; finding 1 is a remaining UI defect. Date/account/currency restrictions explicitly retained. |
-| [#131](https://github.com/sergeyfarin/rekenraam/issues/131) trade field correction | `b2cd2a2d` | Detailed allowed-field/identity/refusal contract and named tests support closure. |
-| [#133](https://github.com/sergeyfarin/rekenraam/issues/133) write-off correction | `044723e9` | Correction/reversal delivered; closure explicitly distinguishes API-only new entry. |
-| [#150](https://github.com/sergeyfarin/rekenraam/issues/150) pooled lineage | `da9d4645` | ADR, research, revised date/depletion evidence and tests support the chosen pooled default. Opt-in source-lot restrictions remain intentional. |
-| [#149](https://github.com/sergeyfarin/rekenraam/issues/149) replay self-check | `da9d4645` | Stale projection/revision mutation tests and recorded runtime measurement support closure; unmodeled positions remain excluded pending #148. |
-| [#140](https://github.com/sergeyfarin/rekenraam/issues/140) race runtime | `f57bb555` | Measured scheduling change with isolated fixtures and no removed assertions; appropriate closure. |
-| [#134](https://github.com/sergeyfarin/rekenraam/issues/134) transfer correction | `e63de363`, `ef92ae21`, `44c15cf0` | Detailed staged and final disposition; all currently creatable transfer directions corrected. Outbound commands explicitly wait for #114's writer. |
-| [#135](https://github.com/sergeyfarin/rekenraam/issues/135) reconciliation/register | `b18743b3`, `551555e6`, `69574296`, `c91d027f` | Per-boundary guard, healthy-book self-check fixes, combined netting and register explanation delivered with service/API/mobile evidence. Closure notes code was local then; referenced commits are now present in the local origin/main snapshot. |
+| [#129](https://github.com/sergeyfarin/rekenraam/issues/129) shared gain disclosure | `2ace9265`, `f6cdd336` | Appropriate bounded mechanism/manual-buy pilot; broader rollout explicitly separated. |
+| [#141](https://github.com/sergeyfarin/rekenraam/issues/141) rollout | `97fb0266` | Protection implemented; API/browser evidence for imports/source revisions initially deferred to #143. Closure was qualified, rather than literal satisfaction of every original evidence checkbox. |
+| [#137](https://github.com/sergeyfarin/rekenraam/issues/137) splits | `e1348c94` | Manual entry and provider review/linking delivered, with finding 2's linking race; #144/#145/#146 and cash-in-lieu scope explicitly retained. Do not read this as automatic provider split mapping. |
+| [#138](https://github.com/sergeyfarin/rekenraam/issues/138) pooled transfers | `0ebfeb49` | Exact pooling/conservation tests support completion; missing resolution note. Later lineage refinement is #150. |
+| [#132](https://github.com/sergeyfarin/rekenraam/issues/132) backdating | `1ef105af` | Inbound and disposal replay tests cover four methods, ordering and refusal; missing resolution note. |
+| [#139](https://github.com/sergeyfarin/rekenraam/issues/139) replay decision/readers | `849fa9f6` | Good item-by-item disposition; explicitly delegates propagation, provenance constraint and verifier to #147/#148/#149. |
+| [#147](https://github.com/sergeyfarin/rekenraam/issues/147) propagation | `1a5ec6f7` | Fixed-point substitution for the requested merged pass recorded in the ADR and closure; valid basic evidence, with finding 3's limit. Changed pooled lineage delegated to #150. |
+| [#144](https://github.com/sergeyfarin/rekenraam/issues/144) split correction/adjustment | `a1000757`, `58f3366a` | Reversal/replacement, adjustment inversion and export tests support closure; last progress note remains stale. |
+| [#151](https://github.com/sergeyfarin/rekenraam/issues/151) journal labels | `58f3366a` | Shared localized title helper, backend label and holding-register browser case exist; missing resolution note. |
+| [#143](https://github.com/sergeyfarin/rekenraam/issues/143) import evidence | `4df825d8`, `bfe60cdd` | Dev-only provider stub, API cases and mobile browser cases delivered. Buy-source browser case explicitly remains in #152; closure contains an acceptance exception, not evidence that every case passes. |
+| [#130](https://github.com/sergeyfarin/rekenraam/issues/130) dividend corrections | `dbfec5f3`, `a6afc2be` | Backend/API/mobile correction delivered; finding 1 is a remaining UI defect. Date/account/currency restrictions explicitly retained. |
+| [#131](https://github.com/sergeyfarin/rekenraam/issues/131) trade field correction | `c80dfc34` | Detailed allowed-field/identity/refusal contract and named tests support closure. |
+| [#133](https://github.com/sergeyfarin/rekenraam/issues/133) write-off correction | `ce5e0242` | Correction/reversal delivered; closure explicitly distinguishes API-only new entry. |
+| [#150](https://github.com/sergeyfarin/rekenraam/issues/150) pooled lineage | `417f258e` | ADR, research, revised date/depletion evidence and tests support the chosen pooled default. Opt-in source-lot restrictions remain intentional. |
+| [#149](https://github.com/sergeyfarin/rekenraam/issues/149) replay self-check | `417f258e` | Stale projection/revision mutation tests and recorded runtime measurement support closure; unmodeled positions remain excluded pending #148. |
+| [#140](https://github.com/sergeyfarin/rekenraam/issues/140) race runtime | `50f5f6af` | Measured scheduling change with isolated fixtures and no removed assertions; appropriate closure. |
+| [#134](https://github.com/sergeyfarin/rekenraam/issues/134) transfer correction | `4ba0173d`, `082d30d0`, `c11b875f` | Detailed staged and final disposition; all currently creatable transfer directions corrected. Outbound commands explicitly wait for #114's writer. |
+| [#135](https://github.com/sergeyfarin/rekenraam/issues/135) reconciliation/register | `3f6dc74b`, `6bbb6f62`, `68b3efda`, `ce5cf02b` | Per-boundary guard, healthy-book self-check fixes, combined netting and register explanation delivered with service/API/mobile evidence. Closure notes code was local then; referenced commits are now present in the local origin/main snapshot. |
 
 Most closures are well scoped. The exceptions in #141/#143 are transparent and
 have successor issues, but future closure notes should explicitly distinguish

@@ -3,7 +3,7 @@
 The owner clarified that the post-migration review should update the old test
 limits, specifically the four-core tuning advice and 20-minute budget.
 [ADR 0016](../adrs/0016-native-backend-test-resources.md) governs this follow-up.
-The native driver and FULL policy delivered in `6b6ff543` remain unchanged.
+The native driver and FULL policy delivered in `ff179672` remain unchanged.
 
 ## Updated defaults
 
@@ -41,7 +41,7 @@ the updated shared correctness gate includes them.
 Median command wall decreases **38.9%**. Individual packages take longer as
 they share resources, but the worst application run retains **51.6% headroom**
 under the new 300-second deadline, exceeding the retained 30% margin criterion.
-The prior CI serial-package application run at `6b6ff543` took 56.508 seconds;
+The prior CI serial-package application run at `ff179672` took 56.508 seconds;
 its ordinary coverage gate reported 79.6% total coverage. A 20-minute deadline
 is no longer needed for these native workloads.
 
@@ -53,7 +53,7 @@ run, package times, skipped cases, source hashes and validation results.
 
 ## CI and validation
 
-The original integrated-build job at `6b6ff543` started at 12:48:28 UTC after
+The original integrated-build job at `ff179672` started at 12:48:28 UTC after
 the backend job completed at 12:48:25. It finished at 12:50:51, while browser
 smoke finished at 12:49:07. Removing the job prerequisite removes that serial
 wait; it does not skip backend/frontend checks or publish an artifact. Cache
@@ -75,5 +75,5 @@ schedule and five-minute deadlines; all native cases are included.
 Shell syntax, active documentation references, measured source hashes and CI
 job structure pass. All five CI jobs remain; the integrated build has no
 `needs` prerequisite. The native/FULL product runtime was already validated
-and pushed in `6b6ff543`; this follow-up changes only test/CI resources and
+and pushed in `ff179672`; this follow-up changes only test/CI resources and
 guidance. Remote CI is pending at commit time and recorded on #164/#195.

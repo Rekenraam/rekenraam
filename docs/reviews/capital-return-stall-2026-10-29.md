@@ -1,6 +1,6 @@
 # Capital-return reversal stall follow-up (#414)
 
-Reviewed on 2026-10-29 against `ecc8c201` for
+Reviewed on 2026-10-29 against `7b893182` for
 [#414](https://github.com/sergeyfarin/rekenraam/issues/414). The original 28-second stall remains
 unreproduced and its cause unconfirmed. This change improves failure evidence;
 it does not claim an application fix or issue closure.
@@ -28,7 +28,7 @@ timing artifacts; the three unavailable artifacts are identified in the
 - All 259 capital-return read cases passed. Their longest whole attempt was
   9.018 seconds; the largest per-attempt mean click duration was 365.333 ms.
 - [Latest published CI, run 40833141957](https://github.com/sergeyfarin/rekenraam/actions/runs/40833141957),
-  passed on `14867c45`. The local #416 commit has not been pushed.
+  passed on `d53c0f71`. The local #416 commit has not been pushed.
 
 This finds no recurrence in the available newer evidence. Unavailable artifacts
 are not counted as successful attempts. The returns-query and CI-setup fixes

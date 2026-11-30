@@ -9,8 +9,8 @@ close to its deadline. No runtime, API, schema or test code changes. No test is
 deleted, weakened or rewritten. No refactor is accepted here; final ranking and
 owner review remain.
 
-Source: `a514e188951178b54ca9b43b901c92e725a215e7` (2026-10-24), reconciled
-against the slice 1–5 baseline `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`. The
+Source: `bab10d9c132e70078a8e967d6bc6e42ebaf761e0` (2026-10-24), reconciled
+against the slice 1–5 baseline `a95897943ba4dd60ac827a0b6f99219481d74edd`. The
 earlier reports and their retained artifacts remain fixed-SHA evidence and are
 not rewritten; this report refreshes the dispositions those intervening commits
 affect. Work order stays with the [roadmap](../roadmap.md).
@@ -27,7 +27,7 @@ affect. Work order stays with the [roadmap](../roadmap.md).
 | [Test clone reports](fixtures/maintainability-test-dupl-2026-10-24.txt), [TS test clones](fixtures/maintainability-test-jscpd-2026-10-24.json) | Pinned `dupl` from slice 2 over 384 Go test files at thresholds 150/100/75; pinned jscpd 4.0.5 over 163 E2E and frontend test sources | Syntactic clones only; semantic setup duplication is measured separately below |
 | [Race timing](fixtures/maintainability-test-race-timing-2026-10-24.json) | `go test -race -json` of the application package at both refs on one 10-CPU host; CI app-package durations from 45 sampled successful `main` runs since 2026-10-11; serial fixture probes | One host, sequential runs; CI is a different machine class and is noisy. Timing is a cost observation, not a regression proof |
 
-## Source reconciliation since `13d15eab`
+## Source reconciliation since `a9589794`
 
 The 34 commits include #380, #381–#383, #385, #388/#389, #391–#394 and the
 toolchain bump. Runtime Go functions went from 3,336 to 3,364: 223 changed,
@@ -38,14 +38,14 @@ declarations exactly, which acts as the extractor's control. Six migrations
 Owners named in the [slice 3 matrix](maintainability-invariants-2026-10-21.md)
 that changed:
 
-| Matrix row | Change at `a514e188` | Refreshed disposition |
+| Matrix row | Change at `bab10d9c` | Refreshed disposition |
 |---|---|---|
 | I10 payment-in-lieu entitlement | **Removed** by #388: `entitledPaymentsInLieuTx`, `requirePaymentsInLieuStillEntitledTx`, `checkPaymentInLieuEntitlementTx` and the book-wide before/after recheck in the writer | The historical "retain" row is retired, not restorable. The replacement owners are `db/investment_attribution.go` (`ValidatePaymentInLieuAttribution`, `evaluatePaymentInLieuAttributions`) and its cash-in-lieu/dividend siblings, which feed the `investment_attribution` self-check. They are read-time diagnostics, not write blockers ([ADR 0019](../adrs/0019-financial-effects-and-repairable-attribution.md)) |
 | I8 shared writer | `runInvestmentJournalsWithGuardTx` lost the payment snapshot/recheck; guard, journals, effects, net checkpoints, gain acknowledgement and final callback remain | **Retain shared writer.** One fewer step; no new admission path |
 | I1 foundation record | `recordInvestmentFoundationTx` takes a typed dividend fact and nullable payment attribution (`NULLIF`) | **Retain typed families.** Optional attribution is storage-level, so it is not a wrapper candidate |
 | I7 correction preparation | #392 removed the same `requireNoCashInLieuSettlesTx` call from **four** family correction checks: split, share exchange, spin-off and cash-and-stock merger | **Strengthens candidate 1**: one policy change, N = 4 identical edit sites in sibling preparation. Family financial effects still differ |
 | L1 account eligibility | `requireArchiveConsistencyTx` now reads owner-local reference dates | See M5 |
-| M5 calendar boundaries | #385 (`2047c017`) introduced `db.WithReferenceDate`/`ReferenceDate` with `SettingsService.referenceContext`, touching 62 runtime files | **Delivered owner, not a candidate.** The sweep is the cost of introducing one context boundary; later readers use it rather than recomputing UTC days |
+| M5 calendar boundaries | #385 (`82b3a033`) introduced `db.WithReferenceDate`/`ReferenceDate` with `SettingsService.referenceContext`, touching 62 runtime files | **Delivered owner, not a candidate.** The sweep is the cost of introducing one context boundary; later readers use it rather than recomputing UTC days |
 
 Other reconciliation facts that affect this slice:
 
@@ -57,12 +57,12 @@ Other reconciliation facts that affect this slice:
   builders. Slice 5's unreferenced `ExportService.SetNowForTest` is now used by
   `reference_date_test.go` (#385), so that hygiene row is resolved.
 - Schema changes needed no edits to existing raw-SQL fixtures (below).
-- #380 is repaired in `9fea1d45` (recorded in `72b77b0d`), but the GitHub issue
+- #380 is repaired in `db8e9555` (recorded in `c9f21614`), but the GitHub issue
   remains open. Closing it is an owner action outside this slice.
 
 ## Backend fixture ownership
 
-At `a514e188`: 384 Go test files and 101,675 lines; 3,224 test-file functions,
+At `bab10d9c`: 384 Go test files and 101,675 lines; 3,224 test-file functions,
 of which 2,357 are top-level `Test*` and 867 are helpers (12,319 lines). Helpers
 are concentrated in `app` (459) and `api` (316). Only four helper names occur in
 more than one package (`readMFAStatus`, `assertMoneyValue`, `posting`,
@@ -90,9 +90,9 @@ in 141 files touch 103 tables, up from 538 in 131 files. The heaviest targets
 are `commodity_versions` (30), `investment_lot_state` (29) and `account_versions`
 (24). Many `UPDATE`/`DELETE` statements are deliberate damage or trigger probes
 for storage defenses. The six schema commits changed raw-SQL test lines only by
-**adding** migration and damage tests: 2047c017 (2 files), 87154f3a (2),
-9e5b8a26 (2, plus one deletion in the density probe), 4ad8373f (2), ec837aaf (3)
-and a514e188 (1). No existing fixture needed a schema repair. The #302 incident
+**adding** migration and damage tests: 82b3a033 (2 files), a33326fd (2),
+d154ccc7 (2, plus one deletion in the density probe), 9db419c0 (2), 114731b2 (3)
+and bab10d9c (1). No existing fixture needed a schema repair. The #302 incident
 remains historical; there is no measured amplification in this window.
 
 **Syntactic test clones are rare.** At slice 2's runtime threshold of 150, Go
@@ -109,13 +109,13 @@ strength:
 
 | Helper | Calls | Asserts | Origin |
 |---|---:|---|---|
-| `requireInvestmentSelfCheckPasses` | 152 | Every applicable check passed, run passed, effective movements, conservation oracle | Strengthened by `10a03db7` (2026-10-18) |
+| `requireInvestmentSelfCheckPasses` | 152 | Every applicable check passed, run passed, effective movements, conservation oracle | Strengthened by `4e05df14` (2026-10-18) |
 | `requireSpinOffSelfCheckPasses` | 15 | **Identical body** to the above | Strengthened by the same commit |
-| `requireSelfCheckPasses` | 77 | Four named checks only (lot reconciliation, foundation, position sign, replay); no run status | Not updated by `10a03db7` |
+| `requireSelfCheckPasses` | 77 | Four named checks only (lot reconciliation, foundation, position sign, replay); no run status | Not updated by `4e05df14` |
 | `requireInvestSelfCheckPasses` | 4 | Two named checks only, on the import fixture | Not updated |
 | `requireHealthyUnresolvedBook` | 72 | Every result, with lot reconciliation allowed to be `incomplete` exactly when lots are unavailable | Intentionally different unknown-basis contract |
 
-`10a03db7` swept "every #273 sequence" to whole-run assertions and missed two
+`4e05df14` swept "every #273 sequence" to whole-run assertions and missed two
 copies. That is the duplicated-helper sweep failure recorded in the
 [validate-and-ship checklist](../../.claude/skills/validate-and-ship/SKILL.md)
 (T-36/T-45/T-47), this time in tests. The consequence is concrete: at those 81
@@ -124,7 +124,7 @@ call sites, every check outside the named selection goes unasserted, including
 That includes the capability-scenario test meant to prove that every operation
 kind passes self-check.
 
-**Disposable strengthening experiment.** In an extracted copy of `a514e188`,
+**Disposable strengthening experiment.** In an extracted copy of `bab10d9c`,
 the bodies of `requireSelfCheckPasses` and `requireInvestSelfCheckPasses` were
 replaced with the strict whole-run form; the investment fixture also kept the
 movement and conservation oracles. All 121 top-level tests in files that
@@ -258,7 +258,7 @@ worker book:
 **Investment setup is duplicated but stable.** 41 specs create an instrument
 and holding through their own setup functions; `support/` has ledger builders
 but no investment builder. Since 2026-10-01 only two commits touched five or
-more investment specs (`12b88ec3` worker parallelism, 30 files; `38052707`
+more investment specs (`f65f2a15` worker parallelism, 30 files; `895bbc3e`
 locale split, 5), both test infrastructure. No request-shape change has
 required a coordinated spec sweep. A shared builder has no criterion-1 history.
 It becomes criterion 2 only if a named change alters instrument/holding
@@ -280,9 +280,9 @@ runs ([retained](fixtures/maintainability-test-race-timing-2026-10-24.json)):
 | 2026-10-20 to 21 | 6 | 111.3 s | 181.2 s | 196.5 s |
 | 2026-10-22 to 24 | 6 | 139.1 s | 182.6 s | 203.7 s |
 
-Hosted runners are noisy: the baseline `13d15eab` took 152.6 s while the
-docs-only `6cb8b044` (same runtime and tests) took 196.5 s. The latest run,
-203.7 s at `a514e188`, leaves 32.1% headroom, just above ADR 0016's 30%
+Hosted runners are noisy: the baseline `a9589794` took 152.6 s while the
+docs-only `f6d51c53` (same runtime and tests) took 196.5 s. The latest run,
+203.7 s at `bab10d9c`, leaves 32.1% headroom, just above ADR 0016's 30%
 admission line. The trend is real; single runs are not attributable.
 
 **Matched local runs.** Two sequential baseline/head pairs on one 10-CPU host:
@@ -340,7 +340,7 @@ the historical slice-6 recommendation, not the current execution queue:
 | Candidate | New evidence | Criterion | Cost | Recommendation |
 |---|---|---|---|---|
 | 1. Corporate-action correction preparation | #392 removed one guard from four sibling correction checks (N = 4) | 1, 2 | M | **Before R13** disposition stands, now with a measured edit count |
-| 3a. One owned self-check assertion family (new split of 3) | `10a03db7` missed two of four copies; 81 call sites miss checks added since; one helper is a byte-identical copy | 1, 5 | S | **Do now, test-only**: one strict helper plus the explicit unknown-basis variant. The disposable strict run passed in all 74 consuming tests, so this strengthens assertions without changing behavior |
+| 3a. One owned self-check assertion family (new split of 3) | `4e05df14` missed two of four copies; 81 call sites miss checks added since; one helper is a byte-identical copy | 1, 5 | S | **Do now, test-only**: one strict helper plus the explicit unknown-basis variant. The disposable strict run passed in all 74 consuming tests, so this strengthens assertions without changing behavior |
 | 3b. Owned browser assertions for book-wide reads (split of 3) | Capped-sample containment and status branching depend on other files in the worker book | 5 | S | **Before R13**: assert the spec's own diagnostic or a dedicated book; R13 whole-portfolio journeys must not inherit the pattern |
 | 3c. Shared browser investment builder (split of 3) | 41 local setups; no amplification since 10-01 | 2 (conditional) | M | **Later**; trigger only on an instrument/holding request change |
 | New: R13 cross-family literal register | #266 register lacks nine cash-flow families that #119 must classify | 5 | M | **Before R13 implementation**, as part of R13's calculation contract; tests only |
@@ -368,8 +368,8 @@ review-lifecycle candidate are unchanged by this slice.
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-test-inventory.py \
-  --base 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
-  --head a514e188951178b54ca9b43b901c92e725a215e7 \
+  --base a95897943ba4dd60ac827a0b6f99219481d74edd \
+  --head bab10d9c132e70078a8e967d6bc6e42ebaf761e0 \
   --output /tmp/rekenraam-284-tests
 ```
 

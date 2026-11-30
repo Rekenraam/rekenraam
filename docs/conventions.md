@@ -1057,6 +1057,16 @@ exchange, cash-and-stock merger, spin-off, internal and external transfers) and
   Commit messages, pull request bodies and issue comments are resolved by
   GitHub against the canonical repository: a bare `#nn` there is a canonical
   issue, and an archive reference is written `sergeyfarin/rekenraam#nn`.
+- Commit SHAs. The canonical history was rewritten on 2026-11-30, before
+  publication: every commit kept its message, author name and date and got a
+  new SHA, and issue numbers did not change. A SHA in a repository file names
+  a canonical commit; the change that recorded this rule remapped every
+  earlier one, dated reviews and captured evidence included. A
+  `sergeyfarin/rekenraam` commit, blob or tree URL keeps the archive's
+  pre-rewrite SHA, which resolves only there. Commit messages written before
+  the rewrite cite pre-rewrite SHAs;
+  [old-to-new-sha.txt](reviews/evidence/history-rewrite-2026-11-30/old-to-new-sha.txt)
+  maps each one to its canonical commit.
 - The roadmap owns execution order and current focus. GitHub priority labels
   express urgency, not sequence. A GitHub release milestone (`v0.1.0`) lists
   the open issues the owner has accepted as gates for that release; it

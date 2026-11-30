@@ -281,8 +281,8 @@ records the evidence still required by [#4](https://github.com/Rekenraam/rekenra
 
 Recent change and issue-closure audits:
 [2026-10-12 investment schema closure audit](reviews/investment-schema-closure-audit-2026-10-12.md),
-[2026-10-07 review since f2bd160f](reviews/changes-since-f2bd160f-2026-10-07.md)
-and [2026-10-04 review since a0487f9d](reviews/changes-since-a0487f9d-2026-10-04.md).
+[2026-10-07 review since fc650d04](reviews/changes-since-f2bd160f-2026-10-07.md)
+and [2026-10-04 review since 7a24ad82](reviews/changes-since-a0487f9d-2026-10-04.md).
 They distinguish reproduced defects from R16 work still tracked in open issues.
 
 ## Rules of thumb

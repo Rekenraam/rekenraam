@@ -1,5 +1,5 @@
 {
-  "base": "9b414c08",
+  "base": "2cca909e",
   "baseline_identity": 20261026,
   "method": "Every native sqlite_schema object, including implicit indexes and FTS/Goose internals. Exact stored SQL and rowids; constraint/FK/index metadata; named test ownership and evidence limits. No text match is claimed as exhaustive guard coverage.",
   "base_counts": {

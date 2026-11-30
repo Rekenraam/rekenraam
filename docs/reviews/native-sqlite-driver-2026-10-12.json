@@ -122,7 +122,7 @@
       "hypervisor": "KVM"
     },
     "kernel": "Linux coding-server 6.8.0-146-generic #146-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep  3 16:12:30 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
-    "baseline_commit": "8ff1cb3a36a547f53b5a9cf36a62725c5d2cecf8",
+    "baseline_commit": "00992967fe4ae4de7faadebac247ac4ee2bd244e",
     "cpu_affinity": "0-3",
     "GOMAXPROCS": 4,
     "test_package_parallelism": 1,

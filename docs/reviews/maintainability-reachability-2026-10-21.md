@@ -8,8 +8,8 @@ interfaces/options. Every reported function/symbol and selected type has a
 catalog disposition. No runtime code is deleted or refactored, no new defect is
 established, and no additional independent issue is warranted by this evidence.
 
-Source remains `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`; working HEAD was
-`809613f3655c035b334b9083220eebbde5179afd`. The intervening slices changed audit
+Source remains `a95897943ba4dd60ac827a0b6f99219481d74edd`; working HEAD was
+`28e9d89e878f98c791e7b3b9e16a10598c8f5e4b`. The intervening slices changed audit
 artifacts/docs only. This extends the [layer review](maintainability-layers-2026-10-21.md)
 and [invariant matrix](maintainability-invariants-2026-10-21.md), with work order
 still owned by the roadmap.

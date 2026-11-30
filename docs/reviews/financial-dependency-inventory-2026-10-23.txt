@@ -1,5 +1,5 @@
 #391 financial relationship inventory validation — 2026-10-23
-Source: 4ad8373f772eb02b40126f5e9d746f0eb50c9e79
+Source: 9db419c05969b210dd746cb8885bc691100a8a1f
 Documentation/contracts/probes only; production behavior unchanged.
 13 provider-free leaf scenarios in each baseline and isolated ablation;
 51 existing named production accounting/trust controls under race mode.
@@ -8,7 +8,7 @@ No frontend/build/browser/resource rerun claimed.
 REPRODUCIBLE COUNTERFACTUALS
 python3 docs/reviews/fixtures/financial-dependency-inventory-2026-10-23.py
 
-Source: 4ad8373f772eb02b40126f5e9d746f0eb50c9e79
+Source: 9db419c05969b210dd746cb8885bc691100a8a1f
 Probe SHA-256: cc23f084b7d28c89cba3a1b4440acaa79385b806862ddeacf7081e5468d5184d
 go version go1.27.3 linux/amd64
 BASELINE: runtime unchanged
@@ -164,7 +164,7 @@ PASS
 ok  	rekenraam/backend/internal/app	4.314s
 
 EXISTING ACCOUNTING/TRUST CONTROLS
-Focused existing accounting/trust controls at 4ad8373f; 46 named tests
+Focused existing accounting/trust controls at 9db419c0; 46 named tests
 === RUN   TestCorrectTrading212SalePreviewAndSourceAcceptanceRollback
 === PAUSE TestCorrectTrading212SalePreviewAndSourceAcceptanceRollback
 === RUN   TestCorrectTrading212SalePreservesSpecificElectionWithoutGuessingQuantityChanges

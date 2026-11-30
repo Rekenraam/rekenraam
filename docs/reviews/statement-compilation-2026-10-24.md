@@ -23,7 +23,7 @@ as [ADR 0016](../adrs/0016-native-backend-test-resources.md) already orders.
 
 | Item | Value |
 |---|---|
-| Base | `fa0f13bf871f5418fe33fdc821df152087067988` |
+| Base | `4f06b9f8ffcf7939fa506c095d11f5490e7623dd` |
 | Head | Base plus this change (Track A statement sets and two db tests) |
 | Cache comparator | Base with `_stmt_cache_size=128`; measured only, never adopted |
 | Host | 10 vCPU AMD EPYC 3251, 17 GiB, Linux 6.8.0-147, `GOMAXPROCS` unset — the #402 host |

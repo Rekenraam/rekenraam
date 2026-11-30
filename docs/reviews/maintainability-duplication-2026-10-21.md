@@ -14,8 +14,8 @@ shared valuation/transfer owners; this report's raw clone results stay unchanged
 
 ## Source and retained evidence
 
-Source remains `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`, the first slice's
-recorded SHA. At the start, `main` was clean at `2f5d51b8`; that intervening
+Source remains `a95897943ba4dd60ac827a0b6f99219481d74edd`, the first slice's
+recorded SHA. At the start, `main` was clean at `46c45586`; that intervening
 commit only added the first audit artifacts and roadmap update. Inputs are
 extracted from Git objects, not ignored/generated files in the working tree.
 
@@ -210,7 +210,7 @@ to normal CI or the application manifests.
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-clones.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd \
   --output /tmp/rekenraam-284-clones-reproduction
 ```
 

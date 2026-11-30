@@ -1,6 +1,6 @@
 # Allocation and gains verification — 2026-09-20
 
-Reviewed `f45542eb`, with additional tests and the requested gains-summary
+Reviewed `0850a138`, with additional tests and the requested gains-summary
 currency display policy. This is a focused verification, not certification of
 all possible ledger histories or tax/broker accounting policies.
 
@@ -30,7 +30,7 @@ injection reported in the other agent's response.
 
 ## Range failure found and fixed: T-104 (P2)
 
-At `f45542eb`, the backoff protected a single command only if some scale at or
+At `0850a138`, the backoff protected a single command only if some scale at or
 above the deepest existing basis scale fit. It returned that deepest scale
 without checking fit when none did. A previous disposal can introduce a genuinely six-place
 residual; a later accepted acquisition can then exceed that scale's int64 range.
@@ -44,7 +44,7 @@ Using the real fixture's EUR maximum scale of 6, without modifying metadata:
 5. Sell one on April 1: LIFO fails restating lot 2, average cost fails aligning
    lot 2; FIFO can still dispose from the older small lot.
 
-Reproduced in an isolated checkout of `f45542eb`, all three method cases failing
+Reproduced in an isolated checkout of `0850a138`, all three method cases failing
 the positions assertion. No silent corruption was observed. This is far beyond
 family use but contradicted an unrestricted range-safety claim.
 

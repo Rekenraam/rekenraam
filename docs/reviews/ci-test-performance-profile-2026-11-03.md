@@ -3,7 +3,7 @@
 **Status:** Measurement and analysis only. No production code, schema, test,
 workflow, cache or resource limit is changed by this review.
 
-**Source:** `da2563b43d1f610b52d9865b62a1b1c4e1e05524` (`upstream/main` at the
+**Source:** `b9cbb337163fd66228758eebf144593433a56341` (`upstream/main` at the
 time of measurement, 2026-11-03).
 
 ## Answer
@@ -61,14 +61,14 @@ judging execution cost.
 
 | Run | Commit | Workflow wall | E2E app | E2E audits | Backend tests | Coverage | Frontend | Build |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 41530724953 | `da2563b4` | 823 s | 683 s | 765 s | 257 s | 131 s | 55 s | 37 s |
-| 41358032132 | `2c9f0ac4` | 783 s | 699 s | 724 s | 154 s | 128 s | 75 s | 41 s |
-| 41354953044 | `21faac9f` | 932 s | 843 s | 558 s | 253 s | 127 s | 72 s | 34 s |
-| 41328464687 | `14f20ec7` | 853 s | 802 s | 747 s | 297 s | 183 s | 70 s | 50 s |
-| 41318999728 | `f399b65b` | 893 s | 834 s | 732 s | 306 s | 171 s | 74 s | 53 s |
-| 41311802795 | `20088756` | 701 s | 644 s | 511 s | 332 s | 189 s | 68 s | 40 s |
-| 41286530486 | `c78d7712` | 4378 s* | 634 s | 733 s | 191 s | 121 s | 54 s | 33 s |
-| 41283856463 | `d96d805f` | 878 s | 711 s | 826 s | 284 s | 250 s | 69 s | 125 s |
+| 41530724953 | `b9cbb337` | 823 s | 683 s | 765 s | 257 s | 131 s | 55 s | 37 s |
+| 41358032132 | `35c2eef6` | 783 s | 699 s | 724 s | 154 s | 128 s | 75 s | 41 s |
+| 41354953044 | `17953683` | 932 s | 843 s | 558 s | 253 s | 127 s | 72 s | 34 s |
+| 41328464687 | `9be2ee6e` | 853 s | 802 s | 747 s | 297 s | 183 s | 70 s | 50 s |
+| 41318999728 | `fb236004` | 893 s | 834 s | 732 s | 306 s | 171 s | 74 s | 53 s |
+| 41311802795 | `0b1671ba` | 701 s | 644 s | 511 s | 332 s | 189 s | 68 s | 40 s |
+| 41286530486 | `37b59c27` | 4378 s* | 634 s | 733 s | 191 s | 121 s | 54 s | 33 s |
+| 41283856463 | `048537ed` | 878 s | 711 s | 826 s | 284 s | 250 s | 69 s | 125 s |
 
 \* Queueing outlier; its steps are in the normal range and are retained rather
 than silently dropped.
@@ -92,7 +92,7 @@ critical path; the backend and frontend jobs finish well before it.
 
 ## Browser cost breakdown
 
-Latest E2E artifacts, source `da2563b4`:
+Latest E2E artifacts, source `b9cbb337`:
 
 | Suite | Wall | Setup/build | Selected cases | Worker case-seconds | Main cost |
 |---|---:|---:|---:|---:|---|

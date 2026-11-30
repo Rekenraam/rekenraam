@@ -2,7 +2,7 @@
   "schema": 1,
   "generated_at": "2026-11-03T08:44:28.827517+00:00",
   "source": {
-    "commit": "bc9a2bfb",
+    "commit": "8d0fb7e6",
     "branch": "upstream/main",
     "date": "2026-11-03"
   },
@@ -146,7 +146,7 @@
     "warm_startup_ms": 76,
     "warm_rss_kb": 23088,
     "empty_database_bytes_after_close": 1581056,
-    "binary_source": "da2563b4; later main commits only patch frontend dependencies, so the served Go runtime shape is unchanged"
+    "binary_source": "b9cbb337; later main commits only patch frontend dependencies, so the served Go runtime shape is unchanged"
   },
   "reproduction": {
     "large_book": "BENCH=1 ./scripts/measure-large-book.sh",

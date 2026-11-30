@@ -1,6 +1,6 @@
 # Financial test hardening — 2026-09-19
 
-Starting point: `598c4afc`, which fixes T-100, T-101 and T-102. This change adds
+Starting point: `465bf497`, which fixes T-100, T-101 and T-102. This change adds
 tests and testing guidance; it changes no application behavior or schema. All
 fixtures use disposable migrated databases, not household records.
 
@@ -79,7 +79,7 @@ four answers.
 ## Mutation checks
 
 Each deliberate mutation was applied separately in an isolated archive of
-`598c4afc` with the new tests copied in. The original source was restored after
+`465bf497` with the new tests copied in. The original source was restored after
 each run. Every mutation compiled and failed a test assertion; compile failures
 were explicitly excluded as evidence. No mutation touched the working tree.
 
@@ -122,7 +122,7 @@ LIFO and extra-minor-unit mutations. `./scripts/test-backend.sh` exits 0.
 
 ## New finding: T-103 — partial basis depends on purchase representation
 
-**P2, confirmed on `598c4afc`; unresolved.** Buy three shares for exactly 10 EUR,
+**P2, confirmed on `465bf497`; unresolved.** Buy three shares for exactly 10 EUR,
 then sell one for 5 EUR. Only the purchase's coefficient/scale changes:
 
 | Purchase representation | Disposed basis | Reported partial gain |

@@ -3,9 +3,9 @@
 Owner direction: 2026-10-23, governed by
 [ADR 0019](../adrs/0019-financial-effects-and-repairable-attribution.md).
 This is a design and delivery-boundary plan. #391's cross-family inventory and
-contracts are complete at `4ad8373f772eb02b40126f5e9d746f0eb50c9e79`;
+contracts are complete at `9db419c05969b210dd746cb8885bc691100a8a1f`;
 #388/#389/#392/#393/#394/#395 are delivered.
-The earlier comparative baseline is `8549045a4484f01e6e9b28e4f0a5fd6aa8213985`.
+The earlier comparative baseline is `8e0605e18d33026a8d76ce99c3fce11a544ea105`.
 
 Delivery acceptance and progress live in
 [#391](https://github.com/sergeyfarin/rekenraam/issues/391). The broader

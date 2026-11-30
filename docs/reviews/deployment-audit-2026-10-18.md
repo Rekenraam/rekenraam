@@ -13,8 +13,8 @@ records candidate deployment evidence, not permission to release or announce.
 
 ## Scope and inputs
 
-The clean baseline was `1c63b7bc9b03484c354a0b26339d7e4afa545bc9`.
-The earlier candidate was `00fdbd8f` (migration 14), built from `git archive`,
+The clean baseline was `642aab0ed8ef51972d8c23ebf96b2bd3105a1409`.
+The earlier candidate was `302aa7c3` (migration 14), built from `git archive`,
 with its own frontend and backend. Current source contains migrations 1–18.
 The final image includes this audit's `.dockerignore` and Debian-update fixes;
 application source and migrations are unchanged from the baseline. Native
@@ -70,8 +70,8 @@ the two explicitly entered amounts, rather than from code-generated totals.
 
 The rerunnable drill and parameters are documented in
 [developer workflow](../developer-workflow.md#deployment-audit). The earlier
-image is built by extracting `git archive 00fdbd8f` to a temporary directory
-and running `docker build -t rekenraam-audit279-old:00fdbd8f -f
+image is built by extracting `git archive 302aa7c3` to a temporary directory
+and running `docker build -t rekenraam-audit279-old:302aa7c3 -f
 <old>/deploy/docker/Dockerfile <old>`. The current image uses Compose project
 `rekenraam-audit279`; the drill accepts both tags and highest migration
 versions as explicit arguments. The final invocation uses loopback port 16891.
@@ -99,8 +99,8 @@ image digests, permission observations, backup inspections and final success.
 - **Secret history:** Gitleaks 8.30.1 scans all local refs (`git --log-opts=--all
   --redact`), 1,057 commits / about 30.92 MB, in this non-shallow checkout.
   Five detections were individually inspected: the fake Trading 212 stub key
-  in `dae255c3`, the deterministic encryption-test key in `5aa1027c`, and
-  three fixed setup-token literals in `8398e99a`'s setup/config tests. All
+  in `4df825d8`, the deterministic encryption-test key in `3cf4c849`, and
+  three fixed setup-token literals in `7f105ab6`'s setup/config tests. All
   are synthetic test constants. **Verified bounded result:** no actual secret
   identified by this scan; remote scanning/protection is unverified.
 - **Outbound boundaries:** production refuses `TRADING212_BASE_URL` and

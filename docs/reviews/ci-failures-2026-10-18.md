@@ -1,26 +1,26 @@
-# CI failures from e94b1c83 — 2026-10-18
+# CI failures from 72600333 — 2026-10-18
 
-Investigated at local `0863a4a5`. The five completed failed CI runs from
-`e94b1c83` through remote `c11fb917` all failed only **E2E Smoke**; backend
+Investigated at local `358485ea`. The five completed failed CI runs from
+`72600333` through remote `4a584d1f` all failed only **E2E Smoke**; backend
 tests, backend coverage, frontend checks and the integrated build passed.
 The failures have two separate causes.
 
 | Commit | CI run | Failure |
 | --- | --- | --- |
-| `e94b1c83` | [39071268097](https://github.com/sergeyfarin/rekenraam/actions/runs/39071268097) | Mobile account journey: ambiguous Name label |
-| `a03b01ee` | [39104089621](https://github.com/sergeyfarin/rekenraam/actions/runs/39104089621) | Same ambiguous Name label |
-| `ff91380f` | [39105372631](https://github.com/sergeyfarin/rekenraam/actions/runs/39105372631) | Legacy dividend fixture: staged row identity trigger |
-| `aeed59cd` | [39105972031](https://github.com/sergeyfarin/rekenraam/actions/runs/39105972031) | Same legacy dividend fixture failure |
-| `c11fb917` | [39113178777](https://github.com/sergeyfarin/rekenraam/actions/runs/39113178777) | Same ambiguous Name label |
+| `72600333` | [39071268097](https://github.com/sergeyfarin/rekenraam/actions/runs/39071268097) | Mobile account journey: ambiguous Name label |
+| `2a335528` | [39104089621](https://github.com/sergeyfarin/rekenraam/actions/runs/39104089621) | Same ambiguous Name label |
+| `9cf9f0f7` | [39105372631](https://github.com/sergeyfarin/rekenraam/actions/runs/39105372631) | Legacy dividend fixture: staged row identity trigger |
+| `dd587f9b` | [39105972031](https://github.com/sergeyfarin/rekenraam/actions/runs/39105972031) | Same legacy dividend fixture failure |
+| `4a584d1f` | [39113178777](https://github.com/sergeyfarin/rekenraam/actions/runs/39113178777) | Same ambiguous Name label |
 
 ## Root causes and disposition
 
-The mobile account journey was introduced in `92362f89` for #269. Its partial,
+The mobile account journey was introduced in `e845dbe2` for #269. Its partial,
 case-insensitive `getByLabel('Name')` matches both the Name input and the Parent
 select whenever a parent option contains "name". The select lives inside a
 wrapping label whose text includes its options. Books persist between specs
 within each worker, so prior account names determine whether the selector is
-ambiguous. This explains passing runs between failures; `e94b1c83` did not
+ambiguous. This explains passing runs between failures; `72600333` did not
 modify the journey or account editor.
 
 The fix uses an exact Name label on both create and edit. The existing journey
@@ -29,10 +29,10 @@ present even when the spec runs alone. With that fixture and the original
 locator, the focused journey fails with the identical two-element strict-mode
 error. No retry, timeout or worker-count change is needed.
 
-The independent dividend failure came from migration 0016 in `0de4842b` (#302):
+The independent dividend failure came from migration 0016 in `5f8e1fb6` (#302):
 the legacy fixture inserted an identity without the new `source_fingerprint`,
-so the staged-row trigger rejected it. Existing commit `5fc69223` supplies the
-fingerprint. The following [CI run at 6e1af462](https://github.com/sergeyfarin/rekenraam/actions/runs/39111026913)
+so the staged-row trigger rejected it. Existing commit `cccb77fe` supplies the
+fingerprint. The following [CI run at 742e70a8](https://github.com/sergeyfarin/rekenraam/actions/runs/39111026913)
 passed. No additional migration or production import change is required.
 
 The three-repeat focused check exposed another selector ambiguity in

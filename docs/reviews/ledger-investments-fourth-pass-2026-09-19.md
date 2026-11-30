@@ -1,6 +1,6 @@
 # Ledger and investments: fourth release review — 2026-09-19
 
-Reviewed clean HEAD `ad59d416`, focusing on financial fix `7c31e2ad` and the
+Reviewed clean HEAD `589d20d9`, focusing on financial fix `b36dd560` and the
 current journal, investment and accounting read paths. Reproductions ran in an
 isolated archive of that revision with migrated test databases; no household
 records were used or changed.

@@ -1,7 +1,7 @@
 {
   "date": "2026-10-21",
   "local_source": "7a3521e0914c9235d4a47b71421751a563a6ef9b",
-  "latest_ci_source": "77c7b4400cfc99ca6768139b2fb937edaa9bdea6",
+  "latest_ci_source": "87b87521905d398393f8cbdc5aad871864afa7bc",
   "notes": [
     "Observational CI timings, not controlled performance benchmarks.",
     "Playwright reported duration includes build/global setup; timestamp-derived execution excludes it.",

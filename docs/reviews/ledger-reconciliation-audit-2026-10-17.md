@@ -14,7 +14,7 @@ corrects two capability claims in `docs/implemented.md`.
 
 ## Scope and method
 
-The audited SHA is `7476ca0b`, with a clean working tree. Evidence comes from
+The audited SHA is `efbdbf0b`, with a clean working tree. Evidence comes from
 the real HTTP handler (`newSetupTestHandler`) over a temporary SQLite book with a
 synthetic owner, and from a rebuilt integrated binary driven by Chromium at
 390 px. No provider is involved (ADR 0017).

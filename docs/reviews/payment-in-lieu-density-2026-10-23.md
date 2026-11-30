@@ -9,7 +9,7 @@ and [#280](https://github.com/sergeyfarin/rekenraam/issues/280). Contract:
 [investment-operation plan → Short positions (#103)](../plans/investment-operation-refactor-plan.md#short-positions-103),
 ADR 0013, [#255](https://github.com/sergeyfarin/rekenraam/issues/255) and
 [#257](https://github.com/sergeyfarin/rekenraam/issues/257).
-Source: `41732da8f4e0d9d5684f9c701eb387d0319f3821` plus the measurement test
+Source: `b2d6dc149141f7a6d64faad7c91d90b627aa6335` plus the measurement test
 committed with this report; no production code changed. Raw figures:
 [payment-in-lieu-density-2026-10-23.txt](payment-in-lieu-density-2026-10-23.txt).
 

@@ -1,6 +1,6 @@
 {
   "policy": "WAL/FULL writer; FULL on registered application-driver direct/replacement and auxiliary connections",
-  "source_parent_commit": "b69dda32559d6284ac42f2d9c70e9a5425e93f44",
+  "source_parent_commit": "0d32fcd7f227ee0ceee5619d6e2f9be2921e9380",
   "driver": "github.com/mattn/go-sqlite3 v1.14.52",
   "engine": {
     "compile_options": [

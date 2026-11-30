@@ -9,7 +9,7 @@ deployment. The roadmap owns remaining audit order.
 
 ## Scope and baseline
 
-Audited baseline `0c79fbb7` and the fixes in this change. The working tree was
+Audited baseline `d52c542c` and the fixes in this change. The working tree was
 clean initially. Reviewed setup/auth/MFA/session/preferences/recovery services,
 repositories and handlers; their routing and middleware; configuration/runtime
 wiring; secretbox/TOTP primitives; install gate, app-shell sign-out and security

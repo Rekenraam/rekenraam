@@ -1,7 +1,7 @@
 # Investment operation progress snapshot — 2026-10-01
 
 Historical slice history extracted from the former 2026-10-01 active plan at
-`4cf39833`. The [active contract](../plans/investment-operation-refactor-plan.md)
+`46506f42`. The [active contract](../plans/investment-operation-refactor-plan.md)
 supersedes this snapshot. Status and future-gate wording below records what the
 plan said then; it does not set current priority or override accepted ADRs.
 The contract and common acceptance cases remain in the active plan rather than

@@ -16,7 +16,7 @@ Do not restate shipped detail here; when a focus item ships, delete it and
 record the capability in `implemented.md`. Retain a short reference only when
 it explains remaining scope, a dependency or an unmet gate.
 
-Reviewed 2026-10-28 against `2f0a9fda`, delivery records and live GitHub issue
+Reviewed 2026-10-28 against `3b61f350`, delivery records and live GitHub issue
 state. Completed maintenance, R13 and satisfied release prerequisites are in
 [the capability ledger](implemented.md). This cleanup preserves the accepted
 order of remaining work; it does not infer owner release acceptance.
@@ -112,7 +112,7 @@ below continue alongside it and do not block it.
    freeze as proposed in [#45](https://github.com/Rekenraam/rekenraam/issues/45).
    The first household database ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) is supported from the commit that
    lands the existing chain's checksum pins (merged 2026-11-26 as
-   [`8c0768b6`](https://github.com/Rekenraam/rekenraam/commit/8c0768b6)).
+   [`5c11ed25`](https://github.com/Rekenraam/rekenraam/commit/5c11ed25)).
    Independent schema work includes proving
    SQLite's CHECK-change procedure while moving only individually justified
    constraints
@@ -153,7 +153,7 @@ below continue alongside it and do not block it.
 ### Current product initiative — UI overhaul
 
 Implement the owner-approved [Home and navigation design](design/home-and-navigation.md)
-recorded in [commit `457dd74`](https://github.com/Rekenraam/rekenraam/commit/457dd74a8344caa962bfdf29fe8dd18a69254102),
+recorded in [commit `892099d`](https://github.com/Rekenraam/rekenraam/commit/892099d994a7c3458d525e34f221e9913c645a74),
 with its [v3 mockup](design/home-mockup/README.md). The design is approved;
 its header, registry, tab-route, hide-amounts, shared-search and attention slices
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
@@ -375,7 +375,7 @@ candidate needs fresh evidence for its actual baseline.
 
 ### Household preview
 
-- Install a signed candidate from the freeze commit on `main` (`8c0768b6`) or
+- Install a signed candidate from the freeze commit on `main` (`5c11ed25`) or
   a later one. The household database must upgrade in place through `v0.1.0`.
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. During the dry run, review the languages you use and

@@ -57,7 +57,7 @@ it must not quietly become the default developer command.
 ## Amendment — race-suite cost thresholds, 2026-10-24
 
 [#402](https://github.com/sergeyfarin/rekenraam/issues/402) measured the
-application package at `935ccdb7` on a ten-CPU host. The
+application package at `1a315bc7` on a ten-CPU host. The
 [record](../reviews/race-suite-cost-2026-10-24.md) has the matched runs and the
 profile. Results:
 
@@ -102,7 +102,7 @@ Do not recover headroom by:
 - faster test-only database settings;
 - lowering `-p` or test parallelism.
 
-At `935ccdb7` the single-package and full-gate thresholds have fired; the CI
+At `1a315bc7` the single-package and full-gate thresholds have fired; the CI
 threshold has not. #404 is the response.
 
 **#404 result (2026-10-24).** Remedy 1 is done. Explicit statement reuse in
@@ -114,8 +114,8 @@ explicit reuse, and the owner declined it: `_stmt_cache_size=0` stays. Remedy
 2, schema slimming in #405, is next. See the
 [#404 record](../reviews/statement-compilation-2026-10-24.md).
 
-**#405 result (2026-10-26).** Remedy 2 is delivered (`f4ee790f`). Against the
-R13-inclusive `9b414c08`, the slimmed baseline and obsolete-transition retirement
+**#405 result (2026-10-26).** Remedy 2 is delivered (`6fc13934`). Against the
+R13-inclusive `2cca909e`, the slimmed baseline and obsolete-transition retirement
 lowered the isolated application median 240.7 → 229.6 s. Both original full-gate
 application runs exceed 270 s (271.8/289.0); both proposed runs are below it
 (248.5/262.5). The act threshold no longer fires; investigate and the unmet 30%
@@ -123,11 +123,11 @@ headroom objective remain. These modest suite gains do not establish the same
 gain for production requests. Concurrency, deadlines, FULL and cache policy
 remain unchanged. The [review and evidence](../reviews/schema-baseline-review-2026-10-26.md#measurements-and-validation)
 record native operations, spread, case changes and validation limits. Hosted
-Backend Tests and Coverage pass at `4b3ef084`; hosted runners are not a timing
+Backend Tests and Coverage pass at `8ba735ad`; hosted runners are not a timing
 measurement. No further policy amendment is made. Reprofiling the new baseline
 against the investigate threshold is #419.
 
-**#419 result (2026-10-29).** At `d524eecf`, three uncached isolated
+**#419 result (2026-10-29).** At `f32f84fa`, three uncached isolated
 application runs have median **226.3 s**; interleaved fresh #405 runs have
 median **219.5 s**, with a large same-source spread. Both unchanged full gates
 now **time out at 300 s** in the application package; all other packages pass.
@@ -182,7 +182,7 @@ runs exceed the **270 s act threshold** while neither baseline run does, so the
 act rule fires; all runs still finish under the 300 s deadline. A provisional
 uncached gate on the Go 1.27.4 security-patch worktree measured **279.089 s**,
 so the toolchain patch does not change the conclusion. Hosted runs
-(**216.8 s** `2eb5adb4`; **252.7 s** `b6655526`; **253.2 s** `faeedf20`) are
+(**216.8 s** `f07b04f1`; **252.7 s** `29529ffb`; **253.2 s** `1eb92ee8`) are
 cached-gate observations, not threshold evidence. The investigate threshold
 also remains exceeded. Production-query cost is separately measured at **+16%
 to +63%** on representative affected paths. **Owner amendment (2026-11-11):**
@@ -199,8 +199,8 @@ constant propagation. Building the engine with `SQLITE_ENABLE_QPSG`
 (ADR 0014 amendment) removes it. Isolated uncached `internal/app` race runs on
 a four-CPU workspace, alternating builds, measured **306.5 / 297.2 s** without
 QPSG and **255.2 / 250.0 s** with it (−16% to −17%). Hosted pull-request CI
-with QPSG ran the package in **167.1 s** (`5e5cf679`) and **182.2 s**
-(`f95eabcb`), against 252.7 / 253.2 s for the candidate without QPSG. None
+with QPSG ran the package in **167.1 s** (`f686873e`) and **182.2 s**
+(`027b0e7b`), against 252.7 / 253.2 s for the candidate without QPSG. None
 of these is threshold evidence. Act needs two uncached `-p 2` full gates on
 the six-CPU threshold host. Investigate needs the `internal/app` median of
 three interleaved uncached runs on the ten-CPU reference host, or of CI's
@@ -210,7 +210,7 @@ written. Remedy order, deadline, scheduling, cache, durability and coverage
 policy are unchanged. See the [QPSG review](../reviews/sqlite-qpsg-2026-11-11.md).
 
 **#560 result (2026-11-12).** Two uncached `-p 2` full gates on the six-CPU
-threshold host at `ad3a2968` measured the application package at **192.409 s**
+threshold host at `952790ee` measured the application package at **192.409 s**
 and **212.753 s**; no package exceeded **270 s** in either run, so the act
 threshold does not fire with QPSG. The same host's 3.54.1 candidate runs
 without QPSG were 245.657 / 293.578 / 271.254 s, so QPSG removes the breach.
@@ -224,7 +224,7 @@ review](../reviews/sqlite-qpsg-2026-11-11.md#adr-0016-threshold-results-560).
 **[#94](https://github.com/Rekenraam/rekenraam/issues/94) result
 (2026-11-29).** From 2026-11-29 every push-to-`main` Backend Tests run timed
 out at 300 s in `internal/app`, at a tree whose only backend change since the
-last green run (`b612bff2`) is one `internal/api` test file. Two uncached
+last green run (`c4db094a`) is one `internal/api` test file. Two uncached
 `-p 2` full gates per tree (`GOFLAGS=-count=1 GO_PHASE_TIMINGS=1
 ./scripts/test-backend.sh`), interleaved base/main/base/main, ran on the #560
 threshold VM class. It now has 8 vCPUs (AMD EPYC 3251, 16 GiB, Linux
@@ -235,10 +235,10 @@ four gates passed; none reported `(cached)`.
 
 | Run | Tree | `internal/app` | `internal/api` | race-tests wall / user / sys | CPU-s per wall-s |
 |---|---|---:|---:|---|---:|
-| 1 | `b612bff2` | 214.190 s | 140.231 s | 256.33 / 800.53 / 462.79 s | 4.93 |
-| 2 | `da10de2c` (main) | 235.478 s | 152.420 s | 278.05 / 880.32 / 501.27 s | 4.97 |
-| 3 | `b612bff2` | 239.706 s | 159.454 s | 283.42 / 891.52 / 506.95 s | 4.93 |
-| 4 | `da10de2c` (main) | 234.649 s | 154.805 s | 277.91 / 883.80 / 492.14 s | 4.95 |
+| 1 | `c4db094a` | 214.190 s | 140.231 s | 256.33 / 800.53 / 462.79 s | 4.93 |
+| 2 | `ca543ab1` (main) | 235.478 s | 152.420 s | 278.05 / 880.32 / 501.27 s | 4.97 |
+| 3 | `c4db094a` | 239.706 s | 159.454 s | 283.42 / 891.52 / 506.95 s | 4.93 |
+| 4 | `ca543ab1` (main) | 234.649 s | 154.805 s | 277.91 / 883.80 / 492.14 s | 4.95 |
 
 No package exceeded **270 s** in any run, so the **act threshold does not
 fire** at current `main`. Both `main` runs fall inside the base pair's spread
@@ -247,9 +247,9 @@ there is no commit to bisect.
 
 The hosted slowdown is **capacity, not work**. The 39 green archive `main`
 runs of 2026-11-15 to 2026-11-26 used about 3.2–3.6 CPU-seconds per
-wall-second in race-tests (`b612bff2`: 260.32 s
+wall-second in race-tests (`c4db094a`: 260.32 s
 wall, 598.17 s user, 274.37 s sys). The failing runs used 1.46–1.8 (canonical
-`da10de2c`: 352.27 s wall, 364.79 s user, 149.22 s sys) and spent *fewer* user
+`ca543ab1`: 352.27 s wall, 364.79 s user, 149.22 s sys) and spent *fewer* user
 seconds than the green ones, on the same `ubuntu-26.04` image. Those ratios fit
 a runner that went from four vCPUs to two. GitHub's standard Linux runner has
 four vCPUs for public repositories and two for private ones. Both repositories
@@ -257,16 +257,16 @@ are private now; when the archive's visibility changed relative to its last
 run is not recorded here. No earlier run logged its core count. From this
 change on, the wrapper prints a `Go runtime capacity:` line on every run (see
 *Go caches and measurements* in `docs/developer-workflow.md`). Its first hosted
-run ([PR #95](https://github.com/Rekenraam/rekenraam/pull/95), run
-46291402981) reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core
-Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
+run (PR 95 and its run 46291402981, in the repository as it was before the
+2026-11-30 history rewrite, now private as `Rekenraam/rekenraam-old`)
+reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
 Its Backend Tests timed out in `internal/app` at 300.1 s (race-tests 346.00 s
 wall, 392.07 s user, 154.24 s sys: 1.58 CPU-seconds per wall-second).
 
 At 1.46–1.8 CPU-seconds per wall-second, four of the six 2026-11-29 hosted
-runs timed out in `internal/app`. Both
-[PR #93](https://github.com/Rekenraam/rekenraam/pull/93) runs passed, at
-218.0 s and 270.2 s, so the bound is marginal rather than certain to fail. The
+runs timed out in `internal/app`. Both runs of the cutover PR 93 (same
+private pre-rewrite repository) passed, at 218.0 s and 270.2 s, so the bound
+is marginal rather than certain to fail. The
 deadline, `-p 2`, coverage, durability, cache and schema policies are
 unchanged.
 

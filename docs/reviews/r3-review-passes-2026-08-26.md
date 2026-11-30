@@ -14,7 +14,7 @@ data-loss path — a second restore inside the same second overwriting the safet
 copy the first had preserved (`MkdirAll` adopts an existing directory,
 `os.Rename` replaces its destination), and a pruning failure silently
 cancelling the nightly self-check *and* swallowing its own error. Both are fixed
-in `655b3ac5`; the open remainder is T-71, T-72 and T-73.
+in `655d5d8f`; the open remainder is T-71, T-72 and T-73.
 
 The instructive part is where they were. Pass 3 was explicitly a
 failure-branch walk and it walked `produceBackup` and the restore path, but not
