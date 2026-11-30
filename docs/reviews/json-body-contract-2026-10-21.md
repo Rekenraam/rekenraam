@@ -1,8 +1,8 @@
 # Capped JSON request contract — #350
 
 Date: 2026-10-21. Parent audits: #260, #280 and #349.
-Baseline: `a54df1e113b0313d3178708ebbe0e892388603f0`.
-Audited implementation: `957b60393733d5cd3c566b558ff55c3fa4e98289` (clean committed tree).
+Baseline: `19b088ec36ba8172b383592bb445de6465cad0fa`.
+Audited implementation: `6668af089ada1d0a78f2156182fed2aa3b46aac3` (clean committed tree).
 
 ## Result and disposition
 
@@ -30,7 +30,7 @@ only the expected invalid-code refusal when the sampled TOTP step advances,
 with at most three attempts. Its real-handler regression passes without sleeps
 or any production auth-clock/skew change; non-boundary failures remain hard
 failures. The original full gate passed all other packages and failed only this
-fixture; the final full gate passes after its repair in `a95260918bdb750fe8fc22f41c0170fe3df1cbdb`.
+fixture; the final full gate passes after its repair in `4e7e8df63480db08df01580d652cb3773950624a`.
 
 **#350, #374, #375 and #376 meet their acceptance.** No independent additional audit
 was identified. Existing broader #260 release holds and unobserved operation

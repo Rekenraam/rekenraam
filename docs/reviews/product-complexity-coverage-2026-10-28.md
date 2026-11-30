@@ -1,7 +1,7 @@
 # Product complexity: coverage and selection — 2026-10-28
 
 First review output for [#390](https://github.com/sergeyfarin/rekenraam/issues/390).
-Source: `83f1e38b01cb66c65ce643e5edd5c4a7a2fe9164`, clean working tree on
+Source: `64917684ae78f6475b306b7bad990c33e2cf9e97`, clean working tree on
 `main` before this audit. This is a capability map and bounded selection,
 not a claim that every product rule has been justified. It changes no runtime,
 schema, API or accepted product policy. The

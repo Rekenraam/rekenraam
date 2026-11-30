@@ -1,6 +1,6 @@
 # Navigation shell delivery review — 2026-10-29
 
-Reviewed the combined change against `988c6b61` for #455, the first delivery
+Reviewed the combined change against `ffc58680` for #455, the first delivery
 slice of #436. The original shell implementation and subsequent completion
 changes form one feature slice. No backend, API, migration, dependency or
 financial calculation changes are included.

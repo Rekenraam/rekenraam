@@ -3,7 +3,7 @@
 Delivery: [#392](https://github.com/sergeyfarin/rekenraam/issues/392), under
 [ADR 0019](../adrs/0019-financial-effects-and-repairable-attribution.md) and
 [the family contract](../plans/financial-dependency-simplification-plan.md).
-Starting source: `9e5b8a26cc4fda5f2022b7fe3d9d0b738cd6d1a4`.
+Starting source: `d154ccc7830eab7616a83aa15c3aa99f540db293`.
 The broader #391/#390 review and cash-dividend/withholding payer work (#393)
 remain open. This is not a new corporate-action engine or provider adapter.
 

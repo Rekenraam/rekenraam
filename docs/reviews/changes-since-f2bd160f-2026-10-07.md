@@ -1,8 +1,8 @@
-# Review of changes since f2bd160f (2026-10-07)
+# Review of changes since fc650d04 (2026-10-07)
 
 ## Scope and conclusion
 
-Reviewed `f2bd160fa35aeeeaab16fe2a77526c7805e39e0a..10c6bdc0138dd069a90e785192b3269e17945a1b`:
+Reviewed `fc650d04c8ef19f835605893f4b78bec539fa6f4..9bac34ecb63f75bba270f03614944426c77f647c`:
 14 commits, 113 changed files. The base is excluded. GitHub was checked against
 the base timestamp, 2026-10-04 20:48:57 UTC: 10 issue closures and 13 newly
 created issues fall after it. There are 29 open issues at this review snapshot,
@@ -143,16 +143,16 @@ closure when the closing commit supplies the implementation/test record.
 
 | Issue | Actual closing commit | Assessment |
 |---|---|---|
-| [#153](https://github.com/sergeyfarin/rekenraam/issues/153) cache | `8cad2875` | Meets its scoped acceptance; shared helper and actual browser regression. |
-| [#154](https://github.com/sergeyfarin/rekenraam/issues/154) discard race | `8cad2875` | Meets acceptance; transactional status/source recheck and broader row-write protection. |
-| [#155](https://github.com/sergeyfarin/rekenraam/issues/155) deep propagation | `8cad2875` | Meets acceptance; causal pass, depth regression and documented measurements. |
-| [#156](https://github.com/sergeyfarin/rekenraam/issues/156) documentation | `8cad2875` | Explicit R16 bar, TS policy and historical resolution notes delivered. |
-| [#157](https://github.com/sergeyfarin/rekenraam/issues/157) outbound entry | `6dd876a5` | Six-locale entry, explicit-lot/pool preview, bridge label and phone journey exist. |
-| [#158](https://github.com/sergeyfarin/rekenraam/issues/158) outbound replay/bridge | `ad51c0e8` | Link revisions, dated bridge delta, backdating, preview/rollback and self-check evidence support closure. Changed pooled source lineage remains an explicit refusal. |
-| [#159](https://github.com/sergeyfarin/rekenraam/issues/159) outbound correction | `e90d3d47` | Net bridge is pinned/rechecked and inverted; source replays; replacement, mobile and rollback cases exist. The specialized replacement route is `replace-transfer-out`, rather than the ticket's generic route spelling. |
-| [#161](https://github.com/sergeyfarin/rekenraam/issues/161) return of capital | `b8d72262` | Qualified first-slice closure: replay, entitlement and UI were transferred to #163, unknown basis to #160. Its original body still promises the broader feature. Finding 1 needs a separate correctness fix. |
-| [#162](https://github.com/sergeyfarin/rekenraam/issues/162) cash in lieu | `658f9e45` | Qualified API-slice closure: the body includes mobile entry, still open under #165; unknown basis belongs to #160. Disposal/date/split-fence cases support the shipped slice. |
-| [#163](https://github.com/sergeyfarin/rekenraam/issues/163) complete return of capital | `0442a11e` | Not complete as written: no native correction from detail, and explicit entitlement is whole-lot IDs rather than the promised lot/quantity set. Partial-lot entitlement is explicitly unsupported in the active contract, but no successor issue tracks that narrowed acceptance. Findings 1–3 affect this family. |
+| [#153](https://github.com/sergeyfarin/rekenraam/issues/153) cache | `7350f93b` | Meets its scoped acceptance; shared helper and actual browser regression. |
+| [#154](https://github.com/sergeyfarin/rekenraam/issues/154) discard race | `7350f93b` | Meets acceptance; transactional status/source recheck and broader row-write protection. |
+| [#155](https://github.com/sergeyfarin/rekenraam/issues/155) deep propagation | `7350f93b` | Meets acceptance; causal pass, depth regression and documented measurements. |
+| [#156](https://github.com/sergeyfarin/rekenraam/issues/156) documentation | `7350f93b` | Explicit R16 bar, TS policy and historical resolution notes delivered. |
+| [#157](https://github.com/sergeyfarin/rekenraam/issues/157) outbound entry | `76470d35` | Six-locale entry, explicit-lot/pool preview, bridge label and phone journey exist. |
+| [#158](https://github.com/sergeyfarin/rekenraam/issues/158) outbound replay/bridge | `92d0e9c2` | Link revisions, dated bridge delta, backdating, preview/rollback and self-check evidence support closure. Changed pooled source lineage remains an explicit refusal. |
+| [#159](https://github.com/sergeyfarin/rekenraam/issues/159) outbound correction | `e1c839f0` | Net bridge is pinned/rechecked and inverted; source replays; replacement, mobile and rollback cases exist. The specialized replacement route is `replace-transfer-out`, rather than the ticket's generic route spelling. |
+| [#161](https://github.com/sergeyfarin/rekenraam/issues/161) return of capital | `03e3ffaf` | Qualified first-slice closure: replay, entitlement and UI were transferred to #163, unknown basis to #160. Its original body still promises the broader feature. Finding 1 needs a separate correctness fix. |
+| [#162](https://github.com/sergeyfarin/rekenraam/issues/162) cash in lieu | `63df17e6` | Qualified API-slice closure: the body includes mobile entry, still open under #165; unknown basis belongs to #160. Disposal/date/split-fence cases support the shipped slice. |
+| [#163](https://github.com/sergeyfarin/rekenraam/issues/163) complete return of capital | `5d299adb` | Not complete as written: no native correction from detail, and explicit entitlement is whole-lot IDs rather than the promised lot/quantity set. Partial-lot entitlement is explicitly unsupported in the active contract, but no successor issue tracks that narrowed acceptance. Findings 1–3 affect this family. |
 
 For #161/#162, keep the bounded delivery, but amend their final disposition to
 name acceptance moved to the still-open/completing children. For #163, either
@@ -166,7 +166,7 @@ entitlement commit and lacks a final scope/validation disposition.
 
 Thirteen issues were created after the base:
 
-- **#153–#156:** prior review findings; now closed by `8cad2875`.
+- **#153–#156:** prior review findings; now closed by `7350f93b`.
 - **#157–#159:** outbound entry, replay/bridge and correction; now closed.
 - **#160:** unknown-basis transfer/resolution; still open, deliberately last
   within these #114 actions.
@@ -178,7 +178,7 @@ Thirteen issues were created after the base:
   run passed in 594.108 seconds (about 34% headroom here); one successful run
   does not establish the variance or fulfill its profiling acceptance.
 - **#165:** cash-in-lieu correction and entry; correctly remains open.
-  `c85aba82` adds service-layer reversal/replacement and preserves the split
+  `5578efc9` adds service-layer reversal/replacement and preserves the split
   link, but HTTP endpoints, chain flag, entry/correction UI and their browser
   evidence are not yet shipped. Its progress comment states those limits.
 
@@ -239,7 +239,7 @@ behavior or adopt a new roadmap order.
 
 The three findings above are tracked together in
 [T-148 #163](https://github.com/sergeyfarin/rekenraam/issues/163), which was
-reopened to complete the return-of-capital family. Commit `6c232a44` fixes all
+reopened to complete the return-of-capital family. Commit `4f625e64` fixes all
 three and completes the missing fixed-quantity entitlement and native correction
 acceptance. The original review snapshot and reproductions remain unchanged.
 

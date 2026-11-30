@@ -16,7 +16,7 @@ audit change itself added evidence only and corrected one stale plan claim.
 
 ## Scope and method
 
-The audited SHA is `aa14477e`, with a clean working tree. Evidence comes from
+The audited SHA is `997abcac`, with a clean working tree. Evidence comes from
 the real HTTP handler (`newSetupTestHandler`) over a temporary SQLite book with a
 synthetic owner, and from a rebuilt integrated binary driven by Chromium at
 390 px. No provider is involved.

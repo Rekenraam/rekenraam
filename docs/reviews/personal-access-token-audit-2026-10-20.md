@@ -5,7 +5,7 @@ findings #359 and #361 are fixed; additional expiry-clock audit #360 is open for
 browser-session/MFA/trusted-device paths. Actual owner deployment and household
 acceptance remain #336; this is not release sign-off.
 
-Baseline: `a14901585cd353f514cf9dc54a85f8f1dd0ecc07`.
+Baseline: `d550a668f8395729e8a8e7b90bbc55eab2876c58`.
 Fix: [`89951c9adfd1c18dc6b0a8ddf3ea5e6ba3551a9b`](https://github.com/sergeyfarin/rekenraam/commit/89951c9adfd1c18dc6b0a8ddf3ea5e6ba3551a9b).
 Final tested source and fixture:
 [`c709b913142067d1ee60ec0414470748bf592d7b`](https://github.com/sergeyfarin/rekenraam/commit/c709b913142067d1ee60ec0414470748bf592d7b),
@@ -95,7 +95,7 @@ regressions and the recurring-bug checklist retain this distinction.
 
 The failure was P2, a bounded expired-credential admission defect. The audit
 did not establish a scope bypass or financial write capability. #359 is fixed
-in `89951c9a`. #360 owns the additional audit of adjacent session, MFA and
+in `1d17d42a`. #360 owns the additional audit of adjacent session, MFA and
 trusted-device deadline paths, identified by concrete pre-query timestamp
 patterns. Those paths need their own consumer evidence; no unproven MFA bypass
 is asserted and no broad auth refactor was folded into this fix.
@@ -137,7 +137,7 @@ E2E_SKIP_BUILD=1 E2E_WORKERS=3 ./scripts/test-e2e-smoke.sh
 
 #361 is fixed within this task and tracked on #260/#348. #348's original
 maximum-pixel false-acceptance defect remains fixed. The independent PAT
-fixture at `c709b913` does not use this helper, and all Go/frontend production
+fixture at `cf93a70a` does not use this helper, and all Go/frontend production
 inputs are unchanged by the follow-through. Its 2,550 external cases and image
 identities remain valid. The final main CI status is recorded on #357.
 
@@ -152,7 +152,7 @@ PAT_AUDIT_OUTPUT=/tmp/pat-audit-evidence deploy/docker/pat-audit/run.sh
 ```
 
 The final shared backend gate passes formatting, vet and all race cases at
-`3a19d65d`; Go production/test inputs are identical at `c709b913` (the latter
+`c10490dd`; Go production/test inputs are identical at `cf93a70a` (the latter
 strengthens only the external refusal oracle and its README).
 `TestPersonalAccessTokenAudit*` cases cover pool/writer expiry, management-session
 expiry, verified password/session changes, real revoke between lookup/use,

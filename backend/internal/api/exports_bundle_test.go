@@ -559,7 +559,7 @@ func TestTrialBalanceKeepsEachFigureAtTheScaleItAccumulated(t *testing.T) {
 	assert.Equal(t, "1000.00", trialBalance.column(savings, "exported_in_range_movement"))
 }
 
-// The boundary case from the cashflow scale revert (04a1d354), aimed at the
+// The boundary case from the cashflow scale revert (2fce7492), aimed at the
 // trial balance: a 38-digit posting and a 2.50 posting in the same account force
 // their sum to 40 digits.
 //

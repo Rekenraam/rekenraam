@@ -3,7 +3,7 @@
 Scope: [#366](https://github.com/sergeyfarin/rekenraam/issues/366), following
 [#360](https://github.com/sergeyfarin/rekenraam/issues/360), under
 [#260](https://github.com/sergeyfarin/rekenraam/issues/260). Baseline:
-`e484955e752c74ced428cf0706156111a8d21376`. The implementation, named tests,
+`f3ce65553f6b564babad72e1692e39adcb195fdc`. The implementation, named tests,
 migration and evidence are delivered together; the issue closing comments
 record the exact pushed commit and remote CI state.
 
@@ -63,7 +63,7 @@ separately admitted old failure and include verified guesses returning a
 rate-limited status. Thus status counts cannot conceal an extra verifier call.
 
 Baseline replay restores only the two production files
-`internal/app/auth_throttle.go` and `internal/db/auth.go` from `e484955e`, keeps
+`internal/app/auth_throttle.go` and `internal/db/auth.go` from `f3ce6555`, keeps
 the additive schema/test harness compatible, runs the command below, and
 restores the fix immediately afterward. The regressions fail by assertions,
 not compilation. Evidence logs normalize whitespace, terminal color and local

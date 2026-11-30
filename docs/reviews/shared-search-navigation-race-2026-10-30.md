@@ -1,6 +1,6 @@
 # Shared-search navigation race (#472)
 
-The failure at `25a18fb1` in [CI run 41044450297](https://github.com/sergeyfarin/rekenraam/actions/runs/41044450297)
+The failure at `be5354e8` in [CI run 41044450297](https://github.com/sergeyfarin/rekenraam/actions/runs/41044450297)
 is separate from #468's duplicate-result selector. Search was reopened and
 filled on Spending, then its combobox became closed and empty. Catalog reads
 returned 200 in under 10 ms; the failed option was uniquely suffixed. The

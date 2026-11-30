@@ -1,6 +1,6 @@
 # FX coverage progress and publication gaps — #315, 2026-10-18
 
-Baseline: `3e75a69c`, after #314's atomic continuation fix. The original
+Baseline: `39d8ab43`, after #314's atomic continuation fix. The original
 `TestFXCoverageWorkerHolidayDoesNotStarveLaterPublicationDates` again failed
 on that baseline: one observation rather than three in the first direction,
 with a continuation still active after 48 chunks. This change promotes that

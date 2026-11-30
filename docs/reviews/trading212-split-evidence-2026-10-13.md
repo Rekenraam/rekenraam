@@ -121,7 +121,7 @@ ambiguous cases stay in review; quantity/price arithmetic is not a substitute.
 
 ## Existing safeguards validated
 
-At repository commit `2d8ff86a`, the following existing cases passed with the
+At repository commit `93fb6698`, the following existing cases passed with the
 native SQLite wrapper and race detector:
 
 - `TestFetchOrdersPreservesUnsupportedFillType`

@@ -281,7 +281,7 @@ double-entry ledger.
 
 ## Current measurements
 
-Measured 2026-11-03 at `bc9a2bfb` (latest `main` at the time) on the six-vCPU
+Measured 2026-11-03 at `8d0fb7e6` (latest `main` at the time) on the six-vCPU
 local host, using the same native SQLite configuration as production. The
 [evidence JSON](fixtures/database-deployment-profiles-2026-11-03.json) retains
 the large-book benchmark, commit-probe, schema and startup results:
@@ -303,10 +303,10 @@ the large-book benchmark, commit-probe, schema and startup results:
 | Empty migrated database | 1.58 MiB |
 | Schema | 118 tables, 106 indexes, 168 triggers, 16 views, ~214 KiB SQL |
 
-The startup figures used the existing `da2563b4` binary; later `main` commits
+The startup figures used the existing `b9cbb337` binary; later `main` commits
 only patch frontend dependencies. This fresh large-book repeat is slightly
 faster than the earlier performance-profile run (12.9 s export / 12.8 s
-self-check at `da2563b4`); shared-host variance is expected. The earlier
+self-check at `b9cbb337`); shared-host variance is expected. The earlier
 application and large-book profiles attribute the backend's time to native
 calls: 58.7% cgo in the application test profile and 86.6% cgo in the
 large-book profile, with statement preparation and connection/schema loading as

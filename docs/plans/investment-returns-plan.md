@@ -2,8 +2,8 @@
 
 Status: **contract accepted by the owner 2026-10-24 (four policy answers
 recorded below); slice 1 (backend read) delivered 2026-10-24 and corrected
-the same day after two reviews (`e30413a5`: seven findings, recorded inline
-as "finding N"; `ae084c4d`: two, recorded under the expected cases). Slice 2
+the same day after two reviews (`c5a04010`: seven findings, recorded inline
+as "finding N"; `51a86641`: two, recorded under the expected cases). Slice 2
 (returns screen) slice 3 (cumulative TTWROR series and chart) and slice 4
 (allocation at the closing day), contracts below, delivered the same day;
 slice 5 (benchmarks) delivered the same day; slice 6 (saved runs) delivered
@@ -37,15 +37,15 @@ This supersedes the earlier tracking choice to keep #119 open for them.
 
 | Delivered outcome | Commit evidence | Independent cases / regression owner |
 |---|---|---|
-| Live TTWROR/IRR, values, external flows and honest unavailable reasons | [e30413a5](https://github.com/Rekenraam/rekenraam/commit/e30413a5), [ae084c4d](https://github.com/Rekenraam/rekenraam/commit/ae084c4d), [790bd788](https://github.com/Rekenraam/rekenraam/commit/790bd788) | `investment_returns_calc_test.go`, `investment_returns_test.go`; literal return cases and exact daily arithmetic |
-| URL-held selection and repairable coverage on the returns screen | [f0b3b8ec](https://github.com/Rekenraam/rekenraam/commit/f0b3b8ec), [e533a101](https://github.com/Rekenraam/rekenraam/commit/e533a101), [181087fc](https://github.com/Rekenraam/rekenraam/commit/181087fc) | `returns-model.test.ts`, `investment-returns.spec.ts`; stale FX leg, missing/stale notices and historical account choices |
-| Cumulative series with a closing point identical to the headline | [df4a75b1](https://github.com/Rekenraam/rekenraam/commit/df4a75b1), [8585b604](https://github.com/Rekenraam/rekenraam/commit/8585b604) | C1–C8 and `TestReturnsSeriesClosingGapOutranksAnEarlierGap`; chart-only coverage stays separate |
-| Closing allocation by account, asset type and currency | [62f9201d](https://github.com/Rekenraam/rekenraam/commit/62f9201d), [52065a30](https://github.com/Rekenraam/rekenraam/commit/52065a30) | A1–A8 in `investment_returns_allocation_test.go`; long/short, unknown values and explicit overflow |
-| Declared price/total-return benchmarks, split-neutral quotes and FX gaps | [eeab1a2a](https://github.com/Rekenraam/rekenraam/commit/eeab1a2a), [6cfd060d](https://github.com/Rekenraam/rekenraam/commit/6cfd060d), [351039f4](https://github.com/Rekenraam/rekenraam/commit/351039f4) | `investment_returns_benchmark_test.go`, `investment_returns_split_order_test.go`; independent basis/FX/split cases |
-| Immutable saved runs, integrity on every read and exact saved-scale display | [f9195d67](https://github.com/Rekenraam/rekenraam/commit/f9195d67), [506b1e46](https://github.com/Rekenraam/rekenraam/commit/506b1e46), [a371481e](https://github.com/Rekenraam/rekenraam/commit/a371481e) | `TestReturnsRunReproducesAfterBackdatedBuy`, `TestReturnsRunValidationPaginationAndReadOnlyRetrieval`; export, restore, tampering, page boundaries and omitted/null/zero validation |
-| Browser entry/correction of benchmark-only total-return prices | [86c48efb](https://github.com/Rekenraam/rekenraam/commit/86c48efb) | `TestManualTotalReturnPriceFeedsOnlyATotalReturnBenchmark`, `pricing-management.spec.ts` |
-| Instrument sleeves and ex-date receivables with correction cancellation | [7d1996c3](https://github.com/Rekenraam/rekenraam/commit/7d1996c3), [819b78ce](https://github.com/Rekenraam/rekenraam/commit/819b78ce), [03ce3680](https://github.com/Rekenraam/rekenraam/commit/03ce3680), [05aece6e](https://github.com/Rekenraam/rekenraam/commit/05aece6e) | I1–I12b; `TestInstrumentReturnsReversedAmbiguousIncomeLeavesTheSleeve`, `TestInstrumentReturnsHoldingRepairCancelsTheAmbiguousPaymentInLieu`, `TestReturnsCorrectedPayerAcrossScopeCreatesNoGain`, `TestReturnsCancelledForeignDividendLeavesNoCoverageDependency` |
-| Live/saved instrument panel and truthful fallback treatment | [6dedbb83](https://github.com/Rekenraam/rekenraam/commit/6dedbb83), [b9c57ea3](https://github.com/Rekenraam/rekenraam/commit/b9c57ea3) | `TestReturnsRunSavedBeforeInstrumentsReopensUnchanged`, `TestReturnsRunFreezesInstrumentReturns`; phone/tablet/desktop browser acceptance |
+| Live TTWROR/IRR, values, external flows and honest unavailable reasons | [c5a04010](https://github.com/Rekenraam/rekenraam/commit/c5a04010), [51a86641](https://github.com/Rekenraam/rekenraam/commit/51a86641), [52e941d2](https://github.com/Rekenraam/rekenraam/commit/52e941d2) | `investment_returns_calc_test.go`, `investment_returns_test.go`; literal return cases and exact daily arithmetic |
+| URL-held selection and repairable coverage on the returns screen | [df31d982](https://github.com/Rekenraam/rekenraam/commit/df31d982), [8443cbad](https://github.com/Rekenraam/rekenraam/commit/8443cbad), [4b3e26d6](https://github.com/Rekenraam/rekenraam/commit/4b3e26d6) | `returns-model.test.ts`, `investment-returns.spec.ts`; stale FX leg, missing/stale notices and historical account choices |
+| Cumulative series with a closing point identical to the headline | [824a6d2a](https://github.com/Rekenraam/rekenraam/commit/824a6d2a), [8def086d](https://github.com/Rekenraam/rekenraam/commit/8def086d) | C1–C8 and `TestReturnsSeriesClosingGapOutranksAnEarlierGap`; chart-only coverage stays separate |
+| Closing allocation by account, asset type and currency | [a3323c59](https://github.com/Rekenraam/rekenraam/commit/a3323c59), [7d4c48c9](https://github.com/Rekenraam/rekenraam/commit/7d4c48c9) | A1–A8 in `investment_returns_allocation_test.go`; long/short, unknown values and explicit overflow |
+| Declared price/total-return benchmarks, split-neutral quotes and FX gaps | [e44489eb](https://github.com/Rekenraam/rekenraam/commit/e44489eb), [42780866](https://github.com/Rekenraam/rekenraam/commit/42780866), [3e672979](https://github.com/Rekenraam/rekenraam/commit/3e672979) | `investment_returns_benchmark_test.go`, `investment_returns_split_order_test.go`; independent basis/FX/split cases |
+| Immutable saved runs, integrity on every read and exact saved-scale display | [277fed83](https://github.com/Rekenraam/rekenraam/commit/277fed83), [6e507273](https://github.com/Rekenraam/rekenraam/commit/6e507273), [ab642053](https://github.com/Rekenraam/rekenraam/commit/ab642053) | `TestReturnsRunReproducesAfterBackdatedBuy`, `TestReturnsRunValidationPaginationAndReadOnlyRetrieval`; export, restore, tampering, page boundaries and omitted/null/zero validation |
+| Browser entry/correction of benchmark-only total-return prices | [8f570287](https://github.com/Rekenraam/rekenraam/commit/8f570287) | `TestManualTotalReturnPriceFeedsOnlyATotalReturnBenchmark`, `pricing-management.spec.ts` |
+| Instrument sleeves and ex-date receivables with correction cancellation | [345e2213](https://github.com/Rekenraam/rekenraam/commit/345e2213), [8469caf9](https://github.com/Rekenraam/rekenraam/commit/8469caf9), [c867b627](https://github.com/Rekenraam/rekenraam/commit/c867b627), [7155eb73](https://github.com/Rekenraam/rekenraam/commit/7155eb73) | I1–I12b; `TestInstrumentReturnsReversedAmbiguousIncomeLeavesTheSleeve`, `TestInstrumentReturnsHoldingRepairCancelsTheAmbiguousPaymentInLieu`, `TestReturnsCorrectedPayerAcrossScopeCreatesNoGain`, `TestReturnsCancelledForeignDividendLeavesNoCoverageDependency` |
+| Live/saved instrument panel and truthful fallback treatment | [ccd9355e](https://github.com/Rekenraam/rekenraam/commit/ccd9355e), [0b90bd2b](https://github.com/Rekenraam/rekenraam/commit/0b90bd2b) | `TestReturnsRunSavedBeforeInstrumentsReopensUnchanged`, `TestReturnsRunFreezesInstrumentReturns`; phone/tablet/desktop browser acceptance |
 
 Application/API test files above live under `backend/internal/app/` and
 `backend/internal/api/`; the model tests live under
@@ -57,7 +57,7 @@ policy authority; this table is delivery evidence, not another task checklist.
 
 On 2026-10-26 the closing review independently checked hosted
 [CI run 40285442638](https://github.com/sergeyfarin/rekenraam/actions/runs/40285442638)
-at `b9c57ea37d1ee8d61441eae7c44c32c03f7bcfe6`: **all six jobs succeeded** —
+at `0b90bd2b2064cc7a23ee07baffcf7e06d4f5c46a`: **all six jobs succeeded** —
 Backend Tests (shared race gate), Backend Coverage (including its floor),
 Frontend Check, Integrated Build, E2E Smoke (app) and E2E Smoke (audits).
 The separate [code-scanning run](https://github.com/sergeyfarin/rekenraam/actions/runs/40285441590)
@@ -369,7 +369,7 @@ rounded values.
   valuation (dated at the point), the first other required valuation before
   it, then the chain's non-positive capital at or before it. The headline
   TTWROR *is* the closing point, so a missing closing valuation outranks an
-  earlier gap or capital failure in both (review of `df4a75b1`, finding 1:
+  earlier gap or capital failure in both (review of `824a6d2a`, finding 1:
   the series had picked the first failure in date order and disagreed). A
   point-only price gap removes only that point. The series' `valuation`
   covers only point-only days, so a chart gap never reads as a gap behind the
@@ -420,7 +420,7 @@ the tests assert equality). No separate request, date or scope exists.
 - **Unclassified short** (the net-worth rule, as for `closing_value`) makes
   the whole allocation unavailable (`reason: unclassified_short`): its value
   is no better defined than the closing value's.
-- **Coefficient range (review of `62f9201d`, finding 1).** Every reported
+- **Coefficient range (review of `a3323c59`, finding 1).** Every reported
   amount, and every balance valued along the way, is written at the
   reporting (or posting) scale or, when that exceeds 38 digits, at a
   shallower scale that drops only trailing fractional zeros, so its value is
@@ -459,14 +459,14 @@ provider is needed.
   total-return request without such observations is unavailable, and the gap
   reads `incompatible_quote_basis`. `dividend_adjusted` and `split_adjusted`
   series are not accepted in v1.
-- **Splits (review of `eeab1a2a`, finding 1).** Raw quotes are per current
+- **Splits (review of `e44489eb`, finding 1).** Raw quotes are per current
   unit, so a price-return benchmark holds the units one unit becomes: from
   each effective recorded split of the instrument (any holding, inside or
   outside the portfolio; reversed and replaced splits excluded), its unit
   count is multiplied by the ratio on the split's effective date, exactly as
   a holding's ledger units change that day. A split is therefore neutral;
   reading raw quotes alone turned a 2:1 split into −50 %.
-  - *Quote basis (review of `6cfd060d`, finding 1).* A quote prices a unit of
+  - *Quote basis (review of `42780866`, finding 1).* A quote prices a unit of
     its own day, and a stale quote can sit on either side of a split. With
     C(x) the product of split factors through x, the opening unit is worth
     `price(q) × C(q) / C(open)` for the quote date q actually used, so splits
@@ -484,7 +484,7 @@ provider is needed.
     benchmark rate table's own, the ones every ledger valuation applies;
     the benchmark reads its quotes unadjusted (`ConvertExactObserved`) and
     applies `C(q) / C(open)` itself, because its unit is the opening day's.
-  - *Same-day order (combined review of `cae8039d`, `21106562`, `129abf3f`).*
+  - *Same-day order (combined review of `5e997b63`, `a0f79b38`, `99e4cee5`).*
     On a split day, an event ordered before the split in replay order
     carried pre-split units (see the reports plan's *Same-day order*). A
     trade-implied quote from such a trade is brought to end-of-day units
@@ -553,7 +553,7 @@ provider is needed.
 | O6 between splits | 2:1, buy 1 for 50, 2:1, one holding, one day | closing 1,100 = 42 × 25 + 50; `0.000000` |
 | O7 disputed basis | B records 2:1, then a buy in A, then A records 2:1 | closing value `valuation_unavailable`, gap `conflicting_splits`; holdings unvalued |
 
-**Review of `eeab1a2a` (2026-10-25).** Both findings accepted: (1) a
+**Review of `e44489eb` (2026-10-25).** Both findings accepted: (1) a
 price-return benchmark read raw quotes for one fixed unit, so a recorded 2:1
 split showed −50 % against a neutral portfolio — now split-adjusted from the
 recorded splits (B7–B11); (2) a missing quote-currency rate was disclosed as a
@@ -562,7 +562,7 @@ missing price — now named as the exchange rate (browser case in
 selection, FX inclusion, shared chart dates and axes, URL persistence and
 API-only total-return entry were reviewed and kept.
 
-**Review of `6cfd060d` (2026-10-25).** Both findings accepted (quote basis,
+**Review of `42780866` (2026-10-25).** Both findings accepted (quote basis,
 same-day compounding; see *Splits*), cases B12–B14, plus the reviewer's
 replacement probe kept as a regression. Out of scope and tracked separately:
 the shared `RateTable` values post-split ledger units with a stale pre-split
@@ -573,14 +573,14 @@ reproducer (2:1 on 02-02, quotes 100 on 01-31 and 50 on 02-04) read
 `0.909091` on 02-02 and 02-03 and now reads `0.000000`
 (`TestReturnsSeriesRescalesAStalePreSplitQuote`).
 
-**Combined review of `cae8039d`, `21106562` and `129abf3f` (2026-10-25).**
+**Combined review of `5e997b63`, `a0f79b38` and `99e4cee5` (2026-10-25).**
 Both findings accepted: a trade-implied quote from a trade ordered before a
 same-day split, and a delivery posted before one, were read in post-split
 units (cases O1–O3, `investment_returns_split_order_test.go`, including
 holdings through the dated valuation read). The chained-FX benchmark probe
 passed and is kept as a regression.
 
-**Review of `942507ae` (2026-10-25).** Accepted: the quote rule consulted
+**Review of `bb5cc2e3` (2026-10-25).** Accepted: the quote rule consulted
 only the trade's own holding, so a sale before another holding's same-day
 split was read as a post-split price (O4: 2 units valued at 200). A quote's
 basis is now instrument-wide, with a disputed basis a gap (O7); quantities
@@ -785,9 +785,9 @@ quoted in EUR (unless stated), closing price 110:
 
 Slice 1 tests pin these literals; they never derive expected values from the
 calculator. R1–R7 are the reproducers from the 2026-10-24 review of
-`e30413a5`; they failed before the corrections recorded here.
+`c5a04010`; they failed before the corrections recorded here.
 
-**Second review of `ae084c4d` (2026-10-24).**
+**Second review of `51a86641` (2026-10-24).**
 
 1. *Trading legs read as deliveries* — accepted. Delivery detection matched
    any equity-class O posting, and production seeds `commodity_trading` as
@@ -815,7 +815,7 @@ calculator. R1–R7 are the reproducers from the 2026-10-24 review of
 Status: **accepted by the owner 2026-10-25 (D1–D7 as revised, including D5's
 bounded short detection); slice 8 (sleeve read) delivered 2026-10-25; slice 9
 (screen panel and saved runs) delivered 2026-10-26.** History: proposed and
-revised (revision 2) the same day. Revision 2 resolves a same-day review of `4c3324e3` (five
+revised (revision 2) the same day. Revision 2 resolves a same-day review of `7ebaad47` (five
 gaps, all accepted; recorded below as "review 1" to "review 5"). The review
 also exposed a shipped portfolio defect, [#409](https://github.com/sergeyfarin/rekenraam/issues/409):
 unsettled trade cash was counted twice across a period boundary. It is now
@@ -824,7 +824,7 @@ fixed by the same trade-date recognition this draft uses for sleeves; see
 were answered with the recommended answer for each; the alternatives stay
 recorded beside them.
 
-A second review (of `e4d0eba3`) judged D1–D7 reasonable to accept, D7's
+A second review (of `a1e01abd`) judged D1–D7 reasonable to accept, D7's
 trade-date FX choice included. It asked for hand-derived foreign-currency
 settlement and spin-off cases (now I11, I12, I12b). It also noted that
 accepting D5 means accepting **bounded** short detection: named short
@@ -1191,7 +1191,7 @@ written.
      `TestInstrumentReturnsHoldingRepairCancelsTheAmbiguousPaymentInLieu`,
      `TestReturnsReversedForeignDividendPaidOutsideNeedsNoRate`,
      `TestReturnsCancelledForeignDividendLeavesNoCoverageDependency`.
-   - **Review of `7d1996c3` and `8194782a` (2026-10-25).** All four findings
+   - **Review of `345e2213` and `27e6fa80` (2026-10-25).** All four findings
      were accepted and fixed. Each reviewer probe is a named regression case
      that failed before its fix:
      1. *Corrected payer:* a replacement links its inverse and its new
@@ -1247,7 +1247,7 @@ written.
      the same facts at 390px and 1280px, with accessibility checks at both.
      The slice 6 browser case now also asserts that a run saved without the
      flag has no panel.
-   - **Review of `6dedbb83` (2026-10-26).** One P2 finding, accepted: the
+   - **Review of `ccd9355e` (2026-10-26).** One P2 finding, accepted: the
      not-attributed help claimed every such payment "still counts in the
      portfolio figures". An unassigned dividend paid into checking outside
      the portfolio is not counted (case S4, `counted: false`). The panel now
@@ -1275,7 +1275,7 @@ own live view; [#12](https://github.com/Rekenraam/rekenraam/issues/12) stays def
    presets are year to date and the last 12 months (the shortest period with
    annual figures); every unavailable figure shows its reason in words, and
    attribution fallbacks link to their transactions. A review of
-   `f0b3b8ec` (four findings, all accepted) added: returns are invalidated by
+   `df31d982` (four findings, all accepted) added: returns are invalidated by
    price corrections and are always refetched on a visit (`staleTime` 0,
    with an "updating" note), because the ledger writers that change them have
    no single invalidation hook; archived and closed accounts stay selectable,

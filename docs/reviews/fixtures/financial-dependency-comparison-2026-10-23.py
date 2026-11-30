@@ -11,7 +11,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = "b7cd389a"
+SOURCE = "45288bfd"
 PROBE = Path(__file__).with_name("financial-dependency-comparison-2026-10-23_test.go.txt")
 
 

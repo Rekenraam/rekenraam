@@ -13,7 +13,7 @@ pricing and import-identity writers are unchanged. Empty tag arrays and explicit
 null display/unknown-knowledge fields retain their contracts. Journal-free
 operations still return the supported null transaction.
 
-Baseline: `e2fa0b0f478f32096b52d414a466f3f84418ad66`. The final source SHA,
+Baseline: `a2af0aa57914aaf4731792ce00481fea3e3955da`. The final source SHA,
 installed format checkers, exact selected tests and counts are recorded in
 [summary.json](evidence/mutation-response-enrichment-2026-10-20/summary.json).
 The later publication commit adds this report, evidence and current-state docs.
@@ -120,7 +120,7 @@ Final validation:
 | `./scripts/test-backend.sh` | Format, vet and all native race packages pass: app 222.803s, API 133.862s, command 76.289s; unchanged DB/other packages use valid cached results. |
 | Focused service/API controls | Query-bound, import receipt, buy/reconciliation, compound failure and outbound correction cases pass; capital-return checkpoint assertion has recorded failing-before/passing-after evidence. |
 | `./scripts/test-frontend.sh` | Generated client, zero Svelte errors/warnings, 66 catalog cases and 691 unit cases pass. |
-| Committed-source schema runner at `864e37efd4fb134e8a48edc9d0da5616f7f33325` | 1,108 responses, 165 operations, eight controls, zero untracked discrepancies; only #350 remains. |
+| Committed-source schema runner at `717cbd2215b85db6eab6f09e4669c2ae8af48100` | 1,108 responses, 165 operations, eight controls, zero untracked discrepancies; only #350 remains. |
 | Source/evidence review | Matrix counts/dispositions, local report links and `git diff --check` pass. |
 
 The final full backend gate follows all implementation/test repairs. An earlier

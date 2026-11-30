@@ -62,7 +62,7 @@ At the current `main` line the frontend uses:
 - Paraglide for compile-time localization; `openapi-fetch` for the typed API.
 - Playwright with axe for browser accessibility and layout sweeps.
 
-The build measured at `da2563b4` produced the figures below. Later `main`
+The build measured at `b9cbb337` produced the figures below. Later `main`
 commits only patch frontend dependencies — adapter-static 4.0.1,
 `@inlang/paraglide-js` 2.29.3 and `tailwind-variants` 4.0.1 — with no framework
 or runtime change.

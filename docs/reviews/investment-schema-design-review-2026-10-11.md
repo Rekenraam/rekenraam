@@ -1,6 +1,6 @@
 # Investment schema design review (2026-10-11)
 
-Reviewed at `b769f09e`. Product requirements, conventions and ADRs 0012/0013
+Reviewed at `8763b5e7`. Product requirements, conventions and ADRs 0012/0013
 govern. This review records evidence and proposals. `docs/roadmap.md` alone
 defines work order, and GitHub owns issue acceptance, state and priority.
 
@@ -158,7 +158,7 @@ The view never adds the replacements back. Each consumer must union the
 | Named short quantity (F1) | **missing** | n/a | n/a | n/a |
 | Position-side guard | **missing** | n/a | n/a | n/a |
 
-The same class was fixed before, for example `7f16fe19 fix(investments):
+The same class was fixed before, for example `21dc465a fix(investments):
 exclude corrected disposals from current reads`. Nothing checks that a new
 family or a new reader handles every clause and every union.
 
@@ -177,9 +177,9 @@ ADR 0012 reporting profiles are different contracts (see P2).
 
 The cited fixes are orchestration fixes, not arithmetic drift:
 
-- `a19b1344` — replay plain buys during impact preview;
-- `4cf39833` — validate buy replacement replay in previews;
-- `9381e37b` — replay reinvestment previews.
+- `a25d2714` — replay plain buys during impact preview;
+- `46506f42` — validate buy replacement replay in previews;
+- `ddb388c7` — replay reinvestment previews.
 
 The concern that remains is narrower: deciding *whether* a command must replay,
 and making preview and commit follow the same decision. No example was found of

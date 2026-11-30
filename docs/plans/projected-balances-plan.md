@@ -1,6 +1,6 @@
 # Projected Balances Plan (R10)
 
-Status: **accepted — core slices 1–8 and learning M1–M4 complete**. Written 2026-08-31 against `b28c5d57`,
+Status: **accepted — core slices 1–8 and learning M1–M4 complete**. Written 2026-08-31 against `6d0e03a4`,
 after R9 acceptance. Retained as the shipped R10 design contract; the forecast
 API, optional conversion and read-only screen ship. Current sequencing lives
 in `docs/roadmap.md`.
@@ -1401,7 +1401,7 @@ not the first plausible forecast. After core slice 8 hand off M1, not R8.
 
 
 Planning validation (2026-08-31): existing source paths and helper names were
-checked against `b28c5d57`; proposed new paths are explicitly identified. The
+checked against `6d0e03a4`; proposed new paths are explicitly identified. The
 worked fixture's daily/converted balances were checked with integer arithmetic;
 the matrix has 44 unique case IDs plus six named snapshot tests and eight
 browser journeys. At that planning checkpoint, implementation and runtime tests

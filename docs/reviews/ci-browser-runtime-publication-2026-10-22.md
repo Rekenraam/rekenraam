@@ -11,8 +11,8 @@ its failed attempts remain unchanged historical evidence.
 
 Remote main had three newer commits: Go/frontend dependencies, editor-refetch
 fixes and Svelte API adoption. The five local commits rebased cleanly onto
-`77c7b440`; the original local implementation `bd20da27` is published as
-`b10e8f9cffdf10ca42ae9105a9f7806c5dc9ad30`. Every measured CI/harness/sweep file hash still matches the original
+`87b87521`; the original local implementation `bd20da27` is published as
+`231adc0c14bc8b7754c8b46a77a539a4ecb8f343`. Every measured CI/harness/sweep file hash still matches the original
 experiment. The post-merge structural audit is clean, including generated
 OpenAPI, document/workflow duplication and tests retained from both sides.
 

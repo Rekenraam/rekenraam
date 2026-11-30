@@ -1,4 +1,4 @@
-Source: b7cd389a0855645287a3c54b5b1101c1d4b75269
+Source: 45288bfdb0d3b5932d4db8b08d985ec50226ac82
 Probe SHA-256: 5271d67b7f61d9ee03f3fa5e3802a7ce47805f0c17697fbc848b74d7237505bd
 go version go1.27.3 linux/amd64
 BASELINE: both relationship fences intact

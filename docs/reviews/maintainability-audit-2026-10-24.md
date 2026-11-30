@@ -10,8 +10,8 @@ list. Acceptance authorizes the follow-up slices, not a claim that any refactor
 has shipped. GitHub owns their delivery checklists; the [roadmap](../roadmap.md#current-focus)
 owns execution order.
 
-Recorded source: runtime and tests at `a514e188951178b54ca9b43b901c92e725a215e7`;
-pre-publication HEAD `6c7ec383` differed only in audit documents. Every candidate's
+Recorded source: runtime and tests at `bab10d9c132e70078a8e967d6bc6e42ebaf761e0`;
+pre-publication HEAD `b424766a` differed only in audit documents. Every candidate's
 evidence was re-checked at that source: owners named below exist at the cited
 paths, and the corporate-action clone group from slice 2 reproduces at the same
 lines (`dupl -t 150`: 71 runtime rows, down from 75).
@@ -22,12 +22,12 @@ Each #284 method has a bounded, reproducible pass with its own limits:
 
 | Method | Report | Source |
 |---|---|---|
-| Input reconciliation, July §5–§7 and October schema review, churn × size, change amplification, bug-fix history | [Slice 1](maintainability-audit-2026-10-21.md) | `13d15eab` |
-| Runtime duplication (Go `dupl`, TS/Svelte jscpd), all 87 rows triaged | [Slice 2](maintainability-duplication-2026-10-21.md) | `13d15eab` |
-| Invariant-enforcement inventory: 34 rule groups | [Slice 3](maintainability-invariants-2026-10-21.md) | `13d15eab` |
-| Layer leaks, frontend money/date logic, request fan-out | [Slice 4](maintainability-layers-2026-10-21.md) | `13d15eab` |
-| Dead code, Knip, single-caller interfaces/options | [Slice 5](maintainability-reachability-2026-10-21.md) | `13d15eab` |
-| Reconciliation to current source, test fixtures/oracles/duplication, race cost | [Slice 6](maintainability-tests-2026-10-24.md) | `a514e188` |
+| Input reconciliation, July §5–§7 and October schema review, churn × size, change amplification, bug-fix history | [Slice 1](maintainability-audit-2026-10-21.md) | `a9589794` |
+| Runtime duplication (Go `dupl`, TS/Svelte jscpd), all 87 rows triaged | [Slice 2](maintainability-duplication-2026-10-21.md) | `a9589794` |
+| Invariant-enforcement inventory: 34 rule groups | [Slice 3](maintainability-invariants-2026-10-21.md) | `a9589794` |
+| Layer leaks, frontend money/date logic, request fan-out | [Slice 4](maintainability-layers-2026-10-21.md) | `a9589794` |
+| Dead code, Knip, single-caller interfaces/options | [Slice 5](maintainability-reachability-2026-10-21.md) | `a9589794` |
+| Reconciliation to current source, test fixtures/oracles/duplication, race cost | [Slice 6](maintainability-tests-2026-10-24.md) | `bab10d9c` |
 
 Criterion numbers are #284's: **1** divergence or bug history, **2** a named
 upcoming change touching N sites, **3** a financial or security rule enforced
@@ -38,7 +38,7 @@ in more than one place, **4** a single-caller abstraction with measured cost,
 
 | # | Candidate | Evidence | Crit. | Affected modules | Cost | Payoff tied to named work | Risk | Safety net | If nothing is done | Recommendation |
 |---:|---|---|---|---|:-:|---|---|---|---|---|
-| 1 | **One owned self-check assertion family** (test-only) | Two of four copies missed `10a03db7`'s whole-run sweep; 81 call sites never assert checks outside a short list or the run status; one copy is byte-identical. Strict bodies passed in all 74 reaching tests, with a negative control ([slice 6](maintainability-tests-2026-10-24.md#self-check-assertion-helpers-diverged)) | 1, 5 | `backend/internal/app/*_test.go`: four helpers; `requireHealthyUnresolvedBook` stays distinct | S | R13's portfolio tests will assert self-check health; new checks are then covered everywhere at once | Strengthening could expose a latent finding (none found today) | The experiment itself; conservation and movement oracles; #266 register | The next new check is silently skipped at 81 sites, as `investment_attribution` is today | **Accepted, do now — [#397](https://github.com/sergeyfarin/rekenraam/issues/397)** |
+| 1 | **One owned self-check assertion family** (test-only) | Two of four copies missed `4e05df14`'s whole-run sweep; 81 call sites never assert checks outside a short list or the run status; one copy is byte-identical. Strict bodies passed in all 74 reaching tests, with a negative control ([slice 6](maintainability-tests-2026-10-24.md#self-check-assertion-helpers-diverged)) | 1, 5 | `backend/internal/app/*_test.go`: four helpers; `requireHealthyUnresolvedBook` stays distinct | S | R13's portfolio tests will assert self-check health; new checks are then covered everywhere at once | Strengthening could expose a latent finding (none found today) | The experiment itself; conservation and movement oracles; #266 register | The next new check is silently skipped at 81 sites, as `investment_attribution` is today | **Accepted, do now — [#397](https://github.com/sergeyfarin/rekenraam/issues/397)** |
 | 2 | **Owned browser assertions for book-wide reads** | Two specs check containment in the book-wide self-check sample, capped at 20 and shared across files on one worker; one spec branches on the observed run status | 5 | `investments-cash-in-lieu.spec.ts`, `investments-payment-in-lieu.spec.ts`, `data-settings.spec.ts` | S | Repair existing ownership now; R13 must use isolated book or transaction assertions without inheriting this pattern | Losing the end-to-end self-check link | Existing per-transaction diagnostic assertions; backend self-check tests | Latent order-dependent failure as warning producers grow | **Accepted, immediate queue — [#398](https://github.com/sergeyfarin/rekenraam/issues/398)**; not an R13 gate |
 | 3 | **Application-owned native realized totals** | `api/investments.go:gainsProjectionResponse` aligns scales, counts unknown basis and enforces int64 range for per-currency totals; `app/investment_gains_statement.go` repeats the grouping ([slice 4](maintainability-layers-2026-10-21.md#backend-layer-dispositions)) | 3 | `api/investments.go`, `app/investment_gains_statement.go` | S/M | Needed only if R13's contract consumes native realized totals; R13 must then read an app-owned model, not copy an HTTP helper (N = 2 today, 3 with R13) | Changing ordering, null/unknown semantics, range errors or saved bytes | HTTP mixed-scale, large-string and unknown-basis tests; saved-output tests | A third copy of financial policy in R13 | **Accepted — [#399](https://github.com/sergeyfarin/rekenraam/issues/399)**; before R13 only if its contract consumes native realized totals; otherwise later accepted work |
 | 4 | **Shared browser review-lifecycle controller** | 13 components repeat preview/review/stale-impact/commit state transitions around shared `gain-impact.ts` leaves ([slice 2](maintainability-duplication-2026-10-21.md#frontend-review-lifecycle-add-a-bounded-candidate)) | 3 | `frontend/src/lib/investments/`, `transactions/`, provider completion forms | M | #395 extends existing controllers: dividend-correction-form.svelte already serves cash dividends, withholding and reinvestments; payment-in-lieu-form.svelte supports its own correction. Recount actual affected sites; no four-new-controller claim | Reusing a stale acknowledgement, auto-retrying a write, focus/pending changes | Stale-review and reconciliation browser journeys; `gain-impact` unit tests; server-side enforcement | Existing lifecycle copies still need coordinated changes | **Accepted — [#400](https://github.com/sergeyfarin/rekenraam/issues/400), delivered 2026-10-24**: two controllers (`previewReview`, 7 forms; `commitReview`, 12 forms incl. #395's two sites); 7 callers kept local with recorded differences |
@@ -165,7 +165,7 @@ provisional recommendations, superseded by these dispositions.
 
 ## Validation
 
-Re-checked at `a514e188`: all owner functions named in the table exist at the
+Re-checked at `bab10d9c`: all owner functions named in the table exist at the
 cited paths; the slice 2 corporate-action clone group reproduces at the same
 line ranges; the legacy price branch is unreachable from the baseline schema.
 Relative links and anchors, `./scripts/check-post-merge.sh HEAD` and

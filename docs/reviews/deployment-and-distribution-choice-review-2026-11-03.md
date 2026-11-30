@@ -73,7 +73,7 @@ they do not solve a measured problem.
 
 The [evidence JSON](fixtures/database-deployment-profiles-2026-11-03.json)
 retains the startup, schema, large-book and SQLite commit-probe results. The
-startup probe used the existing binary built at `da2563b4`; later `main` commits
+startup probe used the existing binary built at `b9cbb337`; later `main` commits
 only patch frontend dependencies. These are observations from the current
 source, not a service-level objective. A hosted product would add its own
 availability, backup, monitoring and support requirements on top.

@@ -2,7 +2,7 @@
 
 Review, 2026-10-29, revised the same day after owner feedback. It follows the
 owner-approved [Home and navigation design](../design/home-and-navigation.md)
-(commit `457dd74`, scheduled on the [roadmap](../roadmap.md) in `e76b01f6`).
+(commit `892099d`, scheduled on the [roadmap](../roadmap.md) in `7ee6beaf`).
 That design settles Home and the shell's general shape. This review covers
 what it leaves open: how every existing path is reached, how navigation
 copes with long lists such as 20+ accounts or 60 instruments, and what else

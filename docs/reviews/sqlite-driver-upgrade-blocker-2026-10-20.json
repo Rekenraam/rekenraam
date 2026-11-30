@@ -1,5 +1,5 @@
 {
-  "baseline": "7b07a2f68bff878a45905b67294fa5135fc2b0ce",
+  "baseline": "0f25e920d0e69496407cbb0bcd9c21822e490bc9",
   "checked_at_utc": "2026-10-20T07:13:48.685564+00:00",
   "status": "BLOCKED: no released upstream Go driver carrying the fixes",
   "github_release": {

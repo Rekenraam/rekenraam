@@ -17,7 +17,7 @@ evidence only and corrects two stale capability claims.
 
 ## Scope and method
 
-The audited SHA is `410b177a`, with a clean working tree. Evidence comes from
+The audited SHA is `621f0f8c`, with a clean working tree. Evidence comes from
 the real HTTP handler (`newSetupTestHandler`) over a temporary SQLite book with
 a synthetic owner, and from the integrated binary driven by Chromium at 390 px.
 Trading 212 runs only against the stubbed provider (the fetcher's test server

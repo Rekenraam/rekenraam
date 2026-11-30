@@ -33,7 +33,7 @@ investigation evidence.
 ## Evidence and revision boundaries
 
 Local source: `7a3521e0914c9235d4a47b71421751a563a6ef9b`, initially clean.
-Latest sampled CI source: `77c7b4400cfc99ca6768139b2fb937edaa9bdea6`.
+Latest sampled CI source: `87b87521905d398393f8cbdc5aad871864afa7bc`.
 The latest remote workflow, Playwright config, global setup and both sweep
 files were fetched at that exact SHA. Their blob identities and relevant
 source lines are retained in the [structured evidence](ci-runtime-investigation-2026-10-21.json).
@@ -102,7 +102,7 @@ workers from one to three. Counts alone understate the added workload:
 - Repeated `networkidle` waits and full-page axe checks are concrete profiling
   candidates. They are not yet measured removable cost.
 
-These sweeps were added after the SQLite cutover, in `1c4d46eb` and `55e7a70d`.
+These sweeps were added after the SQLite cutover, in `ed033e82` and `a4cd1104`.
 They are strong candidates for the long tail, **not individually timed causes**:
 successful logs use dots and have no test names/durations. The workflow uploads
 reports only on failure, and no explicit JSON/blob reporter is configured.

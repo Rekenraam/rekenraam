@@ -24,7 +24,7 @@ whose attribution this corrects. Work order stays with the [roadmap](../roadmap.
 
 | Item | Value |
 |---|---|
-| Base | `935ccdb7cfea729c6ad0fb133350f7fecc441ff8` |
+| Base | `1a315bc72186a16cf151ce136d8d55ab8b41d052` |
 | Head | Base plus this change: #403 fix, a self-check reader per test and database, and two regression tests |
 | Host | 10 vCPU AMD EPYC 3251 (one thread per core), 17 GiB, Linux 6.8.0-147, `GOMAXPROCS` unset |
 | Toolchain | go1.27.3; SQLite 3.53.4 bundled by mattn/go-sqlite3 v1.14.52 |

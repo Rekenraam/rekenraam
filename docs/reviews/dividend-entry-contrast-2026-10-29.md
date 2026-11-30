@@ -1,6 +1,6 @@
 # Dividend entry enabled-state contrast (#416)
 
-Reviewed against `9687e111` on 2026-10-29. This is a local delivery record;
+Reviewed against `635ad11e` on 2026-10-29. This is a local delivery record;
 publication and hosted CI confirmation remain pending.
 
 ## Issue and recent-fix triage
@@ -11,7 +11,7 @@ They have different observed mechanisms: #416 reports a contrast finding on
 a control carrying `disabled:opacity-50`; #414 reports a capital-return
 reversal click stalled inside one browser page. No evidence links that stall
 to the opacity transition identified here. #414's light failure traces were
-already delivered in `ff08ffc6`; its unconfirmed cause remains separate.
+already delivered in `2f2fe598`; its unconfirmed cause remains separate.
 
 Recent merged fixes do not cover this submit button:
 

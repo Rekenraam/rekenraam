@@ -6,7 +6,7 @@ core milestone remains independently accepted in
 statistical overlay and does not weaken the core forecast's exact, read-only
 contract. R8 budget planning is next.
 
-Reviewed the implementation through `6ee0a042` plus the M4 corrections recorded
+Reviewed the implementation through `88873a61` plus the M4 corrections recorded
 below against `docs/plans/forecast-learning-plan.md`, the financial conventions,
 and ADRs 0004, 0009, 0010 and 0012. This is implementation acceptance over
 synthetic fixtures. It is not a claim that the estimates predict this owner's

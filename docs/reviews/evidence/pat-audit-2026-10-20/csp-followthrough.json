@@ -1,10 +1,10 @@
 {
   "finding": 361,
-  "fix": "06c29263beacf233e6c30029aeb4216a00df11d7",
+  "fix": "02bc235fb8143089ea182e5c3d21bf49060adfc6",
   "production_policy": "style-src 'self'",
   "policy_unchanged": true,
   "contrast_threshold": 4.5,
-  "before_source": "a34460fb02d175101f998dda6e0243f4c27f1eb0",
+  "before_source": "1a17375ff9ff54de0bb051c26d6579e2b714ea49",
   "before_CSP_controls": {
     "readable": "no glyph measurement; failed as expected",
     "low_contrast": "no glyph measurement; failed as expected"

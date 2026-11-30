@@ -16,7 +16,7 @@ policy or a real proxy deployment (#268).
 
 ## Scope and method
 
-The audit started from `37b1c2ba` with a clean working tree. It reviewed the
+The audit started from `75bbb06b` with a clean working tree. It reviewed the
 identity mutation paths: `Login`, `CompleteLoginMFA` and `completeLogin`; the
 throttle helpers; MFA enrollment, activation, disable, regeneration and
 reauthentication (`backend/internal/app/auth.go` and `auth_mfa.go`); the
@@ -42,7 +42,7 @@ Expected results were derived independently from the stated contract:
 5 failures per 15 minutes per scope (`docs/conventions.md`), "a rejected
 request leaves no session, spendable factor or success record" (#267), and
 "recovery revokes every session" (`docs/deployment-security.md`). They were not
-computed by the code under test. Every regression was run at `37b1c2ba` first
+computed by the code under test. Every regression was run at `75bbb06b` first
 and failed there by assertion, not by compilation. The reservation unit test
 is the exception: it exercises the new API and cannot run on the old code.
 
@@ -133,7 +133,7 @@ These notes record what the audit observed. Nothing here was refactored, and
 
 ## Validation
 
-- Every regression named above failed at `37b1c2ba` and passes after the
+- Every regression named above failed at `75bbb06b` and passes after the
   fixes. On the baseline: 16/16 guesses verified for both sign-in and
   reauthentication, a lost update allowed a sixth sign-in, an orphan session
   was left, and recovery succeeded under a held lock.

@@ -1,7 +1,7 @@
 # Financial Relationship Inventory — 2026-10-23
 
 [#391](https://github.com/sergeyfarin/rekenraam/issues/391) design review.
-Runtime source: `4ad8373f772eb02b40126f5e9d746f0eb50c9e79`.
+Runtime source: `9db419c05969b210dd746cb8885bc691100a8a1f`.
 The accepted dispositions live in the
 [governing plan](../plans/financial-dependency-simplification-plan.md#completed-family-dispositions-2026-10-23)
 and [ADR 0019](../adrs/0019-financial-effects-and-repairable-attribution.md).

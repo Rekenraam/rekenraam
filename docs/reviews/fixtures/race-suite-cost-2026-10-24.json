@@ -1,8 +1,8 @@
 {
  "issue": 402,
  "source": {
-  "base": "935ccdb7cfea729c6ad0fb133350f7fecc441ff8",
-  "head": "935ccdb7 plus this change (#403 fix, reader-per-test helper, two regression tests)",
+  "base": "1a315bc72186a16cf151ce136d8d55ab8b41d052",
+  "head": "1a315bc7 plus this change (#403 fix, reader-per-test helper, two regression tests)",
   "cache_experiment": "head plus _stmt_cache_size=128 in internal/db/sqlite.go; measurement only, not adopted"
  },
  "host": {

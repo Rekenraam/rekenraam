@@ -19,7 +19,7 @@ of release readiness.
 
 ## Scope and baseline
 
-- Baseline: `17bc40e10d5c7caf4620ebec0ad27cf8406f4114`, clean working tree.
+- Baseline: `00965b71adbe47de26ffc03ab25f0810ec64feb0`, clean working tree.
   Migration head is `0018`; the issue text's "head (0013)" predates migrations
   0014–0018.
 - Governing sources: [data portability plan](../plans/data-portability-plan.md),

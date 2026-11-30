@@ -52,7 +52,7 @@ controls if sampled again; a changed step alone never authorizes a retry.
 ## Validation
 
 Local validation uses Chromium with three workers on the working tree based
-on `b2ce48b93886aa1d17d3149d4bd8077a563d3aa1`.
+on `401dc0a461c26ff736a15732cef2a7eec5a903ae`.
 
 - The first sandboxed attempt could not bind the provider-stub port (`EPERM`)
   before any case started. Its log is retained at

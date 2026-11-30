@@ -17,8 +17,8 @@ retains the measurements and checksums.
 
 ## Source and preserved policy
 
-Baseline: `e3edbc2d80ea417cd8a80776fd85dfc8e97b2496`. Its backend is identical
-to #419's `d524eecf`; intervening commits change documentation. The proposed
+Baseline: `eb1157139bbcb8f555752b190712fc2082d49765`. Its backend is identical
+to #419's `f32f84fa`; intervening commits change documentation. The proposed
 variant differs only in `backend/internal/db/investment_replay_intents.go`.
 The structured evidence records both source-file inventories, binary hashes,
 the proposed patch hash, commands, host and raw-log hashes.

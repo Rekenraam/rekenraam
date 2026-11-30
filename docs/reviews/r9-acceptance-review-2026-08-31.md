@@ -5,7 +5,7 @@ are complete. Templates produce reviewable drafts; only explicit posting makes
 them part of the ledger. R10 projected-balances planning is next. No forecasting
 implementation or deferred recurring feature is included in this review.
 
-Reviewed the implementation at `00e36082` plus the acceptance fixes recorded
+Reviewed the implementation at `ab18edce` plus the acceptance fixes recorded
 below against the product requirements, conventions, accepted ADRs, and R9
 plan. This is code and automated workflow acceptance, not a claim of long-term
 owner usage or native-language review.

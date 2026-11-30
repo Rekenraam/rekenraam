@@ -15,7 +15,7 @@ verified**.
 
 ## Scope and method
 
-The audited SHA is `00fdbd8f`, with a clean working tree. The deployment is the
+The audited SHA is `302aa7c3`, with a clean working tree. The deployment is the
 supplied production container (`deploy/docker/compose.yaml`, `APP_ENV=production`,
 read-only root filesystem, non-root user) behind Caddy 2.11.4. Caddy uses
 `tls internal`, which is its own local CA, on `https://rekenraam.test:8443`.

@@ -17,9 +17,9 @@ tax-policy certification.
 
 ## Baseline and evidence boundaries
 
-Audited baseline `5ba352af324aea2ea7071594917abc3a6b662a26`, initially clean
-on `main`. Documentation correction: `2af1295d`; server corrections and their
-fail-first regressions: `f9be0019`. These commits and this report are local,
+Audited baseline `9612ecedeb17f11daddca679a92ff7452bf5c5d8`, initially clean
+on `main`. Documentation correction: `ac1b5b0d`; server corrections and their
+fail-first regressions: `2c28c24b`. These commits and this report are local,
 not pushed; no remote CI run is claimed.
 
 Reviewed the accepted slice-5, operation, unknown-basis and unresolved-non-sale
@@ -145,9 +145,9 @@ every possible malformed JSON/field combination has been enumerated.
 
 | Finding | Severity, independent reproduction and actual result | Disposition |
 |---|---|---|
-| Active docs still refused shipped unresolved non-sale states | P3 #307; contradicted accepted #169 contract and passing service/API/six-locale browser consumers | Fixed `2af1295d`: current ledger and slice-5 contract corrected; historical ADR progression and dated reports retained |
-| Spin-off/merger comparator decoded metadata numbers as floats | P3 #309; `TestCorporateActionCorrectionDistinguishesExactSourceNumbers` failed on both real previews: `9007199254740992`→`9007199254740993` incorrectly called unchanged | Fixed `f9be0019`: reuse exact-number provenance comparison. Both corrected declarations survive exactly; quantities/basis/cash and replay remain correct |
-| Share-exchange correction accepted unchanged supplied evidence and lost omitted evidence | P3 #310; new real-service regression first accepted reordered identical JSON, then (after no-op guard) returned `{}` instead of the original declaration on a genuine ratio correction | Fixed `f9be0019`: pin source in the operation read, inherit when omitted, compare effective exact evidence. Preview/commit no-op writes nothing; genuine ratio correction retains digits and passes self-check |
+| Active docs still refused shipped unresolved non-sale states | P3 #307; contradicted accepted #169 contract and passing service/API/six-locale browser consumers | Fixed `ac1b5b0d`: current ledger and slice-5 contract corrected; historical ADR progression and dated reports retained |
+| Spin-off/merger comparator decoded metadata numbers as floats | P3 #309; `TestCorporateActionCorrectionDistinguishesExactSourceNumbers` failed on both real previews: `9007199254740992`→`9007199254740993` incorrectly called unchanged | Fixed `2c28c24b`: reuse exact-number provenance comparison. Both corrected declarations survive exactly; quantities/basis/cash and replay remain correct |
+| Share-exchange correction accepted unchanged supplied evidence and lost omitted evidence | P3 #310; new real-service regression first accepted reordered identical JSON, then (after no-op guard) returned `{}` instead of the original declaration on a genuine ratio correction | Fixed `2c28c24b`: pin source in the operation read, inherit when omitted, compare effective exact evidence. Preview/commit no-op writes nothing; genuine ratio correction retains digits and passes self-check |
 | Browser correction silently rounds unedited source metadata | P2 #311; real phone spin-off probe seeded raw `9007199254740993`, changed only 10%→20%, then read raw successor response with `9007199254740992`. Desired-behavior assertion failed after a successful commit | **Open confirmed defect.** Original history remains; no incorrect quantity/basis/cash total confirmed. Merger uses the same parsed-object spread and requires the same sweep; share-exchange source reconstruction also needs assessment. Not fixed by the server comparator |
 | Overall self-check is not clean for supported unknown basis | Existing documented diagnostic, no newly asserted corruption severity; #266 HTTP consumer reports exactly one failed `lot_reconciliation` finding, every other applicable check passes, register unchanged | **Resolved by #313** (after the #308 audit): unknown basis is `incomplete` coverage, not a failure. Whole-run assertions now cover every sequence — see the closure addendum |
 
@@ -250,7 +250,7 @@ The remaining acceptance item, *replay equivalence holds after every sequence
 basis is `incomplete`, never all-passed. A book with known basis must pass
 outright.
 
-At `2e052100` the helpers above still asserted selected checks only. They now
+At `cf963554` the helpers above still asserted selected checks only. They now
 assert the whole run:
 
 | Helper | Calls | Whole-run assertion |
@@ -272,5 +272,5 @@ passed **522 top-level tests** (app **91.3 s**). The API and db packages
 passed with the same selectors plus `ReferenceBook|OperationKind|ReplayIntent`
 (**27.0 s** / **38.1 s**). The #266 reference book's HTTP self-check is
 `incomplete` with zero failed checks. The full browser suite passed at
-`2e052100` (**330 tests**); this addendum changes only Go tests and docs.
+`cf963554` (**330 tests**); this addendum changes only Go tests and docs.
 #280 still owns the final shared gates.

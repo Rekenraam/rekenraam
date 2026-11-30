@@ -97,7 +97,7 @@ run sequentially with nothing else running:
 
 | Tree | Driver Go code | Engine | `internal/app` |
 |---|---|---|---|
-| `main` `cf0384d8` | v1.14.52 | 3.53.4 | **186 s** |
+| `main` `3b728b31` | v1.14.52 | 3.53.4 | **186 s** |
 | `main` + driver bump | v1.14.53 | 3.54.1 | **250 s** |
 | `main` + hybrid | v1.14.53 | 3.53.4 (v1.14.52 bundled source) | **185 s** |
 | bump branch (`go fix` modernization) | v1.14.53 | 3.54.1 | **250 s** |

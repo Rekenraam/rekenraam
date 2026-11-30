@@ -258,37 +258,37 @@
     "runs": [
       {
         "build": "3.53.4",
-        "commit": "7d3d2059",
+        "commit": "63a7ba01",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42760293595/job/129644138504",
         "app_seconds": 219.404
       },
       {
         "build": "3.54.1",
-        "commit": "b6655526",
+        "commit": "29529ffb",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42767669769/job/129667989356",
         "app_seconds": 252.718
       },
       {
         "build": "3.54.1",
-        "commit": "faeedf20",
+        "commit": "1eb92ee8",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42876220590/job/130040105987",
         "app_seconds": 253.242
       },
       {
         "build": "3.54.1+QPSG",
-        "commit": "5e5cf679",
+        "commit": "f686873e",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42985705399/job/130406232475",
         "app_seconds": 167.066
       },
       {
         "build": "3.54.1+QPSG",
-        "commit": "f95eabcb",
+        "commit": "027b0e7b",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42991474105/job/130425311729",
         "app_seconds": 182.212
       },
       {
         "build": "3.54.1+QPSG",
-        "commit": "22c4f913",
+        "commit": "d20a8faa",
         "event": "push to main",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504",
         "app_seconds": 216.623,
@@ -297,7 +297,7 @@
       },
       {
         "build": "3.54.1+QPSG",
-        "commit": "d1e7757a",
+        "commit": "1a14cea0",
         "event": "push to main",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678",
         "app_seconds": 231.921,
@@ -306,7 +306,7 @@
       },
       {
         "build": "3.54.1+QPSG",
-        "commit": "ad3a2968",
+        "commit": "952790ee",
         "event": "push to main",
         "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028",
         "app_seconds": 220.818,
@@ -318,13 +318,13 @@
   "adr_0016_threshold_methods": {
     "act": "two uncached -p 2 full gates on the six-CPU threshold host, both > 270 s for any package",
     "investigate": "internal/app median > 210 s: three interleaved uncached single-package runs on the ten-CPU reference host, or CI per-package time over the latest six successful main runs",
-    "status": "act does not fire with QPSG (measured 2026-11-12 at ad3a2968); investigate method (b) has 3/6 main runs and remains open; a supplementary 10-vCPU parallel-VM observation (2026-11-13) median is 243.625 s, not threshold evidence"
+    "status": "act does not fire with QPSG (measured 2026-11-12 at 952790ee); investigate method (b) has 3/6 main runs and remains open; a supplementary 10-vCPU parallel-VM observation (2026-11-13) median is 243.625 s, not threshold evidence"
   },
   "adr_0016_threshold_results": {
     "issue": "560",
     "date": "2026-11-12",
-    "commit": "ad3a2968bff9986d19b6c2eee479ae17cd0a4fbb",
-    "commit_short": "ad3a2968",
+    "commit": "952790ee2691debdf5ff0ba58cacdbdd2a2172ef",
+    "commit_short": "952790ee",
     "host": {
       "description": "six-CPU threshold host",
       "cpus": 6,
@@ -429,7 +429,7 @@
       "runs_required": 6,
       "runs": [
         {
-          "commit": "22c4f913",
+          "commit": "d20a8faa",
           "run_id": 42995068138,
           "job_id": 130436983504,
           "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/42995068138/job/130436983504",
@@ -438,7 +438,7 @@
           "app_cached": false
         },
         {
-          "commit": "d1e7757a",
+          "commit": "1a14cea0",
           "run_id": 43172981137,
           "job_id": 131030422678,
           "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/43172981137/job/131030422678",
@@ -447,7 +447,7 @@
           "app_cached": false
         },
         {
-          "commit": "ad3a2968",
+          "commit": "952790ee",
           "run_id": 43175502690,
           "job_id": 131038672028,
           "run_url": "https://github.com/sergeyfarin/rekenraam/actions/runs/43175502690/job/131038672028",
@@ -474,8 +474,8 @@
         "kernel": "7.0.0-43-generic",
         "go": "1.27.4"
       },
-      "code_commit": "ad3a2968",
-      "worktree_head": "997f39ef",
+      "code_commit": "952790ee",
+      "worktree_head": "c47419f4",
       "configuration": "go test -race -count=1 -timeout=10m -json ./internal/app; test binary prebuilt with -exec /bin/true; no test cache",
       "runs": [
         {
@@ -528,9 +528,9 @@
     "remaining": "TradeQuotePendingSplits reads the instrument's observations in range through price_observations_lookup_idx, as before, so it keeps a linear term in trade-implied quotes",
     "review_matrix": {
       "versions": {
-        "main": "22c4f913",
-        "first_562": "ead111ec",
-        "final": "bcdb2467"
+        "main": "d20a8faa",
+        "first_562": "6790fa94",
+        "final": "6cc9353b"
       },
       "method": "each version from its own clean worktree with the probe copied in; three alternating rounds per version and build; four-CPU workspace",
       "keys": "operations|splits|replacements|read|version|qpsg(0/1)",

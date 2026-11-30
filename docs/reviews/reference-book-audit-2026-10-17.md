@@ -9,7 +9,7 @@ ledger, investment, report or portability audits, which consume it.
 
 ## Scope and baseline
 
-Audited baseline `3f46b4b1`, with a clean tree. The book is synthetic and
+Audited baseline `0ddbabec`, with a clean tree. The book is synthetic and
 provider-free (ADR 0017). It has manual FX and prices only, no owner data, and
 no provider stub is needed.
 

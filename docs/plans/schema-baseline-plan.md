@@ -1,7 +1,7 @@
 # Schema baseline and necessity review (#405)
 
 This is the design and evidence contract for [#405](https://github.com/sergeyfarin/rekenraam/issues/405),
-requested 2026-10-26 against `9b414c08`. The issue owns acceptance and progress;
+requested 2026-10-26 against `2cca909e`. The issue owns acceptance and progress;
 the [roadmap](../roadmap.md) owns work order. This review includes head migration
 27, not just the 26 migrations in the original issue.
 
@@ -158,7 +158,7 @@ those plans alongside the first six.
 
 ## Delivery record
 
-The implementation is committed as `f4ee790f`, following the separately
+The implementation is committed as `6fc13934`, following the separately
 committed plan. The [dated review](../reviews/schema-baseline-review-2026-10-26.md)
 records the complete native object diff, test preservation map, research
 cross-check, corrections, rejected alternatives, retained workflow discrepancy
@@ -167,7 +167,7 @@ uncached full gates passed. The act threshold clears; investigate remains.
 The browser timeout/reruns are explicit in that record. Retained follow-ups
 are tracked as #417 (category-version deletion guard), #418 (unreferenced
 search declarations), #419 (reprofile against ADR 0016) and #420
-(`verify-backup` exit status). The first hosted run at `4b3ef084` passed every
+(`verify-backup` exit status). The first hosted run at `8ba735ad` passed every
 job except one unrelated E2E app flake ([#14](https://github.com/Rekenraam/rekenraam/issues/14)). Every job is green at
-`0ac0a6cf`, and #405 is closed.
+`6c1e110b`, and #405 is closed.
 No release gate or feature order is changed by the retained opportunities.

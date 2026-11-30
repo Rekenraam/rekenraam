@@ -113,7 +113,7 @@ No float touches an export at any layer.
 accumulated at; figures are never restated at a common scale, because deepening
 costs a digit per decimal place against the 38-digit coefficient ceiling and one
 figure's precision must not widen another's. This is the rule the cashflow
-report reached by reverting the opposite (`04a1d354`). A figure that accumulated
+report reached by reverting the opposite (`2fce7492`). A figure that accumulated
 **nothing** is the exception: zero is the same number at every scale, so
 deepening it multiplies zero by a power of ten and can widen nothing, and it is
 written at its row's deepest scale rather than as a bare `0` beside a

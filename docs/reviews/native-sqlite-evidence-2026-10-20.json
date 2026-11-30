@@ -1,6 +1,6 @@
 {
   "date": "2026-10-20",
-  "baseline": "18c16d0f722a56bee3e0d7e0eb729ed8a6c573be",
+  "baseline": "51fedf2cbc641a361d0df49d1a436a171b201871",
   "platform": "linux/amd64",
   "driver": "github.com/mattn/go-sqlite3 v1.14.52",
   "engine": {

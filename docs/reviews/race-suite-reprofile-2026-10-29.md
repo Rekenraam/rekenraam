@@ -11,8 +11,8 @@ code, database setting, assertion, test schedule or deadline.
 
 | Item | Value |
 |---|---|
-| Delivered #405 source | `f4ee790fad60b01efb2262dc626efdb412c97b3b` |
-| Current source | `d524eecf4be639494597ea7b2f6fcc6b3969c7fc` |
+| Delivered #405 source | `6fc13934059fb0bcd308bec423669db550c4a3f3` |
+| Current source | `f32f84fa7bae903e2e9a462bff0329e5c155447e` |
 | Source changes since #405 | Investment income/correction fixes and coverage; category-history deletion guard and coverage; restore admission checks |
 | Host | Reference ten-vCPU AMD EPYC 3251 configuration, Linux 6.8.0-147; all ten CPUs available, GOMAXPROCS unset |
 | Toolchain | Go 1.27.3, GCC 13.3.0, mattn/go-sqlite3 1.14.52 with bundled SQLite 3.53.4 |
@@ -213,8 +213,8 @@ export GOCACHE=/tmp/rekenraam-419-cache
 python3 docs/reviews/fixtures/race-suite-reprofile.py BASE CURRENT OUTPUT
 # The runner exits nonzero if either full gate fails, after collecting profile.
 python3 docs/reviews/fixtures/race-suite-reprofile-results.py OUTPUT \
-  f4ee790fad60b01efb2262dc626efdb412c97b3b \
-  d524eecf4be639494597ea7b2f6fcc6b3969c7fc HOST_JSON RESULT_JSON
+  6fc13934059fb0bcd308bec423669db550c4a3f3 \
+  f32f84fa7bae903e2e9a462bff0329e5c155447e HOST_JSON RESULT_JSON
 # Optional final argument: directory containing probe-{base,head}.json and
 # probe-runs.json. Copy the retained #405 probe into separate source archives;
 # SCHEMA_PROBE_VERSIONS=0,1 (base) / 0,2 (current), SCHEMA_PROBE_OUTPUT=...;

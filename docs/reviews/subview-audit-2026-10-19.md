@@ -29,7 +29,7 @@ matrix's pixel-override rows (¹ below) therefore do **not** establish text
 contrast; they remain the historical observation. Other axe/fit/close checks
 retain their bounded evidence. #344's separate
 shared-worker fixture/fit failures are repaired with explicit long-option and
-24-place lot fixtures; the complete 352-journey gate passes at `af233abb`
+24-place lot fixtures; the complete 352-journey gate passes at `dba5094b`
 ([follow-up evidence](subview-shared-book-fixes-2026-10-19.md)).
 
 **Resolved by #348 (2026-10-20).** The override now measures text only
@@ -45,12 +45,12 @@ text passes at 12.63:1, and a finding outside a nested dialog is never
 re-measured. In the post-fix sweep (all eight configurations), axe raised no
 nested-dialog contrast finding, so no cell relies on the override. The
 `de 390` configuration failed one unrelated fit check (`add currency`, 8 px
-page scroll). The unmodified `a7d125e` fails identically in that sandbox,
+page scroll). The unmodified `7b7c15e` fails identically in that sandbox,
 while CI at the same commit is green.
 
 ## Scope and baseline
 
-- Baseline: `46e2db2e` (#327, every modal on the shared native
+- Baseline: `919793a8` (#327, every modal on the shared native
   `ModalDialog`), clean working tree.
 - Governing sources: `AGENTS.md` frontend rules, the `frontend-screen` skill,
   [the shared audit brief](app-state-and-audit-plan-2026-10-17.md), the #278

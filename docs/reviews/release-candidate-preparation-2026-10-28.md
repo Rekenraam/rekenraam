@@ -1,7 +1,7 @@
 # Release candidate preparation — #333, 2026-10-28
 
 Decision: [ADR 0020](../adrs/0020-release-signing-and-platform-targets.md).
-Implementation/source: `0495cc4401d713805e276c7180d33983f20e1e0b`.
+Implementation/source: `3ca82ab57279a04918d353323adce68405348072`.
 This record establishes local candidate preparation, not a published release
 or hosted GitHub OIDC/native ARM acceptance. The commit remains local pending
 an owner-requested push; #333 remains open.
