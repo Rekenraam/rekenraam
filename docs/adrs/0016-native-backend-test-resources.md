@@ -221,6 +221,66 @@ reference host. Investigate therefore remains open. No deadline, scheduling,
 cache, durability, coverage or schema policy changes. See the [QPSG
 review](../reviews/sqlite-qpsg-2026-11-11.md#adr-0016-threshold-results-560).
 
+**[#94](https://github.com/Rekenraam/rekenraam/issues/94) result
+(2026-11-29).** From 2026-11-29 every push-to-`main` Backend Tests run timed
+out at 300 s in `internal/app`, at a tree whose only backend change since the
+last green run (`b612bff2`) is one `internal/api` test file. Two uncached
+`-p 2` full gates per tree (`GOFLAGS=-count=1 GO_PHASE_TIMINGS=1
+./scripts/test-backend.sh`), interleaved base/main/base/main, ran on the #560
+threshold VM class. It now has 8 vCPUs (AMD EPYC 3251, 16 GiB, Linux
+7.0.0-44, Go 1.27.4), so each gate was pinned with `taskset -c 0-5`. That is a
+declared diagnostic CPU limit (decision 3); Go reported `cpus=6 gomaxprocs=6`.
+Host CPU counters attribute 20–46 CPU-seconds per gate to other processes. All
+four gates passed; none reported `(cached)`.
+
+| Run | Tree | `internal/app` | `internal/api` | race-tests wall / user / sys | CPU-s per wall-s |
+|---|---|---:|---:|---|---:|
+| 1 | `b612bff2` | 214.190 s | 140.231 s | 256.33 / 800.53 / 462.79 s | 4.93 |
+| 2 | `da10de2c` (main) | 235.478 s | 152.420 s | 278.05 / 880.32 / 501.27 s | 4.97 |
+| 3 | `b612bff2` | 239.706 s | 159.454 s | 283.42 / 891.52 / 506.95 s | 4.93 |
+| 4 | `da10de2c` (main) | 234.649 s | 154.805 s | 277.91 / 883.80 / 492.14 s | 4.95 |
+
+No package exceeded **270 s** in any run, so the **act threshold does not
+fire** at current `main`. Both `main` runs fall inside the base pair's spread
+in package time and user time, so this pair shows **no work regression**;
+there is no commit to bisect.
+
+The hosted slowdown is **capacity, not work**. The 39 green archive `main`
+runs of 2026-11-15 to 2026-11-26 used about 3.2–3.6 CPU-seconds per
+wall-second in race-tests (`b612bff2`: 260.32 s
+wall, 598.17 s user, 274.37 s sys). The failing runs used 1.46–1.8 (canonical
+`da10de2c`: 352.27 s wall, 364.79 s user, 149.22 s sys) and spent *fewer* user
+seconds than the green ones, on the same `ubuntu-26.04` image. Those ratios fit
+a runner that went from four vCPUs to two. GitHub's standard Linux runner has
+four vCPUs for public repositories and two for private ones. Both repositories
+are private now; when the archive's visibility changed relative to its last
+run is not recorded here. No earlier run logged its core count. From this
+change on, the wrapper prints a `Go runtime capacity:` line on every run (see
+*Go caches and measurements* in `docs/developer-workflow.md`). Its first hosted
+run ([PR #95](https://github.com/Rekenraam/rekenraam/pull/95), run
+46291402981) reported `cpus=2 gomaxprocs=2 model="AMD EPYC 9V74 80-Core
+Processor"` in both Backend Tests and Backend Coverage, confirming two vCPUs.
+Its Backend Tests timed out in `internal/app` at 300.1 s (race-tests 346.00 s
+wall, 392.07 s user, 154.24 s sys: 1.58 CPU-seconds per wall-second).
+
+At 1.46–1.8 CPU-seconds per wall-second, four of the six 2026-11-29 hosted
+runs timed out in `internal/app`. Both
+[PR #93](https://github.com/Rekenraam/rekenraam/pull/93) runs passed, at
+218.0 s and 270.2 s, so the bound is marginal rather than certain to fail. The
+deadline, `-p 2`, coverage, durability, cache and schema policies are
+unchanged.
+
+**Owner decision (2026-11-29).** The repository becomes public once this
+result merges. GitHub's standard Linux runner for public repositories has four
+vCPUs, the shape the green archive runs fit, at no charge. So `runs-on`, the
+five-minute deadline and `-p 2` stay as they are: no paid plan, no larger
+runner and no deadline amendment. A larger runner was considered and not
+taken; it would need a paid organization plan and is billed per minute even on
+a public repository. Rollout check, after publication: the Backend Tests and
+Backend Coverage capacity lines on `main` report `cpus=4`, and three
+consecutive push-to-`main` Backend Tests runs pass. If either fails, the
+larger-runner or deadline choice returns to the owner with those logs.
+
 ## References
 
 - [ADR 0014](0014-native-sqlite-driver.md), native driver admission.
