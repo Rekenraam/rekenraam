@@ -52,10 +52,10 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
  (1,2,'manual','succeeded','2026-02-04T16:00:00Z','2026-02-04T16:01:00Z'),
  (1,3,'manual','failed','2026-02-04T09:00:00Z','2026-02-04T09:00:10Z'),
  (1,3,'manual','succeeded','2026-02-05T09:00:00Z','2026-02-05T09:00:10Z');
- INSERT INTO pricing_refresh_state(book_id,base_commodity_id,quote_commodity_id,source_id,last_attempt_at,last_error,updated_at) VALUES
- (1,11,10,2,'2026-02-04T16:00:30Z','provider timeout','2026-02-04T16:00:30Z'),
- (1,12,10,2,'2026-02-04T16:00:40Z',NULL,'2026-02-04T16:00:40Z'),
- (1,11,10,3,'2026-02-05T09:00:05Z',NULL,'2026-02-05T09:00:05Z');
+ INSERT INTO pricing_refresh_state(book_id,base_commodity_id,quote_commodity_id,source_id,last_attempt_at,last_error,updated_at,last_success_at) VALUES
+ (1,11,10,2,'2026-02-04T16:00:30Z','provider timeout','2026-02-04T16:00:30Z','2026-02-03T16:00:30Z'),
+ (1,12,10,2,'2026-02-04T16:00:40Z',NULL,'2026-02-04T16:00:40Z','2026-02-04T16:00:40Z'),
+ (1,11,10,3,'2026-02-05T09:00:05Z',NULL,'2026-02-05T09:00:05Z','2026-02-05T09:00:05Z');
  INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,effective_to,created_at,created_by_user_id) VALUES
  (1,11,10,8,1,'active','2026-02-09','2026-03-31','2026-01-01T00:00:00Z',1);
  INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,effective_to,created_at,created_by_user_id) VALUES
@@ -133,4 +133,46 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
 	record, err := repository.Read(ctx, 1, "connections")
 	require.NoError(t, err)
 	assert.Equal(t, "running", record.Status)
+
+	// Deleting a connection unlinks its batches; a staged download stays a
+	// download, never a file import (Rekenraam/rekenraam#22 review).
+	_, err = database.Exec(`DELETE FROM import_connections WHERE id=22`)
+	require.NoError(t, err)
+	status, err = repository.Status(ctx, 1, now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, status.StagedFileBatches, "an unlinked broker download is not a file import")
+}
+
+// A failed attempt keeps the provider's last success: Review shows when it
+// last served and that it now fails (Rekenraam/rekenraam#22 review).
+func TestAttentionStatusKeepsAProviderSuccessAfterAFailure(t *testing.T) {
+	t.Parallel()
+	database, _ := testdb.Open(t)
+	_, err := database.Exec(`INSERT INTO users(id,username,password_hash,is_owner,created_at,updated_at) VALUES(1,'owner','hash',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+ INSERT INTO books(id,code,name,owner_user_id,created_at,updated_at,updated_by_user_id) VALUES(1,'personal','Personal',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1);
+ INSERT INTO commodities(id,book_id,code,kind,is_builtin,created_at,created_by_user_id) VALUES
+ (10,1,'EUR','currency',1,'2026-01-01T00:00:00Z',1),(11,1,'USD','currency',1,'2026-01-01T00:00:00Z',1);`)
+	require.NoError(t, err)
+	ctx := context.Background()
+	pricing := db.NewPricingRepository(database)
+	attempt := func(at, failure string) {
+		t.Helper()
+		require.NoError(t, pricing.UpsertRefreshState(ctx, db.PricingRefreshStateSpec{BookID: 1, BaseCommodityID: 11, QuoteCommodityID: 10, SourceID: 3,
+			LastAttemptAt: at, LastError: failure, UpdatedAt: at}))
+	}
+	attempt("2026-02-04T09:00:00Z", "")
+	attempt("2026-02-05T09:00:00Z", "provider timeout")
+
+	status, err := db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 5, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Len(t, status.MarketSources, 1)
+	frankfurter := status.MarketSources[0].State
+	assert.Equal(t, "2026-02-04T09:00:00Z", frankfurter.LastSuccessAt.String)
+	assert.Equal(t, "2026-02-05T09:00:00Z", frankfurter.LastFailureAt.String)
+
+	attempt("2026-02-06T09:00:00Z", "")
+	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 6, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, "2026-02-06T09:00:00Z", status.MarketSources[0].State.LastSuccessAt.String)
+	assert.False(t, status.MarketSources[0].State.LastFailureAt.Valid)
 }

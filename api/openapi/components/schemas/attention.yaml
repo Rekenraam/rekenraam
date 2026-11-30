@@ -146,7 +146,8 @@ AttentionStatus:
     records only its latest finished attempt, so after a failure its last
     success is the start of its newest download that finished; a download in
     flight (recorded on its batch) is running. A market source's last success
-    comes from the pairs it actually served. A failed status read sets state
+    is the latest attempt in which it served a pair itself, kept when a later
+    attempt fails. A failed status read sets state
     error with null rows, and makes the response incomplete with has_failures
     true, keeping every known count.
   required: [state, time_zone, backups, self_check, refresh, market_sources, connections, staged_file_batches]
@@ -184,7 +185,9 @@ AttentionStatus:
     staged_file_batches:
       type: [integer, 'null']
       minimum: 0
-      description: The imports source's batches that came from a file, not an online connection.
+      description: >-
+        The imports source's batches that came from a file. A staged online
+        download is never one, even after its connection is deleted.
 AttentionResponse:
   type: object
   required: [checked_at, total_known, complete, has_failures, sources, notes, status]

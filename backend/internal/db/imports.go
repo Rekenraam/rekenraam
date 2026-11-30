@@ -983,6 +983,12 @@ type queryRowContexter interface {
 
 // importFetchInFlightSQL is the in-flight test on one import_batches row f;
 // the attention read and Review's status use it too.
+// importFileBatchSQL is a batch from a file. Every online download records
+// its fetch status in the batch's own metadata, which survives deleting the
+// connection that unlinks it, so provenance never rests on connection_id
+// (Rekenraam/rekenraam#22 review).
+const importFileBatchSQL = `json_type(b.source_meta_json, '$.fetch_status') IS NULL`
+
 const importFetchInFlightSQL = `f.status = 'previewing' AND json_extract(f.source_meta_json, '$.fetch_status') = 'fetching'`
 
 // connectionFetchInFlightSQL is true while import_connections row c has a

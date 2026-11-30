@@ -222,8 +222,8 @@ and reported against its own commodity, so a stale rate is never blamed on a
 current price. Inputs beyond the report's 7-day window are missing, as in the
 report, so an old price does block the headline; the report's window, not
 Home, decides that. Prices never calls usable a price valuation refuses: it
-applies the shorter of the two limits (and returns both), judges a recent
-quote with the report's rate table (a quote across conflicting splits is
+applies the shorter of the two limits (and returns both), judges any
+quote within the window with the report's rate table (one across conflicting splits is
 `missing`), lists a balance in an instrument nothing prices yet, and lists
 the rate pair of a chained conversion's missing currency leg (asked of the
 same rate table, so a holding a direct price values adds no pair; #531), so
@@ -1479,7 +1479,9 @@ no other read.
   one older than the reports' valuation window, which Prices still lists as
   out of date. They link to Prices `?status=unusable` (rates to Currencies).
   `stale_count` pairs are older than the pricing policy but within the window,
-  so valuation uses their last value; they are disclosed with
+  and the reports' rate table accepts them, so valuation uses their last
+  value; one it refuses (a quote across conflicting splits) is missing, on
+  Prices too. They are disclosed with
   `oldest_stale_date` and link to `?status=stale`. A pair judged both ways
   counts once, as missing. `missing_code` and `stale_code` name a lone item.
   An unreadable source and a running check have their own lines, failures
@@ -1496,8 +1498,9 @@ no other read.
   owner's day (the quote planner's rule), or has refresh history; seeded
   providers a book never used are not listed. Each row has its last success,
   a failure only while it is newer than that success, and whether a run is in
-  progress. A provider's last success is the last pair it served itself
-  (its refresh state), never a run: a general sweep records its run against
+  progress. A provider's last success is the latest attempt in which it
+  served a pair itself (its refresh state's `last_success_at`, which a later
+  failure keeps), never a run: a general sweep records its run against
   the default source whichever provider answered
   ([#103](https://github.com/Rekenraam/rekenraam/issues/103)). A provider fails exactly when the Refresh count
   calls it failing. A connection stores only its latest finished attempt, so
@@ -1505,8 +1508,9 @@ no other read.
   finished. A download in flight is recorded on its batch, not the
   connection; the shared count and the status read it there, as the
   refresh command's own double-fetch guard does. *File imports* counts only
-  batches from a file (`staged_file_batches`); a staged broker download
-  belongs to its connection. Times are shown in the owner's time zone, which
+  batches from a file (`staged_file_batches`): a batch without a fetch
+  status. A staged broker download belongs to its connection, and stays a
+  download after the connection is deleted and unlinks it. Times are shown in the owner's time zone, which
   the status carries.
 - **Unread checks.** A note or the status that cannot be read is an unchecked
   check: the response is incomplete with `has_failures`, keeping every known
@@ -1514,10 +1518,13 @@ no other read.
   and nothing says "All clear". The failed part says so in its own section.
 - **Refresh** is per row and one *Refresh all*. A rates source runs
   `POST /pricing/refresh/run` with its `source_id`, which asks that provider
-  alone (no fallback) and also queues its prices; a prices-only source queues
-  `POST /pricing/quotes/refresh` with its `source_id`; a connection starts its
-  incremental download. *Refresh all* is one general price and rate refresh,
-  with fallback, which queues every source's prices, then each connection. A
+  alone (no fallback), keeps its queued rate backfill on it and also queues
+  its prices; a prices-only source queues `POST /pricing/quotes/refresh` with
+  its `source_id`; a connection starts its incremental download. *Refresh
+  all* runs every row's own refresh in turn: the general price and rate
+  refresh (with fallback), then each provider, then each connection. The
+  general refresh stops at the first provider that serves a pair, so it
+  alone could leave a listed provider untouched. A
   refresh that fails stays on its row until the next attempt. A failed
   attention refresh hides the cached sections rather than show them as
   current.

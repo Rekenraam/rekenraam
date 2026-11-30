@@ -1144,20 +1144,27 @@ func (r *PricingRepository) RecordRefreshItem(ctx context.Context, spec PricingR
 	return nil
 }
 
+// UpsertRefreshState records a pair's latest attempt for a source. An attempt
+// without an error is that source's last success; a failed one keeps the
+// earlier success, so Review can show both (Rekenraam/rekenraam#22).
 func (r *PricingRepository) UpsertRefreshState(ctx context.Context, spec PricingRefreshStateSpec) error {
 	_, err := r.database.ExecContext(ctx, `
 		INSERT INTO pricing_refresh_state (
 			book_id, base_commodity_id, quote_commodity_id, source_id,
-			last_success_date, last_attempt_at, last_error, updated_at
+			last_success_date, last_attempt_at, last_error, updated_at, last_success_at
 		)
-		VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)
+		VALUES (:book_id, :base_id, :quote_id, :source_id, :success_date, NULLIF(:attempt_at, ''), NULLIF(:error, ''), :updated_at,
+			CASE WHEN :error = '' THEN NULLIF(:attempt_at, '') END)
 		ON CONFLICT(book_id, base_commodity_id, quote_commodity_id, source_id)
 		DO UPDATE SET
 			last_success_date = COALESCE(excluded.last_success_date, pricing_refresh_state.last_success_date),
 			last_attempt_at = excluded.last_attempt_at,
 			last_error = excluded.last_error,
-			updated_at = excluded.updated_at
-	`, spec.BookID, spec.BaseCommodityID, spec.QuoteCommodityID, spec.SourceID, nullableStringValue(spec.LastSuccessDate), spec.LastAttemptAt, spec.LastError, spec.UpdatedAt)
+			updated_at = excluded.updated_at,
+			last_success_at = COALESCE(excluded.last_success_at, pricing_refresh_state.last_success_at)
+	`, sql.Named("book_id", spec.BookID), sql.Named("base_id", spec.BaseCommodityID), sql.Named("quote_id", spec.QuoteCommodityID),
+		sql.Named("source_id", spec.SourceID), sql.Named("success_date", nullableStringValue(spec.LastSuccessDate)),
+		sql.Named("attempt_at", spec.LastAttemptAt), sql.Named("error", spec.LastError), sql.Named("updated_at", spec.UpdatedAt))
 	if err != nil {
 		return fmt.Errorf("upsert pricing refresh state: %w", err)
 	}

@@ -30123,7 +30123,7 @@ export interface components {
             name: string;
             source_kind: string;
         };
-        /** @description The state of background work whether or not anything is wrong. Market sources are the active providers of prices or rates the book uses (its default, an assignment in effect on the owner's day, or any refresh history). A connection records only its latest finished attempt, so after a failure its last success is the start of its newest download that finished; a download in flight (recorded on its batch) is running. A market source's last success comes from the pairs it actually served. A failed status read sets state error with null rows, and makes the response incomplete with has_failures true, keeping every known count. */
+        /** @description The state of background work whether or not anything is wrong. Market sources are the active providers of prices or rates the book uses (its default, an assignment in effect on the owner's day, or any refresh history). A connection records only its latest finished attempt, so after a failure its last success is the start of its newest download that finished; a download in flight (recorded on its batch) is running. A market source's last success is the latest attempt in which it served a pair itself, kept when a later attempt fails. A failed status read sets state error with null rows, and makes the response incomplete with has_failures true, keeping every known count. */
         AttentionStatus: {
             /** @enum {string} */
             state: "ready" | "error";
@@ -30137,7 +30137,7 @@ export interface components {
             refresh: components["schemas"]["AttentionRun"] | null;
             market_sources: components["schemas"]["AttentionMarketSourceStatus"][];
             connections: components["schemas"]["AttentionConnectionStatus"][];
-            /** @description The imports source's batches that came from a file, not an online connection. */
+            /** @description The imports source's batches that came from a file. A staged online download is never one, even after its connection is deleted. */
             staged_file_batches: number | null;
         };
         SearchCatalogItem: {
@@ -31943,7 +31943,7 @@ export interface components {
         PricingRefreshRunRequest: {
             /**
              * Format: int64
-             * @description Refresh exchange rates from this source alone; a pair it cannot serve fails rather than falling back to another provider. Also queues this source's instrument quotes. Omitted, the policy's default source is tried first and every active provider is a fallback.
+             * @description Refresh exchange rates from this source alone; a pair it cannot serve fails rather than falling back to another provider. The rate backfill it queues, with its retries, stays on this source too. Also queues this source's instrument quotes. Omitted, the policy's default source is tried first and every active provider is a fallback. A negative or unknown source is a validation error.
              */
             source_id?: number;
             /** @enum {string} */

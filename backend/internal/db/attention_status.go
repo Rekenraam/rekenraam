@@ -124,7 +124,7 @@ func (r *AttentionRepository) Status(ctx context.Context, bookID int64, now time
 	if status.Connections, err = attentionConnections(ctx, tx, bookID); err != nil {
 		return AttentionStatus{}, err
 	}
-	if err := tx.QueryRowContext(ctx, importAttentionWithSQL+` SELECT count(*)`+importAttentionBatchesSQL+` AND b.connection_id IS NULL`, importAttentionArgs(bookID)...).Scan(&status.StagedFileBatches); err != nil {
+	if err := tx.QueryRowContext(ctx, importAttentionWithSQL+` SELECT count(*)`+importAttentionBatchesSQL+` AND `+importFileBatchSQL, importAttentionArgs(bookID)...).Scan(&status.StagedFileBatches); err != nil {
 		return AttentionStatus{}, fmt.Errorf("read staged file imports: %w", err)
 	}
 	return status, nil
@@ -143,20 +143,21 @@ func scanRunState(ctx context.Context, tx *sql.Tx, query string, bookID int64) (
 // planner's rule), or any refresh history.
 //
 // A source's last success comes from its own per-pair refresh state, which
-// names the provider that actually served each pair. Runs are not used for
-// success: a general sweep records its run against the default source even
-// when another provider served the rates (Rekenraam/rekenraam#103). A source
+// names the provider that actually served each pair and keeps that success
+// when a later attempt fails. Runs are not used for success: a general sweep
+// records its run against the default source even when another provider
+// served the rates (Rekenraam/rekenraam#103). A source
 // is failing exactly when the attention "refresh" count says so: a pair whose
 // latest attempt there errored, or a failed or partial latest run.
 func attentionMarketSources(ctx context.Context, tx *sql.Tx, bookID int64, ownerDay string) ([]AttentionMarketSource, error) {
 	rows, err := tx.QueryContext(ctx, `WITH runs AS (SELECT source_id, id, status, coalesce(finished_at, started_at) AS at FROM market_data_ingest_runs WHERE book_id=:book_id),
- state AS (SELECT source_id, last_attempt_at AS at, coalesce(last_error, '') <> '' AS failed FROM pricing_refresh_state WHERE book_id=:book_id AND last_attempt_at IS NOT NULL),
+ state AS (SELECT source_id, last_attempt_at AS at, last_success_at, coalesce(last_error, '') <> '' AS failed FROM pricing_refresh_state WHERE book_id=:book_id AND last_attempt_at IS NOT NULL),
  used AS (SELECT source_id FROM runs UNION SELECT source_id FROM state
  UNION SELECT source_id FROM pricing_source_assignments WHERE book_id=:book_id AND status='active' AND effective_from<=:owner_day AND (effective_to IS NULL OR effective_to>=:owner_day)
  UNION SELECT default_source_id FROM pricing_policies WHERE book_id=:book_id AND default_source_id IS NOT NULL),
  sources AS (SELECT s.id, s.code, s.name, coalesce(s.provider_key, '') AS provider_key,
  coalesce((SELECT status FROM runs r WHERE r.source_id=s.id ORDER BY r.id DESC LIMIT 1), '') AS latest,
- (SELECT max(at) FROM state WHERE state.source_id=s.id AND NOT failed) AS success_at,
+ (SELECT max(last_success_at) FROM state WHERE state.source_id=s.id) AS success_at,
  (SELECT max(at) FROM (SELECT at FROM state WHERE state.source_id=s.id AND failed
  UNION ALL SELECT at FROM runs r WHERE r.id=(SELECT max(id) FROM runs l WHERE l.source_id=s.id) AND r.status IN ('failed','partial'))) AS failure_at
  FROM market_data_sources s WHERE s.kind='provider' AND s.status='active' AND s.id IN (SELECT source_id FROM used))
