@@ -175,4 +175,25 @@ func TestAttentionStatusKeepsAProviderSuccessAfterAFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2026-02-06T09:00:00Z", status.MarketSources[0].State.LastSuccessAt.String)
 	assert.False(t, status.MarketSources[0].State.LastFailureAt.Valid)
+
+	// Overlapping refreshes: an older attempt written after a newer one
+	// moves nothing backwards.
+	attempt("2026-02-07T13:00:00Z", "")
+	attempt("2026-02-07T12:00:00Z", "")
+	attempt("2026-02-07T11:00:00Z", "provider timeout")
+	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 7, 14, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, "2026-02-07T13:00:00Z", status.MarketSources[0].State.LastSuccessAt.String, "a late older success is not the last one")
+	assert.False(t, status.MarketSources[0].State.LastFailureAt.Valid, "a late older failure is not the latest attempt")
+	// A late older success still counts when the newer attempt failed.
+	attempt("2026-02-08T13:00:00Z", "provider timeout")
+	attempt("2026-02-08T12:00:00Z", "")
+	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 8, 14, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, "2026-02-08T12:00:00Z", status.MarketSources[0].State.LastSuccessAt.String)
+	assert.Equal(t, "2026-02-08T13:00:00Z", status.MarketSources[0].State.LastFailureAt.String)
+	var attemptAt, lastError string
+	require.NoError(t, database.QueryRow(`SELECT last_attempt_at, coalesce(last_error,'') FROM pricing_refresh_state`).Scan(&attemptAt, &lastError))
+	assert.Equal(t, "2026-02-08T13:00:00Z", attemptAt)
+	assert.Equal(t, "provider timeout", lastError)
 }

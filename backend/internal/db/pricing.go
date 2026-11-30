@@ -1144,9 +1144,21 @@ func (r *PricingRepository) RecordRefreshItem(ctx context.Context, spec PricingR
 	return nil
 }
 
+// newerRefreshAttemptSQL and newerRefreshSuccessSQL compare an incoming
+// refresh state row with the stored one; see UpsertRefreshState.
+const (
+	newerRefreshAttemptSQL = `(pricing_refresh_state.last_attempt_at IS NULL OR julianday(excluded.last_attempt_at) >= julianday(pricing_refresh_state.last_attempt_at))`
+	newerRefreshSuccessSQL = `(excluded.last_success_at IS NOT NULL AND (pricing_refresh_state.last_success_at IS NULL OR julianday(excluded.last_success_at) > julianday(pricing_refresh_state.last_success_at)))`
+)
+
 // UpsertRefreshState records a pair's latest attempt for a source. An attempt
 // without an error is that source's last success; a failed one keeps the
 // earlier success, so Review can show both (Rekenraam/rekenraam#22).
+//
+// Refreshes can overlap, so an older attempt may be written after a newer
+// one. Each field only moves forward: the latest-attempt fields change only
+// for an attempt at least as new as the stored one, and last_success_at (with
+// the valuation date it served) only for a newer success.
 func (r *PricingRepository) UpsertRefreshState(ctx context.Context, spec PricingRefreshStateSpec) error {
 	_, err := r.database.ExecContext(ctx, `
 		INSERT INTO pricing_refresh_state (
@@ -1157,11 +1169,13 @@ func (r *PricingRepository) UpsertRefreshState(ctx context.Context, spec Pricing
 			CASE WHEN :error = '' THEN NULLIF(:attempt_at, '') END)
 		ON CONFLICT(book_id, base_commodity_id, quote_commodity_id, source_id)
 		DO UPDATE SET
-			last_success_date = COALESCE(excluded.last_success_date, pricing_refresh_state.last_success_date),
-			last_attempt_at = excluded.last_attempt_at,
-			last_error = excluded.last_error,
-			updated_at = excluded.updated_at,
-			last_success_at = COALESCE(excluded.last_success_at, pricing_refresh_state.last_success_at)
+			last_success_date = CASE WHEN `+newerRefreshSuccessSQL+` THEN COALESCE(excluded.last_success_date, pricing_refresh_state.last_success_date)
+				ELSE pricing_refresh_state.last_success_date END,
+			last_success_at = CASE WHEN `+newerRefreshSuccessSQL+` THEN excluded.last_success_at ELSE pricing_refresh_state.last_success_at END,
+			last_attempt_at = CASE WHEN `+newerRefreshAttemptSQL+` THEN excluded.last_attempt_at ELSE pricing_refresh_state.last_attempt_at END,
+			last_error = CASE WHEN `+newerRefreshAttemptSQL+` THEN excluded.last_error ELSE pricing_refresh_state.last_error END,
+			updated_at = CASE WHEN julianday(excluded.updated_at) > julianday(pricing_refresh_state.updated_at) THEN excluded.updated_at
+				ELSE pricing_refresh_state.updated_at END
 	`, sql.Named("book_id", spec.BookID), sql.Named("base_id", spec.BaseCommodityID), sql.Named("quote_id", spec.QuoteCommodityID),
 		sql.Named("source_id", spec.SourceID), sql.Named("success_date", nullableStringValue(spec.LastSuccessDate)),
 		sql.Named("attempt_at", spec.LastAttemptAt), sql.Named("error", spec.LastError), sql.Named("updated_at", spec.UpdatedAt))

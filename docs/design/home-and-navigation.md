@@ -1500,7 +1500,7 @@ no other read.
   a failure only while it is newer than that success, and whether a run is in
   progress. A provider's last success is the latest attempt in which it
   served a pair itself (its refresh state's `last_success_at`, which a later
-  failure keeps), never a run: a general sweep records its run against
+  failure keeps and an overlapping older refresh never moves back), never a run: a general sweep records its run against
   the default source whichever provider answered
   ([#103](https://github.com/Rekenraam/rekenraam/issues/103)). A provider fails exactly when the Refresh count
   calls it failing. A connection stores only its latest finished attempt, so
@@ -1518,8 +1518,8 @@ no other read.
   and nothing says "All clear". The failed part says so in its own section.
 - **Refresh** is per row and one *Refresh all*. A rates source runs
   `POST /pricing/refresh/run` with its `source_id`, which asks that provider
-  alone (no fallback), keeps its queued rate backfill on it and also queues
-  its prices; a prices-only source queues `POST /pricing/quotes/refresh` with
+  alone (no fallback), keeps its queued rate backfill on it, leaves future
+  demand's wakeups to the general queue and also queues its prices; a prices-only source queues `POST /pricing/quotes/refresh` with
   its `source_id`; a connection starts its incremental download. *Refresh
   all* runs every row's own refresh in turn: the general price and rate
   refresh (with fallback), then each provider, then each connection. The
