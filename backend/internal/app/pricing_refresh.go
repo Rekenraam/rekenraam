@@ -500,9 +500,15 @@ func (s *PricingService) sourcesForFXPair(ctx context.Context, target fxRefreshT
 	if err != nil {
 		return nil, err
 	}
-	for _, record := range records {
-		if record.Kind == "provider" && record.Status == "active" {
-			sourceIDs = append(sourceIDs, record.ID)
+	// An explicit source is a request for that provider alone: falling back
+	// would record another provider's rates as its result
+	// (Rekenraam/rekenraam#22 review, Rekenraam/rekenraam#103). Without one, every active
+	// provider is a fallback.
+	if overrideSourceID == 0 {
+		for _, record := range records {
+			if record.Kind == "provider" && record.Status == "active" {
+				sourceIDs = append(sourceIDs, record.ID)
+			}
 		}
 	}
 

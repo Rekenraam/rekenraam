@@ -310,3 +310,34 @@ func TestFXCoveragePostedOnlyCurrencyWithoutProviderFailsExplicitly(t *testing.T
 	require.Len(t, successors, 2, "each failed pair/date must retain a bounded retry")
 	assert.Zero(t, postedCurrencyObservations(t, f, "2026-06-12"))
 }
+
+// Rekenraam/rekenraam#22 review: Review's provider row refreshes that
+// provider alone. Falling back would record Frankfurter's rates as ECB's
+// result; the run, its state and the observations must all stay ECB's own.
+func TestFXRefreshForOneSourceNeverFallsBackToAnother(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPostedCurrencyRefreshFixture(t, fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	})
+	ecb := marketDataSourceIDByCode(t, f.database, "ecb_euro_reference_rates")
+	// ECB is active but this registry cannot serve it.
+	_, err := f.database.Exec(`UPDATE market_data_sources SET status='active' WHERE id=?`, ecb)
+	require.NoError(t, err)
+	f.post(t, "2026-06-12", "posted", "10000", 2)
+
+	run, err := f.pricing.RunRefresh(ctx, 1, ecb, "manual")
+	require.NoError(t, err)
+	assert.Equal(t, ecb, run.SourceID)
+	assert.Equal(t, "failed", run.Status)
+	assert.Zero(t, postedCurrencyObservations(t, f, "2026-06-12"), "no other provider answered for ECB")
+	var served int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM pricing_refresh_state WHERE coalesce(last_error,'')='' AND last_attempt_at IS NOT NULL`).Scan(&served))
+	assert.Zero(t, served, "no source is credited with a success")
+
+	// The provider that can serve still does when it is the one asked for.
+	_, err = f.pricing.RunRefresh(ctx, 1, marketDataSourceIDByCode(t, f.database, "frankfurter"), "manual")
+	require.NoError(t, err)
+	assert.Equal(t, 2, postedCurrencyObservations(t, f, "2026-06-12"))
+}
