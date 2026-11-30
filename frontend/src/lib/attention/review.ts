@@ -44,19 +44,26 @@ function valuationLines(source: AttentionSource, locale: string): ReviewLine[] {
   const rates = source.id === 'rates';
   const missing = source.missing_count ?? 0;
   const stale = source.stale_count ?? 0;
+  // One item is named, several of a kind are counted (#437's wording).
   if (missing > 0) {
     const n = number(missing, locale);
+    const code = source.missing_code;
     lines.push({
       key: `${source.id}-missing`, tone: 'attention', href: valuationPageHref(rates, 'missing'),
-      text: rates ? m.briefing_missing_rates({ count: missing, n }) : m.briefing_missing_prices({ count: missing, n }),
+      text: code
+        ? (rates ? m.briefing_missing_rate_named({ code }) : m.briefing_missing_price_named({ code }))
+        : (rates ? m.briefing_missing_rates({ count: missing, n }) : m.briefing_missing_prices({ count: missing, n })),
       detail: m.review_missing_blocks()
     });
   }
   if (stale > 0) {
     const n = number(stale, locale);
+    const code = source.stale_code;
     lines.push({
       key: `${source.id}-stale`, tone: 'attention', href: valuationPageHref(rates, 'stale'),
-      text: rates ? m.briefing_stale_rates({ count: stale, n }) : m.briefing_stale_prices({ count: stale, n }),
+      text: code
+        ? (rates ? m.briefing_stale_rate_named({ code }) : m.briefing_stale_price_named({ code }))
+        : (rates ? m.briefing_stale_rates({ count: stale, n }) : m.briefing_stale_prices({ count: stale, n })),
       detail: source.oldest_stale_date
         ? m.review_stale_used({ date: formatCalendarDate(source.oldest_stale_date, locale) })
         : m.review_stale_used_undated()
@@ -205,11 +212,11 @@ export function statusRows(data: Attention, locale: string): StatusRow[] {
     rows.push(run(`connection-${connection.id}`, connection.name, '/app/ledger/import?view=connections', connection,
       m.review_status_connection_never(), locale, zone, { kind: 'connection', id: connection.id }));
   }
-  const imports = data.sources.find(source => source.id === 'imports');
-  if (imports && imports.state !== 'error') {
-    const waiting = imports.count ?? 0;
+  // File imports only; staged broker downloads belong to their connection.
+  if (status.staged_file_batches !== null) {
+    const waiting = status.staged_file_batches;
     rows.push({
-      key: 'imports', title: m.review_status_imports(), href: '/app/ledger/import', failed: imports.failed, running: false,
+      key: 'imports', title: m.review_status_imports(), href: '/app/ledger/import', failed: false, running: false,
       lines: [{ text: waiting > 0 ? m.review_status_imports_waiting({ count: waiting, n: number(waiting, locale) }) : m.review_status_imports_none() }]
     });
   }
@@ -235,5 +242,6 @@ export function refreshKey(target: RefreshTarget): string {
 
 /** The page may say "All clear" only when every count and the status were read. */
 export function reviewAllClear(data: Attention | undefined, isError: boolean): boolean {
-  return Boolean(data && !isError && data.complete && !data.has_failures && data.total_known === 0 && data.status.state === 'ready');
+  return Boolean(data && !isError && data.complete && !data.has_failures && data.total_known === 0 && data.status.state === 'ready'
+    && data.notes.every(note => note.state === 'ready'));
 }

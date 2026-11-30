@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func (r attentionTestReader) Read(_ context.Context, _ int64, source string) (db
 	return r.records[source], r.errors[source]
 }
 
-func (r attentionTestReader) Status(context.Context, int64) (db.AttentionStatus, error) {
+func (r attentionTestReader) Status(context.Context, int64, time.Time) (db.AttentionStatus, error) {
 	return r.status, r.errors["status"]
 }
 
@@ -110,13 +111,15 @@ func TestAttentionRunningDownloadsAndRefreshesCannotLookAllClear(t *testing.T) {
 
 func TestAttentionReusesPriceCoverageAndDeduplicatesPairs(t *testing.T) {
 	t.Parallel()
+	age := 4
 	s := NewAttentionService(attentionTestReader{}, attentionTestPricing{workspace: PricingWorkspace{
-		Commodities: []PricingCommodity{{ID: 1, Kind: "security"}, {ID: 2, Kind: "currency"}, {ID: 3, Kind: "currency"}},
+		ValuationWindowDays: 7,
+		Commodities:         []PricingCommodity{{ID: 1, Kind: "security"}, {ID: 2, Kind: "currency"}, {ID: 3, Kind: "currency"}},
 		Coverage: []PricingCoverage{
 			{BaseCommodityID: 1, QuoteCommodityID: 2, Status: "missing"},
-			{BaseCommodityID: 1, QuoteCommodityID: 2, Status: "stale"},
+			{BaseCommodityID: 1, QuoteCommodityID: 2, Status: "stale", AgeDays: &age},
 			{BaseCommodityID: 1, QuoteCommodityID: 3, Status: "usable"},
-			{BaseCommodityID: 2, QuoteCommodityID: 3, Status: "stale"},
+			{BaseCommodityID: 2, QuoteCommodityID: 3, Status: "stale", AgeDays: &age},
 		},
 	}}, attentionTestReconciliation{})
 	result := s.Read(context.Background(), 1)
@@ -149,16 +152,22 @@ func TestAttentionReusesPriceCoverageAndDeduplicatesPairs(t *testing.T) {
 func TestAttentionSplitsMissingFromOutOfDateWithTheOldestDate(t *testing.T) {
 	t.Parallel()
 	observed := func(date string) *PriceObservation { return &PriceObservation{ValuationDate: date} }
+	days := func(value int) *int { return &value }
 	s := NewAttentionService(attentionTestReader{}, attentionTestPricing{workspace: PricingWorkspace{
-		Commodities: []PricingCommodity{{ID: 1, Kind: "security"}, {ID: 2, Kind: "security"}, {ID: 3, Kind: "security"}, {ID: 4, Kind: "security"}, {ID: 9, Kind: "currency"}},
+		// A ten-day policy with the reports' seven-day window.
+		StalenessMaxDays: 10, ValuationWindowDays: 7,
+		Commodities: []PricingCommodity{{ID: 1, Kind: "security"}, {ID: 2, Kind: "security"}, {ID: 3, Kind: "security"}, {ID: 4, Kind: "security"}, {ID: 5, Kind: "security", Code: "LATE"}, {ID: 9, Kind: "currency"}},
 		Coverage: []PricingCoverage{
-			{BaseCommodityID: 1, QuoteCommodityID: 9, Status: "stale", Observation: observed("2026-03-04")},
-			{BaseCommodityID: 2, QuoteCommodityID: 9, Status: "stale", Observation: observed("2026-02-27")},
+			{BaseCommodityID: 1, QuoteCommodityID: 9, Status: "stale", AgeDays: days(4), Observation: observed("2026-03-04")},
+			{BaseCommodityID: 2, QuoteCommodityID: 9, Status: "stale", AgeDays: days(7), Observation: observed("2026-03-01")},
 			{BaseCommodityID: 3, QuoteCommodityID: 9, Status: "missing"},
 			// A pair judged missing elsewhere is missing, and its old
 			// observation is not the oldest out-of-date date.
-			{BaseCommodityID: 4, QuoteCommodityID: 9, Status: "stale", Observation: observed("2025-01-01")},
+			{BaseCommodityID: 4, QuoteCommodityID: 9, Status: "stale", AgeDays: days(400), Observation: observed("2025-01-01")},
 			{BaseCommodityID: 4, QuoteCommodityID: 9, Status: "missing"},
+			// Eight days old: Prices calls it out of date, but valuation's
+			// seven-day window refuses it, so it blocks totals.
+			{BaseCommodityID: 5, QuoteCommodityID: 9, Status: "stale", AgeDays: days(8), Observation: observed("2026-02-28")},
 		},
 	}}, attentionTestReconciliation{})
 	result := s.Read(context.Background(), 1)
@@ -167,10 +176,33 @@ func TestAttentionSplitsMissingFromOutOfDateWithTheOldestDate(t *testing.T) {
 			continue
 		}
 		require.NotNil(t, source.Count)
-		assert.Equal(t, 4, *source.Count, "the count stays every unusable pair")
-		assert.Equal(t, 2, *source.MissingCount)
+		assert.Equal(t, 5, *source.Count, "the count stays every unusable pair")
+		assert.Equal(t, 3, *source.MissingCount)
 		assert.Equal(t, 2, *source.StaleCount)
-		assert.Equal(t, "2026-02-27", source.OldestStaleDate)
+		assert.Equal(t, "2026-03-01", source.OldestStaleDate, "only an observation valuation uses is out of date")
+		assert.Empty(t, source.MissingCode, "several missing pairs are counted, not named")
+		assert.Empty(t, source.StaleCode)
+	}
+}
+
+func TestAttentionNamesASingleMissingOrOutOfDateValue(t *testing.T) {
+	t.Parallel()
+	age := 8
+	s := NewAttentionService(attentionTestReader{}, attentionTestPricing{workspace: PricingWorkspace{
+		ValuationWindowDays: 7,
+		Commodities:         []PricingCommodity{{ID: 1, Kind: "security", Code: "ACME"}, {ID: 2, Kind: "currency", Code: "USD"}, {ID: 3, Kind: "currency", Code: "EUR"}},
+		Coverage: []PricingCoverage{
+			{BaseCommodityID: 1, QuoteCommodityID: 3, Status: "stale", AgeDays: &age},
+			{BaseCommodityID: 2, QuoteCommodityID: 3, Status: "missing"},
+		},
+	}}, attentionTestReconciliation{})
+	for _, source := range s.Read(context.Background(), 1).Sources {
+		switch source.ID {
+		case "prices":
+			assert.Equal(t, "ACME", source.MissingCode, "beyond the window, so missing and named")
+		case "rates":
+			assert.Equal(t, "USD", source.MissingCode)
+		}
 	}
 }
 
@@ -194,11 +226,12 @@ func TestAttentionReconciliationNoteIsInformational(t *testing.T) {
 	assert.Zero(t, result.TotalKnown, "notes add nothing to the counts")
 	assert.True(t, result.Complete)
 
-	failed := NewAttentionService(attentionTestReader{}, attentionTestPricing{}, attentionTestReconciliation{err: errors.New("unavailable")}).Read(context.Background(), 1)
+	failed := NewAttentionService(attentionTestReader{records: map[string]db.AttentionRecord{"drafts": {Count: 2}}}, attentionTestPricing{}, attentionTestReconciliation{err: errors.New("unavailable")}).Read(context.Background(), 1)
 	assert.Equal(t, "error", failed.Notes[0].State)
 	assert.Nil(t, failed.Notes[0].Count)
-	assert.True(t, failed.Complete, "an unreadable note does not fail the counts")
-	assert.False(t, failed.HasFailures)
+	assert.False(t, failed.Complete, "an unreadable note is an unchecked check")
+	assert.True(t, failed.HasFailures)
+	assert.Equal(t, 2, failed.TotalKnown, "known counts are kept")
 }
 
 func TestAttentionStatusListsRefreshableSourcesAndDefaultBackupPolicy(t *testing.T) {
@@ -242,5 +275,7 @@ func TestAttentionStatusListsRefreshableSourcesAndDefaultBackupPolicy(t *testing
 	result := NewAttentionService(reader, pricing, attentionTestReconciliation{}).Read(context.Background(), 1)
 	assert.Error(t, result.Status.Err)
 	assert.Empty(t, result.Status.MarketSources)
-	assert.True(t, result.Complete, "the status section fails on its own; the counts stand")
+	assert.False(t, result.Complete, "an unreadable status is an unchecked check")
+	assert.True(t, result.HasFailures, "so the header shows ! rather than a zero")
+	assert.Zero(t, result.TotalKnown)
 }

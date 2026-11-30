@@ -204,6 +204,11 @@ export function briefingStatus(home: Home | undefined, shown: HeadlineID | null,
   if (failed) {
     return { tone: 'failed', lead: { text: failureText(failed, locale), href: reviewHref }, more: more(total - (failed.count ?? 0), locale) };
   }
+  // Review's notes or status could not be read: a failed check with no
+  // source to name (Rekenraam/rekenraam#22).
+  if (data?.has_failures) {
+    return { tone: 'failed', lead: { text: m.briefing_failed_unchecked(), href: reviewHref }, more: more(total, locale) };
+  }
 
   if (home && (shown === 'account' || shown === 'account_set')) {
     const selected = headlineFor(home, shown);

@@ -48,6 +48,8 @@ func TestAttentionAuthenticationEmptyReadPurityAndPartialFailure(t *testing.T) {
 	require.NotNil(t, result.Status.SelfCheck)
 	require.NotNil(t, result.Status.Refresh)
 	assert.Empty(t, result.Status.Connections)
+	require.NotNil(t, result.Status.StagedFileBatches)
+	assert.Zero(t, *result.Status.StagedFileBatches)
 	assert.Contains(t, res.Body.String(), `"market_sources":[]`, "an empty list, never null")
 	// One failed source must leave healthy zeroes and an explicit null/error.
 	_, err := database.Exec(`DROP TABLE pricing_refresh_state`)
@@ -66,10 +68,11 @@ func TestAttentionAuthenticationEmptyReadPurityAndPartialFailure(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, res.Body.String(), "no such table")
-	// The status section shares the dropped table and fails on its own.
+	// The status section shares the dropped table: it fails, the others stand.
 	assert.Equal(t, "error", result.Status.State)
 	assert.Equal(t, "INTERNAL_ERROR", result.Status.ErrorCode)
 	assert.Nil(t, result.Status.Backups)
+	assert.Nil(t, result.Status.StagedFileBatches)
 	assert.Equal(t, "ready", result.Notes[0].State)
 }
 

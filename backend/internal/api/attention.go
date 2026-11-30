@@ -18,6 +18,8 @@ type attentionSourceResponse struct {
 	MissingCount        *int   `json:"missing_count,omitempty"`
 	StaleCount          *int   `json:"stale_count,omitempty"`
 	OldestStaleDate     string `json:"oldest_stale_date,omitempty"`
+	MissingCode         string `json:"missing_code,omitempty"`
+	StaleCode           string `json:"stale_code,omitempty"`
 	Failed              bool   `json:"failed"`
 	ErrorCode           string `json:"error_code,omitempty"`
 }
@@ -64,6 +66,8 @@ type attentionStatusResponse struct {
 	Refresh       *attentionRunResponse                 `json:"refresh"`
 	MarketSources []attentionMarketSourceStatusResponse `json:"market_sources"`
 	Connections   []attentionConnectionStatusResponse   `json:"connections"`
+	// StagedFileBatches is null when the status could not be read.
+	StagedFileBatches *int `json:"staged_file_batches"`
 }
 type attentionResponse struct {
 	CheckedAt   string                    `json:"checked_at"`
@@ -86,6 +90,8 @@ func attentionStatusJSON(r *http.Request, logger *slog.Logger, status app.Attent
 		response.State, response.ErrorCode = "error", "INTERNAL_ERROR"
 		return response
 	}
+	staged := status.StagedFileBatches
+	response.StagedFileBatches = &staged
 	selfCheck := attentionRunJSON(status.SelfCheck)
 	response.SelfCheck = &selfCheck
 	refresh := attentionRunJSON(status.Refresh)
@@ -117,7 +123,7 @@ func attentionRead(logger *slog.Logger, auth *app.AuthService, service *app.Atte
 			response.Notes = append(response.Notes, item)
 		}
 		for _, source := range result.Sources {
-			item := attentionSourceResponse{DividendReviewCount: source.DividendReviewCount, ID: source.ID, Unit: source.Unit, State: source.State, Status: source.Status, Count: source.Count, MissingCount: source.MissingCount, StaleCount: source.StaleCount, OldestStaleDate: source.OldestStaleDate, Failed: source.Failed}
+			item := attentionSourceResponse{DividendReviewCount: source.DividendReviewCount, ID: source.ID, Unit: source.Unit, State: source.State, Status: source.Status, Count: source.Count, MissingCount: source.MissingCount, StaleCount: source.StaleCount, OldestStaleDate: source.OldestStaleDate, MissingCode: source.MissingCode, StaleCode: source.StaleCode, Failed: source.Failed}
 			if source.Err != nil {
 				item.ErrorCode = "INTERNAL_ERROR"
 				logger.ErrorContext(r.Context(), "read attention source", slog.String("source", source.ID), slog.Any("err", source.Err))

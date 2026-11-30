@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // AttentionRunState is one kind of background work's latest outcomes: when it
@@ -47,6 +48,9 @@ type AttentionStatus struct {
 	Refresh       AttentionRunState
 	MarketSources []AttentionMarketSource
 	Connections   []AttentionConnection
+	// StagedFileBatches counts the imports source's batches that came from a
+	// file, not an online connection.
+	StagedFileBatches int
 }
 
 // A failure is reported only when it is newer than the last success, so a
@@ -54,8 +58,10 @@ type AttentionStatus struct {
 const attentionLatestFailureSQL = `CASE WHEN failure_at IS NOT NULL AND (success_at IS NULL OR julianday(failure_at) > julianday(success_at)) THEN failure_at END`
 
 // Status reads every status row in one read transaction so the rows agree
-// with each other. It never starts work or contacts a provider.
-func (r *AttentionRepository) Status(ctx context.Context, bookID int64) (AttentionStatus, error) {
+// with each other. It never starts work or contacts a provider. now is read
+// once by the caller; the owner's day is taken from it in the owner's zone,
+// as the quote refresh planner does.
+func (r *AttentionRepository) Status(ctx context.Context, bookID int64, now time.Time) (AttentionStatus, error) {
 	tx, err := r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return AttentionStatus{}, fmt.Errorf("begin attention status read: %w", err)
@@ -67,6 +73,11 @@ func (r *AttentionRepository) Status(ctx context.Context, bookID int64) (Attenti
 	if err != nil {
 		return AttentionStatus{}, fmt.Errorf("read owner time zone: %w", err)
 	}
+	location, err := time.LoadLocation(status.TimeZone)
+	if err != nil {
+		location = time.UTC
+	}
+	ownerDay := now.In(location).Format(time.DateOnly)
 	policy := AttentionBackupPolicy{}
 	err = tx.QueryRowContext(ctx, `SELECT enabled, retention_count, retention_max_age_days FROM backup_policies WHERE book_id=?`, bookID).
 		Scan(&policy.Enabled, &policy.RetentionCount, &policy.RetentionMaxAgeDays)
@@ -107,11 +118,14 @@ func (r *AttentionRepository) Status(ctx context.Context, bookID int64) (Attenti
  EXISTS(SELECT 1 FROM runs WHERE status='running' AND id IN (SELECT max(id) FROM runs GROUP BY source_id)) AS running)`, bookID); err != nil {
 		return AttentionStatus{}, fmt.Errorf("read refresh status: %w", err)
 	}
-	if status.MarketSources, err = attentionMarketSources(ctx, tx, bookID); err != nil {
+	if status.MarketSources, err = attentionMarketSources(ctx, tx, bookID, ownerDay); err != nil {
 		return AttentionStatus{}, err
 	}
 	if status.Connections, err = attentionConnections(ctx, tx, bookID); err != nil {
 		return AttentionStatus{}, err
+	}
+	if err := tx.QueryRowContext(ctx, importAttentionWithSQL+` SELECT count(*)`+importAttentionBatchesSQL+` AND b.connection_id IS NULL`, importAttentionArgs(bookID)...).Scan(&status.StagedFileBatches); err != nil {
+		return AttentionStatus{}, fmt.Errorf("read staged file imports: %w", err)
 	}
 	return status, nil
 }
@@ -125,23 +139,28 @@ func scanRunState(ctx context.Context, tx *sql.Tx, query string, bookID int64) (
 }
 
 // attentionMarketSources lists the active provider sources a book uses: the
-// policy's default, an open-ended assignment, or any refresh history. A
-// source is failing exactly when the attention "refresh" count says so: a
-// pair whose latest attempt there errored, or a failed or partial latest run.
-func attentionMarketSources(ctx context.Context, tx *sql.Tx, bookID int64) ([]AttentionMarketSource, error) {
+// policy's default, an assignment in effect on the owner's day (the quote
+// planner's rule), or any refresh history.
+//
+// A source's last success comes from its own per-pair refresh state, which
+// names the provider that actually served each pair. Runs are not used for
+// success: a general sweep records its run against the default source even
+// when another provider served the rates (Rekenraam/rekenraam#103). A source
+// is failing exactly when the attention "refresh" count says so: a pair whose
+// latest attempt there errored, or a failed or partial latest run.
+func attentionMarketSources(ctx context.Context, tx *sql.Tx, bookID int64, ownerDay string) ([]AttentionMarketSource, error) {
 	rows, err := tx.QueryContext(ctx, `WITH runs AS (SELECT source_id, id, status, coalesce(finished_at, started_at) AS at FROM market_data_ingest_runs WHERE book_id=:book_id),
  state AS (SELECT source_id, last_attempt_at AS at, coalesce(last_error, '') <> '' AS failed FROM pricing_refresh_state WHERE book_id=:book_id AND last_attempt_at IS NOT NULL),
  used AS (SELECT source_id FROM runs UNION SELECT source_id FROM state
- UNION SELECT source_id FROM pricing_source_assignments WHERE book_id=:book_id AND status='active' AND effective_to IS NULL
+ UNION SELECT source_id FROM pricing_source_assignments WHERE book_id=:book_id AND status='active' AND effective_from<=:owner_day AND (effective_to IS NULL OR effective_to>=:owner_day)
  UNION SELECT default_source_id FROM pricing_policies WHERE book_id=:book_id AND default_source_id IS NOT NULL),
  sources AS (SELECT s.id, s.code, s.name, coalesce(s.provider_key, '') AS provider_key,
  coalesce((SELECT status FROM runs r WHERE r.source_id=s.id ORDER BY r.id DESC LIMIT 1), '') AS latest,
- (SELECT max(at) FROM (SELECT at FROM runs r WHERE r.source_id=s.id AND r.status='succeeded'
- UNION ALL SELECT at FROM state WHERE state.source_id=s.id AND NOT failed)) AS success_at,
+ (SELECT max(at) FROM state WHERE state.source_id=s.id AND NOT failed) AS success_at,
  (SELECT max(at) FROM (SELECT at FROM state WHERE state.source_id=s.id AND failed
  UNION ALL SELECT at FROM runs r WHERE r.id=(SELECT max(id) FROM runs l WHERE l.source_id=s.id) AND r.status IN ('failed','partial'))) AS failure_at
  FROM market_data_sources s WHERE s.kind='provider' AND s.status='active' AND s.id IN (SELECT source_id FROM used))
- SELECT id, code, name, provider_key, success_at, failure_at, latest FROM sources ORDER BY name COLLATE NOCASE, id`, sql.Named("book_id", bookID))
+ SELECT id, code, name, provider_key, success_at, failure_at, latest FROM sources ORDER BY name COLLATE NOCASE, id`, sql.Named("book_id", bookID), sql.Named("owner_day", ownerDay))
 	if err != nil {
 		return nil, fmt.Errorf("read market source status: %w", err)
 	}
@@ -162,15 +181,16 @@ func attentionMarketSources(ctx context.Context, tx *sql.Tx, bookID int64) ([]At
 }
 
 // attentionConnections lists online connections. A connection stores only its
-// latest attempt, so after a failure its last success is the start of the
-// newest download whose batch finished fetching.
+// latest finished attempt, so after a failure its last success is the start
+// of the newest download whose batch finished fetching. A download in flight
+// is recorded on its batch, never on the connection.
 func attentionConnections(ctx context.Context, tx *sql.Tx, bookID int64) ([]AttentionConnection, error) {
-	rows, err := tx.QueryContext(ctx, `WITH connections AS (SELECT c.id, c.display_name, c.source_kind, c.last_fetch_status,
+	rows, err := tx.QueryContext(ctx, `WITH connections AS (SELECT c.id, c.display_name, c.source_kind, c.last_fetch_status, `+connectionFetchInFlightSQL+` AS in_flight,
  CASE WHEN c.last_fetch_status='ready' THEN c.last_fetched_at ELSE
  (SELECT max(b.created_at) FROM import_batches b WHERE b.book_id=c.book_id AND b.connection_id=c.id AND json_extract(b.source_meta_json, '$.fetch_status')='ready') END AS success_at,
  CASE WHEN c.last_fetch_status='failed' THEN c.last_fetched_at END AS failure_at
  FROM import_connections c WHERE c.book_id=:book_id)
- SELECT id, display_name, source_kind, last_fetch_status, success_at, `+attentionLatestFailureSQL+` FROM connections ORDER BY display_name COLLATE NOCASE, id`, sql.Named("book_id", bookID))
+ SELECT id, display_name, source_kind, last_fetch_status, in_flight, success_at, `+attentionLatestFailureSQL+` FROM connections ORDER BY display_name COLLATE NOCASE, id`, sql.Named("book_id", bookID))
 	if err != nil {
 		return nil, fmt.Errorf("read connection status: %w", err)
 	}
@@ -178,10 +198,11 @@ func attentionConnections(ctx context.Context, tx *sql.Tx, bookID int64) ([]Atte
 	connections := []AttentionConnection{}
 	for rows.Next() {
 		var connection AttentionConnection
-		if err := rows.Scan(&connection.ID, &connection.Name, &connection.SourceKind, &connection.State.LatestStatus, &connection.State.LastSuccessAt, &connection.State.LastFailureAt); err != nil {
+		var inFlight bool
+		if err := rows.Scan(&connection.ID, &connection.Name, &connection.SourceKind, &connection.State.LatestStatus, &inFlight, &connection.State.LastSuccessAt, &connection.State.LastFailureAt); err != nil {
 			return nil, fmt.Errorf("scan connection status: %w", err)
 		}
-		connection.State.Running = connection.State.LatestStatus == "fetching"
+		connection.State.Running = inFlight || connection.State.LatestStatus == "fetching"
 		connections = append(connections, connection)
 	}
 	if err := rows.Err(); err != nil {

@@ -34,6 +34,14 @@ describe('Review needs action', () => {
     expect(lines[1].detail).toBe('Used at their last value; the oldest is from Sep 1, 2026.');
   });
 
+  it('names a single missing or out-of-date value, as Home does', () => {
+    const lines = needsActionLines(attention([
+      ready('prices', 1, { unit: 'pair', missing_count: 0, stale_count: 1, stale_code: 'ACME', oldest_stale_date: '2026-10-27' }),
+      ready('rates', 1, { unit: 'pair', missing_count: 1, stale_count: 0, missing_code: 'USD' })
+    ]), 'en');
+    expect(lines.map(line => line.text)).toEqual(['Price for ACME out of date', 'Exchange rate missing for USD']);
+  });
+
   it('shows unreadable and running sources, failures first, never as zero', () => {
     const lines = needsActionLines(attention([
       ready('drafts', 1),
@@ -57,6 +65,9 @@ describe('Review needs action', () => {
     statusFailed.status = { ...statusFailed.status, state: 'error', error_code: 'INTERNAL_ERROR', backups: null, self_check: null, refresh: null };
     expect(reviewAllClear(statusFailed, false)).toBe(false);
     expect(reviewAllClear(attention([ready('drafts', 0)], { complete: false }), false)).toBe(false);
+    const noteFailed = attention([ready('drafts', 0)]);
+    noteFailed.notes = [{ id: 'reconciliation', state: 'error', count: null, never_count: null, out_of_date_after_days: 0, oldest_date: null, error_code: 'INTERNAL_ERROR' }];
+    expect(reviewAllClear(noteFailed, false)).toBe(false);
   });
 });
 
@@ -106,9 +117,16 @@ describe('Review status', () => {
     expect(refreshAllTargets(data.status)).toEqual([{ kind: 'refresh' }, { kind: 'connection', id: 3 }]);
   });
 
+  it('counts only file imports under File imports, never a staged broker download', () => {
+    const data = attention([ready('imports', 3, { unit: 'batch' })]);
+    data.status = { ...data.status, staged_file_batches: 1 };
+    expect(statusRows(data, 'en').find(row => row.key === 'imports')!.lines).toEqual([{ text: '1 batch waiting to review.' }]);
+    expect(needsActionLines(data, 'en').map(line => line.text)).toEqual(['3 imports']);
+  });
+
   it('has no rows or refresh targets when the status could not be read', () => {
     const data = attention([]);
-    data.status = { ...data.status, state: 'error', backups: null, self_check: null, refresh: null };
+    data.status = { ...data.status, state: 'error', backups: null, self_check: null, refresh: null, staged_file_batches: null };
     expect(statusRows(data, 'en')).toEqual([]);
     expect(refreshAllTargets(data.status)).toEqual([]);
   });

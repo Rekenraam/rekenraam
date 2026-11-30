@@ -9,7 +9,7 @@ export function freshAttentionExtras(): Pick<Attention, 'notes' | 'status'> {
     status: {
       state: 'ready', time_zone: 'UTC',
       backups: { ...run, enabled: true, retention_count: 14, retention_max_age_days: null },
-      self_check: { ...run }, refresh: { ...run }, market_sources: [], connections: []
+      self_check: { ...run }, refresh: { ...run }, market_sources: [], connections: [], staged_file_batches: 0
     }
   };
 }

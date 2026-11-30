@@ -11,7 +11,7 @@ import (
 
 type attentionReader interface {
 	Read(context.Context, int64, string) (db.AttentionRecord, error)
-	Status(context.Context, int64) (db.AttentionStatus, error)
+	Status(context.Context, int64, time.Time) (db.AttentionStatus, error)
 }
 type attentionPricing interface {
 	Workspace(context.Context, string) (PricingWorkspace, error)
@@ -41,8 +41,11 @@ type AttentionSource struct {
 	// their last value, the oldest of which is OldestStaleDate (Rekenraam/rekenraam#22).
 	MissingCount, StaleCount *int
 	OldestStaleDate          string
-	Failed                   bool
-	Err                      error
+	// MissingCode and StaleCode name the commodity when exactly one pair is
+	// missing or out of date, so the line names it as Home does (#437).
+	MissingCode, StaleCode string
+	Failed                 bool
+	Err                    error
 }
 
 // AttentionNote is informational: it needs no action now and adds nothing
@@ -86,13 +89,14 @@ type AttentionConnectionStatus struct {
 // AttentionStatus is the state of background work whether or not anything
 // is wrong. Err is set, and the rest empty, when it could not be read.
 type AttentionStatus struct {
-	TimeZone      string
-	Backups       AttentionBackupStatus
-	SelfCheck     AttentionRun
-	Refresh       AttentionRun
-	MarketSources []AttentionMarketSourceStatus
-	Connections   []AttentionConnectionStatus
-	Err           error
+	TimeZone          string
+	Backups           AttentionBackupStatus
+	SelfCheck         AttentionRun
+	Refresh           AttentionRun
+	MarketSources     []AttentionMarketSourceStatus
+	Connections       []AttentionConnectionStatus
+	StagedFileBatches int
+	Err               error
 }
 
 type Attention struct {
@@ -116,7 +120,8 @@ var attentionSources = []struct{ id, unit string }{
 // It never runs a provider, materializes a draft, or starts a self-check.
 // Unknown counts stay nil. A running check is not a successful empty check.
 func (s *AttentionService) Read(ctx context.Context, ownerUserID int64) Attention {
-	result := Attention{CheckedAt: s.now().UTC(), Complete: true, Sources: []AttentionSource{}}
+	now := s.now()
+	result := Attention{CheckedAt: now.UTC(), Complete: true, Sources: []AttentionSource{}}
 	appendSource := func(source AttentionSource) {
 		if source.Count != nil {
 			result.TotalKnown += *source.Count
@@ -161,9 +166,9 @@ func (s *AttentionService) Read(ctx context.Context, ownerUserID int64) Attentio
 		if err != nil {
 			source.State, source.Err = "error", err
 		} else {
-			kinds := map[int64]string{}
+			kinds, codes := map[int64]string{}, map[int64]string{}
 			for _, commodity := range workspace.Commodities {
-				kinds[commodity.ID] = commodity.Kind
+				kinds[commodity.ID], codes[commodity.ID] = commodity.Kind, commodity.Code
 			}
 			// One judgement per pair: missing outranks out of date.
 			worst := map[[2]int64]PricingCoverage{}
@@ -185,14 +190,25 @@ func (s *AttentionService) Read(ctx context.Context, ownerUserID int64) Attentio
 			missing, stale := 0, 0
 			for _, pair := range order {
 				coverage := worst[pair]
-				if coverage.Status == "missing" {
+				// Prices calls a price beyond the reports' valuation window
+				// out of date, but valuation cannot use it: it blocks the
+				// totals it feeds, so here it is missing, as Home says.
+				if coverage.Status == "missing" || coverage.AgeDays == nil || *coverage.AgeDays > workspace.ValuationWindowDays {
 					missing++
+					source.MissingCode = codes[pair[0]]
 					continue
 				}
 				stale++
+				source.StaleCode = codes[pair[0]]
 				if coverage.Observation != nil && (source.OldestStaleDate == "" || coverage.Observation.ValuationDate < source.OldestStaleDate) {
 					source.OldestStaleDate = coverage.Observation.ValuationDate
 				}
+			}
+			if missing != 1 {
+				source.MissingCode = ""
+			}
+			if stale != 1 {
+				source.StaleCode = ""
 			}
 			count := missing + stale
 			source.Count, source.MissingCount, source.StaleCount = &count, &missing, &stale
@@ -200,13 +216,23 @@ func (s *AttentionService) Read(ctx context.Context, ownerUserID int64) Attentio
 		appendSource(source)
 	}
 	result.Notes = []AttentionNote{s.reconciliationNote(ctx, ownerUserID)}
-	result.Status = s.status(ctx)
+	result.Status = s.status(ctx, now)
+	// A note or status that could not be read is an unchecked check: the
+	// header shows "!" and nothing says "All clear", while every known count
+	// is kept (Rekenraam/rekenraam#22).
+	failedCheck := result.Status.Err != nil
+	for _, note := range result.Notes {
+		failedCheck = failedCheck || note.State == "error"
+	}
+	if failedCheck {
+		result.Complete, result.HasFailures = false, true
+	}
 	return result
 }
 
 // reconciliationNote reads the account list's reconciliation judgement
-// (#482). It is informational, so a failure to read it is shown on the note
-// without failing the attention read.
+// (#482). It is informational: it adds nothing to the counts, but a failure
+// to read it is an unchecked check.
 func (s *AttentionService) reconciliationNote(ctx context.Context, ownerUserID int64) AttentionNote {
 	note := AttentionNote{ID: "reconciliation", State: "ready"}
 	ages, err := s.reconciliation.AccountReconciliationAges(ctx, ownerUserID)
@@ -233,19 +259,20 @@ func (s *AttentionService) reconciliationNote(ctx context.Context, ownerUserID i
 // status reads the state of background work. Only provider sources that
 // refresh prices or rates are listed; event-only providers report through
 // suggestions, and an unregistered provider refreshes nothing.
-func (s *AttentionService) status(ctx context.Context) AttentionStatus {
-	record, err := s.repository.Status(ctx, BookID)
+func (s *AttentionService) status(ctx context.Context, now time.Time) AttentionStatus {
+	record, err := s.repository.Status(ctx, BookID, now)
 	if err != nil {
 		return AttentionStatus{Err: err, MarketSources: []AttentionMarketSourceStatus{}, Connections: []AttentionConnectionStatus{}}
 	}
 	policy := DefaultBackupPolicy()
 	status := AttentionStatus{
-		TimeZone:      record.TimeZone,
-		Backups:       AttentionBackupStatus{AttentionRun: attentionRun(record.Backups), Enabled: policy.Enabled, RetentionCount: policy.RetentionCount, RetentionMaxAgeDays: policy.RetentionMaxAgeDays},
-		SelfCheck:     attentionRun(record.SelfCheck),
-		Refresh:       attentionRun(record.Refresh),
-		MarketSources: []AttentionMarketSourceStatus{},
-		Connections:   []AttentionConnectionStatus{},
+		TimeZone:          record.TimeZone,
+		Backups:           AttentionBackupStatus{AttentionRun: attentionRun(record.Backups), Enabled: policy.Enabled, RetentionCount: policy.RetentionCount, RetentionMaxAgeDays: policy.RetentionMaxAgeDays},
+		SelfCheck:         attentionRun(record.SelfCheck),
+		Refresh:           attentionRun(record.Refresh),
+		MarketSources:     []AttentionMarketSourceStatus{},
+		Connections:       []AttentionConnectionStatus{},
+		StagedFileBatches: record.StagedFileBatches,
 	}
 	if saved := record.BackupPolicy; saved != nil {
 		status.Backups.Enabled, status.Backups.RetentionCount, status.Backups.RetentionMaxAgeDays = saved.Enabled, saved.RetentionCount, nullableInt64Pointer(saved.RetentionMaxAgeDays)

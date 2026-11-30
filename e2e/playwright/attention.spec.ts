@@ -10,7 +10,7 @@ const freshExtras = () => ({
   notes: [{ id: 'reconciliation', state: 'ready', count: 0, never_count: 0, out_of_date_after_days: 60, oldest_date: null as string | null }],
   status: {
     state: 'ready', time_zone: 'UTC', backups: { ...run, enabled: true, retention_count: 14, retention_max_age_days: null },
-    self_check: { ...run }, refresh: { ...run }, market_sources: [], connections: []
+    self_check: { ...run }, refresh: { ...run }, market_sources: [], connections: [], staged_file_batches: 0
   }
 });
 

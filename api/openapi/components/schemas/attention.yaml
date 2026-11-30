@@ -29,21 +29,27 @@ AttentionSource:
     missing_count:
       type: integer
       minimum: 0
-      description: Prices and rates only, when count is known. Pairs with no usable value; they block the totals they feed.
+      description: Prices and rates only, when count is known. Pairs valuation cannot use, including an observation older than the reports' valuation window that Prices calls out of date; they block the totals they feed.
     stale_count:
       type: integer
       minimum: 0
-      description: Prices and rates only, when count is known. Pairs valued from an out-of-date observation (the pricing policy's staleness); used at their last value. missing_count + stale_count = count.
+      description: Prices and rates only, when count is known. Pairs valued from an observation older than the pricing policy's staleness but within the reports' valuation window; used at their last value. missing_count + stale_count = count.
     oldest_stale_date:
       type: string
       format: date
       description: Prices and rates only, present when stale_count > 0 and an observation date is known. The oldest out-of-date observation's valuation date.
+    missing_code:
+      type: string
+      description: Prices and rates only, present when missing_count is 1. The code of the instrument or currency that is missing, so the line names it.
+    stale_code:
+      type: string
+      description: Prices and rates only, present when stale_count is 1. The code of the instrument or currency that is out of date.
     error_code:
       type: string
       enum: [INTERNAL_ERROR]
 AttentionNote:
   type: object
-  description: Informational; needs no action now and adds nothing to total_known. A failed note never fails the counts.
+  description: Informational; needs no action now and adds nothing to total_known. A note that cannot be read sets complete false and has_failures true, keeping every known count.
   required: [id, state, count, never_count, out_of_date_after_days, oldest_date]
   properties:
     id:
@@ -135,11 +141,15 @@ AttentionStatus:
   description: >-
     The state of background work whether or not anything is wrong. Market
     sources are the active providers of prices or rates the book uses (its
-    default, an open-ended assignment or any refresh history). A connection
-    records only its latest attempt, so after a failure its last success is
-    the start of its newest download that finished. A failed status read
-    fails this section alone (state error, null rows), never the counts.
-  required: [state, time_zone, backups, self_check, refresh, market_sources, connections]
+    default, an assignment in effect on the owner's day, or any refresh
+    history). A connection
+    records only its latest finished attempt, so after a failure its last
+    success is the start of its newest download that finished; a download in
+    flight (recorded on its batch) is running. A market source's last success
+    comes from the pairs it actually served. A failed status read sets state
+    error with null rows, and makes the response incomplete with has_failures
+    true, keeping every known count.
+  required: [state, time_zone, backups, self_check, refresh, market_sources, connections, staged_file_batches]
   properties:
     state:
       type: string
@@ -171,6 +181,10 @@ AttentionStatus:
       type: array
       items:
         $ref: '../../openapi.yaml#/components/schemas/AttentionConnectionStatus'
+    staged_file_batches:
+      type: [integer, 'null']
+      minimum: 0
+      description: The imports source's batches that came from a file, not an online connection.
 AttentionResponse:
   type: object
   required: [checked_at, total_known, complete, has_failures, sources, notes, status]

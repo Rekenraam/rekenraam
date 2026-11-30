@@ -162,6 +162,17 @@ describe('status line', () => {
     expect(briefingStatus(home(), 'net_worth', 'auto', attention([], { data: undefined, isError: true }), 'en').lead.text).toBe('Could not check what needs review');
   });
 
+  it('reports an unreadable Review note or status as a failed check, keeping known counts', () => {
+    const query = attention([source('drafts', 2)]);
+    query.data!.notes[0] = { ...query.data!.notes[0], state: 'error', count: null, never_count: null, error_code: 'INTERNAL_ERROR' };
+    query.data!.complete = false;
+    query.data!.has_failures = true;
+    const status = briefingStatus(home(), 'net_worth', 'auto', query, 'en');
+    expect(status.tone).toBe('failed');
+    expect(status.lead.text).toBe('Some checks could not run');
+    expect(status.more?.text).toBe('2 more');
+  });
+
   it('never keeps an earlier all clear after a refresh fails', () => {
     const kept = attention([source('drafts', 0)], { isError: true });
     expect(kept.data?.total_known).toBe(0);

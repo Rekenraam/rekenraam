@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,8 +22,10 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
 	require.NoError(t, err)
 	repository := db.NewAttentionRepository(database)
 	ctx := context.Background()
+	// 2026-02-08 23:30 UTC is already 2026-02-09 in Amsterdam.
+	now := time.Date(2026, 2, 8, 23, 30, 0, 0, time.UTC)
 
-	fresh, err := repository.Status(ctx, 1)
+	fresh, err := repository.Status(ctx, 1, now)
 	require.NoError(t, err)
 	assert.Equal(t, "UTC", fresh.TimeZone, "an owner without preferences reads UTC")
 	assert.Nil(t, fresh.BackupPolicy)
@@ -43,16 +46,20 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
  (1,'manual','errored','2026-02-03T08:00:00Z','2026-02-03T08:00:30Z','2026-02-03T08:00:00Z');
  -- ECB: its last run succeeded, but a pair's latest attempt there failed.
  -- Frankfurter: a failed run then a newer success (recovered).
- -- Yahoo: only an open-ended assignment, never run.
+ -- Yahoo: only an assignment in effect on the owner's day, never run.
+ -- Twelve Data: only an assignment that ended the owner's yesterday.
  INSERT INTO market_data_ingest_runs(book_id,source_id,trigger,status,started_at,finished_at) VALUES
  (1,2,'manual','succeeded','2026-02-04T16:00:00Z','2026-02-04T16:01:00Z'),
  (1,3,'manual','failed','2026-02-04T09:00:00Z','2026-02-04T09:00:10Z'),
  (1,3,'manual','succeeded','2026-02-05T09:00:00Z','2026-02-05T09:00:10Z');
  INSERT INTO pricing_refresh_state(book_id,base_commodity_id,quote_commodity_id,source_id,last_attempt_at,last_error,updated_at) VALUES
  (1,11,10,2,'2026-02-04T16:00:30Z','provider timeout','2026-02-04T16:00:30Z'),
- (1,12,10,2,'2026-02-04T16:00:40Z',NULL,'2026-02-04T16:00:40Z');
- INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,created_at,created_by_user_id) VALUES
- (1,11,10,8,1,'active','2026-01-01','2026-01-01T00:00:00Z',1);
+ (1,12,10,2,'2026-02-04T16:00:40Z',NULL,'2026-02-04T16:00:40Z'),
+ (1,11,10,3,'2026-02-05T09:00:05Z',NULL,'2026-02-05T09:00:05Z');
+ INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,effective_to,created_at,created_by_user_id) VALUES
+ (1,11,10,8,1,'active','2026-02-09','2026-03-31','2026-01-01T00:00:00Z',1);
+ INSERT INTO pricing_source_assignments(book_id,base_commodity_id,quote_commodity_id,source_id,priority,status,effective_from,effective_to,created_at,created_by_user_id) VALUES
+ (1,12,10,7,1,'active','2026-01-01','2026-02-08','2026-01-01T00:00:00Z',1);
  INSERT INTO import_connections(id,book_id,source_kind,display_name,secret_ciphertext,last_fetch_status,last_fetched_at,created_at,updated_at) VALUES
  (21,1,'trading212','Failed broker','test-only','failed','2026-02-06T10:00:00Z','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z'),
  (22,1,'trading212','Ready broker','test-only','ready','2026-02-06T11:00:00Z','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
@@ -61,7 +68,7 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
  (1,'trading212','previewing','{"fetch_status":"failed"}','2026-02-06T10:00:00Z',21);`)
 	require.NoError(t, err)
 
-	status, err := repository.Status(ctx, 1)
+	status, err := repository.Status(ctx, 1, now)
 	require.NoError(t, err)
 	assert.Equal(t, "Europe/Amsterdam", status.TimeZone)
 	require.NotNil(t, status.BackupPolicy)
@@ -82,11 +89,12 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
 	for _, source := range status.MarketSources {
 		byCode[source.Code] = source
 	}
+	assert.NotContains(t, byCode, "twelve_data", "an assignment that has ended is not in use")
 	ecb := byCode["ecb_euro_reference_rates"]
-	assert.Equal(t, "2026-02-04T16:01:00Z", ecb.State.LastSuccessAt.String)
+	assert.Equal(t, "2026-02-04T16:00:40Z", ecb.State.LastSuccessAt.String, "success is the last pair ECB itself served, not its run")
 	assert.Equal(t, "2026-02-04T16:00:30Z", ecb.State.LastFailureAt.String, "a pair still failing there is a failure, as the refresh count says")
 	frankfurter := byCode["frankfurter"]
-	assert.Equal(t, "2026-02-05T09:00:10Z", frankfurter.State.LastSuccessAt.String)
+	assert.Equal(t, "2026-02-05T09:00:05Z", frankfurter.State.LastSuccessAt.String)
 	assert.False(t, frankfurter.State.LastFailureAt.Valid, "a recovered source shows its success alone")
 	yahoo := byCode["yahoo_finance"]
 	assert.Equal(t, "yahoo_finance", yahoo.ProviderKey)
@@ -101,14 +109,28 @@ func TestAttentionStatusReadsLatestOutcomesPerKindOfWork(t *testing.T) {
 	assert.Equal(t, "2026-02-06T11:00:00Z", ready.State.LastSuccessAt.String)
 	assert.False(t, ready.State.LastFailureAt.Valid)
 
+	assert.Zero(t, status.StagedFileBatches, "a committed broker download is not staged")
+
+	// A refresh records its download on a batch, never on the connection.
 	_, err = database.Exec(`INSERT INTO market_data_ingest_runs(book_id,source_id,trigger,status,started_at) VALUES (1,3,'manual','running','2026-02-07T09:00:00Z');
- UPDATE import_connections SET last_fetch_status='fetching' WHERE id=22;`)
+ INSERT INTO import_batches(id,book_id,source_kind,status,source_meta_json,created_at,connection_id) VALUES
+ (31,1,'trading212','previewing','{"fetch_status":"fetching"}','2026-02-07T10:00:00Z',22),
+ (32,1,'csv','previewing','{}','2026-02-07T10:00:00Z',NULL);
+ INSERT INTO import_staged_rows(batch_id,book_id,row_index,dedupe_fingerprint,dedupe_status) VALUES
+ (31,1,0,'online','new'),(32,1,0,'file','new');`)
 	require.NoError(t, err)
-	status, err = repository.Status(ctx, 1)
+	status, err = repository.Status(ctx, 1, now)
 	require.NoError(t, err)
 	assert.True(t, status.Refresh.Running)
 	for _, source := range status.MarketSources {
 		assert.Equal(t, source.Code == "frankfurter", source.State.Running, source.Code)
 	}
 	assert.True(t, status.Connections[1].State.Running)
+	assert.Equal(t, "ready", status.Connections[1].State.LatestStatus, "the connection row itself is untouched")
+	assert.Equal(t, 1, status.StagedFileBatches, "the staged broker download is not a file import")
+
+	// The shared count sees the same download in flight.
+	record, err := repository.Read(ctx, 1, "connections")
+	require.NoError(t, err)
+	assert.Equal(t, "running", record.Status)
 }

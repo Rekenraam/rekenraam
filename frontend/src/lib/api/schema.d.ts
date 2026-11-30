@@ -5085,7 +5085,7 @@ export interface paths {
         };
         /**
          * Shared attention counts
-         * @description Composes current durable queues and owner-local pricing coverage without executing work or contacting providers. Sources are independent; a partial read returns 200 with per-source state/error_code and null unknown counts. total_known sums known action units, not distinct financial objects across sources. Never infer all-clear unless complete and total_known is zero. Notes are informational and add nothing to total_known. Status reports background work (backups, self-check, price and rate refresh, provider sources, online connections) whether or not anything is wrong; a failed note or status read fails only itself. Session-only; no personal-access-token grant.
+         * @description Composes current durable queues and owner-local pricing coverage without executing work or contacting providers. Sources are independent; a partial read returns 200 with per-source state/error_code and null unknown counts. total_known sums known action units, not distinct financial objects across sources. Never infer all-clear unless complete and total_known is zero. Notes are informational and add nothing to total_known. Status reports background work (backups, self-check, price and rate refresh, provider sources, online connections) whether or not anything is wrong. A note or status that cannot be read makes the response incomplete with has_failures true, keeping every known count. Session-only; no personal-access-token grant.
          */
         get: {
             parameters: {
@@ -30056,19 +30056,23 @@ export interface components {
             failed: boolean;
             /** @description Import source only. Global Dividends view row count from its canonical queue membership. Those batches count once in imports, including historical repairs; never sum this row count into total_known. */
             dividend_review_count?: number | null;
-            /** @description Prices and rates only, when count is known. Pairs with no usable value; they block the totals they feed. */
+            /** @description Prices and rates only, when count is known. Pairs valuation cannot use, including an observation older than the reports' valuation window that Prices calls out of date; they block the totals they feed. */
             missing_count?: number;
-            /** @description Prices and rates only, when count is known. Pairs valued from an out-of-date observation (the pricing policy's staleness); used at their last value. missing_count + stale_count = count. */
+            /** @description Prices and rates only, when count is known. Pairs valued from an observation older than the pricing policy's staleness but within the reports' valuation window; used at their last value. missing_count + stale_count = count. */
             stale_count?: number;
             /**
              * Format: date
              * @description Prices and rates only, present when stale_count > 0 and an observation date is known. The oldest out-of-date observation's valuation date.
              */
             oldest_stale_date?: string;
+            /** @description Prices and rates only, present when missing_count is 1. The code of the instrument or currency that is missing, so the line names it. */
+            missing_code?: string;
+            /** @description Prices and rates only, present when stale_count is 1. The code of the instrument or currency that is out of date. */
+            stale_code?: string;
             /** @enum {string} */
             error_code?: "INTERNAL_ERROR";
         };
-        /** @description Informational; needs no action now and adds nothing to total_known. A failed note never fails the counts. */
+        /** @description Informational; needs no action now and adds nothing to total_known. A note that cannot be read sets complete false and has_failures true, keeping every known count. */
         AttentionNote: {
             /** @enum {string} */
             id: "reconciliation";
@@ -30119,7 +30123,7 @@ export interface components {
             name: string;
             source_kind: string;
         };
-        /** @description The state of background work whether or not anything is wrong. Market sources are the active providers of prices or rates the book uses (its default, an open-ended assignment or any refresh history). A connection records only its latest attempt, so after a failure its last success is the start of its newest download that finished. A failed status read fails this section alone (state error, null rows), never the counts. */
+        /** @description The state of background work whether or not anything is wrong. Market sources are the active providers of prices or rates the book uses (its default, an assignment in effect on the owner's day, or any refresh history). A connection records only its latest finished attempt, so after a failure its last success is the start of its newest download that finished; a download in flight (recorded on its batch) is running. A market source's last success comes from the pairs it actually served. A failed status read sets state error with null rows, and makes the response incomplete with has_failures true, keeping every known count. */
         AttentionStatus: {
             /** @enum {string} */
             state: "ready" | "error";
@@ -30133,6 +30137,8 @@ export interface components {
             refresh: components["schemas"]["AttentionRun"] | null;
             market_sources: components["schemas"]["AttentionMarketSourceStatus"][];
             connections: components["schemas"]["AttentionConnectionStatus"][];
+            /** @description The imports source's batches that came from a file, not an online connection. */
+            staged_file_batches: number | null;
         };
         SearchCatalogItem: {
             /** @enum {string} */
@@ -31935,7 +31941,10 @@ export interface components {
             has_more: boolean;
         };
         PricingRefreshRunRequest: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Refresh exchange rates from this source alone; a pair it cannot serve fails rather than falling back to another provider. Also queues this source's instrument quotes. Omitted, the policy's default source is tried first and every active provider is a fallback.
+             */
             source_id?: number;
             /** @enum {string} */
             trigger?: "manual" | "scheduled" | "import";
