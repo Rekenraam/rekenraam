@@ -45,9 +45,10 @@ test('posted non-default currency exposes missing FX in pricing and Review, then
   await expect(pair).toContainText('No usable observation');
   await review(page).click();
   const needsAction = page.getByRole('list', { name: 'Needs action', exact: true });
-  const rates = needsAction.getByRole('link', { name: '1 exchange rate missing', exact: true });
+  // A lone missing value is named, as Home names it.
+  const rates = needsAction.getByRole('link', { name: `Exchange rate missing for ${foreignCode}`, exact: true });
   await expect(rates).toHaveAttribute('href', '/app/settings/currencies');
-  await expect(needsAction.locator('li').filter({ has: page.getByRole('link', { name: '1 exchange rate missing', exact: true }) })).toContainText('Totals that need them are not shown');
+  await expect(needsAction.locator('li').filter({ has: page.getByRole('link', { name: `Exchange rate missing for ${foreignCode}`, exact: true }) })).toContainText('Totals that need them are not shown');
   await apiJSON(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
     base_commodity_id: foreign, quote_commodity_id: currencyID, valuation_date: today,
     price_value: '125', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0,
