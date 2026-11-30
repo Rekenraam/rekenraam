@@ -32,7 +32,8 @@ const maxFXCoverageAttempts = 8
 const fxHoldingWakeupReason = "holding_entered"
 
 // SourceID keeps a refresh asked of one provider on that provider in its
-// queued backfill and every retry or continuation, never falling back
+// queued backfill and every retry or continuation, never falling back; it
+// queues no wakeup for future demand, which the general queue owns
 // (Rekenraam/rekenraam#22 review). Zero is a general sweep.
 type fxCoverageWorkPayload struct {
 	Reason      string            `json:"reason"`

@@ -376,3 +376,45 @@ func TestFXRefreshForOneSourceNeverFallsBackToAnother(t *testing.T) {
 	_, err = f.pricing.RunRefresh(ctx, 1, 999999, "manual")
 	require.ErrorAs(t, err, &ValidationError{})
 }
+
+// Future demand belongs to the general queue. A refresh asked of one provider
+// queues no wakeup for it, so nothing that request leaves behind ever reaches
+// another provider, at the future day or after (Rekenraam/rekenraam#22 review).
+func TestFXRefreshForOneSourceLeavesFutureDemandToTheGeneralQueue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	frankfurter := fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	}
+	f := newPostedCurrencyRefreshFixture(t, frankfurter)
+	f.pricing = NewPricingService(db.NewPricingRepository(f.database), marketdata.NewRegistry(frankfurter, fakeFXProvider{code: "ecb_euro_reference_rates"}))
+	f.pricing.SetNowForTest(func() time.Time { return time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC) })
+	ecb := marketDataSourceIDByCode(t, f.database, "ecb_euro_reference_rates")
+	_, err := f.database.Exec(`UPDATE market_data_sources SET status='active' WHERE id=?`, ecb)
+	require.NoError(t, err)
+	f.post(t, "2026-06-15", "posted", "10000", 2)
+	_, err = f.database.Exec(`DELETE FROM background_work_items`)
+	require.NoError(t, err)
+
+	_, err = f.pricing.RunRefresh(ctx, 1, ecb, "manual")
+	require.NoError(t, err)
+	f.pricing.runDueFXCoverage(ctx, testLogger(), "one-source-worker")
+	var deferred int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM background_work_items WHERE kind=? AND status='pending' AND json_extract(payload_json,'$.reason')='deferred'`,
+		fxCoverageWorkKind).Scan(&deferred))
+	assert.Zero(t, deferred, "the ECB request queues no wakeup for future demand")
+
+	// Advance the real worker past the future day.
+	f.pricing.SetNowForTest(func() time.Time { return time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC) })
+	for range 3 {
+		f.pricing.runDueFXCoverage(ctx, testLogger(), "one-source-worker")
+	}
+	var observations, otherRuns int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM price_observations WHERE voided_at IS NULL
+		AND ((base_commodity_id=? AND quote_commodity_id=?) OR (base_commodity_id=? AND quote_commodity_id=?))`,
+		f.foreign, f.eurCommodityID, f.eurCommodityID, f.foreign).Scan(&observations))
+	assert.Zero(t, observations, "no other provider answered for ECB at the wakeup")
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM market_data_ingest_runs WHERE source_id<>?`, ecb).Scan(&otherRuns))
+	assert.Zero(t, otherRuns)
+}

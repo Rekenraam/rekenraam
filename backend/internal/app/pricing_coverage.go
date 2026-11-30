@@ -212,7 +212,11 @@ scan:
 
 func futureFXCoverageSuccessors(demand []db.PricingCurrencyDemandRecord, baseCurrencyID int64, payload fxCoverageWorkPayload, today string, location *time.Location) ([]db.BackgroundWorkSuccessor, error) {
 	var successors []db.BackgroundWorkSuccessor
-	if payload.Retry != nil {
+	// Future demand is the book's general obligation, woken by the general
+	// queue. A refresh asked of one provider leaves it there: a wakeup it
+	// queued would either drop the provider or pin future work to it
+	// (Rekenraam/rekenraam#22 review).
+	if payload.Retry != nil || payload.SourceID > 0 {
 		return successors, nil
 	}
 	for _, record := range demand {
