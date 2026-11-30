@@ -1,6 +1,6 @@
 # Investment schema issue closure audit (2026-10-12)
 
-Reviewed the 2026-10-11 and 2026-10-12 commits through `d0032efb`, the
+Reviewed the 2026-10-11 and 2026-10-12 commits through `0b43cb13`, the
 [#194](https://github.com/sergeyfarin/rekenraam/issues/194) delivery, and the
 acceptance and closure comments of #188–#193. The scope is the bounded work
 from the [investment schema design review](investment-schema-design-review-2026-10-11.md).
@@ -11,12 +11,12 @@ state; the roadmap owns order.
 
 | Issue / commit | Evidence checked | Closure assessment |
 | --- | --- | --- |
-| [#188](https://github.com/sergeyfarin/rekenraam/issues/188) / `a3d37258` | Revised-cover quantity, unexplained-negative warning, withheld net-worth total, repeated revisions, correction/reversal and both side guards in `investment_short_named_quantity_test.go`; current short reader uses the #189 owner. | Complete. The activity-date guard's separate original-event read is justified: revisions change amounts, not dates. |
-| [#189](https://github.com/sergeyfarin/rekenraam/issues/189) / `22711ffe` | Movement owner, three migrated consumers, named merger/pooled-transfer/spin-off cases, scanner allow-list and governing plan. | Partial. Reader consolidation ships, but promised ordering and provenance metadata are absent; reopen the original issue. |
-| [#190](https://github.com/sergeyfarin/rekenraam/issues/190) / `6bfda276` | Three independent expectations in `investment_conservation_oracle_test.go`, five named multi-family sequences, shared self-check helpers and recorded mutation evidence. | Complete within its documented test-suite scope. The short sequence checks the oracle before replacing the cover, while its revision is still effective. |
-| [#191](https://github.com/sergeyfarin/rekenraam/issues/191) / `b89a24e5` | Writer kind validation, matrix completeness checks, separate replay-intent axis, per-kind export contents and self-check scenarios. | Complete as a matrix delivery. The discovered cash-in-lieu test gap was explicitly filed as #194, as required. #194 now supplies its replay cell. |
-| [#192](https://github.com/sergeyfarin/rekenraam/issues/192) / `d0032efb` | All 48 discovered coefficient columns have legality rules; installed CHECK expressions, zero/NULL exceptions, checksum pin, fresh/seeded equivalence and reset documentation. An extra embedded-NUL probe fails through the repo's SQLite driver. | Partial. Ordinary malformed text is refused, but `1\0abc` passes canonical representation checks; reopen the original issue. The unchanged candidate seed data remains valid. |
-| [#193](https://github.com/sergeyfarin/rekenraam/issues/193) / `16ea7035` | Requirements name the supported replay commands and blocking refusals; replay-equivalence comment and capability ledger name long and short sides. | Complete. Historical ADR wording remains dated context, with subsequent refinements governing shipped replay. |
+| [#188](https://github.com/sergeyfarin/rekenraam/issues/188) / `d877da37` | Revised-cover quantity, unexplained-negative warning, withheld net-worth total, repeated revisions, correction/reversal and both side guards in `investment_short_named_quantity_test.go`; current short reader uses the #189 owner. | Complete. The activity-date guard's separate original-event read is justified: revisions change amounts, not dates. |
+| [#189](https://github.com/sergeyfarin/rekenraam/issues/189) / `832366f9` | Movement owner, three migrated consumers, named merger/pooled-transfer/spin-off cases, scanner allow-list and governing plan. | Partial. Reader consolidation ships, but promised ordering and provenance metadata are absent; reopen the original issue. |
+| [#190](https://github.com/sergeyfarin/rekenraam/issues/190) / `d9e26896` | Three independent expectations in `investment_conservation_oracle_test.go`, five named multi-family sequences, shared self-check helpers and recorded mutation evidence. | Complete within its documented test-suite scope. The short sequence checks the oracle before replacing the cover, while its revision is still effective. |
+| [#191](https://github.com/sergeyfarin/rekenraam/issues/191) / `f58722c6` | Writer kind validation, matrix completeness checks, separate replay-intent axis, per-kind export contents and self-check scenarios. | Complete as a matrix delivery. The discovered cash-in-lieu test gap was explicitly filed as #194, as required. #194 now supplies its replay cell. |
+| [#192](https://github.com/sergeyfarin/rekenraam/issues/192) / `0b43cb13` | All 48 discovered coefficient columns have legality rules; installed CHECK expressions, zero/NULL exceptions, checksum pin, fresh/seeded equivalence and reset documentation. An extra embedded-NUL probe fails through the repo's SQLite driver. | Partial. Ordinary malformed text is refused, but `1\0abc` passes canonical representation checks; reopen the original issue. The unchanged candidate seed data remains valid. |
+| [#193](https://github.com/sergeyfarin/rekenraam/issues/193) / `aac37422` | Requirements name the supported replay commands and blocking refusals; replay-equivalence comment and capability ledger name long and short sides. | Complete. Historical ADR wording remains dated context, with subsequent refinements governing shipped replay. |
 
 ### Unfinished #189 contract
 

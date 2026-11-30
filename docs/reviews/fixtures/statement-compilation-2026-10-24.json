@@ -1,6 +1,6 @@
 {
  "issue": "#404",
- "base": "fa0f13bf871f5418fe33fdc821df152087067988",
+ "base": "4f06b9f8ffcf7939fa506c095d11f5490e7623dd",
  "host": "10 vCPU AMD EPYC 3251, 17 GiB, Linux 6.8.0-147, go1.27.3, SQLite 3.53.4 (mattn/go-sqlite3 v1.14.52)",
  "variants": {
   "base": "main at base",

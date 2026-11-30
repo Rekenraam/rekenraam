@@ -2,7 +2,7 @@
 
 Audited the six delivered slices against [#118](https://github.com/sergeyfarin/rekenraam/issues/118),
 their GitHub acceptance and delivery notes, the implementation through
-`dce8b7bc`, ADR 0012, requirements, roadmap, feature ledger, reporting/export
+`23decb0d`, ADR 0012, requirements, roadmap, feature ledger, reporting/export
 contracts and competitor implications. The clean local checkout initially
 ended at #234; fetching and fast-forwarding brought in the delivered #235
 before code review. No missing slice was inferred from the stale checkout.
@@ -16,12 +16,12 @@ resolve them.
 
 | Slice | Implementation | Audited behavior and named evidence |
 | --- | --- | --- |
-| [#230](https://github.com/sergeyfarin/rekenraam/issues/230) | `eb3b4919` | `operational_v1`, dated long/short holdings, price/knowledge/stale policy, absent values and read-only replay. `TestDatedValuation*`, `TestInvestmentGainsValuationAsOfAPI`; dated-valuation browser journey. Default-date gap fixed in this audit. |
-| [#231](https://github.com/sergeyfarin/rekenraam/issues/231) | `270f4a71` | Opening/closing unrealized, period realized and gross dividends, exact per-currency change/total and null coverage. `TestGainsStatement*`, `TestInvestmentGainsStatementAPI*`; statement browser journey. |
-| [#232](https://github.com/sergeyfarin/rekenraam/issues/232) | `61213354` | FIFO/LIFO/average comparisons, explicit specific-lot fallback, transfer/structural policy, conservation and rollback. `TestAlternativeGains*`, alternative-method API tests; comparison browser journey. |
-| [#233](https://github.com/sergeyfarin/rekenraam/issues/233) | `95fb5428` | Both named FX methods, dated component provenance, same-currency exact no-op, missing/stale coverage, shorts and overflow. `TestGainsFX*`, reporting/invalid-option/overflow API tests; FX browser journey. |
-| [#234](https://github.com/sergeyfarin/rekenraam/issues/234) | `3bbc4d1d` | Consistent snapshot capture, immutable original-currency operational documents, correction/withdrawal reproduction, actor/audit attribution, integrity checks, cursor history, bundle schema 12 and restore. `TestInvestmentGainsRun*`, `TestGainsRunSnapshot*`; save/reopen/download browser journey. |
-| [#235](https://github.com/sergeyfarin/rekenraam/issues/235) | `dce8b7bc` | Owner-wide pools by security/cost currency/side, account quantities, internal-transfer neutrality, conservation, unknown knowledge, corrected history and rollback. `TestPersonPooledGains*`, `TestInvestmentGainsPersonPooledAverageAPI`; pooled browser journey. |
+| [#230](https://github.com/sergeyfarin/rekenraam/issues/230) | `4c43a9f2` | `operational_v1`, dated long/short holdings, price/knowledge/stale policy, absent values and read-only replay. `TestDatedValuation*`, `TestInvestmentGainsValuationAsOfAPI`; dated-valuation browser journey. Default-date gap fixed in this audit. |
+| [#231](https://github.com/sergeyfarin/rekenraam/issues/231) | `741fbc64` | Opening/closing unrealized, period realized and gross dividends, exact per-currency change/total and null coverage. `TestGainsStatement*`, `TestInvestmentGainsStatementAPI*`; statement browser journey. |
+| [#232](https://github.com/sergeyfarin/rekenraam/issues/232) | `daae0a50` | FIFO/LIFO/average comparisons, explicit specific-lot fallback, transfer/structural policy, conservation and rollback. `TestAlternativeGains*`, alternative-method API tests; comparison browser journey. |
+| [#233](https://github.com/sergeyfarin/rekenraam/issues/233) | `fa19e18b` | Both named FX methods, dated component provenance, same-currency exact no-op, missing/stale coverage, shorts and overflow. `TestGainsFX*`, reporting/invalid-option/overflow API tests; FX browser journey. |
+| [#234](https://github.com/sergeyfarin/rekenraam/issues/234) | `61e52e3c` | Consistent snapshot capture, immutable original-currency operational documents, correction/withdrawal reproduction, actor/audit attribution, integrity checks, cursor history, bundle schema 12 and restore. `TestInvestmentGainsRun*`, `TestGainsRunSnapshot*`; save/reopen/download browser journey. |
+| [#235](https://github.com/sergeyfarin/rekenraam/issues/235) | `23decb0d` | Owner-wide pools by security/cost currency/side, account quantities, internal-transfer neutrality, conservation, unknown knowledge, corrected history and rollback. `TestPersonPooledGains*`, `TestInvestmentGainsPersonPooledAverageAPI`; pooled browser journey. |
 
 ## Findings and disposition
 

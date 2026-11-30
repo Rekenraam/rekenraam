@@ -1,6 +1,6 @@
 # Ledger and investment release review — 2026-09-13
 
-Reviewed revision: `b6207928`. Scope: readiness for v0.1 and one household's
+Reviewed revision: `1ec161e7`. Scope: readiness for v0.1 and one household's
 real transactions, using one owner and one app process per database.
 
 ## Decision

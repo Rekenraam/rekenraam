@@ -264,7 +264,7 @@ func TestReturnsRejectInvalidInput(t *testing.T) {
 	}
 }
 
-// The 2026-10-24 review of e30413a5 (plan cases R1–R7). Each failed before
+// The 2026-10-24 review of c5a04010 (plan cases R1–R7). Each failed before
 // the contract correction; the figures are the plan's literals.
 
 // R1: a delivery is a flow at market value, whatever basis bridged it.
@@ -392,7 +392,7 @@ func TestReturnsDiscloseNotHeldFallback(t *testing.T) {
 	require.False(t, result.AttributionFallbacks[0].Counted)
 }
 
-// Second review of ae084c4d. Production seeds commodity_trading as an
+// Second review of 51a86641. Production seeds commodity_trading as an
 // equity account (app/accounts.go), and so does the shared fixture now: the
 // conversion leg of a trade or write-off is internal, never a delivery's
 // book-value bridge.
@@ -582,7 +582,7 @@ func TestReturnsSeriesStopsAtARequiredValuationGap(t *testing.T) {
 	requireSeriesPoint(t, series, "2027-01-31", "", ReturnReasonValuationUnavailable, "2026-05-01")
 }
 
-// Review of df4a75b1, finding 1: with an intermediate and a closing gap the
+// Review of 824a6d2a, finding 1: with an intermediate and a closing gap the
 // headline names the closing day, and so must the closing point.
 func TestReturnsSeriesClosingGapOutranksAnEarlierGap(t *testing.T) {
 	t.Parallel()
@@ -596,7 +596,7 @@ func TestReturnsSeriesClosingGapOutranksAnEarlierGap(t *testing.T) {
 	requireSeriesPoint(t, result.TimeWeightedSeries, "2027-01-31", "", ReturnReasonValuationUnavailable, "2027-01-31")
 }
 
-// Review of df4a75b1, finding 1: non-positive capital in July with no
+// Review of 824a6d2a, finding 1: non-positive capital in July with no
 // closing price. Points after July report the capital failure; the closing
 // point, like the headline, reports its missing valuation.
 func TestReturnsSeriesClosingGapOutranksAnEarlierCapitalFailure(t *testing.T) {
@@ -616,7 +616,7 @@ func TestReturnsSeriesClosingGapOutranksAnEarlierCapitalFailure(t *testing.T) {
 	requireSeriesPoint(t, result.TimeWeightedSeries, "2027-01-31", "", ReturnReasonValuationUnavailable, "2027-01-31")
 }
 
-// Review of df4a75b1, finding 2: exact boundary quotes, older quotes behind
+// Review of 824a6d2a, finding 2: exact boundary quotes, older quotes behind
 // the points between them. The staleness belongs to the series' coverage.
 func TestReturnsSeriesKeepsItsOwnStaleQuotes(t *testing.T) {
 	t.Parallel()

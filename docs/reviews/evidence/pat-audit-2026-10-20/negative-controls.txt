@@ -1,9 +1,9 @@
-357-expiry-negative.log (a1490158; filtered/redacted failure evidence):
+357-expiry-negative.log (d550a668; filtered/redacted failure evidence):
 --- FAIL: TestPersonalAccessTokenAuditExpiryWhileWaitingForDatabase (0.54s)
                 Error:          Expected error with "invalid personal access token" in chain but got nil.
                 Messages:       a queued request must use a fresh expiry check after acquiring the database
 
-357-management-negative.log (a1490158; filtered/redacted failure evidence):
+357-management-negative.log (d550a668; filtered/redacted failure evidence):
 --- FAIL: TestPersonalAccessTokenAuditManagementSessionExpiresWhileQueued (0.00s)
     --- FAIL: TestPersonalAccessTokenAuditManagementSessionExpiresWhileQueued/revoke (0.67s)
                 Error:          An error is expected but got nil.

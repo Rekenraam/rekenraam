@@ -22,7 +22,7 @@ evidence of adoption or willingness to pay.
 
 **Evidence and limits**
 
-Reviewed the active repository at `b53319e2`, including the product requirements,
+Reviewed the active repository at `96852773`, including the product requirements,
 conventions, architecture decisions, relevant ADRs, roadmap, TODO, backlog,
 implemented ledger, competitor comparison, forecast plans and R10 acceptance
 review. Sampled current code and contracts for authentication, reports,

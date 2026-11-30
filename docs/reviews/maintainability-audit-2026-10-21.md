@@ -2,7 +2,7 @@
 
 **Status: slices 1–6 of [#284](https://github.com/sergeyfarin/rekenraam/issues/284),
 partial.** The [sixth slice](maintainability-tests-2026-10-24.md) (source
-`a514e188`) reconciles later commits and reviews test ownership. The
+`bab10d9c`) reconciles later commits and reviews test ownership. The
 [final ranking](maintainability-audit-2026-10-24.md) supersedes the provisional
 shortlist below; owner review on 2026-10-24 accepts original candidates 1–6
 and explicitly defers 7–13. This first-slice record reconciles the earlier
@@ -28,7 +28,7 @@ or financial behavior changes.
 
 ## Baseline and method
 
-Source SHA: `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`, committed
+Source SHA: `a95897943ba4dd60ac827a0b6f99219481d74edd`, committed
 2026-10-21 07:24:28 +02:00. The working tree was clean before this slice.
 The source inspections below refer to this SHA. The roadmap owns execution
 order; this report records evidence and remaining audit acceptance only.
@@ -38,10 +38,10 @@ Git objects, never the current working-tree source. Reproduce from the repo root
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-history.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd \
   > /tmp/rekenraam-maintainability-history.json
 python3 docs/reviews/fixtures/maintainability-history.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 --format csv \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd --format csv \
   > /tmp/rekenraam-maintainability-history.csv
 ```
 
@@ -129,11 +129,11 @@ orchestration, rather than proposing those helpers again.
 
 | Recorded feature commit | Selected runtime files changed | Interpretation |
 |---|---:|---|
-| `8b2ea768`, investment entry from holdings/instruments | 29 | Large UI/API integration; no duplicate-rule conclusion from the count |
-| `41a45708`, replay gain acknowledgement across existing paths | 28 | Cross-family guard rollout; candidate for the invariant inventory |
-| `3bbc4d1d`, immutable operational gains runs | 16 | Includes an intentional saved-output boundary |
-| `95fb5428`, named gains FX methods | 12 | Native and converted policies need distinct characterization |
-| `270f4a71`, operational period statement | 7 | A smaller reporting seam to inspect before R13 |
+| `4aca8304`, investment entry from holdings/instruments | 29 | Large UI/API integration; no duplicate-rule conclusion from the count |
+| `97fb0266`, replay gain acknowledgement across existing paths | 28 | Cross-family guard rollout; candidate for the invariant inventory |
+| `61e52e3c`, immutable operational gains runs | 16 | Includes an intentional saved-output boundary |
+| `fa19e18b`, named gains FX methods | 12 | Native and converted policies need distinct characterization |
+| `741fbc64`, operational period statement | 7 | A smaller reporting seam to inspect before R13 |
 
 Selected pairs counted across the 94 feature commits:
 
@@ -208,7 +208,7 @@ source are the delivery evidence; old proposals do not reopen completed work.
 
 | July item | Disposition at this SHA |
 |---|---|
-| §5.1 Shared scaled-integer arithmetic | **Done**, `549b3814`; `internal/exact/scaled.go` owns `ScaledInt`. Slice 3 records residual manual scale alignment in ledger balancing, not a missing shared arithmetic type |
+| §5.1 Shared scaled-integer arithmetic | **Done**, `bb2fa0ab`; `internal/exact/scaled.go` owns `ScaledInt`. Slice 3 records residual manual scale alignment in ledger balancing, not a missing shared arithmetic type |
 | §5.2 Split large investment files | **Rejected as stated**: size alone fails #284's criteria. Inspect named policy/correction seams instead |
 | §5.3 Flatten baseline/delete legacy pricing fallback | **Superseded in part**: baseline starts with declarative current tables under ADR 0013. **Candidate remains**: `db/pricing.go:ListPriceObservations` still performs one `PRAGMA table_info` query per call and has a legacy reader. Supported-schema/fixture reachability must be checked before deletion; no further schema rewrite is justified here |
 | §5.4 Consolidate error writers | **Candidate**, narrowly: four writers still repeat validation classification; transaction/ledger/investment repeat typed overflow handling. Pricing's exact-range mapping has distinct copy. Shared checkpoint-refusal formatting already exists |
@@ -330,7 +330,7 @@ in the native gains response builder and confirms #380's calendar mismatch.
 The [fifth slice](maintainability-reachability-2026-10-21.md) delivers the bounded
 dead-code and named-interface/options analysis with separate production/test
 roots and export-visibility dispositions. The
-[sixth slice](maintainability-tests-2026-10-24.md) pins `a514e188`, reconciles
+[sixth slice](maintainability-tests-2026-10-24.md) pins `bab10d9c`, reconciles
 the intervening commits against these fixed-SHA reports (I10 retired, I7's
 four-site guard removal, M5's reference-date owner), and delivers the bounded
 test-fixture/oracle/duplication and race-cost review. It splits candidate 3,

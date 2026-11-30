@@ -8,7 +8,7 @@ import collections, hashlib, json, re, statistics, sys
 runs, probes, host, output = map(Path, sys.argv[1:])
 summary = json.loads((runs / 'matched-summary.json').read_text())
 latest = {r['name']: r for r in summary['runs']}
-result = {'base': '9b414c08', 'head_implementation': 'f4ee790fad60b01efb2262dc626efdb412c97b3b', 'baseline_identity': 20261026,
+result = {'base': '2cca909e', 'head_implementation': '6fc13934059fb0bcd308bec423669db550c4a3f3', 'baseline_identity': 20261026,
           'host_and_source': json.loads(host.read_text()),
           'configuration': 'go1.27.3, mattn/go-sqlite3 v1.14.52 / bundled SQLite 3.53.4; CGO, fts5/netgo/osusergo; FULL; race; statement cache 0; GOMAXPROCS unset; full gate -p 2 -timeout=5m; isolated prebuilt app -test.timeout=10m per #402',
           'commands': {'matched': 'schema-baseline-matched.py BASE HEAD OUTPUT (GOCACHE exported)',

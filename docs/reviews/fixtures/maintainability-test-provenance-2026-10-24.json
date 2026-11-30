@@ -10,7 +10,7 @@
     "financial_differential_functions": 28,
     "zero_anchor_functions": 6
   },
-  "base": "13d15eabd68ed2d3b6177512c9c8fe56c528bbf0",
+  "base": "a95897943ba4dd60ac827a0b6f99219481d74edd",
   "e2e": {
     "exact_counts": {
       "nonzero/named-variable": 48,
@@ -33,7 +33,7 @@
       "unique_fixture_names": 69
     }
   },
-  "head": "a514e188951178b54ca9b43b901c92e725a215e7",
+  "head": "bab10d9c132e70078a8e967d6bc6e42ebaf761e0",
   "raw_sql_statements": {
     "base": 538,
     "head": 575

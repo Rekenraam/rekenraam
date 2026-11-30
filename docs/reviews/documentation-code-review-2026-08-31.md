@@ -1,6 +1,6 @@
 # Documentation/code reconciliation — 2026-08-31
 
-Reviewed against code at `4e24da16`. This is a documentation-only review:
+Reviewed against code at `f7825eee`. This is a documentation-only review:
 runtime behavior, product requirements, accepted ADRs, and roadmap priorities
 are unchanged. Dated reviews and archived experiments remain historical input.
 

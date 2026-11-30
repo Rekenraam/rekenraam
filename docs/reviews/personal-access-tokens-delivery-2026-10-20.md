@@ -6,8 +6,8 @@ open. The [subsequent audit](personal-access-token-audit-2026-10-20.md) is now
 complete with #359 fixed; adjacent expiry audit #360 remains separate. Neither
 report establishes actual owner deployment; #336 retains that acceptance.
 
-Starting baseline: `834e9c295a4641b70d47c1f6841d1657b558cfd0`.
-Implementation: [`15498153eae8b73586aa4e64f8959582fd4e8d5c`](https://github.com/sergeyfarin/rekenraam/commit/15498153eae8b73586aa4e64f8959582fd4e8d5c).
+Starting baseline: `a8f7f7f88c40c24c687d568a3d50cef6684b2d10`.
+Implementation: [`b3b5a42c4c91ec23514c1bc3d5b0f68eb113524f`](https://github.com/sergeyfarin/rekenraam/commit/15498153eae8b73586aa4e64f8959582fd4e8d5c).
 The [contract](../plans/personal-access-tokens-plan.md) was written and posted on
 #334 before implementation. [ADR 0018](../adrs/0018-personal-access-token-boundary.md)
 records the durable authentication and security-bookkeeping boundary.

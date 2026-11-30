@@ -34,7 +34,7 @@ had the adapter apply the file's declared separator and commit re-read
 rejected text with per-value detection. A value rejected at staging is
 recorded on the row and refused at commit, never re-parsed
 (`TestImportAuditRejectedConventionRowsAreFlaggedAndNeverCommitted`). Tests
-repeat it: `10a03db7` made two self-check helpers assert the whole run and
+repeat it: `4e05df14` made two self-check helpers assert the whole run and
 missed four other helpers and six inline lists, so 114 call sites never
 asserted checks outside a short named list, such as #389's
 `investment_attribution` (#397). Diagnostics repeat it too: Prices judged a

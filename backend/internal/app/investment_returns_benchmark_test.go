@@ -216,7 +216,7 @@ func TestReturnsBenchmarkValidation(t *testing.T) {
 
 // B7–B11: a price-return benchmark holds the units one unit becomes, so a
 // recorded split is neutral, as it is for the holding's ledger units
-// (review of eeab1a2a, finding 1: raw quotes alone read a 2:1 split as −50 %).
+// (review of e44489eb, finding 1: raw quotes alone read a 2:1 split as −50 %).
 func TestReturnsBenchmarkHoldsThroughRecordedSplits(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -312,7 +312,7 @@ func requireBenchmarkSplits(t *testing.T, benchmark *ReturnsBenchmark, expected 
 	require.Equal(t, expected, actual)
 }
 
-// B12–B14, review of 6cfd060d: a quote prices a unit of its own day, so a
+// B12–B14, review of 42780866: a quote prices a unit of its own day, so a
 // stale quote on either side of a split is rescaled by the splits between it
 // and the opening day; and a holding's successive same-day splits compound.
 func TestReturnsBenchmarkPricesStaleQuotesInTheirOwnUnitBasis(t *testing.T) {

@@ -115,7 +115,7 @@ The sorted case-name SHA-256 is
 `85f28b35c41dce481495a6a6337c2fabfa7a52fb1825c8311c3e6731367bc629`.
 The evidence data records each run's wall/user/system time, peak RSS, package
 execution time, passed/skipped counts, name digest and the implementation-file
-hashes. Baseline source is 8ff1cb3a; the native snapshot overlays this cutover
+hashes. Baseline source is 00992967; the native snapshot overlays this cutover
 on that workload. New native compatibility cases run in the normal gates and
 are excluded only from this comparison using `-skip '^TestNative'`.
 

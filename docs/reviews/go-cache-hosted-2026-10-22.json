@@ -7,7 +7,7 @@
       "run_id": 39731690708,
       "attempt": 1,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/1",
-      "head_sha": "7d5d3cdf1f7ca9ecc57a8c75ffcd93786712fbc6",
+      "head_sha": "3032a899f5e75cb462c6d1908f5ef1709a4b2b7f",
       "jobs": [
         {
           "id": 119667952866,
@@ -376,7 +376,7 @@
       "run_id": 39731690708,
       "attempt": 2,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/2",
-      "head_sha": "7d5d3cdf1f7ca9ecc57a8c75ffcd93786712fbc6",
+      "head_sha": "3032a899f5e75cb462c6d1908f5ef1709a4b2b7f",
       "jobs": [
         {
           "id": 119670843074,
@@ -745,7 +745,7 @@
       "run_id": 39731690708,
       "attempt": 3,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/3",
-      "head_sha": "7d5d3cdf1f7ca9ecc57a8c75ffcd93786712fbc6",
+      "head_sha": "3032a899f5e75cb462c6d1908f5ef1709a4b2b7f",
       "jobs": [
         {
           "id": 119675114754,
@@ -1114,7 +1114,7 @@
       "run_id": 39731690708,
       "attempt": 4,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/4",
-      "head_sha": "7d5d3cdf1f7ca9ecc57a8c75ffcd93786712fbc6",
+      "head_sha": "3032a899f5e75cb462c6d1908f5ef1709a4b2b7f",
       "jobs": [
         {
           "id": 119703112636,
@@ -1195,7 +1195,7 @@
       "run_id": 39742965739,
       "attempt": 1,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39742965739/attempts/1",
-      "head_sha": "18707b1866eb8d47d4036be9be54ee89f183a388",
+      "head_sha": "a2a5ef91f7789fe17ce82e24081a32b230423afa",
       "jobs": [
         {
           "id": 119704462163,
@@ -1564,7 +1564,7 @@
       "run_id": 39742965739,
       "attempt": 2,
       "url": "https://github.com/sergeyfarin/rekenraam/actions/runs/39742965739/attempts/2",
-      "head_sha": "18707b1866eb8d47d4036be9be54ee89f183a388",
+      "head_sha": "a2a5ef91f7789fe17ce82e24081a32b230423afa",
       "jobs": [
         {
           "id": 119707720574,

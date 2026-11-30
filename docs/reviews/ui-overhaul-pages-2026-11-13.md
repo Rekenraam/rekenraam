@@ -1,6 +1,6 @@
 # Import views and Ledger Overview — 2026-11-13
 
-Delivery for #447 and #448, based on upstream `ad3a2968`, in an isolated
+Delivery for #447 and #448, based on upstream `952790ee`, in an isolated
 worktree. The accepted [navigation design](../design/home-and-navigation.md)
 governs scope. No migrations or financial writers change.
 

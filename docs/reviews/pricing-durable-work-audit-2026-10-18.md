@@ -17,10 +17,10 @@ audit baseline, where that test was not yet part of the normal suite.
 
 ## Baseline and method
 
-- Baseline: `10a03db733385faea10bf18660b743db35217741`; clean working tree.
-- Fixes: `4485c5b5` (#314, atomic FX continuation) and `d9bb27a7` (#316,
+- Baseline: `4e05df14105c078b4c0d7331d4934ba5724526af`; clean working tree.
+- Fixes: `332f5445` (#314, atomic FX continuation) and `1edf0620` (#316,
   FX error redaction). Final implementation:
-  `d9bb27a70b70350c86f0661fbc5b5a02fe4c43f9`, plus the recovery tests and
+  `1edf0620282306b29d774dd03ac805cc07ba40f5`, plus the recovery tests and
   evidence in this change. Local commits only; no push or remote CI claimed.
 - Reused named service/repository/API tests first. Provider-free books and
   exact constants supply the oracles, independently of the calculation under
@@ -35,9 +35,9 @@ audit baseline, where that test was not yet part of the normal suite.
 
 | Finding | Severity | Expected versus actual | Disposition |
 |---|---|---|---|
-| [#314](https://github.com/sergeyfarin/rekenraam/issues/314), continuation coalesces with itself | P2 | One-date execution budget, June 9–12 demand: expected eight observations, four per direction. Before fix: only June 9/10 USD→EUR, no active work. Enqueueing before completion coalesced an identical continuation with the running item. | **Confirmed defect, fixed** in `4485c5b5`. Complete and enqueue in one lease-fenced transaction; failed enqueue rolls back completion. All eight observations now arrive across service reconstruction. |
+| [#314](https://github.com/sergeyfarin/rekenraam/issues/314), continuation coalesces with itself | P2 | One-date execution budget, June 9–12 demand: expected eight observations, four per direction. Before fix: only June 9/10 USD→EUR, no active work. Enqueueing before completion coalesced an identical continuation with the running item. | **Confirmed defect, fixed** in `332f5445`. Complete and enqueue in one lease-fenced transaction; failed enqueue rolls back completion. All eight observations now arrive across service reconstruction. |
 | [#315](https://github.com/sergeyfarin/rekenraam/issues/315), publication gaps starve later history | P2 | Synthetic June 10 request returns June 9's fixing. Expected June 9/11/12 in both directions without inventing a June 10 observation. After 12 ticks / 48 successful chunks: one USD→EUR observation and one active continuation. Every chunk spends its budget rechecking the gap. | **Confirmed defect, open.** Needs a durable gap/progress policy distinguishing absent publication from failed/unknown provider data. No journal/lot/observation amount was changed. Missing/stale report disclosure remains; complete historical fetching cannot be claimed. Capability ledger corrected. |
-| [#316](https://github.com/sergeyfarin/rekenraam/issues/316), FX transport errors persist operator key | P2 | Expected no URL/key in ingest history. Real refresh/triangulation against a connection-closing stub persisted two errors containing the full request URL and synthetic `app_id`. No real credential used. | **Confirmed defect, fixed** in `d9bb27a7`. Safe request/transport/read errors and trusted HTTP status text; unwrapping preserves classification. Existing historical errors are not rewritten. |
+| [#316](https://github.com/sergeyfarin/rekenraam/issues/316), FX transport errors persist operator key | P2 | Expected no URL/key in ingest history. Real refresh/triangulation against a connection-closing stub persisted two errors containing the full request URL and synthetic `app_id`. No real credential used. | **Confirmed defect, fixed** in `1edf0620`. Safe request/transport/read errors and trusted HTTP status text; unwrapping preserves classification. Existing historical errors are not rewritten. |
 
 #274 can close under its shared contract allowing scoped P2/P3 findings to
 remain open with explicit impact. Neither #315 nor the corrected findings

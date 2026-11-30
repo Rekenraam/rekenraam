@@ -11,17 +11,17 @@ application rule or deployment was audited.
 ## Source and acceptance boundary
 
 The first two outputs pin runtime/test source
-`83f1e38b01cb66c65ce643e5edd5c4a7a2fe9164`; their documentation commits are
-`cd7720c8` and `000d44e2`. The final critical review began at `000d44e2`, whose
+`64917684ae78f6475b306b7bad990c33e2cf9e97`; their documentation commits are
+`70f31d84` and `910b4f62`. The final critical review began at `910b4f62`, whose
 runtime was unchanged. Two newly reproduced defects were filed separately and
 fixed in scoped commits:
 
-- [#433](https://github.com/sergeyfarin/rekenraam/issues/433), `dd9e8579`:
+- [#433](https://github.com/sergeyfarin/rekenraam/issues/433), `29332950`:
   imported-dividend form/version snapshot binding.
-- [#434](https://github.com/sergeyfarin/rekenraam/issues/434), `76f643d8`:
+- [#434](https://github.com/sergeyfarin/rekenraam/issues/434), `42e91cfd`:
   honest learned-event presentation and matching detail columns.
 
-Final runtime reviewed here is `76f643d8`. The acceptance/implementation
+Final runtime reviewed here is `42e91cfd`. The acceptance/implementation
 authorization for these small fixes is the owner's 2026-10-28 instruction to
 file needed follow-ups and fix small findings at their root. They restore
 existing contracts; no new financial product policy, API or schema is adopted.
@@ -149,9 +149,9 @@ observed hosted CI state.
 ## Publication — 2026-10-29
 
 At the owner's request, all five audit/fix commits were pushed to `origin/main`
-through [`11e8b626`](https://github.com/sergeyfarin/rekenraam/commit/11e8b626bc77976e0e45bbb481875e2fe0e4be1f).
+through [`90cd080f`](https://github.com/sergeyfarin/rekenraam/commit/11e8b626bc77976e0e45bbb481875e2fe0e4be1f).
 The remote `refs/heads/main` was verified at
-`11e8b626bc77976e0e45bbb481875e2fe0e4be1f`. This includes coverage/necessity
+`90cd080f544b2ed2deb4ac0ed80331e1ec336a34`. This includes coverage/necessity
 outputs, both #433/#434 fixes and the final disposition; their commit/blob
 references now resolve on GitHub.
 

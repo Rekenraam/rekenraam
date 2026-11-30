@@ -3,7 +3,7 @@
 Delivery evidence for [#393](https://github.com/sergeyfarin/rekenraam/issues/393),
 under [ADR 0019](../adrs/0019-financial-effects-and-repairable-attribution.md) and
 the [financial dependency plan](../plans/financial-dependency-simplification-plan.md).
-Implementation base: `be38634874d9299072e70f06b7657996da02be52`.
+Implementation base: `948f353a1b7c6e7873806c903dd22002944fee64`.
 Earlier [#391 inventory](financial-dependency-inventory-2026-10-23.md) remains
 pinned historical evidence, including its intentionally failing desired
 provider-identity contract at that source.

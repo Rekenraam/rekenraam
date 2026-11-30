@@ -7,7 +7,7 @@ paths, phase wall/CPU timings, transfer/save overhead and cache inventory.
 
 ## Sources and measurement
 
-Baseline: `7d5d3cdf1f7ca9ecc57a8c75ffcd93786712fbc6`,
+Baseline: `3032a899f5e75cb462c6d1908f5ef1709a4b2b7f`,
 [run 39731690708](https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708).
 [Attempts 1](https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/1),
 [2](https://github.com/sergeyfarin/rekenraam/actions/runs/39731690708/attempts/2)
@@ -96,7 +96,7 @@ are additional costs. No whole-workflow or whole-E2E-setup speedup is claimed.
 
 ## Source-only refresh and retention
 
-The probe `18707b1866eb8d47d4036be9be54ee89f183a388` adds only a Go documentation
+The probe `a2a5ef91f7789fe17ce82e24081a32b230423afa` adds only a Go documentation
 comment on configuration loading. It changes neither executable behavior nor
 `backend/go.sum`. Its source digest is
 `d6e214b496e0f6076cbeb47f1ebb89f43df2bd275d3915ead2b34661f5c29b2d`.

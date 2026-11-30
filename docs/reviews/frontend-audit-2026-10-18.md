@@ -33,7 +33,7 @@ is historical; the delivery report records the repeated bounded audit.
 
 ## Scope and baseline
 
-- Baseline: `605563a823af1c425159dc1f394366a93f445802`, clean working tree.
+- Baseline: `1b91b442a05318490c93753a92d2ef182cdc56b9`, clean working tree.
 - Governing sources: `AGENTS.md` frontend rules, the `frontend-screen` skill,
   ADR 0007, [the shared audit brief](app-state-and-audit-plan-2026-10-17.md),
   and the R3a rows in [implemented.md](../implemented.md).

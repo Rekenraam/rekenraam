@@ -17,11 +17,11 @@ Tracked by [#337](https://github.com/sergeyfarin/rekenraam/issues/337) under
 [#260](https://github.com/sergeyfarin/rekenraam/issues/260). This supersedes
 the residual-review gap in the [2026-10-18 deployment
 audit](deployment-audit-2026-10-18.md); its original update and drill evidence
-remain historical. The available-package fix shipped in `3471a65d`.
+remain historical. The available-package fix shipped in `de73146c`.
 
 ## Candidate and evidence
 
-Clean current-main baseline: `244db3b48b79ee09d229ef1a8e951fb2692f3dd0`.
+Clean current-main baseline: `4200275cf08fa6daecbb519a179e6bee009f63dd`.
 No application, migration, Dockerfile or Compose change is made by this review.
 The production Dockerfile was rebuilt with `--pull --no-cache`, including
 fresh apt indexes and inherited-package upgrades, on Linux/amd64. Docker
@@ -202,14 +202,14 @@ docker run --rm --read-only --cap-drop ALL --network none \
   --skip-db-update --offline-scan --cache-backend memory --scanners vuln \
   --format json --output /output/scan.json --no-progress
 python3 scripts/audit-deployment.py \
-  --old-image rekenraam-audit279-old:00fdbd8f \
+  --old-image rekenraam-audit279-old:302aa7c3 \
   --new-image rekenraam-audit337:2026-10-20 \
   --old-schema 14 --new-schema 18 --port 16892
 ./scripts/go-backend.sh test ./internal/db \
   -run '^TestNativeSQLiteEngineFeaturesAndFingerprint$' -count=1 -v
 ```
 
-As in #279, the old candidate is built from `git archive 00fdbd8f`; the drill
+As in #279, the old candidate is built from `git archive 302aa7c3`; the drill
 removes only its own disposable project/volume. Raw scan/image/process files
 stay local; published artifacts exclude financial records, environment values,
 credentials, memory addresses, host paths and synthetic backup filenames.

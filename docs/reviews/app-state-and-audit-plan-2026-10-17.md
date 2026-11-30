@@ -14,7 +14,7 @@ pending. The original proposed scopes below remain the dated baseline.
 
 ## Evidence and limits
 
-Reviewed the working tree at `f35cc723` on 2026-10-17. It was clean at the
+Reviewed the working tree at `d15a024e` on 2026-10-17. It was clean at the
 start. Sources: requirements, conventions, architecture/ADR status, developer
 workflow, roadmap, implemented ledger, all 27 feature-plan headers and their
 relevant status/scope sections, all four design references, existing reviews,

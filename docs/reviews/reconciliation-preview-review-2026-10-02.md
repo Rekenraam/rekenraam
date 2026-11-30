@@ -1,6 +1,6 @@
 # Shared reconciliation preview review — 2026-10-02
 
-Reviewed the remaining finding against `ef926d60`. The prior opening-specific
+Reviewed the remaining finding against `f7bd93bb`. The prior opening-specific
 fix was sound, but left the common reconciliation resolver unchanged. This
 follow-up fixes the shared root cause, tracked as T-127 #142.
 

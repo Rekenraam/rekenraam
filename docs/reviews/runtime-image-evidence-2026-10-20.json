@@ -1,6 +1,6 @@
 {
   "date": "2026-10-20",
-  "baseline": "244db3b48b79ee09d229ef1a8e951fb2692f3dd0",
+  "baseline": "4200275cf08fa6daecbb519a179e6bee009f63dd",
   "platform": "linux/amd64",
   "scanner": "Trivy 0.69.3",
   "scanner_image": "aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c",

@@ -14,7 +14,7 @@ of every interleaving or release readiness.
 
 ## Scope and baseline
 
-- Baseline: `2082c48c2c7d695aac73199e231038ad3a09d634`, clean working tree.
+- Baseline: `e38b9553f95344aa1121bc2f3c51bd3e213b0fd4`, clean working tree.
 - Governing sources: [budgets](../plans/budgets-plan.md),
   [recurring](../plans/recurring-transactions-plan.md),
   [projected balances](../plans/projected-balances-plan.md),

@@ -1,6 +1,6 @@
 # Focus-first Home: design review
 
-Reviewed 2026-10-27 against `b2ca6ad3` and the owner's supplied
+Reviewed 2026-10-27 against `c205ee0a` and the owner's supplied
 “Focus-First, Scroll-to-Discover Financial Interface” proposal.
 
 Status: exploratory recommendation, not an accepted product contract or a

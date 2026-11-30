@@ -165,7 +165,7 @@ test('returns keep the form usable when a period is invalid', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Show returns', exact: true })).toBeDisabled();
 });
 
-// Review of f0b3b8ec (adapted from its browser probes).
+// Review of df31d982 (adapted from its browser probes).
 
 test('archived accounts stay selectable, labelled, for historical returns', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
@@ -244,7 +244,7 @@ test('a gap and stale quotes are disclosed together', async ({ page }) => {
   await expect(summary.getByText(/Some prices or rates come from earlier days/)).toBeVisible();
 });
 
-// Review of 62f9201d, finding 2: a portfolio whose only holding has no
+// Review of a3323c59, finding 2: a portfolio whose only holding has no
 // usable closing price has an unknown value, not a zero one.
 test('allocation of an unpriced portfolio says its value is unknown', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
@@ -339,7 +339,7 @@ test('a benchmark compares over the same period, on its declared basis', async (
   await expect(summary.getByTestId('returns-benchmark')).toHaveCount(0);
 });
 
-// Review of eeab1a2a, finding 2: a benchmark priced in another currency whose
+// Review of e44489eb, finding 2: a benchmark priced in another currency whose
 // exchange rate is missing says so, rather than blaming the price.
 test('a benchmark names a missing exchange rate apart from a missing price', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);

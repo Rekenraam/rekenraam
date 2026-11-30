@@ -15,10 +15,10 @@ performance defect. Remaining #284 methods and final ranking stay in #284.
 
 ## Baseline, coverage and retained evidence
 
-Source: `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`, the same fixed source as
+Source: `a95897943ba4dd60ac827a0b6f99219481d74edd`, the same fixed source as
 the [history/input slice](maintainability-audit-2026-10-21.md) and
 [runtime clone slice](maintainability-duplication-2026-10-21.md). Working HEAD
-before this slice was `4ff4a01047143817f8e8d08205e4c5d174147ba8`; intervening
+before this slice was `42610d2c7d2a383b679d63542c6d23d4f599808d`; intervening
 commits changed audit artifacts/docs only. Runtime and test sources match the
 baseline. Source paths and function names below refer to that SHA.
 
@@ -127,7 +127,7 @@ preparation tool (the source directory contains the original runtime files):
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-clones.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd \
   --output /tmp/rekenraam-284-invariants-reproduction
 GOCACHE=/tmp/rekenraam-go-build-cache go run \
   docs/reviews/fixtures/maintainability-invariant-sites.go \
@@ -135,7 +135,7 @@ GOCACHE=/tmp/rekenraam-go-build-cache go run \
   -targets docs/reviews/fixtures/maintainability-invariant-gates-2026-10-21.json \
   > /tmp/rekenraam-284-invariants-reproduction/go.csv
 python3 docs/reviews/fixtures/maintainability-invariant-boundaries.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd \
   --output /tmp/rekenraam-284-invariants-reproduction
 ```
 
@@ -198,6 +198,6 @@ numeric leaves/adapters and the confirmed forecast-date admission issue #380.
 The matrix remains source evidence; its historical remaining-work list does
 not undo the later delivery. Final dispositions and test/dead-code work remain.
 The [sixth slice](maintainability-tests-2026-10-24.md#source-reconciliation-since-13d15eab)
-records which owners named here changed by `a514e188`: I10's entitlement owners
+records which owners named here changed by `bab10d9c`: I10's entitlement owners
 are removed, I7's four correction checks lost one shared guard, and M5 gained
 the reference-date context owner. The rows above are not rewritten.

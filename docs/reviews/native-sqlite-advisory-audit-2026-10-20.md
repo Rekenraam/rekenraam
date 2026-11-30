@@ -8,7 +8,7 @@ consumer or native memory exploit was reproduced. This does not close
 
 Tracked by [#354](https://github.com/sergeyfarin/rekenraam/issues/354) under
 [#260](https://github.com/sergeyfarin/rekenraam/issues/260). The clean starting
-commit was `18c16d0f722a56bee3e0d7e0eb729ed8a6c573be`. This delivery adds the
+commit was `51fedf2cbc641a361d0df49d1a436a171b201871`. This delivery adds the
 named consumer probes and the NUL search validation below. The native driver,
 engine source, compile tags, schema and ADR 0014/0015 policies are unchanged.
 All records, files and source inputs exercised here are synthetic.

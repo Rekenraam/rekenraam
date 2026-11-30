@@ -12,8 +12,8 @@ Subsequent delivery: [#380's calendar admission repair](#forecast-calendar-admis
 is implemented and validated below. Original source measurements and retained
 controls still describe the audit baseline.
 
-Source remains `13d15eabd68ed2d3b6177512c9c8fe56c528bbf0`; working HEAD was
-`6cb8b044c19a2860397ce802a93b00ea0d58eb10`. The intervening three slices changed
+Source remains `a95897943ba4dd60ac827a0b6f99219481d74edd`; working HEAD was
+`f6d51c5370e3acfac5771fb30884d26e2ef0b949`. The intervening three slices changed
 audit artifacts/docs only; runtime and test sources still match that baseline.
 This report extends the [invariant ownership matrix](maintainability-invariants-2026-10-21.md),
 not the financial contracts. The roadmap owns work order.
@@ -124,7 +124,7 @@ files from Git; generated projections are not substituted for template parsing.
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-clones.py \
-  --ref 13d15eabd68ed2d3b6177512c9c8fe56c528bbf0 \
+  --ref a95897943ba4dd60ac827a0b6f99219481d74edd \
   --output /tmp/rekenraam-284-layers-reproduction
 GOCACHE=/tmp/rekenraam-go-build-cache go run \
   docs/reviews/fixtures/maintainability-layers.go \
@@ -146,7 +146,7 @@ and API-arithmetic signals; string/comment decoys add no call sites. It is a
 parser fixture, deliberately not a type-correct application package.
 
 To reproduce the HTTP probe without adding a production test or changing the
-baseline, extract `git archive 13d15eab backend scripts fixtures` to a fresh
+baseline, extract `git archive a9589794 backend scripts fixtures` to a fresh
 temporary directory, copy the retained HTTP `.go.txt` to
 `backend/internal/api/maintainability_forecast_calendar_probe_test.go` there,
 then from that root run:
@@ -193,8 +193,8 @@ cleanup; this report's historical remaining-work list does not undo that deliver
 ## Forecast calendar admission repair
 
 Delivered 2026-10-21 for [#380](https://github.com/sergeyfarin/rekenraam/issues/380)
-in commit [`9fea1d45`](https://github.com/sergeyfarin/rekenraam/commit/9fea1d45),
-against working baseline `00811aa0`. Forecast URL parsing and form validity now
+in commit [`db8e9555`](https://github.com/sergeyfarin/rekenraam/commit/9fea1d45),
+against working baseline `173f6a26`. Forecast URL parsing and form validity now
 reuse `isCalendarDate`; no forecast financial-date `Date.parse` admission check
 remains. Invalid February 31, non-leap February 29, April 31 and month 13 links
 show the existing invalid-link state without any forecast request. Ordinary

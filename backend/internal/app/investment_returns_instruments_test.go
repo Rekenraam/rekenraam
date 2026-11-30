@@ -647,7 +647,7 @@ func TestInstrumentReturnsReversedExchangeCancels(t *testing.T) {
 	requireReturnsAmount(t, 0, destination.Gain)
 }
 
-// Review of 7d1996c3 and 8194782a (2026-10-25): four findings, each kept as
+// Review of 345e2213 and 27e6fa80 (2026-10-25): four findings, each kept as
 // its reviewer's probe.
 
 func TestInstrumentReturnsCorrectedPayerMovesTheIncome(t *testing.T) {

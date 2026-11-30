@@ -2,11 +2,11 @@
 
 **Scope:** [#360](https://github.com/sergeyfarin/rekenraam/issues/360), under
 [#260](https://github.com/sergeyfarin/rekenraam/issues/260). Baseline:
-`31454a985d7836b59d9609f72de49561f18bec70`, clean `main` before the audit.
+`ab52d856f20802fb5054506f3ba1f4b977f1b3b4`, clean `main` before the audit.
 This follows [#267's identity audit](identity-concurrency-audit-2026-10-17.md)
 and [#357's PAT audit](personal-access-token-audit-2026-10-20.md).
 
-The audit reproduced four bounded defects, repaired together in [e7628dbd](https://github.com/sergeyfarin/rekenraam/commit/e7628dbdb0fdc61a1d1ee3f3ba8cfb9350959b93):
+The audit reproduced four bounded defects, repaired together in [ba3bc31e](https://github.com/sergeyfarin/rekenraam/commit/e7628dbdb0fdc61a1d1ee3f3ba8cfb9350959b93):
 [#362](https://github.com/sergeyfarin/rekenraam/issues/362),
 [#363](https://github.com/sergeyfarin/rekenraam/issues/363),
 [#364](https://github.com/sergeyfarin/rekenraam/issues/364) and
@@ -74,7 +74,7 @@ authorization hook was added.
   rollback tests and #267 failure/identity controls run in the shared gate.
 
 The new app consumer regressions were replayed with the five production auth
-source files restored to baseline `31454a98`, then restored to the fix. They
+source files restored to baseline `ab52d856`, then restored to the fix. They
 fail by assertions, not compilation. [Baseline output](evidence/auth-expiry-2026-10-20/baseline.txt) is retained with whitespace/local paths normalized.
 No plaintext credential appears in the evidence or failure assertions.
 
@@ -127,7 +127,7 @@ is required, and it exercises the reservation component directly.
 The [probe source](evidence/auth-expiry-2026-10-20/reservation-rollover_test.go.txt)
 and [expected-failure output](evidence/auth-expiry-2026-10-20/reservation-rollover.txt)
 are retained outside the passing suite so CI does not assert incorrect behavior
-or silently skip a regression. The original reproduction at `e484955e` is now retained permanently as
+or silently skip a regression. The original reproduction at `f3ce6555` is now retained permanently as
 `TestAuthExpiryAuditReservationRolloverProbe`. On the repaired tree run:
 
 ```sh

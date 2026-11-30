@@ -5,8 +5,8 @@ The [four-case contract](../plans/financial-dependency-simplification-plan.md#fo
 is specified; the remaining family inventory and all runtime changes stay open.
 This is a worked example for #390, not its whole-application audit.
 
-Source: `b7cd389a0855645287a3c54b5b1101c1d4b75269` (runtime unchanged from
-`8549045a`). Five provider-free scenarios run under race mode against that
+Source: `45288bfdb0d3b5932d4db8b08d985ec50226ac82` (runtime unchanged from
+`8e0605e1`). Five provider-free scenarios run under race mode against that
 source and an isolated copy with only two relationship fences disabled.
 [Retained output](financial-dependency-comparison-2026-10-23.txt),
 [probe](fixtures/financial-dependency-comparison-2026-10-23_test.go.txt) and

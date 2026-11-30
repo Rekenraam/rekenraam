@@ -110,14 +110,14 @@ flag is the build/module cache, separate from Go's test cache.
 
 | Measurement | Commit | Run | `internal/app` | vs baseline | Build-cache exact hit |
 |---|---|---|---:|---:|---|
-| Main baseline | `7d3d2059` | [42760293595 / 129644138504](https://github.com/sergeyfarin/rekenraam/actions/runs/42760293595/job/129644138504) | 219.404 s | — | false |
-| Candidate | `2eb5adb4` | [42873724976 / 130031379151](https://github.com/sergeyfarin/rekenraam/actions/runs/42873724976/job/130031379151) | 216.848 s | -1.2% | false |
-| Candidate | `b6655526` | [42767669769 / 129667989356](https://github.com/sergeyfarin/rekenraam/actions/runs/42767669769/job/129667989356) | 252.718 s | +15.2% | false |
-| Candidate, code head measured | `faeedf20` | [42876220590 / 130040105987](https://github.com/sergeyfarin/rekenraam/actions/runs/42876220590/job/130040105987) | 253.242 s | +15.4% | true |
+| Main baseline | `63a7ba01` | [42760293595 / 129644138504](https://github.com/sergeyfarin/rekenraam/actions/runs/42760293595/job/129644138504) | 219.404 s | — | false |
+| Candidate | `f07b04f1` | [42873724976 / 130031379151](https://github.com/sergeyfarin/rekenraam/actions/runs/42873724976/job/130031379151) | 216.848 s | -1.2% | false |
+| Candidate | `29529ffb` | [42767669769 / 129667989356](https://github.com/sergeyfarin/rekenraam/actions/runs/42767669769/job/129667989356) | 252.718 s | +15.2% | false |
+| Candidate, code head measured | `1eb92ee8` | [42876220590 / 130040105987](https://github.com/sergeyfarin/rekenraam/actions/runs/42876220590/job/130040105987) | 253.242 s | +15.4% | true |
 
 The latest measured code-head result is **253.242 s**, not the earlier
-**216.848 s**; the latter belongs to `2eb5adb4`. The later `33f94129` and
-`1e3fd127` commits add this evidence and the retained probe; they do not change
+**216.848 s**; the latter belongs to `f07b04f1`. The later `be4bd645` and
+`ab08b466` commits add this evidence and the retained probe; they do not change
 the backend or frontend.
 
 ### Clean uncached threshold pair
@@ -127,8 +127,8 @@ on the same six-CPU host, clean commits, `-race -p 2 -timeout=5m`.
 
 | Tree | Commit | `internal/app` runs |
 |---|---|---:|
-| Main baseline, v1.14.52 / 3.53.4 | `7d3d2059` | 225.121 s, 232.339 s |
-| Candidate, v1.14.53 / 3.54.1 | `35ee1bf5` | 245.657 s, **293.578 s**, **271.254 s** |
+| Main baseline, v1.14.52 / 3.53.4 | `63a7ba01` | 225.121 s, 232.339 s |
+| Candidate, v1.14.53 / 3.54.1 | `b5b3e636` | 245.657 s, **293.578 s**, **271.254 s** |
 
 Two candidate runs exceed ADR 0016's 270 s act threshold; neither baseline run
 does. All runs still finish under the 300 s deadline, but the act rule fires and
@@ -136,7 +136,7 @@ requires an owner amendment or mitigation before the next feature slice. A
 provisional uncached gate on the Go 1.27.4 security-patch worktree measured
 **279.089 s**, so the toolchain patch does not change the conclusion. The
 earlier provisional runs (baseline 217.163 s; candidate 245.012 s / 257.674 s on
-the worktree that became `3c52b99b`) are superseded by this clean pair and are
+the worktree that became `6c938651`) are superseded by this clean pair and are
 not used for the threshold. The 2026-11-08 review's ten-CPU reference
 measurement remains the record of its own environment; this six-CPU host is the
 available threshold evidence.

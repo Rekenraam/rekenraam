@@ -1,6 +1,6 @@
 # In-kind transfers and basis actions: #114 closure audit
 
-Reviewed 2026-10-09 at `e0cf4a9e`, after the #160 delivery and Go 1.27.2
+Reviewed 2026-10-09 at `97eb9849`, after the #160 delivery and Go 1.27.2
 security fix. Product requirements, conventions and ADRs 0012/0013 govern.
 This review records evidence and disposition; `docs/roadmap.md` alone defines
 work order, and GitHub owns issue acceptance, state and priority.
@@ -102,7 +102,7 @@ form appear usable.
 
 ## Validation and reproducible audit cases
 
-The unchanged implementation at `e0cf4a9e` passed the complete local
+The unchanged implementation at `97eb9849` passed the complete local
 `./scripts/test-backend.sh` gate on Go 1.27.2 (formatting, vet, race; API
 286 s, app 719 s, database 145 s). The [GitHub CI run](https://github.com/sergeyfarin/rekenraam/actions/runs/37912185615)
 is green for backend race tests/coverage, frontend check, browser smoke and

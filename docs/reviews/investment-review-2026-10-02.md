@@ -4,7 +4,7 @@ The [follow-up review](investment-followup-review-2026-10-02.md) supersedes
 preview feasibility, checkpoint-set and #129 scope details below. This record
 preserves the evidence and disposition of the initial review.
 
-Reviewed the supplied twelve findings against starting commit `4cf39833`, the
+Reviewed the supplied twelve findings against starting commit `46506f42`, the
 accepted ADRs, current writers/readers, named regression tests and live GitHub
 issue bodies/states. This is an independent disposition, not a claim to have
 repeated the original review of all 51 commits. The working tree was clean at
@@ -306,4 +306,4 @@ decision. The wrapper/CI/default race gate is unchanged in this review.
   and synchronized plans. No schema, tax-profile or race-coverage change is
   included. No unrelated user changes were present or included.
 
-Preview implementation: [a19b1344](https://github.com/sergeyfarin/rekenraam/commit/a19b1344).
+Preview implementation: [a25d2714](https://github.com/sergeyfarin/rekenraam/commit/a19b1344).

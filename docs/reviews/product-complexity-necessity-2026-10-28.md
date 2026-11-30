@@ -2,8 +2,8 @@
 
 Second review output for [#390](https://github.com/sergeyfarin/rekenraam/issues/390),
 following the [capability map and selection](product-complexity-coverage-2026-10-28.md).
-Runtime/test source: `83f1e38b01cb66c65ce643e5edd5c4a7a2fe9164`.
-The intervening coverage commit `cd7720c8` changes documentation only.
+Runtime/test source: `64917684ae78f6475b306b7bad990c33e2cf9e97`.
+The intervening coverage commit `70f31d84` changes documentation only.
 Exactly the selected six workflows and twelve rules are examined here.
 
 Subsequent [final disposition](product-complexity-disposition-2026-10-28.md)

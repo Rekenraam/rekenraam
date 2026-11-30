@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = "4ad8373f772eb02b40126f5e9d746f0eb50c9e79"
+SOURCE = "9db419c05969b210dd746cb8885bc691100a8a1f"
 PROBE = Path(__file__).with_name("financial-dependency-inventory-2026-10-23_test.go.txt")
 
 

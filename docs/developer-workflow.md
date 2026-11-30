@@ -28,7 +28,7 @@ migrations):
 
 ```sh
 python3 scripts/audit-deployment.py \
-  --old-image rekenraam-audit279-old:00fdbd8f \
+  --old-image rekenraam-audit279-old:302aa7c3 \
   --new-image rekenraam-audit279-rekenraam:latest \
   --old-schema 14 --new-schema 18
 ```
@@ -1253,7 +1253,7 @@ work-item IDs mapped or headed twice, and Go/Vitest/Playwright tests present
 on a merged side but missing from the result. Every finding is a prompt to
 look, not proof: a test the merge deliberately replaced is reported too, and is
 acknowledged once its coverage is confirmed elsewhere. Run on that merge
-(`d1ba2c10`), the lost-test check lists the reports tests of the side whose
+(`1d392a4b`), the lost-test check lists the reports tests of the side whose
 implementation was dropped — exactly the review that merge never got.
 
 ## Validation Expectations By Area

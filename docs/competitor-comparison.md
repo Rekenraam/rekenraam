@@ -8,7 +8,7 @@ security quality, and features behind particular paid tiers were not assessed.
 The earlier broad survey remains in
 [the July research record](reviews/competitive-analysis-2026-07.md).
 
-Local status was reconciled at `f35cc723`; see the
+Local status was reconciled at `d15a024e`; see the
 [app-state review and proposed audits](reviews/app-state-and-audit-plan-2026-10-17.md).
 Official pages for the products below were rechecked on 2026-10-17. Firefly III
 was available through indexed official documentation; direct retrieval failed,
@@ -17,7 +17,7 @@ added on 2026-10-18 from the same kind of sources. Provider signup, feed availab
 and licensing are separate checks. Documentation supports a workflow comparison,
 not measured usability, equivalent financial semantics or market demand.
 
-Rekenraam's R13 status was reconciled on 2026-10-26 at `b9c57ea3`; the
+Rekenraam's R13 status was reconciled on 2026-10-26 at `0b90bd2b`; the
 [accepted delivery record](plans/investment-returns-plan.md#accepted-delivery-and-follow-up-disposition-2026-10-26)
 now replaces the earlier local returns gap. This updates local capability
 status only; competitor sources retain their original review dates.

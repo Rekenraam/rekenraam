@@ -9,8 +9,8 @@ import (
 	"rekenraam/backend/internal/exact"
 )
 
-// Same-day event order around a split (combined review of cae8039d, 21106562
-// and 129abf3f). A split splits the lots that exist at its replay slot, so a
+// Same-day event order around a split (combined review of 5e997b63, a0f79b38
+// and 99e4cee5). A split splits the lots that exist at its replay slot, so a
 // trade or delivery ordered before it that day carried pre-split units: its
 // implied quote is cash per pre-split unit, and its posted units each became
 // the split's factor. Expected figures are hand-derived from the fixture: 10
@@ -114,7 +114,7 @@ func (f *returnsFixture) buyFromBrokerCash(t *testing.T, date string, cents int6
 	require.NoError(t, err)
 }
 
-// O4–O7, review of 942507ae: a quote prices the instrument, so its basis on a
+// O4–O7, review of bb5cc2e3: a quote prices the instrument, so its basis on a
 // split day is instrument-wide, decided by every holding that recorded the
 // day's split, not only the trade's own holding. Quantities stay a holding's.
 

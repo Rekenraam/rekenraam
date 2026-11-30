@@ -2,7 +2,7 @@
 
 Delivery for [#344](https://github.com/sergeyfarin/rekenraam/issues/344),
 following the [architecture audit](architecture-quality-audit-2026-10-19.md).
-Baseline: `7e1ffa6b466eb90401e0806d54156c5fb56dc2bd`.
+Baseline: `764cdb1b24350d41714406be5dbcf99c7da115fe`.
 
 ## Causes and repairs
 
@@ -32,7 +32,7 @@ unchanged.
 
 ## Before/after evidence
 
-Copies of the failed full-run worker books at `25a24f4e` reproduce the original
+Copies of the failed full-run worker books at `bb3abf3d` reproduce the original
 32 px import overflow and the lot panel's 2 px overflow. With the new explicit
 fixtures and the unchanged baseline binary, the named five import states fail
 by 63 px at `de 390`, and the owned precise lot fails by 2 px at `ru desktop`.
@@ -46,14 +46,14 @@ per configuration, no failed axe/fit/close cells**.
 
 Shared frontend validation passes (zero diagnostics, 691 unit cases, 66 catalog
 cases), backend race validation passes, and the structural audit against
-`ee23e455` passes. Integrated production build passes. The final shared gates at `af233abb82fe88e0b30c1274eb698d280069820f` all pass:
+`db85dfad` passes. Integrated production build passes. The final shared gates at `dba5094be82f3acb5fa5459ac0cd2c247269bd5f` all pass:
 
 | Gate | Result |
 |---|---|
 | `GOCACHE=/tmp/rekenraam-go-build-cache ./scripts/test-backend.sh` | Formatting, vet and every package under race pass; unchanged package inputs reuse Go's valid cached results. |
 | `./scripts/test-frontend.sh` | Zero diagnostics; 691 unit and 66 catalog cases pass; generation leaves no diff. |
 | `E2E_SKIP_BUILD=1 E2E_WORKERS=3 ./scripts/test-e2e.sh` | **352 passed (21.5m)**; complete selection, including both isolated FX journeys and all five release-preflight cases. No retries, skips or interruptions. Uses the separately validated production build. |
-| `./scripts/check-post-merge.sh ee23e455` | Clean. |
+| `./scripts/check-post-merge.sh db85dfad` | Clean. |
 
 All eight complete sub-view matrices have 65 reachable and five explicitly
 unreachable rows each, with zero failed opener/axe/fit/close cells. The named

@@ -182,7 +182,7 @@ func TestReturnsAllocationRefusesAnUnclassifiedShort(t *testing.T) {
 	require.Nil(t, result.Allocation.Denominator)
 }
 
-// Review of 62f9201d, finding 1: offsetting 38-digit cash balances net to
+// Review of a3323c59, finding 1: offsetting 38-digit cash balances net to
 // nothing, but each row is 10^37 EUR: written at scale 0, its exact value
 // fits a coefficient, so it is never null.
 func TestReturnsAllocationWritesLargeRowsAtAShallowerScale(t *testing.T) {
@@ -222,7 +222,7 @@ func TestReturnsAllocationWritesLargeRowsAtAShallowerScale(t *testing.T) {
 	require.Equal(t, map[string]bool{AllocationSideLong: true, AllocationSideShort: true}, sides)
 }
 
-// Review of 62f9201d, finding 1: an amount no coefficient can carry at any
+// Review of a3323c59, finding 1: an amount no coefficient can carry at any
 // scale fails the read with LEDGER_OVERFLOW instead of reading as missing.
 // 10^37 units at 10.01 are 1.001 × 10^38 EUR: 39 digits at scale 0.
 func TestReturnsFailWithLedgerOverflowBeyondCoefficientRange(t *testing.T) {

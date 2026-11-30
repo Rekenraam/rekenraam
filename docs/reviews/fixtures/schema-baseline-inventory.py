@@ -92,7 +92,7 @@ for obj in old:
     if name == 'account_versions_no_delete':
         record['review_finding'] = 'Custom-category exception permits used version deletion at SQL level; API refuses. See rollback probe and bounded follow-up in review.'
     records.append(record)
-result = {'base': '9b414c08', 'baseline_identity': 20261026,
+result = {'base': '2cca909e', 'baseline_identity': 20261026,
           'method': 'Every native sqlite_schema object, including implicit indexes and FTS/Goose internals. Exact stored SQL and rowids; constraint/FK/index metadata; named test ownership and evidence limits. No text match is claimed as exhaustive guard coverage.',
           'base_counts': dict(collections.Counter(o['type'] for o in old)),
           'head_counts': dict(collections.Counter(o['type'] for o in new.values())),

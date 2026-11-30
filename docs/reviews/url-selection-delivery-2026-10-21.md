@@ -5,8 +5,8 @@ small adjacent findings [#377](https://github.com/sergeyfarin/rekenraam/issues/3
 and [#378](https://github.com/sergeyfarin/rekenraam/issues/378), originating in
 [#278](https://github.com/sergeyfarin/rekenraam/issues/278) / #260.
 
-Source baseline: `fe80145ab3b0f8bfcbac41d2193ceb084dc6d728`.
-Validated implementation: [06f83ef254761302ff2257ecf4317157866f60a0](https://github.com/sergeyfarin/rekenraam/commit/06f83ef254761302ff2257ecf4317157866f60a0).
+Source baseline: `e07104fd0f8378635b3e021fb1918d07b29acac8`.
+Validated implementation: [d670aab7cbd53f41026bdfff82b9cba24d637ea6](https://github.com/sergeyfarin/rekenraam/commit/06f83ef254761302ff2257ecf4317157866f60a0).
 Production shape: the static frontend embedded in the Go binary; synthetic,
 provider-free books and the #266 reference fixture with isolated worker databases.
 

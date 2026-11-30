@@ -2,7 +2,7 @@
 
 **Owner decision, 20 November 2026.** Finish the UI overhaul, prepare the v0.1 testing candidate with the shipped model, and use it in the household. Decide about reference history **after** that experience. PR #612 records this sequence and the research behind it. The earlier five-slice rollout was withdrawn. Keeping the existing model is a valid conclusion. The roadmap owns timing and #611 owns the decision and follow-up work. [Roadmap](../roadmap.md#reference-history-after-household-testing) · [Tracker #611](https://github.com/sergeyfarin/rekenraam/issues/611) · [Shipped account and reference-data contract](../design/accounts-system-design.md)
 
-**When picking this up:** start with the [household cases](#what-to-learn-from-using-the-app) and the [decision after testing](#decision-after-testing). The code evidence below refers to main at `3d4e4f72`. Compare the tested build to that revision only for the workflows that caused difficulty. The original review records which findings were reproduced and which came from reading the code. In this record **the owner** is Sergey, **Codex** wrote the proposals and this PR, and **Claude** reviewed them. [Baseline](https://github.com/sergeyfarin/rekenraam/commit/3d4e4f72723b5e3687c58436020110e0403d3d8d) · [Original evidence table](https://github.com/sergeyfarin/rekenraam/issues/611#issuecomment-7022103335)
+**When picking this up:** start with the [household cases](#what-to-learn-from-using-the-app) and the [decision after testing](#decision-after-testing). The code evidence below refers to main at `bc0b91a7`. Compare the tested build to that revision only for the workflows that caused difficulty. The original review records which findings were reproduced and which came from reading the code. In this record **the owner** is Sergey, **Codex** wrote the proposals and this PR, and **Claude** reviewed them. [Baseline](https://github.com/sergeyfarin/rekenraam/commit/3d4e4f72723b5e3687c58436020110e0403d3d8d) · [Original evidence table](https://github.com/sergeyfarin/rekenraam/issues/611#issuecomment-7022103335)
 
 ## Why the recommendation changed
 
@@ -30,7 +30,7 @@ That distinction matters when revisiting this PR. The November proposal kept tra
 
 ## Cost of the current contract
 
-Measured at `3d4e4f72`. These are the parts a route that stops back-dated descriptive edits could delete or simplify, not a promise of what any route removes.
+Measured at `bc0b91a7`. These are the parts a route that stops back-dated descriptive edits could delete or simplify, not a promise of what any route removes.
 
 | Part | Size |
 |---|---|
@@ -44,7 +44,7 @@ Rerun the commit count with:
 
 ```sh
 git log --no-merges --since=2026-10-17 --until=2026-11-20 -E \
-  --grep='#(293|549|550|552|564|566|568|569|602)\b' --oneline 3d4e4f72 | wc -l
+  --grep='#(293|549|550|552|564|566|568|569|602)\b' --oneline bc0b91a7 | wc -l
 ```
 
 ## Routes available after testing

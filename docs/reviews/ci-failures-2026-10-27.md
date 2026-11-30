@@ -1,6 +1,6 @@
-# CI failures from 8b64a5a9 — 2026-10-27
+# CI failures from 6018b35e — 2026-10-27
 
-`8b64a5a9` changed only `docs/reviews/focus-first-ui-review-2026-10-27.md`,
+`6018b35e` changed only `docs/reviews/focus-first-ui-review-2026-10-27.md`,
 but [run 40559643992](https://github.com/sergeyfarin/rekenraam/actions/runs/40559643992)
 failed **E2E Smoke (audits)**. Backend tests, coverage, frontend check and the
 integrated build passed. The failing case was
@@ -68,7 +68,7 @@ five repeated local runs.
   A recorded run puts `returns / error` at 1928 ms, matching
   `income coverage / error` at 1896 ms; the failing CI step was 10065 ms.
 - Fork CI run [40580199872](https://github.com/Rekenraam-AI/rekenraam/actions/runs/40580199872)
-  passed all six jobs on `0ec5fbf5`: Frontend Check, Backend Tests, Backend
+  passed all six jobs on `0428f4bd`: Frontend Check, Backend Tests, Backend
   Coverage, Integrated Build, E2E Smoke (app) and E2E Smoke (audits). The app
   suite finished 442 tests with no failures, and `returns / error` took 2261 ms
   against the 20 s bound.

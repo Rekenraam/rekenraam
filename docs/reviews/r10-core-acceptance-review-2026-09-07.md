@@ -6,7 +6,7 @@ selected cash balances without writing forecasts into the ledger. The approved
 learned-spending extension remains deliberately open as M1–M4; this review does
 not call the whole R10 initiative complete and does not start R8.
 
-Reviewed the implementation through `33ebf631` plus the acceptance correction
+Reviewed the implementation through `eb94b54f` plus the acceptance correction
 recorded below against the product requirements, conventions, ADRs 0004, 0009,
 0010 and 0012, and `docs/plans/projected-balances-plan.md`. This is code and
 automated-workflow acceptance, not longitudinal owner research or a claim that

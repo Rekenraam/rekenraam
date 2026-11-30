@@ -49,7 +49,7 @@
     ]
   },
   "runtime_source_manifest": "maintainability-clone-inputs-2026-10-21.json",
-  "source_sha": "13d15eabd68ed2d3b6177512c9c8fe56c528bbf0",
+  "source_sha": "a95897943ba4dd60ac827a0b6f99219481d74edd",
   "tool_sha256": {
     "deadcode-pinned": "0ef0a2e0c6e17c05343c66139fa04c823f26d7086aabdeef4d4b70668d2c66f2",
     "go-abstractions-pinned": "3d45981d48f21cfe19540cd78d8fc4f2e0fe86bc9fc136330a0fd5af191d9c3c"
@@ -88,5 +88,5 @@
       "unresolved": 0
     }
   },
-  "working_head": "809613f3655c035b334b9083220eebbde5179afd"
+  "working_head": "28e9d89e878f98c791e7b3b9e16a10598c8f5e4b"
 }

@@ -15,8 +15,8 @@ other. Run metadata read from the Actions API:
 | --- | --- | --- | --- | --- |
 | [39602471378](https://github.com/sergeyfarin/rekenraam/actions/runs/39602471378) | `push` | `dependabot/npm_and_yarn/svelte-check-4.7.7` | `11ba8354` | branch ref, open PR #353 |
 | [39602477579](https://github.com/sergeyfarin/rekenraam/actions/runs/39602477579) | `pull_request` | same | `11ba8354` | PR #353 merge ref, 2 s later |
-| [39024873645](https://github.com/sergeyfarin/rekenraam/actions/runs/39024873645) | `push` | `fix/262-mfa-settings-reauth-budget` | `83c94c7b` | branch ref, no PR yet |
-| [39026832266](https://github.com/sergeyfarin/rekenraam/actions/runs/39026832266) | `pull_request` | same | `83c94c7b` | PR #265 merge ref, opened 31 min later |
+| [39024873645](https://github.com/sergeyfarin/rekenraam/actions/runs/39024873645) | `push` | `fix/262-mfa-settings-reauth-budget` | `9e13293e` | branch ref, no PR yet |
+| [39026832266](https://github.com/sergeyfarin/rekenraam/actions/runs/39026832266) | `pull_request` | same | `9e13293e` | PR #265 merge ref, opened 31 min later |
 
 The #353 pair is the duplicate: the same SHA, the same moment, one branch
 context and one merge context. Only the merge context is needed — it is what a
@@ -68,7 +68,7 @@ previous workflow it fails the negative-push and concurrency cases.
 
 ## After: live runs
 
-Main push of the change itself (`85fd53e4`): exactly one CI run,
+Main push of the change itself (`9f4747b3`): exactly one CI run,
 [40013655251](https://github.com/sergeyfarin/rekenraam/actions/runs/40013655251)
 (`push`, `main`), success; the new `Check CI event policy` step ran on the
 runner (4 tests, OK). 28m 51s runner minutes, about 11m 35s wall time.
