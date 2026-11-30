@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -155,11 +156,21 @@ func TestAttentionStatusKeepsAProviderSuccessAfterAFailure(t *testing.T) {
 	require.NoError(t, err)
 	ctx := context.Background()
 	pricing := db.NewPricingRepository(database)
-	attempt := func(at, failure string) {
+	// Each attempt belongs to a refresh run; run ids follow the order in
+	// which the runs started.
+	run := func(startedAt string) int64 {
+		t.Helper()
+		record, err := pricing.RecordRefreshRun(ctx, 1, 3, "manual", "running", startedAt, "", 0, 0, 0, "")
+		require.NoError(t, err)
+		return record.ID
+	}
+	attemptIn := func(runID int64, at, failure, servedDate string) {
 		t.Helper()
 		require.NoError(t, pricing.UpsertRefreshState(ctx, db.PricingRefreshStateSpec{BookID: 1, BaseCommodityID: 11, QuoteCommodityID: 10, SourceID: 3,
-			LastAttemptAt: at, LastError: failure, UpdatedAt: at}))
+			RunID: runID, LastAttemptAt: at, LastError: failure, UpdatedAt: at,
+			LastSuccessDate: sql.NullString{String: servedDate, Valid: servedDate != ""}}))
 	}
+	attempt := func(at, failure string) { t.Helper(); attemptIn(run(at), at, failure, "") }
 	attempt("2026-02-04T09:00:00Z", "")
 	attempt("2026-02-05T09:00:00Z", "provider timeout")
 
@@ -178,16 +189,18 @@ func TestAttentionStatusKeepsAProviderSuccessAfterAFailure(t *testing.T) {
 
 	// Overlapping refreshes: an older attempt written after a newer one
 	// moves nothing backwards.
+	older11, older12 := run("2026-02-07T11:00:00Z"), run("2026-02-07T12:00:00Z")
 	attempt("2026-02-07T13:00:00Z", "")
-	attempt("2026-02-07T12:00:00Z", "")
-	attempt("2026-02-07T11:00:00Z", "provider timeout")
+	attemptIn(older12, "2026-02-07T12:00:00Z", "", "")
+	attemptIn(older11, "2026-02-07T11:00:00Z", "provider timeout", "")
 	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 7, 14, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	assert.Equal(t, "2026-02-07T13:00:00Z", status.MarketSources[0].State.LastSuccessAt.String, "a late older success is not the last one")
 	assert.False(t, status.MarketSources[0].State.LastFailureAt.Valid, "a late older failure is not the latest attempt")
 	// A late older success still counts when the newer attempt failed.
+	older12 = run("2026-02-08T12:00:00Z")
 	attempt("2026-02-08T13:00:00Z", "provider timeout")
-	attempt("2026-02-08T12:00:00Z", "")
+	attemptIn(older12, "2026-02-08T12:00:00Z", "", "")
 	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 8, 14, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	assert.Equal(t, "2026-02-08T12:00:00Z", status.MarketSources[0].State.LastSuccessAt.String)
@@ -196,4 +209,28 @@ func TestAttentionStatusKeepsAProviderSuccessAfterAFailure(t *testing.T) {
 	require.NoError(t, database.QueryRow(`SELECT last_attempt_at, coalesce(last_error,'') FROM pricing_refresh_state`).Scan(&attemptAt, &lastError))
 	assert.Equal(t, "2026-02-08T13:00:00Z", attemptAt)
 	assert.Equal(t, "provider timeout", lastError)
+
+	// Two refreshes started in the same second: the one started first fails
+	// after the later one succeeded. Whole-second times tie, so the run
+	// order decides.
+	first, second := run("2026-02-09T09:00:00Z"), run("2026-02-09T09:00:00Z")
+	attemptIn(second, "2026-02-09T09:00:00Z", "", "2026-02-09")
+	attemptIn(first, "2026-02-09T09:00:00Z", "provider timeout", "")
+	status, err = db.NewAttentionRepository(database).Status(ctx, 1, time.Date(2026, 2, 9, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.False(t, status.MarketSources[0].State.LastFailureAt.Valid, "the earlier run's late failure is not the latest attempt")
+	refresh, err := db.NewAttentionRepository(database).Read(ctx, 1, "refresh")
+	require.NoError(t, err)
+	assert.Zero(t, refresh.Count, "the shared attention count stays clear")
+
+	// One backfill run serves several days of a pair, all at its start
+	// time; each later day it serves is the latest.
+	backfill := run("2026-02-10T09:00:00Z")
+	for _, day := range []string{"2026-02-08", "2026-02-09", "2026-02-10"} {
+		attemptIn(backfill, "2026-02-10T09:00:00Z", "", day)
+	}
+	states, err := pricing.ListRefreshState(ctx, 1)
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	assert.Equal(t, "2026-02-10", states[0].LastSuccessDate.String)
 }

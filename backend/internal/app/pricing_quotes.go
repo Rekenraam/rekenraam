@@ -133,7 +133,7 @@ func (s *PricingService) refreshQuoteTarget(ctx context.Context, target db.Quote
 		counters.LastError = lastError
 	}
 	pair := fxRefreshTarget{Base: db.PricingCurrencyRecord{ID: target.BaseCommodityID, Code: target.BaseCode}, Quote: db.PricingCurrencyRecord{ID: target.QuoteCommodityID, Code: target.QuoteCode}}
-	state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.BaseCommodityID, QuoteCommodityID: target.QuoteCommodityID, SourceID: target.SourceID, LastAttemptAt: now.Format(time.RFC3339), LastError: lastError, UpdatedAt: now.Format(time.RFC3339)}
+	state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.BaseCommodityID, QuoteCommodityID: target.QuoteCommodityID, SourceID: target.SourceID, RunID: run.ID, LastAttemptAt: now.Format(time.RFC3339), LastError: lastError, UpdatedAt: now.Format(time.RFC3339)}
 	if fetchErr == nil {
 		state.LastSuccessDate = sql.NullString{String: observation.ValuationDate, Valid: true}
 	}

@@ -1500,7 +1500,10 @@ no other read.
   a failure only while it is newer than that success, and whether a run is in
   progress. A provider's last success is the latest attempt in which it
   served a pair itself (its refresh state's `last_success_at`, which a later
-  failure keeps and an overlapping older refresh never moves back), never a run: a general sweep records its run against
+  failure keeps and an overlapping older refresh never moves back), never a run. Refresh state
+  is ordered by refresh run, not by its whole-second times: run ids follow the order runs start
+  and one run writes its items in sequence, so a backfill's later days advance the served date
+  and an older run's late failure never replaces a newer success. A general sweep records its run against
   the default source whichever provider answered
   ([#103](https://github.com/Rekenraam/rekenraam/issues/103)). A provider fails exactly when the Refresh count
   calls it failing. A connection stores only its latest finished attempt, so

@@ -187,7 +187,7 @@ scan:
 				return fail(err)
 			}
 			sourceID := outcome.SourceID
-			state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.Base.ID, QuoteCommodityID: target.Quote.ID,
+			state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.Base.ID, QuoteCommodityID: target.Quote.ID, RunID: runRecord.ID,
 				LastAttemptAt: startedAt.Format(time.RFC3339), UpdatedAt: startedAt.Format(time.RFC3339), LastError: message}
 			if refreshErr == nil {
 				state.LastSuccessDate = sql.NullString{String: outcome.Observation.ValuationDate, Valid: true}

@@ -418,3 +418,32 @@ func TestFXRefreshForOneSourceLeavesFutureDemandToTheGeneralQueue(t *testing.T) 
 	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM market_data_ingest_runs WHERE source_id<>?`, ecb).Scan(&otherRuns))
 	assert.Zero(t, otherRuns)
 }
+
+// A backfill run serves every missing day of a pair at its one start time.
+// Source health shows the latest day it served, not the first
+// (Rekenraam/rekenraam#22 review).
+func TestFXCoverageBackfillAdvancesSourceHealthToTheLastDayServed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPostedCurrencyRefreshFixture(t, fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	})
+	f.post(t, "2026-06-10", "posted", "10000", 2)
+	_, err := f.database.Exec(`UPDATE background_work_items SET available_at=? WHERE status='pending'`, "2026-06-12T12:00:00Z")
+	require.NoError(t, err)
+
+	f.pricing.runDueFXCoverage(ctx, testLogger(), "backfill-worker")
+
+	assert.Equal(t, 2, postedCurrencyObservations(t, f, "2026-06-12"), "the backfill reached the last day")
+	health, err := f.pricing.SourceHealth(ctx)
+	require.NoError(t, err)
+	served := 0
+	for _, pair := range health {
+		if (pair.CommodityID == f.foreign && pair.QuoteCommodityID == f.eurCommodityID) || (pair.CommodityID == f.eurCommodityID && pair.QuoteCommodityID == f.foreign) {
+			served++
+			assert.Equal(t, "2026-06-12", pair.LastSuccessDate, "pair %d/%d", pair.CommodityID, pair.QuoteCommodityID)
+		}
+	}
+	assert.Equal(t, 2, served)
+}

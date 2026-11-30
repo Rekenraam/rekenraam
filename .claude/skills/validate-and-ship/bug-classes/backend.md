@@ -274,3 +274,17 @@ such guard a control row that the predicate does *not* match, alongside the
 row it does. Named check:
 `TestCategoryDisableDayAllowanceLeavesOtherContracts` (an archived ordinary
 expense account refused on its closing day).
+
+## 91. Overlapping writes ordered by whole-second timestamps
+
+Refresh state guarded overlapping refreshes by comparing their attempt times,
+stored as RFC 3339 whole seconds (Rekenraam/rekenraam#22 review). Two
+refreshes started in the same second tied, so an older run's late failure
+replaced a newer success and raised the Review count. Every item of one
+backfill run shares its start time, so a strict comparison kept the first day
+served. A stored time is a label, not an order: order concurrent writes by a
+durable sequence (a run or row id assigned when the work starts) and let
+writes within one sequential run win in write order. Test the same-second tie
+and the many-writes-one-run case, not only well-separated times. Named checks:
+`TestAttentionStatusKeepsAProviderSuccessAfterAFailure` and
+`TestFXCoverageBackfillAdvancesSourceHealthToTheLastDayServed`.

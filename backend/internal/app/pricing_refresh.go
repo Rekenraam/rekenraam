@@ -662,6 +662,7 @@ func (s *PricingService) recordFXRefreshTargetOutcome(ctx context.Context, runID
 		BaseCommodityID:  target.Base.ID,
 		QuoteCommodityID: target.Quote.ID,
 		SourceID:         outcome.SourceID,
+		RunID:            runID,
 		LastAttemptAt:    now.Format(time.RFC3339),
 		LastError:        itemError,
 		UpdatedAt:        now.Format(time.RFC3339),
