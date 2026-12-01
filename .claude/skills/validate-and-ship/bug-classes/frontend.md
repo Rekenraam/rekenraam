@@ -317,7 +317,10 @@ retyped "kiosk\uFEFF" was looked up, saved and grouped in import review as
 "kiosk". A browser copy of a server comparison must reproduce it exactly,
 including every trim that feeds it (`trimPayeeName`): no locale-sensitive or
 full-mapping case functions, the server's whitespace set, and conformance
-vectors that both sides test. Named checks:
+vectors that both sides test. Write such a trim as an inward scan: the first
+version's edge regex (`^X+|X+$` with the `g` flag) retried the trailing match
+from every space in an interior run, and 60,000 spaces in the payee field
+stalled a frame by about two seconds (*payee name trimming cost*). Named checks:
 `TestPayeeNameNormalizationVectors` and `payee-matching.test.ts` (*agrees with
 the server*), both on `backend/internal/app/testdata/payee_name_normalization.json`,
 `payee-resolution.test.ts` (trailing byte-order mark), and the Unicode case and

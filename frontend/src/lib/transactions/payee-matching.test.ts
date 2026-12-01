@@ -183,3 +183,16 @@ describe('transaction editor payee repeat with a trailing byte-order mark', () =
       .toEqual({ payee_name: 'kiosk\uFEFF' });
   });
 });
+
+// PR #111 review: an edge regex retried the trailing match from every space
+// in an interior run, so trimming grew quadratically (about 14 s here at
+// 100,000 spaces) and stalled the editor and import preview.
+describe('payee name trimming cost', () => {
+  it('stays linear in a long run of interior spaces', () => {
+    const value = `\u0085 a${' '.repeat(100_000)}b ﻿`;
+    const started = performance.now();
+    expect(trimPayeeName(value)).toBe(`a${' '.repeat(100_000)}b ﻿`);
+    expect(normalizePayeeName(value)).toBe('a b ﻿');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});

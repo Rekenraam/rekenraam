@@ -74,17 +74,24 @@ export function resolvePayeeSave(
  * Go's unicode.IsSpace, which the server's strings.Fields splits on. It is
  * not JavaScript's \s: U+0085 is a space here and U+FEFF is not.
  */
-const SERVER_SPACE_CLASS = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+';
-const SERVER_SPACE = new RegExp(SERVER_SPACE_CLASS, 'u');
-const SERVER_EDGE_SPACE = new RegExp(`^${SERVER_SPACE_CLASS}|${SERVER_SPACE_CLASS}$`, 'gu');
+const SERVER_SPACE_SET = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const SERVER_SPACE = new RegExp(`${SERVER_SPACE_SET}+`, 'u');
+const SERVER_SPACE_CHARACTER = new RegExp(`^${SERVER_SPACE_SET}$`, 'u');
 
 /**
  * The server's strings.TrimSpace on a payee name. String.prototype.trim is
  * not it: it strips U+FEFF, which the server keeps as part of the name, and
- * keeps U+0085, which the server strips (PR #111 review).
+ * keeps U+0085, which the server strips (PR #111 review). It scans inward
+ * from both ends, so a long interior run of spaces costs nothing extra; an
+ * edge regex retried its trailing match from every space in such a run and
+ * grew quadratically. Every character in the set is one UTF-16 unit.
  */
 export function trimPayeeName(value: string): string {
-  return value.replace(SERVER_EDGE_SPACE, '');
+  let start = 0;
+  let end = value.length;
+  while (start < end && SERVER_SPACE_CHARACTER.test(value[start])) start++;
+  while (end > start && SERVER_SPACE_CHARACTER.test(value[end - 1])) end--;
+  return value.slice(start, end);
 }
 
 /**
