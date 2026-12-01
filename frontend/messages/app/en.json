@@ -260,6 +260,7 @@
   "import_payees_create": "Create “{name}”",
   "import_payees_creating": "Creating…",
   "import_payees_all_resolved": "All payee names in this import are resolved.",
+  "import_payees_name_too_long": "This spelling is longer than a payee name can be, so it cannot be kept as text. Link it to an existing payee.",
   "import_commit_button": "Commit to ledger",
   "import_commit_pending": "Committing…",
   "import_commit_reconciliation_override": "Override reconciliation guards",

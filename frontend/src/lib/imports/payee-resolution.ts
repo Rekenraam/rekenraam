@@ -24,10 +24,24 @@ export interface UnknownImportPayeeGroup {
    * this name; only then may the owner create one.
    */
   status: PayeeNameLookup['status'];
-  /** Whether any answer, current or earlier, is known for the name. */
+  /**
+   * Whether the review can show the group's choices: an answer, current or
+   * earlier, says the name needs the owner. A recheck of a name last known to
+   * be a payee counts toward the panel's progress but shows no choices.
+   */
   answered: boolean;
+  /**
+   * Some row's spelling is longer than a stored payee name may be, so commit
+   * would refuse it as text: the owner must link a payee, even an exact one
+   * (PR 112 review), and cannot create one under that spelling.
+   */
+  nameTooLong: boolean;
   suggestions: PayeeSuggestion[];
 }
+
+/** The server's payee name limit, which commit applies to a name kept as text. */
+const PAYEE_NAME_MAX_BYTES = 200;
+const encoder = new TextEncoder();
 
 const PENDING: PayeeNameLookup = { status: 'pending' };
 
@@ -41,17 +55,18 @@ const PENDING: PayeeNameLookup = { status: 'pending' };
  * Whether a name is an existing payee comes from `lookup`, the server's check
  * against every active payee (https://github.com/Rekenraam/rekenraam/issues/64).
  * Until that check has answered, a group stays `pending` or `failed`: it may
- * still be an existing payee, so the review must not offer to create it. A
- * name whose latest known answer is an exact payee is not asked about: commit
- * links an exact name on its own. The default lookup answers nothing, which
- * lists every name that needs a check.
+ * still be an existing payee, so the review must not offer to create it. Only
+ * a current answer naming an exact payee drops a group: commit links an exact
+ * name on its own, unless the spelling is too long to pass commit's text
+ * check, which the owner then resolves by linking. The default lookup answers
+ * nothing, which lists every name that needs a check.
  */
 export function unknownImportPayeeGroups(
   rows: ImportStagedRow[],
   resolutions: Map<number, ImportResolution>,
   lookup: (key: string) => PayeeNameLookup = () => PENDING
 ): UnknownImportPayeeGroup[] {
-  const groups = new Map<string, { name: string; rowIDs: number[] }>();
+  const groups = new Map<string, { name: string; rowIDs: number[]; nameTooLong: boolean }>();
 
   for (const row of rows) {
     const resolution = resolutions.get(row.id) ?? {};
@@ -68,25 +83,29 @@ export function unknownImportPayeeGroups(
     const key = normalizePayeeName(name);
     if (key === '') continue;
 
+    const nameTooLong = encoder.encode(name).length > PAYEE_NAME_MAX_BYTES;
     const group = groups.get(key);
     if (group) {
       group.rowIDs.push(row.id);
+      group.nameTooLong ||= nameTooLong;
     } else {
-      groups.set(key, { name, rowIDs: [row.id] });
+      groups.set(key, { name, rowIDs: [row.id], nameTooLong });
     }
   }
 
   const result: UnknownImportPayeeGroup[] = [];
   for (const [key, group] of groups) {
     const found = lookup(key);
-    if (found.matches?.some((match) => match.exact)) continue;
+    const exact = found.matches?.some((match) => match.exact) ?? false;
+    if (exact && found.status === 'ready' && !group.nameTooLong) continue;
+    const answered = found.matches !== undefined && (!exact || group.nameTooLong);
     result.push({
       key,
       ...group,
       lookupName: collapsePayeeName(group.name),
       status: found.status,
-      answered: found.matches !== undefined,
-      suggestions: found.matches ?? []
+      answered,
+      suggestions: answered ? (found.matches ?? []) : []
     });
   }
   return result;
@@ -115,7 +134,6 @@ export function createPayeeNameBatcher(
 ) {
   let queued = new Map<string, Promise<PayeeSuggestion[]>>();
   let settle = new Map<string, { resolve: (matches: PayeeSuggestion[]) => void; reject: (error: unknown) => void }>();
-  const encoder = new TextEncoder();
 
   function flush() {
     const waiting = settle;

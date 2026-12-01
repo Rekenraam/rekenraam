@@ -73,7 +73,7 @@ test('import review and rules find Vendor 2000 beyond the legacy payee list', as
   const fresh = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Fresh corner shop', exact: true }) });
   await fresh.getByLabel('Existing payee').fill('vendor 2000');
   await fresh.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: target.name, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Resolve payees' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Fresh corner shop', exact: true })).toHaveCount(0);
   await expect(page.getByText('All payee names in this import are resolved.')).toBeFocused();
   expect(payeeWrites).toEqual([]);
 
@@ -180,4 +180,61 @@ test('a 101-name statement is checked in two requests, and Create waits for a re
   await expect(page.getByText('Checking payee names…')).toHaveCount(0);
   expect(batches.map((batch) => batch.length)).toEqual([100, 1, 100]);
   expect(batches[2]).not.toContain(names[0]);
+});
+
+// PR 112 review: 90 Kelvin signs name the stored "k" x 90 exactly, but commit
+// refuses the 270-byte spelling as text, so review must let the owner link
+// it. A recheck that fails after the last visible group is resolved keeps its
+// status and Retry, and keyboard focus follows each step.
+test('an over-long exact spelling is linked, and a failed recheck keeps its status and focus', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Kelvin checking', currencyID);
+  const kelvin = '\u212a'.repeat(90);
+  const stored = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'k'.repeat(90) });
+  const exactShop = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Exact shop' });
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'kelvin.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};${kelvin};-1,00\n${todayDMY()};Exact shop;-2,00\n${todayDMY()};Other shop;-3,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Kelvin mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+
+  const long = page.getByRole('region', { name: kelvin, exact: true });
+  await expect(long.getByText('This spelling is longer than a payee name can be', { exact: false })).toBeVisible();
+  await expect(long.getByRole('button', { name: /^Create “/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Exact shop', exact: true })).toHaveCount(0);
+  await long.getByRole('button', { name: stored.name, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Other shop', exact: true })).toBeFocused();
+
+  // The create below rechecks Exact shop; that recheck fails once.
+  await page.route(`**${batchPath}`, async (route) => {
+    const names = (route.request().postDataJSON() as { names: string[] }).names;
+    if (!names.includes('Exact shop')) return route.fallback();
+    await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Create “Other shop”' }).focus();
+  await page.keyboard.press('Enter');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeFocused();
+  await expect(page.getByText('Payee names could not be checked')).toBeVisible();
+  await expect(page.getByText('All payee names in this import are resolved.')).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  const done = page.getByText('All payee names in this import are resolved.');
+  await expect(done).toBeVisible();
+  await expect(done).toBeFocused();
+
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  await page.getByRole('button', { name: 'Commit to ledger' }).click();
+  await expect(page.getByText('3 transactions committed')).toBeVisible();
+  for (const payee of [stored, exactShop]) {
+    const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
+    expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[payee.id, payee.name]]);
+  }
 });

@@ -76,17 +76,32 @@
   }
 
   // The resolved group's controls disappear with it, so focus moves to the
-  // group that took its place, the one before it, or the all-resolved note.
+  // group that took its place, the one before it, the retry for a failed
+  // check, or the panel's status line. The status line stays mounted while
+  // the panel shows, so focus survives a recheck that starts or ends after
+  // the move (PR 112 review).
   async function focusAfterResolve(index: number) {
     await tick();
     const target =
       document.getElementById(`import-payee-${index}`) ??
       document.getElementById(`import-payee-${index - 1}`) ??
-      document.getElementById('import-payees-done');
+      document.getElementById('import-payees-retry') ??
+      document.getElementById('import-payees-status');
     target?.focus();
   }
 
+  // A recheck that fails while focus rests on the status line hands focus to
+  // the Retry it brings, the one thing left to act on.
+  $effect(() => {
+    if (!failed) return;
+    void tick().then(() => {
+      if (document.activeElement?.id === 'import-payees-status') document.getElementById('import-payees-retry')?.focus();
+    });
+  });
+
   function retryFailed() {
+    // Retry leaves once the check succeeds; the status line reports it.
+    if (document.activeElement?.id === 'import-payees-retry') document.getElementById('import-payees-status')?.focus();
     candidateKeys.forEach((key, index) => {
       if (lookupByKey.get(key)?.status === 'failed') void lookups[index]?.refetch();
     });
@@ -110,19 +125,26 @@
   }
 </script>
 
-{#if groups.length > 0}
+{#if groups.length > 0 || resolvedAny}
   <Panel>
     <h2 class="text-sm font-semibold text-foreground">{m.import_payees_title()}</h2>
-    <p class="mt-2 max-w-3xl text-sm leading-6 text-muted">{m.import_payees_copy()}</p>
-
-    {#if checking}
-      <p class="mt-4 text-sm text-muted" aria-live="polite">{m.import_payees_loading()}</p>
+    {#if groups.length > 0}
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-muted">{m.import_payees_copy()}</p>
     {/if}
+
+    <p
+      id="import-payees-status"
+      tabindex="-1"
+      role="status"
+      class="text-sm text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+      class:mt-4={checking || groups.length === 0}
+    >{#if checking}{m.import_payees_loading()}{:else if groups.length === 0}{m.import_payees_all_resolved()}{/if}</p>
     {#if failed}
       <div class="mt-4 rounded-(--radius-control) border border-danger/25 bg-danger-soft p-4" role="alert">
         <p class="text-sm font-semibold text-foreground">{m.import_payees_error_title()}</p>
         <p class="mt-1 text-sm text-danger">{m.import_payees_error_copy()}</p>
         <button
+          id="import-payees-retry"
           type="button"
           class="mt-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover"
           onclick={retryFailed}
@@ -140,6 +162,9 @@
               <span class="text-xs text-muted">{m.import_payees_row_count({ count: group.rowIDs.length })}</span>
             </div>
 
+            {#if group.nameTooLong}
+              <p class="mt-2 text-sm text-muted">{m.import_payees_name_too_long()}</p>
+            {/if}
             {#if group.suggestions.length > 0}
               <div class="mt-3">
                 <p class="text-xs font-medium text-muted">{m.import_payees_suggestions()}</p>
@@ -165,14 +190,16 @@
                   onselect={(payee) => resolveWith(group.rowIDs, payee, index)}
                 />
               </div>
-              <button
-                type="button"
-                class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={creatingKey !== null || !csrfToken || group.status !== 'ready'}
-                onclick={() => createAndResolve(group.key, group.name, group.rowIDs, index)}
-              >
-                {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: group.name })}
-              </button>
+              {#if !group.nameTooLong}
+                <button
+                  type="button"
+                  class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={creatingKey !== null || !csrfToken || group.status !== 'ready'}
+                  onclick={() => createAndResolve(group.key, group.name, group.rowIDs, index)}
+                >
+                  {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: group.name })}
+                </button>
+              {/if}
             </div>
           </section>
         {/each}
@@ -183,9 +210,4 @@
       <APIFormError error={mutationError} id="import-payee-error" />
     </div>
   </Panel>
-{/if}
-{#if groups.length === 0 && resolvedAny}
-  <p id="import-payees-done" tabindex="-1" role="status" class="text-sm text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground">
-    {m.import_payees_all_resolved()}
-  </p>
 {/if}

@@ -123,8 +123,32 @@ describe('unknownImportPayeeGroups', () => {
     const groups = unknownImportPayeeGroups([row(1, 'Markt Hall'), row(2, 'corner bakery')], new Map(), refreshing);
 
     expect(groups).toEqual([
-      { key: 'markt hall', name: 'Markt Hall', lookupName: 'Markt Hall', rowIDs: [1], status: 'pending', answered: true, suggestions: near }
+      { key: 'markt hall', name: 'Markt Hall', lookupName: 'Markt Hall', rowIDs: [1], status: 'pending', answered: true, nameTooLong: false, suggestions: near },
+      // Last known as a payee, but its recheck failed: it counts toward the
+      // panel's failure (with Retry) and shows no choices (PR 112 review).
+      { key: 'corner bakery', name: 'corner bakery', lookupName: 'corner bakery', rowIDs: [2], status: 'failed', answered: false, nameTooLong: false, suggestions: [] }
     ]);
+  });
+
+  it('drops an exact payee only on a current answer', () => {
+    const exact = [suggestion(2, 'Corner Bakery', true)];
+    for (const status of ['pending', 'failed'] as const) {
+      const [group] = unknownImportPayeeGroups([row(1, 'Corner Bakery')], new Map(), () => ({ status, matches: exact }));
+      expect(group).toMatchObject({ status, answered: false, suggestions: [] });
+    }
+    expect(unknownImportPayeeGroups([row(1, 'Corner Bakery')], new Map(), () => ({ status: 'ready', matches: exact }))).toEqual([]);
+  });
+
+  // PR 112 review: 90 Kelvin signs (270 bytes) name the stored "k" x 90, but
+  // commit refuses a 270-byte spelling as text. The owner links the payee.
+  it('offers an exact payee for linking when the spelling is too long to keep as text', () => {
+    const kelvin = '\u212a'.repeat(90);
+    const stored = suggestion(7, 'k'.repeat(90), true);
+    const [group] = unknownImportPayeeGroups([row(1, kelvin)], new Map(), () => ({ status: 'ready', matches: [stored] }));
+
+    expect(group).toMatchObject({ name: kelvin, status: 'ready', answered: true, nameTooLong: true, suggestions: [stored] });
+    const [fits] = unknownImportPayeeGroups([row(1, '\u212a'.repeat(66))], new Map(), () => ({ status: 'ready', matches: [stored] }));
+    expect(fits).toBeUndefined();
   });
 
   // PR 112 review: lowercasing "Ⱥ" (two bytes) gives "ⱥ" (three), so the
