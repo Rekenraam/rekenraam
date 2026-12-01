@@ -212,9 +212,11 @@ and the split saved without the fee ([#83](https://github.com/Rekenraam/rekenraa
 carry an entered value returns no journal rather than one without it. A
 write that follows a question (the payee confirmation, a suggested payee)
 runs Save's checks again before anything is written, because the entry stays
-editable while the question is open. Named checks:
+editable while the question is open, and that includes the browser's own
+`required` checks (`form.reportValidity()`): a button that does not submit
+the form skips them, and a cleared Date was posted as today. Named checks:
 `transfer-entry.spec.ts` (preservation gates; "confirming a new payee
-rechecks a transfer fee edited while the question was open"), the transfer-fee case in
+rechecks a transfer edited while the question was open"), the transfer-fee case in
 `transaction-held-references.spec.ts`,
 `transaction-edit-preservation.spec.ts`,
 `TestTransactionEditKeepsOmittedMetadataExactly`.

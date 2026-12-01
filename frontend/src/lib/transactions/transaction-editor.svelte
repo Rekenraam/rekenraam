@@ -229,6 +229,7 @@
   /** The name the editor opened with, so an untouched payee never blocks a save. */
   let initialPayeeName = $state('');
   let payeeConfirmationName = $state<string | null>(null);
+  let entryForm = $state<HTMLFormElement>();
   let payeeCreatePending = $state(false);
   const queryClient = useQueryClient();
   let categoryDropdownOpen = $state(false);
@@ -822,6 +823,11 @@
   function entryProblemShown(): boolean {
     transferMessage = '';
     entryMessage = '';
+    // The browser's own checks (a required Date or amount) run on a native
+    // submit only; a write from a payee button reaches here without one, so
+    // ask the form directly. Otherwise a cleared Date was sent empty and the
+    // server posted the entry on today (#83 review).
+    if (entryForm && !entryForm.reportValidity()) return true;
     // An account that cannot take this posting stays selected, explained
     // beside its picker; the save waits for another choice (#506).
     if ((tier === 'simple' || tier === 'transfer') && accountProblem) {
@@ -1755,7 +1761,7 @@
   <div id={`${uid}-entry-panel`} role={tabbed ? 'tabpanel' : undefined} aria-labelledby={tabbed ? `${uid}-tab-${entryTab}` : undefined}>
   <!-- Hidden, not unmounted, on the Investment tab: its fields are the
        entry's shared context and working copies (#506). -->
-  <form class="space-y-4" onsubmit={handleSubmit} aria-busy={busy} hidden={tabbed && entryTab === 'investment'}>
+  <form bind:this={entryForm} class="space-y-4" onsubmit={handleSubmit} aria-busy={busy} hidden={tabbed && entryTab === 'investment'}>
   <fieldset disabled={busy} class="space-y-4">
   {#if templateFields}{@render templateFields()}{/if}
 
