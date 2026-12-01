@@ -230,6 +230,10 @@ func (s *TransactionService) ListDeletedTransactions(ctx context.Context, input 
 	txns := make([]Transaction, len(records))
 	for i, rec := range records {
 		txns[i] = toTransaction(rec.TransactionRecord)
+		// The list row carries the deletion time beside the embedded record,
+		// whose own field it shadows; the restore plan and the response both
+		// read it from the transaction.
+		txns[i].DeletedAt = rec.DeletedAt
 	}
 	if err := s.enrichPostings(ctx, txns); err != nil {
 		return ListDeletedTransactionsResult{}, err
