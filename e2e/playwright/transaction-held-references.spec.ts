@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Locator } from './support/fixtures';
-import { apiJSON } from './support/api';
-import { addDays, ownerToday } from './support/dates';
+import { expect, test, type Locator, type Page } from './support/fixtures';
+import { apiJSON, ownerToday } from './support/api';
+import { addDays } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
 
 const ruApp = JSON.parse(readFileSync(new URL('../../frontend/messages/app/ru.json', import.meta.url), 'utf8')) as Record<string, string>;
@@ -31,6 +31,15 @@ function ownerLines(stored: Stored) {
 
 /** The text of the option a select shows. */
 const shown = (select: Locator) => select.locator('option:checked');
+
+/** Opens the spec's own transaction in the editor through its owned link, not
+ *  by scanning the shared worker book's list (bug class 67). */
+async function openEditor(page: Page, id: number, editLabel = 'Edit', actionsLabel = 'Actions'): Promise<Locator> {
+  await page.goto(`/app/ledger/transactions?transaction_id=${id}`);
+  const edit = page.getByRole('complementary', { name: actionsLabel });
+  await edit.getByRole('button', { name: editLabel, exact: true }).click();
+  return edit;
+}
 
 // #83: a category disabled, or an account closed and archived, after an entry
 // was made is still what its postings hold. The editor names it, with its
@@ -79,8 +88,8 @@ test.describe('on a phone', () => {
     const categoryLabel = `${categoryName} (archived)`;
     const savingsLabel = `${savings.name} (archived)`;
     const edit = page.getByRole('complementary', { name: 'Actions' });
-    const open = async (description: string) => {
-      await page.getByRole('row').filter({ hasText: description }).getByRole('button', { name: 'Edit', exact: true }).click();
+    const open = async (id: number) => {
+      await openEditor(page, id);
       await expect(edit.getByRole('heading', { name: 'Edit transaction' })).toBeVisible();
     };
     const save = async (id: number) => {
@@ -90,12 +99,10 @@ test.describe('on a phone', () => {
       // Saving opens the detail panel, which covers the list on a phone.
       await page.getByRole('button', { name: 'Close', exact: true }).click();
     };
-    await page.goto('/app/ledger/transactions');
-
     // Simple: the category is named with its status, and a description edit
     // saves the same lines, accounts, days and amounts.
     const simpleLines = ownerLines(await read(simple.id));
-    await open(simpleDescription);
+    await open(simple.id);
     await expect(edit.getByText(categoryLabel, { exact: true })).toBeVisible();
     await expect(edit.getByText(String(category.id), { exact: true })).toHaveCount(0);
     await edit.getByLabel('Description').fill(`${simpleDescription} edited`);
@@ -104,7 +111,7 @@ test.describe('on a phone', () => {
 
     // To the split and back: the category line names it, and the simple form
     // takes it back without replacing it.
-    await open(`${simpleDescription} edited`);
+    await open(simple.id);
     await edit.getByRole('button', { name: 'Use split entry' }).click();
     const lines = edit.getByRole('combobox', { name: 'Account', exact: true });
     await expect(lines).toHaveCount(2);
@@ -118,20 +125,18 @@ test.describe('on a phone', () => {
 
     // An ineligible change still meets the dated rules: the category is
     // disabled on the new date, so the save is refused and nothing changes.
-    await open(simpleDescription);
+    await open(simple.id);
     const unchanged = await read(simple.id);
     await edit.getByLabel('Date', { exact: true }).fill(today);
     await edit.getByRole('button', { name: 'Save transaction' }).click();
     await expect(edit.getByRole('alert')).toBeVisible();
     expect((await read(simple.id)).version_id).toBe(unchanged.version_id);
     await edit.getByRole('button', { name: 'Cancel', exact: true }).first().click();
-    // Cancel returns to the detail panel, which covers the list on a phone.
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
 
     // Split: each held account on its own line, with its status and its
     // posting day; no other line offers it; an unrelated edit keeps it all.
     const splitLines = ownerLines(await read(split.id));
-    await open(splitDescription);
+    await open(split.id);
     await expect(lines).toHaveCount(3);
     await expect(lines.nth(0)).toHaveValue(String(wallet.id));
     await expect(lines.nth(1)).toHaveValue(String(category.id));
@@ -149,7 +154,7 @@ test.describe('on a phone', () => {
 
     // The owner replaces the archived account with an active one; the line
     // keeps its identity and day, and stops offering the archived account.
-    await open(`${splitDescription} edited`);
+    await open(split.id);
     await lines.nth(2).selectOption(String(spare.id));
     await expect(lines.nth(2).locator('option', { hasText: savings.name })).toHaveCount(0);
     await save(split.id);
@@ -181,9 +186,8 @@ test('a disabled category on an existing entry is named in the owner\'s language
   const wallet = await createCashAccount(page, csrfToken, `Held ru wallet ${suffix}`, currencyID, addDays(today, -30));
   const categoryName = `Held ru meals ${suffix}`;
   const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: categoryName, category_type: 'expense' });
-  const description = `Held ru ${suffix}`;
-  await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
-    transaction_date: madeOn, status: 'posted', description,
+  const created = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: madeOn, status: 'posted', description: `Held ru ${suffix}`,
     journal_entries: [{ entry_date: madeOn, postings: [
       { account_id: wallet.id, commodity_id: currencyID, quantity_value: '-700', quantity_scale: 2 },
       { account_id: category.id, commodity_id: currencyID, quantity_value: '700', quantity_scale: 2 }
@@ -192,9 +196,6 @@ test('a disabled category on an existing entry is named in the owner\'s language
   await apiJSON(page, 'POST', `/api/v1/categories/${category.id}/disable`, csrfToken, { effective_from: addDays(today, -1) });
 
   await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'ru'));
-  await page.goto('/app/ledger/transactions');
-  await page.getByRole('row').filter({ hasText: description })
-    .getByRole('button', { name: ruSettings.transactions_action_edit, exact: true }).click();
-  const edit = page.getByRole('complementary', { name: ruSettings.transactions_detail_actions });
+  const edit = await openEditor(page, created.id, ruSettings.transactions_panel_edit, ruSettings.transactions_detail_actions);
   await expect(edit.getByText(ruApp.transactions_reference_archived.replace('{name}', categoryName), { exact: true })).toBeVisible();
 });
