@@ -812,6 +812,52 @@
   const labelClass = 'block text-xs font-semibold uppercase tracking-[0.12em] text-muted';
 
   // ── Submit ────────────────────────────────────────────────────────
+  /**
+   * The checks every save applies before it writes, shown beside the form:
+   * true when one stops the save. Save runs them first, and so does every
+   * path that writes after a question (the payee confirmation, a suggested
+   * payee), because the owner can edit the entry while the question is open
+   * (#83 review: a fee changed to unreadable text was saved without it).
+   */
+  function entryProblemShown(): boolean {
+    transferMessage = '';
+    entryMessage = '';
+    // An account that cannot take this posting stays selected, explained
+    // beside its picker; the save waits for another choice (#506).
+    if ((tier === 'simple' || tier === 'transfer') && accountProblem) {
+      if (tier === 'transfer') transferMessage = accountProblemText;
+      else entryMessage = accountProblemText;
+      return true;
+    }
+    if (tier === 'simple' && simpleAmount() === 'negative') {
+      entryMessage = m.transactions_entry_amount_positive();
+      return true;
+    }
+    // A filled split line saves whole or the save stops on it (#511).
+    if (tier === 'split' && splitProblem) {
+      entryMessage = splitProblemMessage(splitProblem);
+      return true;
+    }
+    // A split's amounts are signed: under a cash tab they must move the
+    // entry's account the way the tab says, or the tab would misname what
+    // is saved (#506 review).
+    if (tabbed && tier === 'split' && (entryTab === 'out' || entryTab === 'in')) {
+      const moves = currentSplitDirection();
+      if (moves && moves !== entryTab && contextAccount) {
+        entryMessage = m.transactions_entry_split_direction({ account: accountDisplayName(contextAccount), tab: directionLabel(moves) });
+        return true;
+      }
+    }
+    if (tier === 'transfer') {
+      const problem = currentTransferProblem();
+      if (problem) {
+        transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
+        return true;
+      }
+    }
+    return false;
+  }
+
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
 
@@ -824,41 +870,7 @@
       return; // blocked by UI; should not happen
     }
 
-    transferMessage = '';
-    entryMessage = '';
-    // An account that cannot take this posting stays selected, explained
-    // beside its picker; the save waits for another choice (#506).
-    if ((tier === 'simple' || tier === 'transfer') && accountProblem) {
-      if (tier === 'transfer') transferMessage = accountProblemText;
-      else entryMessage = accountProblemText;
-      return;
-    }
-    if (tier === 'simple' && simpleAmount() === 'negative') {
-      entryMessage = m.transactions_entry_amount_positive();
-      return;
-    }
-    // A filled split line saves whole or the save stops on it (#511).
-    if (tier === 'split' && splitProblem) {
-      entryMessage = splitProblemMessage(splitProblem);
-      return;
-    }
-    // A split's amounts are signed: under a cash tab they must move the
-    // entry's account the way the tab says, or the tab would misname what
-    // is saved (#506 review).
-    if (tabbed && tier === 'split' && (entryTab === 'out' || entryTab === 'in')) {
-      const moves = currentSplitDirection();
-      if (moves && moves !== entryTab && contextAccount) {
-        entryMessage = m.transactions_entry_split_direction({ account: accountDisplayName(contextAccount), tab: directionLabel(moves) });
-        return;
-      }
-    }
-    if (tier === 'transfer') {
-      const problem = currentTransferProblem();
-      if (problem) {
-        transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
-        return;
-      }
-    }
+    if (entryProblemShown()) return;
 
     // An unchanged new entry whose last save has an unknown outcome is sent
     // again as it was (#660): its payee question was settled for that save,
@@ -880,6 +892,7 @@
 
   /** The save itself, reached directly or once the payee question is settled. */
   async function savePayee() {
+    if (entryProblemShown()) return;
     pending = true;
     formError = undefined;
     reloadedNotice = false;
@@ -921,6 +934,9 @@
       formError = new Error(m.transactions_form_missing_session());
       return;
     }
+    // The entry is checked before the payee is created, so a save the checks
+    // stop leaves no new payee behind.
+    if (entryProblemShown()) return;
     payeeCreatePending = true;
     formError = undefined;
     try {
@@ -1239,8 +1255,10 @@
     if (!accountID || !transferToID || transferFromCommodity === undefined || transferToCommodity === undefined || !amount) return [];
     const parsed = parsedFee();
     const feeCategory = feeAccountID ?? bankFeesCategoryID;
-    // A fee with no category to record it on is never left out of the
-    // journal: there is no journal until the owner resolves it.
+    // An entered fee is never left out of the journal: one that cannot be
+    // read, or has no category to record it on, means no journal until the
+    // owner resolves it.
+    if (feeStr.trim() && parsed === null) return [];
     if (parsed && parsed.value !== '0' && !feeCategory) return [];
     const fee = parsed && parsed.value !== '0' && feeCategory ? { amount: parsed, paidBy: feePaidBy } : undefined;
     let statements = sameCurrencyStatements(amount, fee);
