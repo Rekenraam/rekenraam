@@ -49,7 +49,8 @@ test('[acceptance] a bank CSV mapping is reused with payee resolution and previe
   await page.getByLabel('Name').fill(ruleName);
   await page.getByLabel('Contains').fill('Bakkr');
   await page.getByLabel('Set category').selectOption({ index: 1 });
-  await page.getByLabel('Set payee').selectOption({ label: 'Bakker' });
+  await page.getByLabel('Set payee').fill('Bakker');
+  await page.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: 'Bakker', exact: true }).click();
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByText('Import rule saved.')).toBeVisible();
 

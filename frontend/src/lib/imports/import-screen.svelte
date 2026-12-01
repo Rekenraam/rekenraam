@@ -28,7 +28,6 @@
   import { cryptoCSVSummary } from '#lib/imports/crypto-csv.ts';
   import PayeeResolutionPanel from '#lib/imports/payee-resolution-panel.svelte';
   import ImportRulesPanel from '#lib/imports/import-rules-panel.svelte';
-  import type { PayeeResponse } from '#lib/api/payees.ts';
   import { linkableShortFill, linkableSplitFill, linkedFillKind, sourceCorrectionKind, unsupportedSourceFill } from '#lib/imports/source-correction.ts';
   import ShortLinkPanel from '#lib/imports/short-link-panel.svelte';
   import SplitLinkPanel from '#lib/imports/split-link-panel.svelte';
@@ -752,7 +751,7 @@
     updateResolution(row.id, { exclude: !res.exclude });
   }
 
-  function resolveImportPayee(rowIDs: number[], payee: PayeeResponse) {
+  function resolveImportPayee(rowIDs: number[], payee: { id: number; name: string }) {
     for (const rowID of rowIDs) {
       updateResolution(rowID, { payee_id: payee.id, payee_name: payee.name });
     }

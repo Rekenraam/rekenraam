@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { createQueries, useQueryClient } from '@tanstack/svelte-query';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import Panel from '#lib/components/panel.svelte';
   import type { ImportResolution, ImportStagedRow } from '#lib/api/imports.ts';
   import {
     createPayee,
     payeesQueryKey,
-    payeesQueryOptions,
-    type PayeeResponse
+    suggestPayeesBatch
   } from '#lib/api/payees.ts';
   import { m } from '#lib/paraglide/messages.js';
-  import { unknownImportPayeeGroups } from './payee-resolution';
+  import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
+  import { createPayeeNameBatcher, unknownImportPayeeGroups, type PayeeNameLookup } from './payee-resolution';
 
   let {
     rows,
@@ -21,32 +21,51 @@
     rows: ImportStagedRow[];
     resolutions: Map<number, ImportResolution>;
     csrfToken: string;
-    onresolve: (rowIDs: number[], payee: PayeeResponse) => void;
+    onresolve: (rowIDs: number[], payee: { id: number; name: string }) => void;
   } = $props();
 
   const queryClient = useQueryClient();
-  const payeesQuery = createQuery(() => ({ ...payeesQueryOptions(), retry: false }));
-  const candidateGroups = $derived(unknownImportPayeeGroups(rows, resolutions, []));
-  const payees = $derived(payeesQuery.data?.payees ?? []);
-  const groups = $derived(unknownImportPayeeGroups(rows, resolutions, payees));
-  const showPanel = $derived(
-    payeesQuery.isPending || payeesQuery.isError ? candidateGroups.length > 0 : groups.length > 0
+  // Each name is checked against every active payee on the server, in
+  // batches (https://github.com/Rekenraam/rekenraam/issues/64). One query per
+  // name keeps an answered name answered while other groups are resolved.
+  const batcher = createPayeeNameBatcher((names) => suggestPayeesBatch(names));
+  const candidateKeys = $derived(unknownImportPayeeGroups(rows, resolutions).map((group) => group.key));
+  const lookups = createQueries(() => ({
+    queries: candidateKeys.map((key) => ({
+      queryKey: [...payeesQueryKey, 'import-name', key] as const,
+      queryFn: () => batcher.load(key),
+      retry: false,
+      staleTime: 30_000
+    }))
+  }));
+  const lookupByKey = $derived.by(() => {
+    const byKey = new Map<string, PayeeNameLookup>();
+    candidateKeys.forEach((key, index) => {
+      const lookup = lookups[index];
+      if (lookup?.isSuccess) byKey.set(key, { status: 'ready', matches: lookup.data });
+      else if (lookup?.isError && lookup.fetchStatus === 'idle') byKey.set(key, { status: 'failed' });
+    });
+    return byKey;
+  });
+  const groups = $derived(
+    unknownImportPayeeGroups(rows, resolutions, (key) => lookupByKey.get(key) ?? { status: 'pending' })
   );
+  const readyGroups = $derived(groups.filter((group) => group.status === 'ready'));
+  const checking = $derived(groups.some((group) => group.status === 'pending'));
+  const failed = $derived(groups.some((group) => group.status === 'failed'));
 
-  let selectedPayeeIDs = $state<Record<string, string>>({});
   let creatingKey = $state<string | null>(null);
   let mutationError = $state<unknown>(undefined);
 
-  function resolveWith(groupKey: string, rowIDs: number[], payee: PayeeResponse) {
+  function resolveWith(rowIDs: number[], payee: { id: number; name: string }) {
     mutationError = undefined;
     onresolve(rowIDs, payee);
-    selectedPayeeIDs = { ...selectedPayeeIDs, [groupKey]: '' };
   }
 
-  function resolveSelected(groupKey: string, rowIDs: number[]) {
-    const selectedID = Number(selectedPayeeIDs[groupKey]);
-    const payee = payees.find((candidate) => candidate.id === selectedID);
-    if (payee) resolveWith(groupKey, rowIDs, payee);
+  function retryFailed() {
+    candidateKeys.forEach((key, index) => {
+      if (lookupByKey.get(key)?.status === 'failed') void lookups[index]?.refetch();
+    });
   }
 
   async function createAndResolve(groupKey: string, name: string, rowIDs: number[]) {
@@ -55,7 +74,7 @@
     mutationError = undefined;
     try {
       const created = await createPayee({ name }, csrfToken);
-      resolveWith(groupKey, rowIDs, created);
+      resolveWith(rowIDs, created);
       await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
     } catch (error) {
       mutationError = error;
@@ -65,28 +84,30 @@
   }
 </script>
 
-{#if showPanel}
+{#if groups.length > 0}
   <Panel>
     <h2 class="text-sm font-semibold text-foreground">{m.import_payees_title()}</h2>
     <p class="mt-2 max-w-3xl text-sm leading-6 text-muted">{m.import_payees_copy()}</p>
 
-    {#if payeesQuery.isPending}
+    {#if checking}
       <p class="mt-4 text-sm text-muted" aria-live="polite">{m.import_payees_loading()}</p>
-    {:else if payeesQuery.isError}
+    {/if}
+    {#if failed}
       <div class="mt-4 rounded-(--radius-control) border border-danger/25 bg-danger-soft p-4" role="alert">
         <p class="text-sm font-semibold text-foreground">{m.import_payees_error_title()}</p>
         <p class="mt-1 text-sm text-danger">{m.import_payees_error_copy()}</p>
         <button
           type="button"
           class="mt-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover"
-          onclick={() => payeesQuery.refetch()}
+          onclick={retryFailed}
         >
           {m.import_payees_retry()}
         </button>
       </div>
-    {:else if groups.length > 0}
+    {/if}
+    {#if readyGroups.length > 0}
       <div class="mt-4 space-y-3">
-        {#each groups as group, index (group.key)}
+        {#each readyGroups as group, index (group.key)}
           <section class="rounded-(--radius-control) border border-border bg-surface-strong p-4" aria-labelledby={`import-payee-${index}`}>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h3 id={`import-payee-${index}`} class="font-semibold text-foreground">{group.name}</h3>
@@ -101,7 +122,7 @@
                     <button
                       type="button"
                       class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-control-hover"
-                      onclick={() => resolveWith(group.key, group.rowIDs, suggestion)}
+                      onclick={() => resolveWith(group.rowIDs, suggestion)}
                     >
                       {suggestion.name}
                     </button>
@@ -110,39 +131,17 @@
               </div>
             {/if}
 
-            <div class="mt-3 flex flex-wrap items-end gap-2">
+            <div class="mt-3 flex flex-wrap items-start gap-2">
               <div class="min-w-56 flex-1">
-                <label class="text-xs font-medium text-muted" for={`import-payee-select-${index}`}>
-                  {m.import_payees_existing_label()}
-                </label>
-                <select
-                  id={`import-payee-select-${index}`}
-                  class="mt-1 w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-foreground"
-                  value={selectedPayeeIDs[group.key] ?? ''}
-                  onchange={(event) => {
-                    selectedPayeeIDs = {
-                      ...selectedPayeeIDs,
-                      [group.key]: (event.currentTarget as HTMLSelectElement).value
-                    };
-                  }}
-                >
-                  <option value="">{m.import_payees_existing_placeholder()}</option>
-                  {#each payees as payee (payee.id)}
-                    <option value={payee.id}>{payee.name}</option>
-                  {/each}
-                </select>
+                <PayeeSearchField
+                  id={`import-payee-search-${index}`}
+                  label={m.import_payees_existing_label()}
+                  onselect={(payee) => resolveWith(group.rowIDs, payee)}
+                />
               </div>
               <button
                 type="button"
-                class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={!selectedPayeeIDs[group.key]}
-                onclick={() => resolveSelected(group.key, group.rowIDs)}
-              >
-                {m.import_payees_link()}
-              </button>
-              <button
-                type="button"
-                class="rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={creatingKey !== null || !csrfToken}
                 onclick={() => createAndResolve(group.key, group.name, group.rowIDs)}
               >

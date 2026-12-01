@@ -4,7 +4,7 @@
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
-  import { payeesQueryOptions } from '#lib/api/payees.ts';
+  import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
   import { tagsQueryOptions } from '#lib/api/tags.ts';
   import {
     createImportRule,
@@ -20,10 +20,8 @@
   const queryClient = useQueryClient();
   const rulesQuery = createQuery(() => importRulesQueryOptions());
   const categoriesQuery = createQuery(() => categoriesQueryOptions());
-  const payeesQuery = createQuery(() => payeesQueryOptions());
   const tagsQuery = createQuery(() => tagsQueryOptions());
   const categories = $derived(categoriesQuery.data?.categories ?? []);
-  const payees = $derived(payeesQuery.data?.payees ?? []);
   const tags = $derived(tagsQuery.data?.tags ?? []);
 
   let showForm = $state(false);
@@ -35,6 +33,10 @@
   let containsText = $state('');
   let categoryID = $state('');
   let payeeID = $state('');
+  // The chosen payee's name; the rule's own payee_name when editing, since
+  // the payee may be past any list the page could load
+  // (https://github.com/Rekenraam/rekenraam/issues/64).
+  let payeeName = $state('');
   let tagIDs = $state<number[]>([]);
   let saving = $state(false);
   let deletingID = $state<number | null>(null);
@@ -42,7 +44,7 @@
   let mutationError = $state<unknown>(undefined);
   let savedMessage = $state('');
 
-  const targetsReady = $derived(!categoriesQuery.isLoading && !payeesQuery.isLoading && !tagsQuery.isLoading);
+  const targetsReady = $derived(!categoriesQuery.isLoading && !tagsQuery.isLoading);
   const valid = $derived(!!name.trim() && !!containsText.trim() && (!!categoryID || !!payeeID || tagIDs.length > 0));
 
   function resetForm() {
@@ -55,6 +57,7 @@
     containsText = '';
     categoryID = '';
     payeeID = '';
+    payeeName = '';
     tagIDs = [];
     mutationError = undefined;
   }
@@ -75,6 +78,7 @@
     containsText = rule.contains_text;
     categoryID = rule.category_id ? String(rule.category_id) : '';
     payeeID = rule.payee_id ? String(rule.payee_id) : '';
+    payeeName = rule.payee_name ?? '';
     tagIDs = [...rule.tag_ids];
     mutationError = undefined;
     savedMessage = '';
@@ -129,9 +133,8 @@
   function actionSummary(rule: ImportRule): string {
     const actions: string[] = [];
     const category = categories.find((item) => item.id === rule.category_id);
-    const payee = payees.find((item) => item.id === rule.payee_id);
     if (category) actions.push(m.import_rules_action_category({ name: category.name ?? '' }));
-    if (payee) actions.push(m.import_rules_action_payee({ name: payee.name }));
+    if (rule.payee_name) actions.push(m.import_rules_action_payee({ name: rule.payee_name }));
     if (rule.tag_ids.length) actions.push(m.import_rules_action_tags({ names: rule.tag_ids.map((id) => tags.find((tag) => tag.id === id)?.name ?? String(id)).join(', ') }));
     return actions.join(' · ');
   }
@@ -188,7 +191,17 @@
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_field()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={matchField}><option value="payee">{m.import_rules_field_payee()}</option><option value="description">{m.import_rules_field_description()}</option></select></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_contains()}<input class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={containsText} /></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_category()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={categoryID}><option value="">{m.import_rules_no_action()}</option>{#each categories as category}<option value={String(category.id)}>{category.name}</option>{/each}</select></label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_payee()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={payeeID}><option value="">{m.import_rules_no_action()}</option>{#each payees as payee}<option value={String(payee.id)}>{payee.name}</option>{/each}</select></label>
+        {#if payeeID}
+          <div class="flex flex-col gap-1.5 text-xs font-medium text-muted">
+            <span id="import-rule-payee-label">{m.import_rules_payee()}</span>
+            <div class="flex min-h-10 items-center gap-2" aria-labelledby="import-rule-payee-label" role="group">
+              <span class="min-w-0 text-sm text-foreground wrap-anywhere">{payeeName || `#${payeeID}`}</span>
+              <button type="button" class="shrink-0 text-sm text-accent underline" onclick={() => { payeeID = ''; payeeName = ''; }}>{m.import_rules_payee_clear()}</button>
+            </div>
+          </div>
+        {:else}
+          <PayeeSearchField id="import-rule-payee" label={m.import_rules_payee()} onselect={(payee) => { payeeID = String(payee.id); payeeName = payee.name; }} />
+        {/if}
       </div>
       <fieldset>
         <legend class="text-xs font-medium text-muted">{m.import_rules_tags()}</legend>

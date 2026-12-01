@@ -15,6 +15,14 @@ Ranked search also needs the full candidate set before applying its response
 limit. Transaction entry once searched only the first 2,000 active payees
 (#627). `TestPayeeSuggestionsSearchPastTheLegacyListLimit` and
 `transaction-payee-lookup.spec.ts` exercise the late exact and near matches.
+Import review and the import-rule editor kept reading the capped
+`GET /api/v1/payees` after that fix, so Vendor 2000 showed as unknown
+([#64](https://github.com/Rekenraam/rekenraam/issues/64)); grep every caller of
+a capped list, not only the one a ticket names. They now use
+`POST /api/v1/payees/suggestions/batch` and the ranked lookup
+(`TestPayeeSuggestionBatchSearchesPastTheLegacyListLimit`,
+`import-payee-lookup.spec.ts`). Reports still read the capped list
+([#65](https://github.com/Rekenraam/rekenraam/issues/65)).
 
 ## 2. PATCH omission overwrites
 
