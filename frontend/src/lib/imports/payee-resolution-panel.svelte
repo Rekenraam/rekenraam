@@ -162,8 +162,8 @@
               <span class="text-xs text-muted">{m.import_payees_row_count({ count: group.rowIDs.length })}</span>
             </div>
 
-            {#if group.nameTooLong}
-              <p class="mt-2 text-sm text-muted">{m.import_payees_name_too_long()}</p>
+            {#if group.needsPayeeID}
+              <p class="mt-2 text-sm text-muted">{m.import_payees_needs_payee()}</p>
             {/if}
             {#if group.suggestions.length > 0}
               <div class="mt-3">
@@ -172,7 +172,8 @@
                   {#each group.suggestions as suggestion (suggestion.id)}
                     <button
                       type="button"
-                      class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-control-hover"
+                      class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={group.status !== 'ready'}
                       onclick={() => resolveWith(group.rowIDs, suggestion, index)}
                     >
                       {suggestion.name}
@@ -190,10 +191,10 @@
                   onselect={(payee) => resolveWith(group.rowIDs, payee, index)}
                 />
               </div>
-              {#if !group.nameTooLong}
+              {#if group.creatable}
                 <button
                   type="button"
-                  class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={creatingKey !== null || !csrfToken || group.status !== 'ready'}
                   onclick={() => createAndResolve(group.key, group.name, group.rowIDs, index)}
                 >

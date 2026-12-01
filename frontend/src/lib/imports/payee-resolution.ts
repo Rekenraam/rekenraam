@@ -31,17 +31,43 @@ export interface UnknownImportPayeeGroup {
    */
   answered: boolean;
   /**
-   * Some row's spelling is longer than a stored payee name may be, so commit
-   * would refuse it as text: the owner must link a payee, even an exact one
-   * (PR 112 review), and cannot create one under that spelling.
+   * Some row's spelling would fail commit's check on a name kept as text, so
+   * the owner must choose a payee for it, even an exact one (PR 112 review).
    */
-  nameTooLong: boolean;
+  needsPayeeID: boolean;
+  /** Whether a payee can be created under the group's name. */
+  creatable: boolean;
   suggestions: PayeeSuggestion[];
 }
 
-/** The server's payee name limit, which commit applies to a name kept as text. */
+/** The server's payee name limit, for a name kept as text and for a payee. */
 const PAYEE_NAME_MAX_BYTES = 200;
+/** Go's unicode.IsControl: the C0 and C1 control characters. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/u;
 const encoder = new TextEncoder();
+
+function fitsPayeeText(value: string): boolean {
+  return encoder.encode(value).length <= PAYEE_NAME_MAX_BYTES && !CONTROL_CHARACTER.test(value);
+}
+
+/**
+ * Whether commit would keep this trimmed spelling as the transaction's payee
+ * text: the server's cleanOptionalText checks the spelling as written, so a
+ * long run of spaces or a tab inside it is refused (PR 112 review).
+ */
+export function keepsAsPayeeText(name: string): boolean {
+  return fitsPayeeText(name);
+}
+
+/**
+ * Whether the payee API would create a payee under this name. Unlike the
+ * text check, it collapses whitespace first (cleanPayeeName), so a name with
+ * internal padding or a tab can still become a payee.
+ */
+export function canCreatePayeeNamed(name: string): boolean {
+  const collapsed = collapsePayeeName(name);
+  return collapsed !== '' && fitsPayeeText(collapsed);
+}
 
 const PENDING: PayeeNameLookup = { status: 'pending' };
 
@@ -57,8 +83,8 @@ const PENDING: PayeeNameLookup = { status: 'pending' };
  * Until that check has answered, a group stays `pending` or `failed`: it may
  * still be an existing payee, so the review must not offer to create it. Only
  * a current answer naming an exact payee drops a group: commit links an exact
- * name on its own, unless the spelling is too long to pass commit's text
- * check, which the owner then resolves by linking. The default lookup answers
+ * name on its own, unless a row's spelling fails commit's text check, which
+ * the owner then resolves by choosing the payee. The default lookup answers
  * nothing, which lists every name that needs a check.
  */
 export function unknownImportPayeeGroups(
@@ -66,7 +92,7 @@ export function unknownImportPayeeGroups(
   resolutions: Map<number, ImportResolution>,
   lookup: (key: string) => PayeeNameLookup = () => PENDING
 ): UnknownImportPayeeGroup[] {
-  const groups = new Map<string, { name: string; rowIDs: number[]; nameTooLong: boolean }>();
+  const groups = new Map<string, { name: string; rowIDs: number[]; needsPayeeID: boolean }>();
 
   for (const row of rows) {
     const resolution = resolutions.get(row.id) ?? {};
@@ -83,13 +109,13 @@ export function unknownImportPayeeGroups(
     const key = normalizePayeeName(name);
     if (key === '') continue;
 
-    const nameTooLong = encoder.encode(name).length > PAYEE_NAME_MAX_BYTES;
+    const needsPayeeID = !keepsAsPayeeText(name);
     const group = groups.get(key);
     if (group) {
       group.rowIDs.push(row.id);
-      group.nameTooLong ||= nameTooLong;
+      group.needsPayeeID ||= needsPayeeID;
     } else {
-      groups.set(key, { name, rowIDs: [row.id], nameTooLong });
+      groups.set(key, { name, rowIDs: [row.id], needsPayeeID });
     }
   }
 
@@ -97,12 +123,13 @@ export function unknownImportPayeeGroups(
   for (const [key, group] of groups) {
     const found = lookup(key);
     const exact = found.matches?.some((match) => match.exact) ?? false;
-    if (exact && found.status === 'ready' && !group.nameTooLong) continue;
-    const answered = found.matches !== undefined && (!exact || group.nameTooLong);
+    if (exact && found.status === 'ready' && !group.needsPayeeID) continue;
+    const answered = found.matches !== undefined && (!exact || group.needsPayeeID);
     result.push({
       key,
       ...group,
       lookupName: collapsePayeeName(group.name),
+      creatable: canCreatePayeeNamed(group.name),
       status: found.status,
       answered,
       suggestions: answered ? (found.matches ?? []) : []

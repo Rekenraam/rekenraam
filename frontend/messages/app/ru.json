@@ -260,7 +260,7 @@
   "import_payees_create": "Создать «{name}»",
   "import_payees_creating": "Создание…",
   "import_payees_all_resolved": "Все имена получателей в этом импорте сопоставлены.",
-  "import_payees_name_too_long": "Это написание длиннее допустимого имени получателя, поэтому его нельзя сохранить как текст. Сопоставьте его с существующим получателем.",
+  "import_payees_needs_payee": "Это написание нельзя сохранить как есть: оно слишком длинное или содержит управляющие символы. Выберите для него получателя.",
   "import_commit_button": "Провести в книгу",
   "import_commit_pending": "Проводим…",
   "import_commit_reconciliation_override": "Обойти защиту сверки",

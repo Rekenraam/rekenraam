@@ -1,0 +1,62 @@
+[
+  {
+    "name": "plain name",
+    "input": "Market Hall",
+    "keeps_as_text": true,
+    "creatable": true
+  },
+  {
+    "name": "200 bytes",
+    "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "keeps_as_text": true,
+    "creatable": true
+  },
+  {
+    "name": "201 bytes",
+    "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "keeps_as_text": false,
+    "creatable": false
+  },
+  {
+    "name": "internal padding over 200 bytes",
+    "input": "New padded                                                                                                                                                                                                             shop",
+    "keeps_as_text": false,
+    "creatable": true
+  },
+  {
+    "name": "internal tab",
+    "input": "Zebra\tMarket",
+    "keeps_as_text": false,
+    "creatable": true
+  },
+  {
+    "name": "internal next line U+0085",
+    "input": "Zebra\u0085Market",
+    "keeps_as_text": false,
+    "creatable": true
+  },
+  {
+    "name": "internal C0 control",
+    "input": "Zebra\u0001Market",
+    "keeps_as_text": false,
+    "creatable": false
+  },
+  {
+    "name": "internal C1 control U+0090",
+    "input": "Zebra\u0090Market",
+    "keeps_as_text": false,
+    "creatable": false
+  },
+  {
+    "name": "270-byte Kelvin signs",
+    "input": "\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a\u212a",
+    "keeps_as_text": false,
+    "creatable": false
+  },
+  {
+    "name": "byte-order mark is not a control",
+    "input": "Kiosk\ufeff",
+    "keeps_as_text": true,
+    "creatable": true
+  }
+]
