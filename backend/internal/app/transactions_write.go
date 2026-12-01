@@ -602,9 +602,15 @@ func planSetDeleted(current Transaction, deleted bool) ([]db.PeriodScopedCheckpo
 	if deleted && current.Status == "draft" {
 		return nil, false, ErrTransactionDraftNotSoftDeletable
 	}
-	// Both directions of this flag are guarded: soft-deleting removes postings
-	// from a reconciled period, and restoring puts them back — either changes
-	// what a completed reconciliation reflects, symmetric with unvoid's guard.
+	// Only a posted entry is in the ledger. Both directions of the flag are
+	// guarded for it: soft-deleting removes postings from a reconciled
+	// period, and restoring puts them back, symmetric with unvoid's guard. A
+	// voided entry is out of the ledger either way, so deleting or restoring
+	// it only changes what the Deleted view shows and touches no checkpoint
+	// (Rekenraam/rekenraam#78; docs/conventions.md).
+	if current.Status != "posted" {
+		return nil, true, nil
+	}
 	return periodScopedCandidatesFromTransaction(current), true, nil
 }
 
