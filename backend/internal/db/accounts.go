@@ -345,7 +345,7 @@ type PostingAccountSummary struct {
 	AccountKind  string
 	BaseKind     string // account_kinds.base_kind — the kind's family
 	// Status is the current version's lifecycle status (active, closed,
-	// archived): an editor shows a held account or category by it (#83).
+	// archived): an editor shows a held account or category by it (https://github.com/Rekenraam/rekenraam/issues/83).
 	Status       string
 	BuiltinKey   sql.NullString // json_extract(metadata_json, '$.category.builtin_key')
 	StarterKey   sql.NullString // starter label parts: see accountStarterLabelColumnsSQL

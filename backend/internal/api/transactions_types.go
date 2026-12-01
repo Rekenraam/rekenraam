@@ -350,10 +350,14 @@ func toRegisterCorrectionChainResponse(chain *app.RegisterCorrectionChain) *regi
 }
 
 type transactionRequest struct {
-	Status                 string                `json:"status"`
-	TransactionKind        string                `json:"transaction_kind"`
-	TransactionDate        string                `json:"transaction_date"`
-	PayeeID                *int64                `json:"payee_id"`
+	Status          string `json:"status"`
+	TransactionKind string `json:"transaction_kind"`
+	TransactionDate string `json:"transaction_date"`
+	// PayeeID keeps omission and explicit null apart
+	// (https://github.com/Rekenraam/rekenraam/issues/66): on an edit
+	// and its preview, null unlinks the payee (toTransactionEditInput); on
+	// create and correct it means no id, as omission does.
+	PayeeID                nullableField[int64]  `json:"payee_id,omitzero"`
 	PayeeName              string                `json:"payee_name"`
 	Description            string                `json:"description"`
 	ExternalRefHint        string                `json:"external_ref_hint"`
@@ -455,7 +459,7 @@ func toTransactionInput(request transactionRequest) app.TransactionInput {
 		Status:          request.Status,
 		TransactionKind: request.TransactionKind,
 		TransactionDate: request.TransactionDate,
-		PayeeID:         request.PayeeID,
+		PayeeID:         request.PayeeID.Value,
 		PayeeName:       request.PayeeName,
 		Description:     request.Description,
 		ExternalRefHint: request.ExternalRefHint,
@@ -465,6 +469,16 @@ func toTransactionInput(request transactionRequest) app.TransactionInput {
 		TagIDs:          request.TagIDs,
 		JournalEntries:  entries,
 	}
+}
+
+// toTransactionEditInput is toTransactionInput for an edit or its preview,
+// where an explicit `payee_id: null` unlinks the payee and keeps any supplied
+// name as free text (https://github.com/Rekenraam/rekenraam/issues/66).
+// Create and correct have nothing to unlink.
+func toTransactionEditInput(request transactionRequest) app.TransactionInput {
+	input := toTransactionInput(request)
+	input.UnlinkPayee = request.PayeeID.Set && request.PayeeID.Value == nil
+	return input
 }
 
 func toTransactionResponse(transaction app.Transaction) transactionResponse {

@@ -85,7 +85,7 @@ func updateTransaction(logger *slog.Logger, authService *app.AuthService, transa
 			OriginType:                          "browser_api",
 			Operation:                           "transaction.update",
 			TransactionID:                       transactionID,
-			Spec:                                toTransactionInput(request),
+			Spec:                                toTransactionEditInput(request),
 			ChangeReason:                        request.ChangeReason,
 			ReconciliationOverride:              request.ReconciliationOverride,
 			ReconciliationOverrideCheckpointIDs: reviewed,

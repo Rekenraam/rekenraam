@@ -114,7 +114,7 @@ type Posting struct {
 	AccountClass        string // asset | liability | income | expense | equity
 	// AccountStatus is the account's current lifecycle status (active |
 	// closed | archived), so an editor can show an assignment the record
-	// already holds without a request per line (#83).
+	// already holds without a request per line (https://github.com/Rekenraam/rekenraam/issues/83).
 	AccountStatus   string
 	CommodityCode   string  // "USD", "EUR", "AAPL"
 	CommoditySymbol *string // "$", "€"; nil when no symbol is set
@@ -308,13 +308,22 @@ type TransactionInput struct {
 	TransactionDate         string
 	PayeeID                 *int64
 	PayeeName               string
-	Description             string
-	ExternalRefHint         string
-	NoteMarkdown            string
-	MetadataJSON            string
-	NeedsReview             bool
-	TagIDs                  []int64
-	JournalEntries          []JournalEntryInput
+	// UnlinkPayee is an edit's explicit `payee_id: null`
+	// (https://github.com/Rekenraam/rekenraam/issues/66): the
+	// transaction leaves its payee link and keeps PayeeName as free text,
+	// with no active-name matching. An edit or its preview sets it from the
+	// request; a restatement of a stored transaction whose payee is free
+	// text sets it too (transactionInputFromTransaction), so that text is
+	// never matched again. Without it, an edit that repeats the recorded
+	// name keeps the link.
+	UnlinkPayee     bool
+	Description     string
+	ExternalRefHint string
+	NoteMarkdown    string
+	MetadataJSON    string
+	NeedsReview     bool
+	TagIDs          []int64
+	JournalEntries  []JournalEntryInput
 	// storedJournal marks JournalEntries as a stored journal restated as it
 	// is (storedTransactionInput): its exchange legs and clearing
 	// bridges are already built, so the writer validates it without building
@@ -467,6 +476,12 @@ type cleanTransactionOptions struct {
 	// a fresh assignment must name an active tag (#650). A posting line's own
 	// stored tags come from ExistingPostings.
 	ExistingTagIDs map[int64]bool
+	// ExistingPayee is the payee link and recorded name the stored
+	// transaction already carries, read by the server
+	// (https://github.com/Rekenraam/rekenraam/issues/66). An edit that
+	// keeps it keeps both, even after the payee is renamed or archived; only
+	// a fresh link must name an active payee. Create and correct leave it nil.
+	ExistingPayee *existingPayee
 	// AllowSubledgerManagedPostings lifts the guard that keeps generic
 	// transaction writes out of accounts the investment subledger owns (T-96).
 	// Only InvestmentService sets it, through

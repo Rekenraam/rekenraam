@@ -102,6 +102,7 @@ func (s *TransactionService) ReconciliationImpactForUpdate(ctx context.Context, 
 		ExistingLineKeys: lineKeySet(current),
 		ExistingPostings: existingPostingStateSet(current),
 		ExistingTagIDs:   tagIDSet(current.TagIDs),
+		ExistingPayee:    existingPayeeOf(current),
 	})
 	if err != nil {
 		return ReconciliationImpact{}, err
@@ -142,7 +143,7 @@ func (s *TransactionService) ReconciliationImpactForPost(ctx context.Context, ow
 	_, err = s.cleanTransactionSpec(ctx, storedTransactionInput(toTransaction(current)), cleanTransactionOptions{
 		OwnerUserID:  ownerID,
 		ForcedStatus: "posted", ExistingLineKeys: lineKeySet(current), ExistingPostings: existingPostingStateSet(current),
-		ExistingTagIDs: tagIDSet(current.TagIDs),
+		ExistingTagIDs: tagIDSet(current.TagIDs), ExistingPayee: existingPayeeOf(current),
 	})
 	if err != nil {
 		return ReconciliationImpact{}, err

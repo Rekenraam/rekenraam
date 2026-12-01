@@ -43,6 +43,13 @@ func legacyDividendFallback(t *testing.T, amount string) (*investTestFixture, in
 
 func legacyDividendFallbackWithPayer(t *testing.T, amount string, existingPayer bool) (*investTestFixture, int64, int64, int64, int64) {
 	t.Helper()
+	return legacyDividendFallbackWith(t, amount, existingPayer, nil)
+}
+
+// legacyDividendFallbackWith lets a test adjust the original's spec, with the
+// fixture's database at hand, before it is committed.
+func legacyDividendFallbackWith(t *testing.T, amount string, existingPayer bool, adjust func(*investTestFixture, *TransactionInput)) (*investTestFixture, int64, int64, int64, int64) {
+	t.Helper()
 	f := newInvestTestFixture(t)
 	ctx := context.Background()
 	conn := f.createConnection(t, &f.cashAccountID)
@@ -70,6 +77,9 @@ func legacyDividendFallbackWithPayer(t *testing.T, amount string, existingPayer 
 	spec.MetadataJSON = `{"owner":"preserved"}`
 	spec.JournalEntries[0].Postings[0].Memo = "Owner cash memo"
 	spec.JournalEntries[0].Postings[0].TagIDs = []int64{tag.ID}
+	if adjust != nil {
+		adjust(f, &spec)
+	}
 	params, err := f.importService.transactionService.prepareCreateTransactionForWrite(ctx, CreateTransactionInput{OwnerUserID: f.ownerUserID, OriginType: "import", Operation: "transaction.create", ChangeReason: "legacy cash fallback fixture", Spec: spec})
 	require.NoError(t, err)
 	record, err := f.importRepo.CommitImportedTransaction(ctx, db.CommitImportedTransactionParams{Identity: db.CreateImportCommitIdentityParams{BookID: BookID, DedupeFingerprint: row.DedupeFingerprint, SourceKind: "trading212", AccountID: f.cashAccountID, CreatedAt: "2026-03-02T00:00:00Z"}, Row: db.CommitImportStagedRowParams{RowID: rowID, CommitStatus: "committed"}}, func(tx *sql.Tx) (int64, error) {

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "ASCII spacing and case",
+    "input": "  Market   Hall ",
+    "normalized": "market hall",
+    "trimmed": "Market   Hall"
+  },
+  {
+    "name": "tab and newline are spaces",
+    "input": "A\tB\nC",
+    "normalized": "a b c",
+    "trimmed": "A\tB\nC"
+  },
+  {
+    "name": "no-break and ideographic spaces",
+    "input": "\u3000Tokyo\u3000Store\u00a0Two",
+    "normalized": "tokyo store two",
+    "trimmed": "Tokyo\u3000Store\u00a0Two"
+  },
+  {
+    "name": "NEL is a space on the server",
+    "input": "Shop\u0085Two",
+    "normalized": "shop two",
+    "trimmed": "Shop\u0085Two"
+  },
+  {
+    "name": "a byte-order mark is text, not a space",
+    "input": "Kiosk\ufeffOne",
+    "normalized": "kiosk\ufeffone",
+    "trimmed": "Kiosk\ufeffOne"
+  },
+  {
+    "name": "a trailing byte-order mark is kept by trim",
+    "input": "\ufeffKiosk\ufeff\u0085 ",
+    "normalized": "\ufeffkiosk\ufeff",
+    "trimmed": "\ufeffKiosk\ufeff"
+  },
+  {
+    "name": "NEL is trimmed like a space",
+    "input": "\u0085Corner Shop\u2028",
+    "normalized": "corner shop",
+    "trimmed": "Corner Shop"
+  },
+  {
+    "name": "dotted capital I lowers to plain i",
+    "input": "\u0130stanbul Shop",
+    "normalized": "istanbul shop",
+    "trimmed": "\u0130stanbul Shop"
+  },
+  {
+    "name": "final sigma lowers to sigma, not final sigma",
+    "input": "\u039f\u0394\u039f\u03a3 \u03a3\u039f\u03a6\u0399\u0391\u03a3",
+    "normalized": "\u03bf\u03b4\u03bf\u03c3 \u03c3\u03bf\u03c6\u03b9\u03b1\u03c3",
+    "trimmed": "\u039f\u0394\u039f\u03a3 \u03a3\u039f\u03a6\u0399\u0391\u03a3"
+  },
+  {
+    "name": "ASCII I is never a dotless i",
+    "input": "INFO DESK",
+    "normalized": "info desk",
+    "trimmed": "INFO DESK"
+  },
+  {
+    "name": "capital sharp s",
+    "input": "STRASSE \u1e9e",
+    "normalized": "strasse \u00df",
+    "trimmed": "STRASSE \u1e9e"
+  },
+  {
+    "name": "Kelvin sign",
+    "input": "\u212aelvin",
+    "normalized": "kelvin",
+    "trimmed": "\u212aelvin"
+  },
+  {
+    "name": "titlecase digraph",
+    "input": "\u01c4emal",
+    "normalized": "\u01c6emal",
+    "trimmed": "\u01c4emal"
+  },
+  {
+    "name": "blank",
+    "input": "   ",
+    "normalized": "",
+    "trimmed": ""
+  },
+  {
+    "name": "empty",
+    "input": "",
+    "normalized": "",
+    "trimmed": ""
+  }
+]

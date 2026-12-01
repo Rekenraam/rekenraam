@@ -328,7 +328,7 @@ func TestCategoryDisableIgnoresPostingsAlreadyRefused(t *testing.T) {
 }
 
 // TestPostingsCarryTheirAccountsCurrentStatus pins account_status on every
-// posting read (#83). The transaction editor shows a category or account a
+// posting read (https://github.com/Rekenraam/rekenraam/issues/83). The transaction editor shows a category or account a
 // posting already holds, and its status, from the transaction itself: the
 // active catalogs leave a disabled category or archived account out, and a
 // lookup per line is not allowed.

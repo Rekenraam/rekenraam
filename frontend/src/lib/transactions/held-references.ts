@@ -2,7 +2,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { resolveAccountLabel, type PostingResponse } from './transaction-labels';
 
 /**
- * The accounts and categories a saved transaction already holds (#83). The
+ * The accounts and categories a saved transaction already holds (https://github.com/Rekenraam/rekenraam/issues/83). The
  * editor's pickers list only what a new posting may use: active categories
  * from a capped catalog and active accounts. A category disabled or an
  * account closed or archived after the entry was made is still the posting's

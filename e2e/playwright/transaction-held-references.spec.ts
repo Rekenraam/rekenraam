@@ -71,7 +71,7 @@ async function openEditor(page: Page, id: number, editLabel = 'Edit', actionsLab
   return edit;
 }
 
-// #83: a category disabled, or an account closed and archived, after an entry
+// https://github.com/Rekenraam/rekenraam/issues/83: a category disabled, or an account closed and archived, after an entry
 // was made is still what its postings hold. The editor names it, with its
 // status, where the entry holds it; an unrelated edit saves the same journal;
 // the owner can replace it with an active choice; and no new entry or other

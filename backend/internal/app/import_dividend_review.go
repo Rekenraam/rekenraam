@@ -446,6 +446,9 @@ func (s *ImportService) prepareImportDividendRepair(ctx context.Context, c impor
 	}
 	dividend.ChangeReason = reason
 	dividend.ReconciliationOverride = input.ReconciliationOverride
+	// The repair keeps the original's payee (below), so a staged payee is
+	// never a fresh link here, even one the original carries archived.
+	dividend.PayeeID, dividend.PayeeName = nil, ""
 	params, err := s.investmentService.prepareDividendWrite(ctx, dividend)
 	if err != nil {
 		return p, err
@@ -458,7 +461,7 @@ func (s *ImportService) prepareImportDividendRepair(ctx context.Context, c impor
 	spec := plan.Create.Spec
 	spec.NeedsReview = c.original.NeedsReview
 	spec.ExternalRefHint = original.ExternalRefHint
-	spec.PayeeID, spec.PayeeName = original.PayeeID, original.PayeeName
+	spec.PayeeID, spec.PayeeName, spec.UnlinkPayee = original.PayeeID, original.PayeeName, original.UnlinkPayee
 	spec.Description, spec.NoteMarkdown, spec.MetadataJSON = original.Description, original.NoteMarkdown, original.MetadataJSON
 	spec.TagIDs = original.TagIDs
 	used := map[string]bool{}
@@ -484,7 +487,7 @@ func (s *ImportService) prepareImportDividendRepair(ctx context.Context, c impor
 		}
 	}
 	deps := newAccountRuleDependencies()
-	cleaned, err := s.transactionService.cleanTransactionSpec(ctx, spec, cleanTransactionOptions{ForcedStatus: "posted", ExistingLineKeys: lineKeySet(*c.original), ExistingPostings: existingPostingStateSet(*c.original), ExistingTagIDs: tagIDSet(c.original.TagIDs), AccountRuleDependencies: deps})
+	cleaned, err := s.transactionService.cleanTransactionSpec(ctx, spec, cleanTransactionOptions{ForcedStatus: "posted", ExistingLineKeys: lineKeySet(*c.original), ExistingPostings: existingPostingStateSet(*c.original), ExistingTagIDs: tagIDSet(c.original.TagIDs), ExistingPayee: existingPayeeOf(*c.original), AccountRuleDependencies: deps})
 	if err != nil {
 		return p, err
 	}

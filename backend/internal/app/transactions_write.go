@@ -255,6 +255,7 @@ func (s *TransactionService) UpdateTransaction(ctx context.Context, input Update
 		ExistingLineKeys:        lineKeySet(current),
 		ExistingPostings:        existingPostingStateSet(current),
 		ExistingTagIDs:          tagIDSet(current.TagIDs),
+		ExistingPayee:           existingPayeeOf(current),
 		AccountRuleDependencies: dependencies,
 	})
 	if err != nil {

@@ -81,4 +81,13 @@ describe('unknownImportPayeeGroups', () => {
 
     expect(group.suggestions.map((suggestion) => suggestion.id)).toContain(1);
   });
+
+  // PR #111 review: trim() stripped U+FEFF, so "Kiosk\uFEFF" matched an
+  // existing "Kiosk" and was never asked about; the server treats them apart.
+  it('asks about a name the server tells apart by a trailing byte-order mark', () => {
+    const groups = unknownImportPayeeGroups([row(1, 'Kiosk\uFEFF')], new Map(), [payee(3, 'Kiosk')]);
+    expect(groups.map((group) => ({ name: group.name, rowIDs: group.rowIDs }))).toEqual([
+      { name: 'Kiosk\uFEFF', rowIDs: [1] }
+    ]);
+  });
 });

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math/big"
@@ -201,22 +202,7 @@ func (s *TransactionService) cleanTransactionSpec(ctx context.Context, input Tra
 		return db.TransactionSpec{}, err
 	}
 
-	payeeID := nullableInt64(input.PayeeID)
-	payeeName := strings.TrimSpace(input.PayeeName)
-	if input.PayeeID != nil {
-		payee, err := s.payeeRepository.PayeeByID(ctx, BookID, *input.PayeeID)
-		if err != nil {
-			if errors.Is(err, db.ErrNotFound) {
-				return db.TransactionSpec{}, ValidationError{Message: "payee is invalid"}
-			}
-			return db.TransactionSpec{}, fmt.Errorf("read payee: %w", err)
-		}
-		if payee.Status != "active" {
-			return db.TransactionSpec{}, ValidationError{Message: "payee is archived"}
-		}
-		payeeName = payee.Name
-	}
-	cleanedPayeeName, err := cleanOptionalText(payeeName, "payee name", payeeNameMaxBytes)
+	payeeID, cleanedPayeeName, err := s.cleanPayeeAssignment(ctx, input, options.ExistingPayee)
 	if err != nil {
 		return db.TransactionSpec{}, err
 	}
@@ -226,8 +212,10 @@ func (s *TransactionService) cleanTransactionSpec(ctx context.Context, input Tra
 	// this resolves what the caller clearly meant, it does not create anything.
 	// Creating a record from an unrecognized name stays a deliberate, confirmed
 	// act in the UI; leaving it unlinked here is what lets an import defer the
-	// question to review instead of inventing payees in bulk.
-	if !payeeID.Valid && cleanedPayeeName != "" {
+	// question to review instead of inventing payees in bulk. An edit's
+	// explicit unlink keeps the name as text instead:
+	// https://github.com/Rekenraam/rekenraam/issues/66.
+	if !payeeID.Valid && !input.UnlinkPayee && cleanedPayeeName != "" {
 		resolvedID, resolvedName, err := s.payeeRepository.PayeeByNormalizedName(ctx, BookID, normalizePayeeNameForMatch(cleanedPayeeName))
 		switch {
 		case err == nil:
@@ -721,6 +709,57 @@ func lineKeySet(record db.TransactionRecord) map[string]bool {
 	return keys
 }
 
+// existingPayee is the payee link and recorded name a stored transaction
+// already carries: https://github.com/Rekenraam/rekenraam/issues/66.
+type existingPayee struct {
+	ID   int64
+	Name string
+}
+
+// existingPayeeOf reads the stored link, or nil when the transaction has
+// none: a free-text name is not an assignment to keep.
+func existingPayeeOf(record db.TransactionRecord) *existingPayee {
+	if !record.PayeeID.Valid {
+		return nil
+	}
+	return &existingPayee{ID: record.PayeeID.Int64, Name: record.PayeeName.String}
+}
+
+// cleanPayeeAssignment resolves the payee fields of a write against the
+// transaction's stored assignment (https://github.com/Rekenraam/rekenraam/issues/66).
+// Archiving or renaming a payee stops new use: an edit that keeps the
+// assignment keeps its id and the exact recorded name, whether it restates the
+// id or repeats the recorded name (compared as active-name matching compares),
+// so the kept link is never replaced by an active namesake. Only a fresh link
+// must name an active payee, and it records that payee's current name.
+func (s *TransactionService) cleanPayeeAssignment(ctx context.Context, input TransactionInput, existing *existingPayee) (sql.NullInt64, string, error) {
+	name := strings.TrimSpace(input.PayeeName)
+	switch {
+	case input.PayeeID != nil && existing != nil && *input.PayeeID == existing.ID:
+		return nullableInt64(&existing.ID), existing.Name, nil
+	case input.PayeeID != nil:
+		payee, err := s.payeeRepository.PayeeByID(ctx, BookID, *input.PayeeID)
+		if err != nil {
+			if errors.Is(err, db.ErrNotFound) {
+				return sql.NullInt64{}, "", ValidationError{Message: "payee is invalid"}
+			}
+			return sql.NullInt64{}, "", fmt.Errorf("read payee: %w", err)
+		}
+		if payee.Status != "active" {
+			return sql.NullInt64{}, "", ValidationError{Message: "payee is archived"}
+		}
+		name = payee.Name
+	case !input.UnlinkPayee && existing != nil && name != "" &&
+		normalizePayeeNameForMatch(name) == normalizePayeeNameForMatch(existing.Name):
+		return nullableInt64(&existing.ID), existing.Name, nil
+	}
+	cleaned, err := cleanOptionalText(name, "payee name", payeeNameMaxBytes)
+	if err != nil {
+		return sql.NullInt64{}, "", err
+	}
+	return nullableInt64(input.PayeeID), cleaned, nil
+}
+
 func tagIDSet(tagIDs []int64) map[int64]bool {
 	set := make(map[int64]bool, len(tagIDs))
 	for _, tagID := range tagIDs {
@@ -777,6 +816,9 @@ func transactionInputFromTransaction(transaction Transaction) TransactionInput {
 		TransactionDate: transaction.TransactionDate,
 		PayeeID:         transaction.PayeeID,
 		PayeeName:       transaction.PayeeName,
+		// Stored free text is restated as text: a promotion, a move or a
+		// repair never links it to an active namesake (PR #111 review).
+		UnlinkPayee:     transaction.PayeeID == nil,
 		Description:     transaction.Description,
 		ExternalRefHint: transaction.ExternalRefHint,
 		NoteMarkdown:    transaction.NoteMarkdown,

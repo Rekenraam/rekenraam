@@ -32020,7 +32020,7 @@ export interface components {
             account_currency_code?: string | null;
             /** @description Account class (asset | liability | income | expense | equity). Always present. */
             account_class: components["schemas"]["AccountClass"];
-            /** @description The account's current lifecycle status (a category is active or archived). Lets an editor show an account or category the posting already holds, and its status, without a request per line (#83). */
+            /** @description The account's current lifecycle status (a category is active or archived). Lets an editor show an account or category the posting already holds, and its status, without a request per line ([#83](https://github.com/Rekenraam/rekenraam/issues/83)). */
             account_status: components["schemas"]["AccountStatus"];
             /** Format: int64 */
             commodity_id: number;
@@ -32382,8 +32382,12 @@ export interface components {
              * @description User-facing register display date. When omitted, uses the first journal entry's date, or today in the authenticated owner's saved time zone if that date is also omitted.
              */
             transaction_date?: string;
-            /** Format: int64 */
-            payee_id?: number;
+            /**
+             * Format: int64
+             * @description The linked payee. A fresh link must name an active payee and records its current name. On PATCH and its reconciliation-impact preview ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), omission and null differ. Restating the transaction's own linked id keeps the id and the recorded payee_name exactly, even after the payee was renamed or archived. Explicit null unlinks: any payee_name is kept as free text and is never matched to an active payee, and with no payee_name both are cleared. With neither field the payee is cleared, as the whole spec is replaced. Create and correct treat null as omission.
+             */
+            payee_id?: number | null;
+            /** @description Used when payee_id is omitted (or null on PATCH, see payee_id). A name matching an active payee's (trimmed, whitespace-collapsed, case-insensitive) links that payee and records its spelling. On PATCH and its preview, a name matching the transaction's own recorded payee name the same way keeps the existing link and the exact recorded spelling first, even when the payee is archived or another active payee has that name. Compatibility ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): a PATCH client that unlinked by repeating the saved name must now send payee_id null. */
             payee_name?: string;
             description?: string;
             external_ref_hint?: string;

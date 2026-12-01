@@ -65,7 +65,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
-  import { payeeLookupRequest, resolvePayeeSave, type PayeeInteraction } from './payee-matching.ts';
+  import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, trimPayeeName, type PayeeInteraction } from './payee-matching.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import {
     createTransaction,
@@ -181,7 +181,7 @@
   /** Shown once the form has been reloaded with a newer version. */
   let reloadedNotice = $state(false);
   // The accounts and categories the saved postings hold, with their current
-  // status, from the transaction itself (#83): the pickers list only active
+  // status, from the transaction itself (https://github.com/Rekenraam/rekenraam/issues/83): the pickers list only active
   // choices, so a disabled category or a closed or archived account is named
   // from here wherever a line still holds it.
   const held = $derived(heldAccounts(transaction?.journal_entries));
@@ -224,6 +224,13 @@
 
   let payeeSearch = $state('');
   let payeeID = $state<number | undefined>(undefined);
+  /**
+   * The owner unlinked the saved payee on purpose: the edit sends
+   * `payee_id: null` and the name stays as text. Without it, an edit that
+   * keeps the saved name keeps the link, archived payee included
+   * (https://github.com/Rekenraam/rekenraam/issues/66).
+   */
+  let payeeUnlinked = $state(false);
   let payeeInteraction = $state<PayeeInteraction>('untouched');
   let payeeDropdownOpen = $state(false);
   /** The name the editor opened with, so an untouched payee never blocks a save. */
@@ -257,11 +264,23 @@
 
   function choosePayee(payee: Pick<PayeeSuggestion, 'id' | 'name'>) {
     payeeID = payee.id;
+    payeeUnlinked = false;
     payeeSearch = payee.name;
     payeeInteraction = 'untouched';
     payeeDropdownOpen = false;
     payeeActive = -1;
     payeeConfirmationName = null;
+  }
+
+  /** Keeps the name in the field as text and drops the payee link. */
+  function unlinkPayee() {
+    payeeID = undefined;
+    payeeUnlinked = true;
+    payeeInteraction = 'untouched';
+    payeeConfirmationName = null;
+    payeeDropdownOpen = false;
+    payeeActive = -1;
+    document.getElementById(payeeInputID)?.focus();
   }
 
   function payeeKeydown(event: KeyboardEvent) {
@@ -293,7 +312,7 @@
     else { categoryDropdownOpen = false; categoryActive = -1; }
   }
 
-  const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction));
+  const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction, mode === 'edit' && payeeUnlinked));
   const payeeLookupTerm = $derived(payeeLookup.term);
   const payeeNameTooLong = $derived(new TextEncoder().encode(payeeLookupTerm).length > 200);
   let debouncedPayeeLookup = $state('');
@@ -437,7 +456,7 @@
   // ── Derived ───────────────────────────────────────────────────────
   // Choices are what a new posting may use. An account or category the
   // transaction read reports closed or archived is left out even while a
-  // cached catalog still lists it active (#83).
+  // cached catalog still lists it active (https://github.com/Rekenraam/rekenraam/issues/83).
   const assetLiabilityAccounts = $derived(
     (accountsQuery.data?.accounts ?? []).filter(
       (a: AccountResponse) => isOrdinaryEntryAccount(a) && !inactiveHeld(held, a.id)
@@ -465,7 +484,7 @@
   // the form initialisation touches typed input. A category the posting
   // already holds is named from the transaction, with its status, whether or
   // not the active catalog lists it; a status the transaction reports
-  // inactive wins over a cached catalog (#83).
+  // inactive wins over a cached catalog (https://github.com/Rekenraam/rekenraam/issues/83).
   const categoryText = $derived.by(() => {
     if (categoryID === undefined) return '';
     const inactive = inactiveHeld(held, categoryID);
@@ -537,7 +556,7 @@
   );
   // The default for a new transfer fee comes from the same choices as every
   // other new posting, so a cached catalog cannot supply a Bank fees category
-  // the transaction read reports retired (#83). A fee the transfer already
+  // the transaction read reports retired (https://github.com/Rekenraam/rekenraam/issues/83). A fee the transfer already
   // records keeps its own category (feeAccountID).
   const bankFeesCategoryID = $derived(
     incomeExpenseCategories.find((c: CategoryResponse) => c.builtin_key === transferFeeCategoryKey)?.id
@@ -629,6 +648,7 @@
     assignedIDs = assignedTagIDs(loadedTagIDs, loadedEntries.flatMap((entry) => (entry.postings ?? []).map((posting) => posting.tag_ids)));
     payeeInteraction = 'untouched';
     payeeConfirmationName = null;
+    payeeUnlinked = false;
     splitPostedOnOpen = {};
     splitCarry = {};
     simpleLineKeys = {};
@@ -719,7 +739,7 @@
     // A transfer between two accounts, in one currency or two, with or
     // without a fee, opens in Transfer mode (#481). An account the entry
     // holds that was closed or archived since keeps the entry in the split,
-    // on its own line; so does the simple form below (#83).
+    // on its own line; so does the simple form below (https://github.com/Rekenraam/rekenraam/issues/83).
     const heldHere = heldAccounts(entries);
     const transfer = preservePostings ? null : transferFields(transaction);
     resetTransfer();
@@ -818,7 +838,7 @@
    * true when one stops the save. Save runs them first, and so does every
    * path that writes after a question (the payee confirmation, a suggested
    * payee), because the owner can edit the entry while the question is open
-   * (#83 review: a fee changed to unreadable text was saved without it).
+   * (https://github.com/Rekenraam/rekenraam/issues/83 review: a fee changed to unreadable text was saved without it).
    */
   function entryProblemShown(): boolean {
     transferMessage = '';
@@ -826,7 +846,7 @@
     // The browser's own checks (a required Date or amount) run on a native
     // submit only; a write from a payee button reaches here without one, so
     // ask the form directly. Otherwise a cleared Date was sent empty and the
-    // server posted the entry on today (#83 review).
+    // server posted the entry on today (https://github.com/Rekenraam/rekenraam/issues/83 review).
     if (entryForm && !entryForm.reportValidity()) return true;
     // An account that cannot take this posting stays selected, explained
     // beside its picker; the save waits for another choice (#506).
@@ -1065,11 +1085,11 @@
       payload.expected_version_id = transaction.version_id;
     }
 
-    if (payeeID !== undefined) {
-      payload.payee_id = payeeID;
-    } else if (payeeSearch.trim()) {
-      payload.payee_name = payeeSearch.trim();
-    }
+    // Only an edit has a stored payee to keep or drop.
+    Object.assign(payload, payeeRequestFields({
+      payeeID, name: payeeSearch, unlinked: payeeUnlinked,
+      saved: mode === 'edit' && transaction ? { id: transaction.payee_id, name: transaction.payee_name } : undefined
+    }));
 
     if (tier === 'transfer') {
       // A new transfer is one by kind; an edit or correction keeps the kind
@@ -1290,7 +1310,7 @@
     // The fee checks Save applies hold for the switch too: a fee the split
     // could not carry (unreadable, or no Bank fees category to record it on)
     // keeps the Transfer form open, with the fee as typed and the reason,
-    // instead of a split that silently leaves it out (#83 review).
+    // instead of a split that silently leaves it out (https://github.com/Rekenraam/rekenraam/issues/83 review).
     const problem = currentTransferProblem();
     if (problem === 'invalid_fee' || problem === 'no_fee_category') {
       transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
@@ -1550,7 +1570,7 @@
     if (!postings) return null;
     // A category the line holds counts as one whether or not the active
     // catalog lists it; an account it holds closed or archived keeps the split
-    // (#83), the same rule as the initial load.
+    // (https://github.com/Rekenraam/rekenraam/issues/83), the same rule as the initial load.
     const categoryIDs = new Set((categoriesQuery.data?.categories ?? []).map((category: CategoryResponse) => category.id));
     const fit = simpleFormFits(postings, splitCarry, (id) => categoryIDs.has(id) || isHeldCategory(held.get(id)));
     return fit && accountPickerShows(held, fit.account.accountID) ? fit : null;
@@ -1606,7 +1626,7 @@
   }
 
   // A line's account as the catalog has it, else as the saved posting holds
-  // it: an archived account keeps its posting day and its label (#83).
+  // it: an archived account keeps its posting day and its label (https://github.com/Rekenraam/rekenraam/issues/83).
   function legHasPostingDay(accIDStr: string): boolean {
     return hasPostingDay(accountForLeg(accIDStr) ?? (accIDStr ? held.get(Number(accIDStr)) : undefined));
   }
@@ -1896,6 +1916,17 @@
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if mode === 'edit' && !isVoided && payeeID !== undefined}
+        <button
+          type="button"
+          class="min-h-10 text-xs font-medium text-accent underline-offset-2 hover:underline"
+          onclick={unlinkPayee}
+        >
+          {m.transactions_payee_unlink()}
+        </button>
+      {:else if mode === 'edit' && payeeUnlinked && trimPayeeName(payeeSearch) !== ''}
+        <p class="mt-1 text-xs text-muted" role="status">{m.transactions_payee_unlinked()}</p>
       {/if}
     </div>
 
@@ -2360,7 +2391,7 @@
               >
                 <option value="">—</option>
                 <!-- The account or category this line already holds, closed or
-                     archived since: its own option, offered on no other line (#83). -->
+                     archived since: its own option, offered on no other line (https://github.com/Rekenraam/rekenraam/issues/83). -->
                 {#if heldChoice}
                   <option value={leg.accountID}>{heldAccountLabel(heldChoice)}</option>
                 {/if}
