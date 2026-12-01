@@ -1086,7 +1086,10 @@ history. The rules below are shared; each kind's design links here.
   right. The service's check before the guard is bound to the version the
   request reviewed, so a request overtaken by another is told its version is
   stale rather than refused about a version it never saw, and the journal an
-  unvoid restores is the last non-voided version before the verified one. The account register's Account actions and the
+  unvoid restores is the last non-voided version before the verified one. A
+  refusal is returned only if that version is still current once the check
+  is done; otherwise the answer is stale, since a newer version may need no
+  repair. The account register's Account actions and the
   category disable and restore dialog take an optional effective date (empty
   means today) for the repair. The entry keeps its state and nothing is
   written. Restoring or soft-deleting a voided entry only changes what the

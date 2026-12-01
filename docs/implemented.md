@@ -126,7 +126,8 @@ list had always dropped it). Named cases: API
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
 `TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`,
 `TestReentryPrecheckIsBoundToTheReviewedVersion`; db
-`TestUnvoidSourceIsBoundToTheVerifiedVersion`;
+`TestUnvoidSourceIsBoundToTheVerifiedVersion`,
+`TestReentryRefusalForAnOvertakenVersionIsStale`;
 `form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
 
 ## Category disable keeps its disable day — #664

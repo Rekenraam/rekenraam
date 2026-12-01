@@ -156,7 +156,27 @@ func (r *TransactionRepository) RequireReentryEligible(ctx context.Context, book
 	if err := requireExpectedVersionTx(reviewedVersionID, current); err != nil {
 		return err
 	}
-	return requireReentryEligible(ctx, r.database, current, action)
+	return r.confirmRefusalStillCurrent(ctx, current, requireReentryEligible(ctx, r.database, current, action))
+}
+
+// confirmRefusalStillCurrent turns an eligibility refusal about the verified
+// version into ErrTransactionVersionStale when the transaction has moved on
+// since: the refusal is true of a journal that is no longer the one the
+// request would restore, and its repair advice could be needless (the newer
+// version may be eligible as it is). Only a refusal pays for the extra read;
+// a pass goes on to the write, whose own version check answers a stale one.
+func (r *TransactionRepository) confirmRefusalStillCurrent(ctx context.Context, verified TransactionRecord, err error) error {
+	if _, refused := errors.AsType[PostingReentryIneligibleError](err); !refused {
+		return err
+	}
+	now, readErr := r.TransactionByIDIncludingDeleted(ctx, verified.BookID, verified.ID)
+	if readErr != nil {
+		return readErr
+	}
+	if staleErr := requireExpectedVersionTx(verified.VersionID, now); staleErr != nil {
+		return staleErr
+	}
+	return err
 }
 
 func firstIneligibleStoredPosting(ctx context.Context, queryer rowQueryer, transactionVersionID int64) (PostingReentryBlocker, bool, error) {

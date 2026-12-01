@@ -211,7 +211,10 @@ reviewed, or a request overtaken by another gets a refusal about a version it
 never saw instead of the stale-version answer; every later read it makes is
 bounded by that version (the unvoid source is the last non-voided version
 *before* it), since an unbounded "latest" read sees versions appended after
-the check. Named regressions:
+the check. A refusal from such a check is confirmed against the current
+version before it is returned: advice about an overtaken version can be
+needless. Named regressions:
+`TestReentryRefusalForAnOvertakenVersionIsStale`,
 `TestUnvoidSourceIsBoundToTheVerifiedVersion`,
 `TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
 `TestReentryPrecheckIsBoundToTheReviewedVersion`,

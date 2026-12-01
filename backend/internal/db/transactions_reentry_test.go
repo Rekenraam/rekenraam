@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,6 +20,26 @@ import (
 func TestUnvoidSourceIsBoundToTheVerifiedVersion(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	repository, created, lifecycle := reentryVersionFixture(t)
+	reviewed := lifecycle(repository.VoidTransaction, "transaction.void", created.VersionID)
+	// Another request appends versions after the reviewed one.
+	unvoided := lifecycle(repository.UnvoidTransaction, "transaction.unvoid", reviewed.VersionID)
+	lifecycle(repository.VoidTransaction, "transaction.void", unvoided.VersionID)
+
+	source, ok, err := reentryVersionID(ctx, repository.database, reviewed, ReentryUnvoid)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, created.VersionID, source, "the journal before the reviewed version, not the newest non-voided one")
+	require.NotEqual(t, unvoided.VersionID, source)
+}
+
+type reentryLifecycle func(write func(context.Context, TransactionLifecycleParams) (TransactionRecord, error), operation string, expected int64) TransactionRecord
+
+// reentryVersionFixture posts one balanced transaction and returns a helper
+// that applies a lifecycle write to it.
+func reentryVersionFixture(t *testing.T) (*TransactionRepository, TransactionRecord, reentryLifecycle) {
+	t.Helper()
+	ctx := context.Background()
 	database, ownerID, currencyID := migratedInvestmentTestDatabase(t)
 	accounts := []int64{createInvestmentTestAccount(t, database, currencyID), createInvestmentTestAccount(t, database, currencyID)}
 	repository := NewTransactionRepository(database)
@@ -34,22 +55,39 @@ func TestUnvoidSourceIsBoundToTheVerifiedVersion(t *testing.T) {
 		AccountRuleDependencies: accountRuleDependenciesFor(t, database, accounts...),
 	})
 	require.NoError(t, err)
-	lifecycle := func(write func(context.Context, TransactionLifecycleParams) (TransactionRecord, error), operation string, expected int64) TransactionRecord {
+	lifecycle := reentryLifecycle(func(write func(context.Context, TransactionLifecycleParams) (TransactionRecord, error), operation string, expected int64) TransactionRecord {
 		record, err := write(ctx, TransactionLifecycleParams{BookID: 1, TransactionID: created.ID, ActorUserID: ownerID,
 			OriginType: "browser_api", Operation: operation, RecordedAt: "2026-06-15T11:00:00Z", ChangeReason: "probe",
 			ExpectedVersionID: expected})
 		require.NoError(t, err)
 		return record
-	}
+	})
+	return repository, created, lifecycle
+}
 
+// Rekenraam/rekenraam#78 review. The reviewed version's journal is fixed, but whether it is
+// still the version a request would restore is not. When another request
+// moved the posting to an eligible date and voided it again after the version
+// check, a refusal about the reviewed journal advised a needless repair; it
+// now answers stale, so the browser reloads the newer version.
+func TestReentryRefusalForAnOvertakenVersionIsStale(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repository, created, lifecycle := reentryVersionFixture(t)
 	reviewed := lifecycle(repository.VoidTransaction, "transaction.void", created.VersionID)
-	// Another request appends versions after the reviewed one.
+	refusal := PostingReentryIneligibleError{Blocker: PostingReentryBlocker{AccountID: 1, EntryDate: "2026-06-15", Rule: PostingReentryAccountClosed}}
+
+	// While the reviewed version is current, the refusal stands.
+	err := repository.confirmRefusalStillCurrent(ctx, reviewed, refusal)
+	_, refused := errors.AsType[PostingReentryIneligibleError](err)
+	require.True(t, refused, "a refusal about the current version is returned")
+
 	unvoided := lifecycle(repository.UnvoidTransaction, "transaction.unvoid", reviewed.VersionID)
 	lifecycle(repository.VoidTransaction, "transaction.void", unvoided.VersionID)
+	require.ErrorIs(t, repository.confirmRefusalStillCurrent(ctx, reviewed, refusal), ErrTransactionVersionStale,
+		"a refusal about an overtaken version answers stale")
 
-	source, ok, err := reentryVersionID(ctx, database, reviewed, ReentryUnvoid)
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.Equal(t, created.VersionID, source, "the journal before the reviewed version, not the newest non-voided one")
-	require.NotEqual(t, unvoided.VersionID, source)
+	other := errors.New("read failed")
+	require.Equal(t, other, repository.confirmRefusalStillCurrent(ctx, reviewed, other), "other errors pass through")
+	require.NoError(t, repository.confirmRefusalStillCurrent(ctx, reviewed, nil), "a pass needs no extra read")
 }
