@@ -5,6 +5,7 @@ import type { AttentionState } from '#lib/attention/model.ts';
 import { amountPrivacy } from '#lib/money/privacy.svelte.ts';
 import { homeLayout } from './home-fixture.ts';
 import { briefingHeadline, briefingStatus, headlineOptions, shownHeadlineID } from './briefing.ts';
+import { freshAttentionExtras } from '#lib/attention/attention-fixture.ts';
 
 const euro = (value: string) => ({ commodity_id: 1, quantity_value: value, quantity_scale: 2, normal_quantity_value: value });
 
@@ -39,7 +40,7 @@ function attention(sources: AttentionSource[], overrides: Partial<AttentionState
   const total = sources.reduce((sum, item) => sum + (item.count ?? 0), 0);
   return {
     isPending: false, isError: false, isFetching: false, refetch: () => {},
-    data: { checked_at: '2026-10-15T08:00:00Z', total_known: total, complete: sources.every(item => item.state === 'ready'), has_failures: sources.some(item => item.failed || item.state === 'error'), sources },
+    data: { checked_at: '2026-10-15T08:00:00Z', total_known: total, complete: sources.every(item => item.state === 'ready'), has_failures: sources.some(item => item.failed || item.state === 'error'), sources, ...freshAttentionExtras() },
     ...overrides
   };
 }
@@ -159,6 +160,17 @@ describe('status line', () => {
     const unchecked = briefingStatus(home(), 'net_worth', 'auto', attention([source('drafts', 0), source('imports', 0, { state: 'error', count: null, error_code: 'INTERNAL_ERROR' })]), 'en');
     expect(unchecked.lead.text).toBe('Some checks could not run');
     expect(briefingStatus(home(), 'net_worth', 'auto', attention([], { data: undefined, isError: true }), 'en').lead.text).toBe('Could not check what needs review');
+  });
+
+  it('reports an unreadable Review note or status as a failed check, keeping known counts', () => {
+    const query = attention([source('drafts', 2)]);
+    query.data!.notes[0] = { ...query.data!.notes[0], state: 'error', count: null, never_count: null, error_code: 'INTERNAL_ERROR' };
+    query.data!.complete = false;
+    query.data!.has_failures = true;
+    const status = briefingStatus(home(), 'net_worth', 'auto', query, 'en');
+    expect(status.tone).toBe('failed');
+    expect(status.lead.text).toBe('Some checks could not run');
+    expect(status.more?.text).toBe('2 more');
   });
 
   it('never keeps an earlier all clear after a refresh fails', () => {

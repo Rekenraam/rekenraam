@@ -136,7 +136,12 @@ export function valuationText(inputs: HomeValuationInput[], style: 'needs' | 'mi
 /** Prices for anything but a currency; a rate-only problem is fixed on Currencies.
  * Prices' `unusable` filter lists what Home calls missing (#476). */
 export function valuationHref(inputs: HomeValuationInput[], status: 'missing' | 'stale'): string {
-  if (inputs.every(input => input.kind === 'rate')) return '/app/settings/currencies';
+  return valuationPageHref(inputs.every(input => input.kind === 'rate'), status);
+}
+
+/** Where missing or out-of-date values are fixed; Review links the same way (Rekenraam/rekenraam#22). */
+export function valuationPageHref(ratesOnly: boolean, status: 'missing' | 'stale'): string {
+  if (ratesOnly) return '/app/settings/currencies';
   return `/app/investments/prices?status=${status === 'missing' ? 'unusable' : 'stale'}`;
 }
 
@@ -198,6 +203,11 @@ export function briefingStatus(home: Home | undefined, shown: HeadlineID | null,
   const failed = sources.find(source => source.state === 'error' || source.failed);
   if (failed) {
     return { tone: 'failed', lead: { text: failureText(failed, locale), href: reviewHref }, more: more(total - (failed.count ?? 0), locale) };
+  }
+  // Review's notes or status could not be read: a failed check with no
+  // source to name (Rekenraam/rekenraam#22).
+  if (data?.has_failures) {
+    return { tone: 'failed', lead: { text: m.briefing_failed_unchecked(), href: reviewHref }, more: more(total, locale) };
   }
 
   if (home && (shown === 'account' || shown === 'account_set')) {

@@ -981,13 +981,26 @@ type queryRowContexter interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// importFetchInFlightSQL is the in-flight test on one import_batches row f;
+// the attention read and Review's status use it too.
+// importFileBatchSQL is a batch from a file. Every online download records
+// its fetch status in the batch's own metadata, which survives deleting the
+// connection that unlinks it, so provenance never rests on connection_id
+// (Rekenraam/rekenraam#22 review).
+const importFileBatchSQL = `json_type(b.source_meta_json, '$.fetch_status') IS NULL`
+
+const importFetchInFlightSQL = `f.status = 'previewing' AND json_extract(f.source_meta_json, '$.fetch_status') = 'fetching'`
+
+// connectionFetchInFlightSQL is true while import_connections row c has a
+// download in flight.
+const connectionFetchInFlightSQL = `EXISTS(SELECT 1 FROM import_batches f WHERE f.book_id = c.book_id AND f.connection_id = c.id AND ` + importFetchInFlightSQL + `)`
+
 func hasInFlightFetch(ctx context.Context, q queryRowContexter, bookID, connectionID int64) (bool, error) {
 	var exists int
 	err := q.QueryRowContext(ctx, `
 		SELECT EXISTS(
-			SELECT 1 FROM import_batches
-			WHERE book_id = ? AND connection_id = ? AND status = 'previewing'
-			  AND json_extract(source_meta_json, '$.fetch_status') = 'fetching'
+			SELECT 1 FROM import_batches f
+			WHERE f.book_id = ? AND f.connection_id = ? AND `+importFetchInFlightSQL+`
 		)
 	`, bookID, connectionID).Scan(&exists)
 	if err != nil {

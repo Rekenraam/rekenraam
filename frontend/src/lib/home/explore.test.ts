@@ -8,11 +8,12 @@ import {
 } from './explore.ts';
 import { home, q, TEST, USD, widgets } from './home-fixture.ts';
 import { defaultWidgetOrder } from './widgets.ts';
+import { freshAttentionExtras } from '#lib/attention/attention-fixture.ts';
 
 function attention(sources: AttentionSource[], overrides: Partial<AttentionState> = {}): AttentionState {
   return {
     isPending: false, isError: false, isFetching: false, refetch: () => {},
-    data: { checked_at: '2026-10-15T08:00:00Z', total_known: 0, complete: true, has_failures: false, sources },
+    data: { checked_at: '2026-10-15T08:00:00Z', total_known: 0, complete: true, has_failures: false, sources, ...freshAttentionExtras() },
     ...overrides
   };
 }

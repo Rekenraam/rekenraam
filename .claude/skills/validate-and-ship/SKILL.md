@@ -111,6 +111,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 83 — A second clock reading after the owner day is pinned
 - 84 — Date-shaped text mistaken for a calendar date in SQLite CHECKs
 - 89 — A NULL-valued SQL predicate composed under NOT
+- 91 — Overlapping writes ordered by whole-second timestamps
 
 **Auth, sessions and secrets** — `bug-classes/auth-security.md`
 

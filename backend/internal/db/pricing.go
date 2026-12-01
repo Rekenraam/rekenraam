@@ -298,10 +298,13 @@ type PricingRefreshStateSpec struct {
 	BaseCommodityID  int64
 	QuoteCommodityID int64
 	SourceID         int64
-	LastSuccessDate  sql.NullString
-	LastAttemptAt    string
-	LastError        string
-	UpdatedAt        string
+	// RunID is the refresh run that made the attempt; it orders overlapping
+	// writes (see UpsertRefreshState).
+	RunID           int64
+	LastSuccessDate sql.NullString
+	LastAttemptAt   string
+	LastError       string
+	UpdatedAt       string
 }
 
 func NewPricingRepository(database *sql.DB) *PricingRepository {
@@ -1144,20 +1147,54 @@ func (r *PricingRepository) RecordRefreshItem(ctx context.Context, spec PricingR
 	return nil
 }
 
+// newerRefreshAttemptSQL and newerRefreshSuccessSQL compare an incoming
+// refresh state row with the stored one by refresh run; see
+// UpsertRefreshState. A NULL stored run predates run ordering (migration
+// 0019) and is older than any run.
+const (
+	newerRefreshAttemptSQL = `(pricing_refresh_state.last_attempt_run_id IS NULL OR excluded.last_attempt_run_id >= pricing_refresh_state.last_attempt_run_id)`
+	newerRefreshSuccessSQL = `(excluded.last_success_run_id IS NOT NULL AND (pricing_refresh_state.last_success_run_id IS NULL OR excluded.last_success_run_id >= pricing_refresh_state.last_success_run_id))`
+)
+
+// UpsertRefreshState records a pair's latest attempt for a source. An attempt
+// without an error is that source's last success; a failed one keeps the
+// earlier success, so Review can show both (Rekenraam/rekenraam#22).
+//
+// Refreshes can overlap, so an older attempt may be written after a newer
+// one. Each field only moves forward in refresh-run order: run ids follow the
+// order runs start, and one run writes its items in sequence, so its later
+// write wins. Attempt times are whole seconds and one run's items share its
+// start time, so they cannot order writes. The latest-attempt fields change
+// only for an attempt in the same or a later run than the stored one, and
+// last_success_at (with the valuation date it served) only for a success in
+// the same or a later run.
 func (r *PricingRepository) UpsertRefreshState(ctx context.Context, spec PricingRefreshStateSpec) error {
+	if spec.RunID <= 0 {
+		return fmt.Errorf("upsert pricing refresh state: refresh run id is required")
+	}
 	_, err := r.database.ExecContext(ctx, `
 		INSERT INTO pricing_refresh_state (
 			book_id, base_commodity_id, quote_commodity_id, source_id,
-			last_success_date, last_attempt_at, last_error, updated_at
+			last_success_date, last_attempt_at, last_error, updated_at, last_success_at,
+			last_attempt_run_id, last_success_run_id
 		)
-		VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)
+		VALUES (:book_id, :base_id, :quote_id, :source_id, :success_date, NULLIF(:attempt_at, ''), NULLIF(:error, ''), :updated_at,
+			CASE WHEN :error = '' THEN NULLIF(:attempt_at, '') END, :run_id, CASE WHEN :error = '' THEN :run_id END)
 		ON CONFLICT(book_id, base_commodity_id, quote_commodity_id, source_id)
 		DO UPDATE SET
-			last_success_date = COALESCE(excluded.last_success_date, pricing_refresh_state.last_success_date),
-			last_attempt_at = excluded.last_attempt_at,
-			last_error = excluded.last_error,
-			updated_at = excluded.updated_at
-	`, spec.BookID, spec.BaseCommodityID, spec.QuoteCommodityID, spec.SourceID, nullableStringValue(spec.LastSuccessDate), spec.LastAttemptAt, spec.LastError, spec.UpdatedAt)
+			last_success_date = CASE WHEN `+newerRefreshSuccessSQL+` THEN COALESCE(excluded.last_success_date, pricing_refresh_state.last_success_date)
+				ELSE pricing_refresh_state.last_success_date END,
+			last_success_at = CASE WHEN `+newerRefreshSuccessSQL+` THEN excluded.last_success_at ELSE pricing_refresh_state.last_success_at END,
+			last_success_run_id = CASE WHEN `+newerRefreshSuccessSQL+` THEN excluded.last_success_run_id ELSE pricing_refresh_state.last_success_run_id END,
+			last_attempt_at = CASE WHEN `+newerRefreshAttemptSQL+` THEN excluded.last_attempt_at ELSE pricing_refresh_state.last_attempt_at END,
+			last_error = CASE WHEN `+newerRefreshAttemptSQL+` THEN excluded.last_error ELSE pricing_refresh_state.last_error END,
+			last_attempt_run_id = CASE WHEN `+newerRefreshAttemptSQL+` THEN excluded.last_attempt_run_id ELSE pricing_refresh_state.last_attempt_run_id END,
+			updated_at = CASE WHEN julianday(excluded.updated_at) > julianday(pricing_refresh_state.updated_at) THEN excluded.updated_at
+				ELSE pricing_refresh_state.updated_at END
+	`, sql.Named("book_id", spec.BookID), sql.Named("base_id", spec.BaseCommodityID), sql.Named("quote_id", spec.QuoteCommodityID),
+		sql.Named("source_id", spec.SourceID), sql.Named("success_date", nullableStringValue(spec.LastSuccessDate)),
+		sql.Named("attempt_at", spec.LastAttemptAt), sql.Named("error", spec.LastError), sql.Named("updated_at", spec.UpdatedAt),
+		sql.Named("run_id", spec.RunID))
 	if err != nil {
 		return fmt.Errorf("upsert pricing refresh state: %w", err)
 	}

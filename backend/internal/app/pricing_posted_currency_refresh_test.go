@@ -310,3 +310,140 @@ func TestFXCoveragePostedOnlyCurrencyWithoutProviderFailsExplicitly(t *testing.T
 	require.Len(t, successors, 2, "each failed pair/date must retain a bounded retry")
 	assert.Zero(t, postedCurrencyObservations(t, f, "2026-06-12"))
 }
+
+// A refresh asked of one provider is that provider's alone: its immediate
+// run and its queued backfill, retries included, never fall back to another
+// provider, so nothing another provider served is credited to it
+// (Rekenraam/rekenraam#22 review, Rekenraam/rekenraam#103).
+func TestFXRefreshForOneSourceNeverFallsBackToAnother(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	frankfurter := fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	}
+	f := newPostedCurrencyRefreshFixture(t, frankfurter)
+	// ECB is registered and active, but has no rate for this pair.
+	f.pricing = NewPricingService(db.NewPricingRepository(f.database), marketdata.NewRegistry(frankfurter, fakeFXProvider{code: "ecb_euro_reference_rates"}))
+	f.pricing.SetNowForTest(func() time.Time { return time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC) })
+	ecb := marketDataSourceIDByCode(t, f.database, "ecb_euro_reference_rates")
+	_, err := f.database.Exec(`UPDATE market_data_sources SET status='active' WHERE id=?`, ecb)
+	require.NoError(t, err)
+	f.post(t, "2026-06-10", "posted", "10000", 2)
+	// Only the ECB request's own work is queued.
+	_, err = f.database.Exec(`DELETE FROM background_work_items`)
+	require.NoError(t, err)
+
+	pairObservations := func() int {
+		t.Helper()
+		var count int
+		require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM price_observations WHERE voided_at IS NULL
+			AND ((base_commodity_id=? AND quote_commodity_id=?) OR (base_commodity_id=? AND quote_commodity_id=?))`,
+			f.foreign, f.eurCommodityID, f.eurCommodityID, f.foreign).Scan(&count))
+		return count
+	}
+	run, err := f.pricing.RunRefresh(ctx, 1, ecb, "manual")
+	require.NoError(t, err)
+	assert.Equal(t, ecb, run.SourceID)
+	assert.Equal(t, "failed", run.Status)
+	var queued int64
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM background_work_items WHERE kind=? AND status='pending' AND json_extract(payload_json,'$.source_id')=?`,
+		fxCoverageWorkKind, ecb).Scan(&queued))
+	assert.Equal(t, int64(1), queued, "the backfill is queued for ECB alone")
+	for range 3 {
+		f.pricing.runDueFXCoverage(ctx, testLogger(), "one-source-worker")
+		_, err = f.database.Exec(`UPDATE background_work_items SET available_at='2026-06-12T12:00:00Z' WHERE status='pending'`)
+		require.NoError(t, err)
+	}
+	var general, otherRuns int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM background_work_items WHERE kind=? AND status='pending' AND coalesce(json_extract(payload_json,'$.source_id'),0)<>?
+		AND json_extract(payload_json,'$.reason')<>'deferred'`, fxCoverageWorkKind, ecb).Scan(&general))
+	assert.Zero(t, general, "no retry or continuation drops the source")
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM market_data_ingest_runs WHERE source_id<>?`, ecb).Scan(&otherRuns))
+	assert.Zero(t, otherRuns)
+	assert.Zero(t, pairObservations(), "no other provider answered for ECB, now or in the backfill")
+	var served int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM pricing_refresh_state WHERE coalesce(last_error,'')='' AND last_attempt_at IS NOT NULL`).Scan(&served))
+	assert.Zero(t, served, "no source is credited with a success")
+
+	// The provider that can serve still does when it is the one asked for.
+	_, err = f.pricing.RunRefresh(ctx, 1, marketDataSourceIDByCode(t, f.database, "frankfurter"), "manual")
+	require.NoError(t, err)
+	assert.Equal(t, 2, postedCurrencyObservations(t, f, "2026-06-12"))
+
+	_, err = f.pricing.RunRefresh(ctx, 1, -1, "manual")
+	require.ErrorAs(t, err, &ValidationError{})
+	_, err = f.pricing.RunRefresh(ctx, 1, 999999, "manual")
+	require.ErrorAs(t, err, &ValidationError{})
+}
+
+// Future demand belongs to the general queue. A refresh asked of one provider
+// queues no wakeup for it, so nothing that request leaves behind ever reaches
+// another provider, at the future day or after (Rekenraam/rekenraam#22 review).
+func TestFXRefreshForOneSourceLeavesFutureDemandToTheGeneralQueue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	frankfurter := fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	}
+	f := newPostedCurrencyRefreshFixture(t, frankfurter)
+	f.pricing = NewPricingService(db.NewPricingRepository(f.database), marketdata.NewRegistry(frankfurter, fakeFXProvider{code: "ecb_euro_reference_rates"}))
+	f.pricing.SetNowForTest(func() time.Time { return time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC) })
+	ecb := marketDataSourceIDByCode(t, f.database, "ecb_euro_reference_rates")
+	_, err := f.database.Exec(`UPDATE market_data_sources SET status='active' WHERE id=?`, ecb)
+	require.NoError(t, err)
+	f.post(t, "2026-06-15", "posted", "10000", 2)
+	_, err = f.database.Exec(`DELETE FROM background_work_items`)
+	require.NoError(t, err)
+
+	_, err = f.pricing.RunRefresh(ctx, 1, ecb, "manual")
+	require.NoError(t, err)
+	f.pricing.runDueFXCoverage(ctx, testLogger(), "one-source-worker")
+	var deferred int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM background_work_items WHERE kind=? AND status='pending' AND json_extract(payload_json,'$.reason')='deferred'`,
+		fxCoverageWorkKind).Scan(&deferred))
+	assert.Zero(t, deferred, "the ECB request queues no wakeup for future demand")
+
+	// Advance the real worker past the future day.
+	f.pricing.SetNowForTest(func() time.Time { return time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC) })
+	for range 3 {
+		f.pricing.runDueFXCoverage(ctx, testLogger(), "one-source-worker")
+	}
+	var observations, otherRuns int
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM price_observations WHERE voided_at IS NULL
+		AND ((base_commodity_id=? AND quote_commodity_id=?) OR (base_commodity_id=? AND quote_commodity_id=?))`,
+		f.foreign, f.eurCommodityID, f.eurCommodityID, f.foreign).Scan(&observations))
+	assert.Zero(t, observations, "no other provider answered for ECB at the wakeup")
+	require.NoError(t, f.database.QueryRow(`SELECT count(*) FROM market_data_ingest_runs WHERE source_id<>?`, ecb).Scan(&otherRuns))
+	assert.Zero(t, otherRuns)
+}
+
+// A backfill run serves every missing day of a pair at its one start time.
+// Source health shows the latest day it served, not the first
+// (Rekenraam/rekenraam#22 review).
+func TestFXCoverageBackfillAdvancesSourceHealthToTheLastDayServed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPostedCurrencyRefreshFixture(t, fakeFXProvider{
+		code:  "frankfurter",
+		rates: map[string]fakeFXRate{"USD/EUR": {value: 91234, scale: 5}, "EUR/USD": {value: 109730, scale: 5}},
+	})
+	f.post(t, "2026-06-10", "posted", "10000", 2)
+	_, err := f.database.Exec(`UPDATE background_work_items SET available_at=? WHERE status='pending'`, "2026-06-12T12:00:00Z")
+	require.NoError(t, err)
+
+	f.pricing.runDueFXCoverage(ctx, testLogger(), "backfill-worker")
+
+	assert.Equal(t, 2, postedCurrencyObservations(t, f, "2026-06-12"), "the backfill reached the last day")
+	health, err := f.pricing.SourceHealth(ctx)
+	require.NoError(t, err)
+	served := 0
+	for _, pair := range health {
+		if (pair.CommodityID == f.foreign && pair.QuoteCommodityID == f.eurCommodityID) || (pair.CommodityID == f.eurCommodityID && pair.QuoteCommodityID == f.foreign) {
+			served++
+			assert.Equal(t, "2026-06-12", pair.LastSuccessDate, "pair %d/%d", pair.CommodityID, pair.QuoteCommodityID)
+		}
+	}
+	assert.Equal(t, 2, served)
+}

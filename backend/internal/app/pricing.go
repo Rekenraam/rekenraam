@@ -459,10 +459,32 @@ func (s *PricingService) RunRefresh(ctx context.Context, ownerUserID int64, sour
 	if trigger != "manual" && trigger != "scheduled" && trigger != "import" {
 		return PricingRefreshRun{}, ValidationError{Message: "refresh trigger is invalid"}
 	}
+	if sourceID < 0 {
+		return PricingRefreshRun{}, ValidationError{Message: "refresh source is invalid"}
+	}
 	now := s.now().UTC().Format(time.RFC3339)
-	payload, _ := json.Marshal(fxCoverageWorkPayload{Reason: trigger})
-	if _, err := s.repository.EnqueueBackgroundWork(ctx, BookID, fxCoverageWorkKind, string(payload), now); err != nil {
-		return PricingRefreshRun{}, fmt.Errorf("enqueue pricing refresh: %w", err)
+	// The backfill stays on an explicit source, as the run below does; a
+	// source with no rate history has none to backfill (Rekenraam/rekenraam#22 review).
+	backfill := true
+	if sourceID > 0 {
+		source, err := s.repository.SourceByID(ctx, sourceID)
+		if errors.Is(err, db.ErrNotFound) {
+			return PricingRefreshRun{}, ValidationError{Message: "refresh source is not a known source"}
+		}
+		if err != nil {
+			return PricingRefreshRun{}, fmt.Errorf("read refresh source: %w", err)
+		}
+		key := nullableString(source.ProviderKey)
+		if key == "" {
+			key = source.Code
+		}
+		backfill = s.ProviderCapabilities(key).HistoricalFXRates
+	}
+	if backfill {
+		payload, _ := json.Marshal(fxCoverageWorkPayload{Reason: trigger, SourceID: sourceID})
+		if _, err := s.repository.EnqueueBackgroundWork(ctx, BookID, fxCoverageWorkKind, string(payload), now); err != nil {
+			return PricingRefreshRun{}, fmt.Errorf("enqueue pricing refresh: %w", err)
+		}
 	}
 	if _, err := s.enqueueQuoteRefresh(ctx, sourceID, trigger); err != nil {
 		return PricingRefreshRun{}, fmt.Errorf("enqueue instrument quotes: %w", err)
@@ -806,4 +828,17 @@ func sourceAssignmentOperation(assignmentID int64) string {
 		return "pricing.source_assignment.update"
 	}
 	return "pricing.source_assignment.create"
+}
+
+// ProviderCapabilities names what a source's registered provider can
+// refresh; an unregistered provider can refresh nothing.
+func (s *PricingService) ProviderCapabilities(providerKey string) marketdata.ProviderCapabilities {
+	if s.providerRegistry == nil {
+		return marketdata.ProviderCapabilities{}
+	}
+	provider, ok := s.providerRegistry.Provider(providerKey)
+	if !ok {
+		return marketdata.ProviderCapabilities{}
+	}
+	return provider.Capabilities()
 }

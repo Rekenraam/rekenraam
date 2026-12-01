@@ -1,6 +1,6 @@
 post:
   summary: Queue assigned instrument quote refreshes
-  description: Accepts durable work for active dated instrument/currency/provider assignments. Does not download synchronously. Exact active duplicates coalesce. Inspect refresh runs, source health and failed work for outcomes. The saved daily pricing schedule queues the same work.
+  description: Accepts durable work for active dated instrument/currency/provider assignments. Does not download synchronously. Exact active duplicates coalesce. An optional source_id limits the work to that source's assignments. Inspect refresh runs, source health and failed work for outcomes. The saved daily pricing schedule queues the same work.
   parameters:
     - in: header
       name: X-CSRF-Token
@@ -10,7 +10,15 @@ post:
     required: true
     content:
       application/json:
-        schema: { type: object, additionalProperties: false }
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            source_id:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Queue only this source's assignments; omitted or 0 queues every source's.
   responses:
     "413":
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"

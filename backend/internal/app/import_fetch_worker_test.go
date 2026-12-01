@@ -740,3 +740,27 @@ func TestBuildTransactionSpec_OnlineRowResolvesCurrencyAndIsNeedsReview(t *testi
 	assert.Equal(t, "-1234", string(offset.QuantityValue))
 	assert.Equal(t, 2, offset.QuantityScale)
 }
+
+// Rekenraam/rekenraam#22 review: the refresh command records its download on
+// the batch and leaves the connection row alone, so both the shared count and
+// Review's status must find it there.
+func TestRealConnectionRefreshShowsRunningInAttention(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeFakeT212JSON(w, nil) }))
+	defer server.Close()
+	svc, connService, _, database := newImportFetchTestService(t)
+	conn := createTestTrading212Connection(t, svc, connService, server.URL)
+	ctx := context.Background()
+	_, err := svc.RefreshImportConnection(ctx, RefreshImportConnectionInput{OwnerUserID: 1, ConnectionID: conn.ID})
+	require.NoError(t, err)
+
+	repository := db.NewAttentionRepository(database)
+	record, err := repository.Read(ctx, BookID, "connections")
+	require.NoError(t, err)
+	assert.Equal(t, "running", record.Status)
+	status, err := repository.Status(ctx, BookID, time.Now())
+	require.NoError(t, err)
+	require.Len(t, status.Connections, 1)
+	assert.True(t, status.Connections[0].State.Running)
+	assert.Zero(t, status.StagedFileBatches, "an online download is not a file import")
+}

@@ -2265,5 +2265,170 @@
   "transactions_tags_archived_not_added": "Gearchiveerde labels worden niet aan een nieuwe transactie toegevoegd.",
   "transactions_tags_archived_template_help": "Gearchiveerde labels blijven op dit sjabloon staan, maar nieuwe herhalingen worden geblokkeerd tot je ze verwijdert of vervangt.",
   "transactions_posting_tags": "Labels van de regel",
-  "transactions_posting_tag_remove": "Label {name} verwijderen"
+  "transactions_posting_tag_remove": "Label {name} verwijderen",
+  "review_needs_action": "Actie nodig",
+  "review_needs_action_empty": "Er is niets dat actie nodig heeft.",
+  "review_needs_action_checking": "Niet alle controles zijn klaar; er kan nog meer verschijnen.",
+  "review_notes": "Notities",
+  "review_notes_empty": "Niets te melden.",
+  "review_status": "Status",
+  "review_status_error": "De status van achtergrondtaken kon niet worden gelezen. Probeer het opnieuw.",
+  "review_refresh_all": "Alles vernieuwen",
+  "review_refresh": "Vernieuwen",
+  "review_refresh_named": "Vernieuwen: {name}",
+  "review_refreshing": "Bezig met vernieuwen…",
+  "review_refresh_done": "Vernieuwen gestart.",
+  "review_refresh_queued": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} koersvernieuwing in de wachtrij.",
+        "countPlural=*": "{n} koersvernieuwingen in de wachtrij."
+      }
+    }
+  ],
+  "review_refresh_failed": "Vernieuwen mislukt: {reason}",
+  "review_missing_blocks": "Totalen die ze nodig hebben worden pas getoond als ze zijn toegevoegd.",
+  "review_stale_used": "Gebruikt tegen hun laatste waarde; de oudste is van {date}.",
+  "review_stale_used_undated": "Gebruikt tegen hun laatste waarde.",
+  "review_note_reconciliation_out_of_date": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Afstemming van {n} rekening is verouderd",
+        "countPlural=*": "Afstemming van {n} rekeningen is verouderd"
+      }
+    }
+  ],
+  "review_note_reconciliation_window": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Langer dan {n} dag geleden afgestemd.",
+        "countPlural=*": "Langer dan {n} dagen geleden afgestemd."
+      }
+    }
+  ],
+  "review_note_reconciliation_window_since": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Langer dan {n} dag geleden afgestemd; het oudste afschrift is van {date}.",
+        "countPlural=*": "Langer dan {n} dagen geleden afgestemd; het oudste afschrift is van {date}."
+      }
+    }
+  ],
+  "review_note_reconciliation_never": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} rekening nooit afgestemd",
+        "countPlural=*": "{n} rekeningen nooit afgestemd"
+      }
+    }
+  ],
+  "review_note_reconciliation_error": "Ouderdom van afstemmingen",
+  "review_status_running": "Wordt nu uitgevoerd",
+  "review_status_last_success": "Laatst gelukt {when}",
+  "review_status_last_failure": "Mislukt {when}",
+  "review_status_backups": "Back-ups",
+  "review_status_backups_never": "Nog geen back-up.",
+  "review_status_backups_off": "Geplande back-ups staan uit.",
+  "review_status_backups_retention": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Bewaart de laatste {n} back-up.",
+        "countPlural=*": "Bewaart de laatste {n} back-ups."
+      }
+    }
+  ],
+  "review_status_backups_max_age": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Verwijdert back-ups ouder dan {n} dag.",
+        "countPlural=*": "Verwijdert back-ups ouder dan {n} dagen."
+      }
+    }
+  ],
+  "review_status_self_check": "Zelfcontrole van het grootboek",
+  "review_status_self_check_never": "Nog niet uitgevoerd.",
+  "review_status_refresh": "Vernieuwen van koersen en wisselkoersen",
+  "review_status_refresh_never": "Nog niet vernieuwd.",
+  "review_status_source_prices": "Koersen",
+  "review_status_source_rates": "Wisselkoersen",
+  "review_status_source_both": "Koersen en wisselkoersen",
+  "review_status_source_never": "Nog niet gebruikt om te vernieuwen.",
+  "review_status_sources_empty": "Er is nog geen online bron voor koersen of wisselkoersen in gebruik. Kies er een bij Valuta of bij een instrument.",
+  "review_status_connection_never": "Nog niets gedownload.",
+  "review_status_connections_empty": "Nog geen online koppelingen. Koppel een broker via Importeren.",
+  "review_status_imports": "Bestandsimports",
+  "review_status_imports_none": "Niets klaargezet.",
+  "review_status_imports_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} batch wacht op controle.",
+        "countPlural=*": "{n} batches wachten op controle."
+      }
+    }
+  ]
 }

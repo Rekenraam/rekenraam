@@ -6,7 +6,12 @@ get:
     read returns 200 with per-source state/error_code and null unknown counts.
     total_known sums known action units, not distinct financial objects across
     sources. Never infer all-clear unless complete and total_known is zero.
-    Session-only; no personal-access-token grant.
+    Notes are informational and add nothing to total_known. Status reports
+    background work (backups, self-check, price and rate refresh, provider
+    sources, online connections) whether or not anything is wrong. A note or
+    status that cannot be read makes the response incomplete with
+    has_failures true, keeping every known count. Session-only; no
+    personal-access-token grant.
   security:
     - CookieSession: []
   responses:

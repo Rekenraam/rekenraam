@@ -362,9 +362,11 @@ export async function retryPricingBackgroundWork(
   }
 }
 
-export async function queueQuoteRefresh(csrfToken: string) {
+/** Queues assigned quote refreshes: every source's, or one source's (Rekenraam/rekenraam#22). */
+export async function queueQuoteRefresh(csrfToken: string, sourceID?: number) {
   try {
-    const { data, error, response } = await apiClient.POST('/api/v1/pricing/quotes/refresh', { params: { header: { 'X-CSRF-Token': csrfToken } }, body: {} });
+    const body = sourceID === undefined ? {} : { source_id: sourceID };
+    const { data, error, response } = await apiClient.POST('/api/v1/pricing/quotes/refresh', { params: { header: { 'X-CSRF-Token': csrfToken } }, body });
     if (data) return data;
     throw toAPIClientError(response, error);
   } catch (error) { if (error instanceof APIClientError) throw error; throw toNetworkError(error); }

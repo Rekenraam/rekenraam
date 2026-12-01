@@ -192,14 +192,16 @@ func TestUndatedFXSourceSelectionUsesTheDayTheRunPinned(t *testing.T) {
 	assert.Equal(t, int64(95), outcome.Observation.PriceValue)
 }
 
-// No assignment: ECB is tried first and answers with the 19th, which is in
-// the future on the pinned day, so the refresh falls through to Frankfurter.
+// No assignment: ECB, the default, is tried first and answers with the 19th,
+// which is in the future on the pinned day, so the refresh falls through to
+// Frankfurter. (An explicit source has no fallback since the
+// Rekenraam/rekenraam#104 review, so the order comes from the default.)
 func TestUndatedFXCutoffUsesTheDayTheRunPinned(t *testing.T) {
 	t.Parallel()
 	database, s, now := newPinnedDayFXService(t, "2026-10-19T00:00:00Z")
 	ecbID := marketDataSourceIDByCode(t, database, "ecb_euro_reference_rates")
 
-	outcome, err := s.fetchAndStoreDirectFX(db.WithReferenceDate(context.Background(), "2026-10-18"), 1, pinnedDayFXTarget, PricingPolicy{}, ecbID, "", now)
+	outcome, err := s.fetchAndStoreDirectFX(db.WithReferenceDate(context.Background(), "2026-10-18"), 1, pinnedDayFXTarget, PricingPolicy{DefaultSourceID: &ecbID}, 0, "", now)
 	require.NoError(t, err)
 	assert.Equal(t, marketDataSourceIDByCode(t, database, "frankfurter"), outcome.SourceID, "an observation after the pinned day is refused")
 	assert.Equal(t, "2026-10-18", outcome.Observation.ValuationDate)

@@ -499,6 +499,14 @@ PricingRefreshRunRequest:
     source_id:
       type: integer
       format: int64
+      description: >-
+        Refresh exchange rates from this source alone; a pair it cannot serve
+        fails rather than falling back to another provider. The rate backfill
+        it queues, with its retries, stays on this source too; wakeups for
+        future-dated demand are left to the general queue. Also queues
+        this source's instrument quotes. Omitted, the policy's default source
+        is tried first and every active provider is a fallback. A negative or
+        unknown source is a validation error.
     trigger:
       type: string
       enum:

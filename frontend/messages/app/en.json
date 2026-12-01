@@ -2265,5 +2265,170 @@
   "transactions_tags_archived_not_added": "Archived tags are not added to a new transaction.",
   "transactions_tags_archived_template_help": "Archived tags stay on this template, but new occurrences are blocked until you remove or replace them.",
   "transactions_posting_tags": "Line tags",
-  "transactions_posting_tag_remove": "Remove tag {name}"
+  "transactions_posting_tag_remove": "Remove tag {name}",
+  "review_needs_action": "Needs action",
+  "review_needs_action_empty": "Nothing needs action.",
+  "review_needs_action_checking": "Some checks have not finished; more may appear.",
+  "review_notes": "Notes",
+  "review_notes_empty": "Nothing to note.",
+  "review_status": "Status",
+  "review_status_error": "Could not read the status of background work. Retry to check again.",
+  "review_refresh_all": "Refresh all",
+  "review_refresh": "Refresh",
+  "review_refresh_named": "Refresh {name}",
+  "review_refreshing": "Refreshing…",
+  "review_refresh_done": "Refresh started.",
+  "review_refresh_queued": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} price refresh queued.",
+        "countPlural=*": "{n} price refreshes queued."
+      }
+    }
+  ],
+  "review_refresh_failed": "Refresh failed: {reason}",
+  "review_missing_blocks": "Totals that need them are not shown until they are added.",
+  "review_stale_used": "Used at their last value; the oldest is from {date}.",
+  "review_stale_used_undated": "Used at their last value.",
+  "review_note_reconciliation_out_of_date": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} account's reconciliation is out of date",
+        "countPlural=*": "{n} accounts' reconciliations are out of date"
+      }
+    }
+  ],
+  "review_note_reconciliation_window": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Last reconciled more than {n} day ago.",
+        "countPlural=*": "Last reconciled more than {n} days ago."
+      }
+    }
+  ],
+  "review_note_reconciliation_window_since": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Last reconciled more than {n} day ago; the oldest statement is from {date}.",
+        "countPlural=*": "Last reconciled more than {n} days ago; the oldest statement is from {date}."
+      }
+    }
+  ],
+  "review_note_reconciliation_never": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} account never reconciled",
+        "countPlural=*": "{n} accounts never reconciled"
+      }
+    }
+  ],
+  "review_note_reconciliation_error": "Reconciliation ages",
+  "review_status_running": "Running now",
+  "review_status_last_success": "Last succeeded {when}",
+  "review_status_last_failure": "Failed {when}",
+  "review_status_backups": "Backups",
+  "review_status_backups_never": "No backup yet.",
+  "review_status_backups_off": "Scheduled backups are off.",
+  "review_status_backups_retention": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Keeps the latest {n} backup.",
+        "countPlural=*": "Keeps the latest {n} backups."
+      }
+    }
+  ],
+  "review_status_backups_max_age": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Removes backups older than {n} day.",
+        "countPlural=*": "Removes backups older than {n} days."
+      }
+    }
+  ],
+  "review_status_self_check": "Ledger self-check",
+  "review_status_self_check_never": "Not run yet.",
+  "review_status_refresh": "Price and exchange-rate refresh",
+  "review_status_refresh_never": "No refresh yet.",
+  "review_status_source_prices": "Prices",
+  "review_status_source_rates": "Exchange rates",
+  "review_status_source_both": "Prices and exchange rates",
+  "review_status_source_never": "Not used for a refresh yet.",
+  "review_status_sources_empty": "No online price or rate source is in use yet. Choose one in Currencies or on an instrument.",
+  "review_status_connection_never": "Nothing downloaded yet.",
+  "review_status_connections_empty": "No online connections yet. Connect a broker from Import.",
+  "review_status_imports": "File imports",
+  "review_status_imports_none": "Nothing staged.",
+  "review_status_imports_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} batch waiting to review.",
+        "countPlural=*": "{n} batches waiting to review."
+      }
+    }
+  ]
 }

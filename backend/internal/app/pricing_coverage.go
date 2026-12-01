@@ -27,7 +27,7 @@ func (s *PricingService) runFXCoverage(ctx context.Context, ownerUserID int64, p
 	if err != nil {
 		return PricingRefreshRun{}, nil, err
 	}
-	runSourceID, err := s.refreshRunSourceID(ctx, policy, 0)
+	runSourceID, err := s.refreshRunSourceID(ctx, policy, payload.SourceID)
 	if err != nil {
 		return PricingRefreshRun{}, nil, err
 	}
@@ -150,7 +150,7 @@ scan:
 			}
 			remaining-- // Failures and earlier-date responses also consume the budget.
 			counters.Total++
-			outcome, refreshErr := s.refreshFXTargetWithDemand(ctx, ownerUserID, target, policy, 0, date, startedAt, demand)
+			outcome, refreshErr := s.refreshFXTargetWithDemand(ctx, ownerUserID, target, policy, payload.SourceID, date, startedAt, demand)
 			if ctx.Err() != nil {
 				return fail(ctx.Err())
 			}
@@ -162,7 +162,7 @@ scan:
 				if payload.Retry != nil {
 					retryErr = refreshErr
 				} else {
-					encoded, err := json.Marshal(fxCoverageWorkPayload{Reason: "retry", Retry: &fxCoverageCursor{BaseID: target.Base.ID, QuoteID: target.Quote.ID, Date: date}})
+					encoded, err := json.Marshal(fxCoverageWorkPayload{Reason: "retry", SourceID: payload.SourceID, Retry: &fxCoverageCursor{BaseID: target.Base.ID, QuoteID: target.Quote.ID, Date: date}})
 					if err != nil {
 						return fail(err)
 					}
@@ -187,7 +187,7 @@ scan:
 				return fail(err)
 			}
 			sourceID := outcome.SourceID
-			state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.Base.ID, QuoteCommodityID: target.Quote.ID,
+			state := db.PricingRefreshStateSpec{BookID: BookID, BaseCommodityID: target.Base.ID, QuoteCommodityID: target.Quote.ID, RunID: runRecord.ID,
 				LastAttemptAt: startedAt.Format(time.RFC3339), UpdatedAt: startedAt.Format(time.RFC3339), LastError: message}
 			if refreshErr == nil {
 				state.LastSuccessDate = sql.NullString{String: outcome.Observation.ValuationDate, Valid: true}
@@ -212,7 +212,11 @@ scan:
 
 func futureFXCoverageSuccessors(demand []db.PricingCurrencyDemandRecord, baseCurrencyID int64, payload fxCoverageWorkPayload, today string, location *time.Location) ([]db.BackgroundWorkSuccessor, error) {
 	var successors []db.BackgroundWorkSuccessor
-	if payload.Retry != nil {
+	// Future demand is the book's general obligation, woken by the general
+	// queue. A refresh asked of one provider leaves it there: a wakeup it
+	// queued would either drop the provider or pin future work to it
+	// (Rekenraam/rekenraam#22 review).
+	if payload.Retry != nil || payload.SourceID > 0 {
 		return successors, nil
 	}
 	for _, record := range demand {

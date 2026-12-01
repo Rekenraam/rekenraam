@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { attentionSummary, sourceBadge, sourceStatus, type AttentionState } from './model.ts';
+import { freshAttentionExtras } from './attention-fixture.ts';
 
 function state(overrides: Partial<AttentionState> = {}): AttentionState {
   return {
     isPending: false, isError: false, isFetching: false, refetch: () => {},
     data: { checked_at: '2026-10-30T04:00:00Z', total_known: 1234, complete: true, has_failures: false, sources: [
       { id: 'imports', unit: 'batch', state: 'ready', status: '', count: 1234, failed: false }
-    ] }, ...overrides
+    ], ...freshAttentionExtras() }, ...overrides
   };
 }
 

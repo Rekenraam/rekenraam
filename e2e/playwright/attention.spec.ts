@@ -4,6 +4,15 @@ import { createCashAccount, ensureCurrency, readyForLedger } from './support/led
 import { expectNoAccessibilityViolations } from './support/a11y';
 
 const review = (page: import('@playwright/test').Page) => page.locator('header').getByRole('link', { name: /^Review / });
+const run = { last_success_at: null, last_failure_at: null, latest_status: '', running: false };
+/** Notes and status of a fresh book, for mocked attention reads. */
+const freshExtras = () => ({
+  notes: [{ id: 'reconciliation', state: 'ready', count: 0, never_count: 0, out_of_date_after_days: 60, oldest_date: null as string | null }],
+  status: {
+    state: 'ready', time_zone: 'UTC', backups: { ...run, enabled: true, retention_count: 14, retention_max_age_days: null },
+    self_check: { ...run }, refresh: { ...run }, market_sources: [], connections: [], staged_file_batches: 0
+  }
+});
 
 test('posted non-default currency exposes missing FX in pricing and Review, then recovers with a manual rate', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
@@ -35,15 +44,18 @@ test('posted non-default currency exposes missing FX in pricing and Review, then
   const pair = page.locator('li').filter({ has: page.getByRole('button', { name: `${foreignCode} in ${quoteCode}`, exact: true }) });
   await expect(pair).toContainText('No usable observation');
   await review(page).click();
-  const rates = page.locator('li').filter({ has: page.getByRole('link', { name: 'Missing or out-of-date exchange rates', exact: true }) });
-  await expect(rates).toContainText('1');
+  const needsAction = page.getByRole('list', { name: 'Needs action', exact: true });
+  // A lone missing value is named, as Home names it.
+  const rates = needsAction.getByRole('link', { name: `Exchange rate missing for ${foreignCode}`, exact: true });
+  await expect(rates).toHaveAttribute('href', '/app/settings/currencies');
+  await expect(needsAction.locator('li').filter({ has: page.getByRole('link', { name: `Exchange rate missing for ${foreignCode}`, exact: true }) })).toContainText('Totals that need them are not shown');
   await apiJSON(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
     base_commodity_id: foreign, quote_commodity_id: currencyID, valuation_date: today,
     price_value: '125', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0,
     reason: 'Synthetic FX coverage recovery'
   });
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(rates).toContainText('0');
+  await expect(rates).toHaveCount(0);
   await page.goto('/app/investments/prices');
   await expect(pair).toContainText('Within age limit');
 });
@@ -69,8 +81,11 @@ test('real draft count reaches header, Home and tab, and updates after discard',
   await expect(page.getByTestId('home-status').getByRole('link', { name: /1 draft to review/ })).toHaveAttribute('href', '/app/review');
   await review(page).click();
   await expect(page).toHaveURL('/app/review');
-  await expect(page.getByRole('link', { name: 'Draft transactions', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Draft transactions', exact: true }).click();
+  await page.getByRole('list', { name: 'Needs action', exact: true }).getByRole('link', { name: '1 draft', exact: true }).click();
+  await expect(page).toHaveURL('/app/planning/recurring');
+  await page.goBack();
+  await expect(page).toHaveURL('/app/review');
+  await page.getByRole('link', { name: '1 draft', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Planning pages' }).getByRole('link', { name: /^Recurring/ })).toContainText('1');
   await page.getByRole('article', { name: 'Attention transfer', exact: true }).getByRole('button', { name: 'Discard draft', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -89,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
       await route.fulfill(broken ? {
         status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } }
       } : {
-        json: { checked_at: '2026-10-30T04:00:00Z', total_known: 0, complete: true, has_failures: false, sources: [] }
+        json: { checked_at: '2026-10-30T04:00:00Z', total_known: 0, complete: true, has_failures: false, sources: [], ...freshExtras() }
       });
     });
     const recurringReads: string[] = [];
@@ -120,7 +135,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('a failed source remains visible even beside known counts and running work', async ({ page }) => {
   await readyForLedger(page);
   await page.route('**/api/v1/attention', route => route.fulfill({ json: {
-    checked_at: '2026-10-30T04:00:00Z', total_known: 2, complete: false, has_failures: true,
+    checked_at: '2026-10-30T04:00:00Z', total_known: 2, complete: false, has_failures: true, ...freshExtras(),
     sources: [
       { id: 'imports', unit: 'batch', state: 'ready', status: '', count: 2, failed: false },
       { id: 'backups', unit: 'latest_run', state: 'error', status: '', count: null, failed: false, error_code: 'INTERNAL_ERROR' },
@@ -130,8 +145,69 @@ test('a failed source remains visible even beside known counts and running work'
   await page.goto('/app/review');
   await expect(review(page)).toHaveAccessibleName('Review !');
   await expect(review(page)).toHaveAccessibleDescription('2 known items · a check failed');
-  await expect(page.locator('li').filter({ has: page.getByRole('link', { name: 'Import batches to review', exact: true }) })).toContainText('2');
+  await expect(page.getByRole('list', { name: 'Needs action', exact: true }).getByRole('link', { name: '2 imports', exact: true })).toBeVisible();
   await expect(page.getByText('Could not check this source.', { exact: false })).toBeVisible();
   await expect(page.getByText('Work is running;', { exact: false })).toBeVisible();
   await expect(page.getByText('All clear for the available checks.', { exact: true })).toHaveCount(0);
 });
+
+test('Review status reads a fresh book as setup prompts and refreshes rates for real', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  // Manual-only: the refresh below must not contact a provider.
+  const { sources } = await apiJSON<{ sources: Array<{ id: number; code: string }> }>(page, 'GET', '/api/v1/pricing/sources');
+  await apiJSON(page, 'PUT', '/api/v1/pricing/policy', csrfToken, {
+    default_source_id: sources.find(source => source.code === 'manual')!.id, refresh_enabled: false,
+    change_reason: 'Synthetic manual-only status fixture'
+  });
+  await page.goto('/app/review');
+  const status = page.getByRole('list', { name: 'Status', exact: true });
+  const backups = status.locator('li').filter({ has: page.getByRole('link', { name: 'Backups', exact: true }) });
+  await expect(backups).toContainText('No backup yet.');
+  await expect(backups).toContainText('Keeps the latest 14 backups.');
+  await expect(page.getByText('No online connections yet.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Nothing to note.', { exact: true })).toBeVisible();
+  const refresh = status.locator('li').filter({ has: page.getByRole('link', { name: 'Price and exchange-rate refresh', exact: true }) });
+  await expect(refresh).toContainText('No refresh yet.');
+  const posted = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/v1/pricing/refresh/run'));
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  expect((await posted).postDataJSON()).toEqual({ trigger: 'manual' });
+  await expect(refresh).toContainText('Refresh started.');
+  await expect(refresh).toContainText('Last succeeded');
+  await expect(page.getByText('All clear for the available checks.', { exact: true })).toBeVisible();
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Review status keeps a failed refresh visible and is accessible on a phone in ${theme}`, async ({ page }) => {
+    await readyForLedger(page);
+    await page.evaluate(value => localStorage.setItem('rekenraam-theme', value), theme);
+    const extras = freshExtras();
+    extras.notes = [{ id: 'reconciliation', state: 'ready', count: 2, never_count: 0, out_of_date_after_days: 60, oldest_date: '2026-08-31' }];
+    extras.status.time_zone = 'Europe/Amsterdam';
+    extras.status.market_sources = [{ ...run, id: 7, name: 'Price feed', prices: true, fx_rates: false, last_success_at: '2026-10-29T16:00:00Z' } as never];
+    extras.status.connections = [{ ...run, id: 3, name: 'Synthetic broker', source_kind: 'trading212', last_success_at: '2026-10-28T09:00:00Z', last_failure_at: '2026-10-30T03:00:00Z', latest_status: 'failed' } as never];
+    await page.route('**/api/v1/attention', route => route.fulfill({ json: {
+      checked_at: '2026-10-30T04:00:00Z', total_known: 1, complete: true, has_failures: true, ...extras,
+      sources: [{ id: 'connections', unit: 'connection', state: 'ready', status: '', count: 1, failed: true }]
+    } }));
+    await page.route('**/api/v1/import-connections/3/refresh', route => route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } } }));
+    let queued: unknown;
+    await page.route('**/api/v1/pricing/quotes/refresh', route => { queued = route.request().postDataJSON(); return route.fulfill({ status: 202, json: { queued_count: 2 } }); });
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto('/app');
+    await review(page).click();
+    await expect(page).toHaveURL('/app/review');
+    await expect(review(page)).toHaveAccessibleName('Review !');
+    await expect(page.getByRole('list', { name: 'Needs action', exact: true }).getByRole('link', { name: '1 connection download failed', exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Notes', exact: true })).toContainText("2 accounts' reconciliations are out of date");
+    const broker = page.getByRole('list', { name: 'Status', exact: true }).locator('li').filter({ has: page.getByRole('link', { name: 'Synthetic broker', exact: true }) });
+    await expect(broker).toContainText('Failed Oct 30, 2026, 4:00 AM'); // Owner time zone, not the browser's.
+    await page.getByRole('button', { name: 'Refresh Price feed', exact: true }).click();
+    await expect(page.getByText('2 price refreshes queued.', { exact: true })).toBeVisible();
+    expect(queued).toEqual({ source_id: 7 });
+    await page.getByRole('button', { name: 'Refresh Synthetic broker', exact: true }).click();
+    await expect(broker.getByRole('alert')).toContainText('Refresh failed');
+    await expect(page.getByText('All clear for the available checks.', { exact: true })).toHaveCount(0);
+    await expectNoAccessibilityViolations(page, `review status ${theme} phone`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  });
+}

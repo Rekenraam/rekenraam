@@ -222,8 +222,8 @@ and reported against its own commodity, so a stale rate is never blamed on a
 current price. Inputs beyond the report's 7-day window are missing, as in the
 report, so an old price does block the headline; the report's window, not
 Home, decides that. Prices never calls usable a price valuation refuses: it
-applies the shorter of the two limits (and returns both), judges a recent
-quote with the report's rate table (a quote across conflicting splits is
+applies the shorter of the two limits (and returns both), judges any
+quote within the window with the report's rate table (one across conflicting splits is
 `missing`), lists a balance in an instrument nothing prices yet, and lists
 the rate pair of a chained conversion's missing currency leg (asked of the
 same rate table, so a holding a direct price values adds no pair; #531), so
@@ -278,6 +278,9 @@ header count and Home's line.
   to where it is configured.
 - The page states when it was checked; a failed check says so with Retry and
   never shows "All clear".
+
+Delivered in [#22](https://github.com/Rekenraam/rekenraam/issues/22); the
+read's notes and status follow the [Review page contract](#review-page-contract).
 
 ## Command bar
 
@@ -1426,8 +1429,8 @@ Sequencing belongs in the roadmap; acceptance in the issues.
 registry-driven tab badges, Home's status line (#476) and the bounded
 `/app/review` landing page. It refreshes every 30 seconds while visible, on
 focus, after successful typed-client writes and on explicit Retry. Home's
-briefing follows the [briefing contract](#briefing-contract-476); Review's Needs action / Notes / Status design, per-source
-last-run details and retention remain [#22](https://github.com/Rekenraam/rekenraam/issues/22). Entered values join this read when
+briefing follows the [briefing contract](#briefing-contract-476); the Review
+page follows the [Review page contract](#review-page-contract). Entered values join this read when
 [#23](https://github.com/Rekenraam/rekenraam/issues/23) supplies the shared coverage; their absence is not a claim about asset
 valuation completeness. FX pair discovery includes nonzero posted currency
 balances on asset/liability accounts, including closed accounts, alongside
@@ -1463,3 +1466,68 @@ coverage. Failures have no mute setting, and cached successful data must not
 produce “All clear” after a request fails. The empty message is scoped to the
 available checks, and is shown only for a complete, successful zero result.
 GET never contacts providers, posts, generates drafts or starts checks.
+
+### Review page contract
+
+The same response carries everything the Review page shows; the page makes
+no other read.
+
+- **Needs action** is one line per kind, worded as Home's status line words it
+  (#437): one item named, several counted. Each line links where it is
+  resolved. Prices and rates split their count by valuation's own usability.
+  `missing_count` pairs block the totals they feed: no usable observation, or
+  one older than the reports' valuation window, which Prices still lists as
+  out of date. They link to Prices `?status=unusable` (rates to Currencies).
+  `stale_count` pairs are older than the pricing policy but within the window,
+  and the reports' rate table accepts them, so valuation uses their last
+  value; one it refuses (a quote across conflicting splits) is missing, on
+  Prices too. They are disclosed with
+  `oldest_stale_date` and link to `?status=stale`. A pair judged both ways
+  counts once, as missing. `missing_code` and `stale_code` name a lone item.
+  An unreadable source and a running check have their own lines, failures
+  first.
+- **Notes** add nothing to `total_known`. The first is the account list's
+  reconciliation judgement (#482): accounts out of date under the book's
+  window, with the oldest last statement date, and accounts never reconciled.
+- **Status** reports, whether or not anything is wrong: backups with their
+  retention (the default policy when none is saved), the ledger self-check
+  (a run that finished its checks succeeded, whatever it found), price and
+  rate refresh as a whole, each active provider of prices or rates the book
+  uses, each online connection, and staged file imports. A provider is in use
+  when it is the policy's default, has an active assignment in effect on the
+  owner's day (the quote planner's rule), or has refresh history; seeded
+  providers a book never used are not listed. Each row has its last success,
+  a failure only while it is newer than that success, and whether a run is in
+  progress. A provider's last success is the latest attempt in which it
+  served a pair itself (its refresh state's `last_success_at`, which a later
+  failure keeps and an overlapping older refresh never moves back), never a run. Refresh state
+  is ordered by refresh run, not by its whole-second times: run ids follow the order runs start
+  and one run writes its items in sequence, so a backfill's later days advance the served date
+  and an older run's late failure never replaces a newer success. A general sweep records its run against
+  the default source whichever provider answered
+  ([#103](https://github.com/Rekenraam/rekenraam/issues/103)). A provider fails exactly when the Refresh count
+  calls it failing. A connection stores only its latest finished attempt, so
+  after a failure its last success is the start of its newest download that
+  finished. A download in flight is recorded on its batch, not the
+  connection; the shared count and the status read it there, as the
+  refresh command's own double-fetch guard does. *File imports* counts only
+  batches from a file (`staged_file_batches`): a batch without a fetch
+  status. A staged broker download belongs to its connection, and stays a
+  download after the connection is deleted and unlinks it. Times are shown in the owner's time zone, which
+  the status carries.
+- **Unread checks.** A note or the status that cannot be read is an unchecked
+  check: the response is incomplete with `has_failures`, keeping every known
+  count, so the header shows `!`, Home's line says some checks could not run
+  and nothing says "All clear". The failed part says so in its own section.
+- **Refresh** is per row and one *Refresh all*. A rates source runs
+  `POST /pricing/refresh/run` with its `source_id`, which asks that provider
+  alone (no fallback), keeps its queued rate backfill on it, leaves future
+  demand's wakeups to the general queue and also queues its prices; a prices-only source queues `POST /pricing/quotes/refresh` with
+  its `source_id`; a connection starts its incremental download. *Refresh
+  all* runs every row's own refresh in turn: the general price and rate
+  refresh (with fallback), then each provider, then each connection. The
+  general refresh stops at the first provider that serves a pair, so it
+  alone could leave a listed provider untouched. A
+  refresh that fails stays on its row until the next attempt. A failed
+  attention refresh hides the cached sections rather than show them as
+  current.

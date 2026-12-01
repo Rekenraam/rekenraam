@@ -57,6 +57,8 @@ TESTS = [
  'TestPostingResponseContractEmptyAndNonemptyTags',
  'TestSpendingResponseContractNamesActualExcludedSystemRoles',
  'TestBackupStatusServesDefaultsAndTheKeyNotice',
+ 'TestAttentionAuthenticationEmptyReadPurityAndPartialFailure',
+ 'TestQuoteRefreshAPIAcceptsWorkAndRequiresAuthCSRF',
  'TestBackupPolicyUpdateKeepsOmittedFields',
  'TestRequestBackupReportsAcceptedWorkNotACompletedBackup',
  'TestExportBundleChecksumsVerify',
