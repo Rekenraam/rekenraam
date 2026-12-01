@@ -483,6 +483,9 @@ func (s *TransactionService) UnvoidTransaction(ctx context.Context, input Transa
 	if !changes {
 		return current, nil
 	}
+	if err := s.requireReentryEligible(ctx, input.TransactionID, current.VersionID, LifecycleUnvoid); err != nil {
+		return Transaction{}, err
+	}
 	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
 		return Transaction{}, err
 	}
@@ -495,7 +498,7 @@ func (s *TransactionService) UnvoidTransaction(ctx context.Context, input Transa
 		InvalidateCheckpointReason: changeReason, ExpectedVersionID: current.VersionID,
 	})
 	if err != nil {
-		return Transaction{}, mapTransactionDBError(err)
+		return Transaction{}, s.reentryRefusal(ctx, err)
 	}
 	return s.enrichOne(ctx, toTransaction(record))
 }
@@ -520,12 +523,17 @@ func (s *TransactionService) setTransactionDeleted(ctx context.Context, input Tr
 	if !changes {
 		return current, nil
 	}
-	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
-		return Transaction{}, err
-	}
 	operation := "transaction.restore"
+	action := LifecycleRestore
 	if deleted {
 		operation = "transaction.soft_delete"
+		action = LifecycleSoftDelete
+	}
+	if err := s.requireReentryEligible(ctx, input.TransactionID, current.VersionID, action); err != nil {
+		return Transaction{}, err
+	}
+	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
+		return Transaction{}, err
 	}
 	record, err := s.repository.SetTransactionDeleted(ctx, db.SetTransactionDeletedParams{
 		BookID: BookID, TransactionID: input.TransactionID, ActorUserID: input.OwnerUserID,
@@ -536,7 +544,7 @@ func (s *TransactionService) setTransactionDeleted(ctx context.Context, input Tr
 		InvalidateCheckpointReason: changeReason, ExpectedVersionID: current.VersionID, Deleted: deleted,
 	})
 	if err != nil {
-		return Transaction{}, mapTransactionDBError(err)
+		return Transaction{}, s.reentryRefusal(ctx, err)
 	}
 	return s.enrichOne(ctx, toTransaction(record))
 }
@@ -592,11 +600,17 @@ func planSetDeleted(current Transaction, deleted bool) ([]db.PeriodScopedCheckpo
 		return nil, false, nil
 	}
 	if deleted && current.Status == "draft" {
-		return nil, false, ErrTransactionPosted
+		return nil, false, ErrTransactionDraftNotSoftDeletable
 	}
-	// Both directions of this flag are guarded: soft-deleting removes postings
-	// from a reconciled period, and restoring puts them back — either changes
-	// what a completed reconciliation reflects, symmetric with unvoid's guard.
+	// Only a posted entry is in the ledger. Both directions of the flag are
+	// guarded for it: soft-deleting removes postings from a reconciled
+	// period, and restoring puts them back, symmetric with unvoid's guard. A
+	// voided entry is out of the ledger either way, so deleting or restoring
+	// it only changes what the Deleted view shows and touches no checkpoint
+	// (Rekenraam/rekenraam#78; docs/conventions.md).
+	if current.Status != "posted" {
+		return nil, true, nil
+	}
 	return periodScopedCandidatesFromTransaction(current), true, nil
 }
 

@@ -230,6 +230,10 @@ func (s *TransactionService) ListDeletedTransactions(ctx context.Context, input 
 	txns := make([]Transaction, len(records))
 	for i, rec := range records {
 		txns[i] = toTransaction(rec.TransactionRecord)
+		// The list row carries the deletion time beside the embedded record,
+		// whose own field it shadows; the restore plan and the response both
+		// read it from the transaction.
+		txns[i].DeletedAt = rec.DeletedAt
 	}
 	if err := s.enrichPostings(ctx, txns); err != nil {
 		return ListDeletedTransactionsResult{}, err
@@ -259,10 +263,13 @@ func (s *TransactionService) ListDeletedTransactions(ctx context.Context, input 
 // Voided transactions are always false: they are out of the ledger and
 // restoring them only makes the row visible again.
 func (s *TransactionService) isRestoreBlocked(ctx context.Context, txn Transaction) (bool, error) {
-	if txn.Status == "voided" {
-		return false, nil
+	// The restore's own plan, so the flag and the write cannot disagree about
+	// which entries the guard covers (a voided entry is never covered).
+	candidates, _, err := planSetDeleted(txn, false)
+	if err != nil || len(candidates) == 0 {
+		return false, err
 	}
-	refs, err := s.resolveCheckpointRefs(ctx, periodScopedCandidatesFromTransaction(txn))
+	refs, err := s.resolveCheckpointRefs(ctx, candidates)
 	if err != nil {
 		return false, fmt.Errorf("check restore guard: %w", err)
 	}

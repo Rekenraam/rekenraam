@@ -132,6 +132,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 81 — A raw debit-positive balance in a class-normalized field
 - 87 — An archive check applied to an assignment the record already has
 - 88 — A one-step lifecycle version that refuses its own last day
+- 92 — A flag flip that skips the trigger guarding the rows it brings back
 
 **Investments** — `bug-classes/investments.md`
 

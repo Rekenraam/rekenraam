@@ -91,6 +91,45 @@ them through the same boundary. The
 [per-kind contract and named regressions](design/accounts-system-design.md)
 record the field split, the window rule, and API and translation coverage.
 
+## Unvoid and restore check the original posting dates — [#78](https://github.com/Rekenraam/rekenraam/issues/78)
+
+Voided and soft-deleted entries do not hold back a close, archive or category
+disable. An unvoid, or a restore of a posted soft-deleted entry, puts its
+stored journal back in the ledger, so each posting is checked against the
+account or category version governing its own entry date, by the rule the
+posting trigger applies. The lifecycle preview and the write both refuse with
+`409 POSTING_REENTRY_INELIGIBLE`, before the reconciliation guard; the write
+asks again inside its transaction, so a change after the preview is caught at
+commit. `posting_reentry` names the first refused posting's account, entry
+date and rule (closed, archived, disabled, Allow postings off, not yet open,
+commodity or precision) and, when a dated reopen, restore or Allow postings
+edit repairs it, the date to use; when the account changed again after the
+entry date the message explains that no change dated today reaches it and
+keeps the guidance on the posting's date. The entry keeps its voided or
+deleted state, with no version, audit or checkpoint change. The Deleted view
+and the transaction panel show the localized refusal, and the account
+register's Account actions and the category disable and restore dialog take
+an optional effective date, so the repair can be made in the browser.
+Soft-deleting or restoring a voided entry changes no reconciled balance and
+is no longer reconciliation-guarded; the Deleted view's restore flag now uses
+the write's own plan, and Deleted rows carry their deletion time again (the
+list had always dropped it). Named cases: API
+`TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`,
+`TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
+`TestReentryRetriedAfterARepairGoesThroughTheReconciliationReview`,
+`TestReentryAcceptsPostingsStillEligibleOnTheirOwnDates`,
+`TestRestoringADeletedVoidedEntryOnlyMakesItVisible`,
+`TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule`,
+`TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,
+`TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
+`TestUnvoidOnAnArchivedAccountsCloseDayNeedsOnlyARestore`; app
+`TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
+`TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`,
+`TestReentryPrecheckIsBoundToTheReviewedVersion`; db
+`TestUnvoidSourceIsBoundToTheVerifiedVersion`,
+`TestReentryRefusalForAnOvertakenVersionIsStale`;
+`form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
+
 ## Category disable keeps its disable day — #664
 
 A category disabled on a date is archived with that date as `closed_on`, and,

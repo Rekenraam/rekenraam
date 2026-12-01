@@ -42,6 +42,8 @@ type errorBody struct {
 	ConflictDate       string `json:"conflict_date,omitempty"`
 	ConflictName       string `json:"conflict_name,omitempty"`
 	ConflictBuiltinKey string `json:"conflict_builtin_key,omitempty"`
+	// PostingReentry explains POSTING_REENTRY_INELIGIBLE (Rekenraam/rekenraam#78).
+	PostingReentry *postingReentryBody `json:"posting_reentry,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

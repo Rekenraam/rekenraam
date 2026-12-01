@@ -14,6 +14,9 @@ func writeTransactionServiceError(w http.ResponseWriter, r *http.Request, logger
 	if writeCheckpointImpactRefusal(w, err) {
 		return
 	}
+	if writePostingReentryRefusal(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, app.ErrTransactionDraftNotUserCreatable):
 		writeAPIError(w, http.StatusBadRequest, "TRANSACTION_DRAFT_NOT_USER_CREATABLE", "draft transactions can only be created by a system producer")
@@ -35,6 +38,8 @@ func writeTransactionServiceError(w http.ResponseWriter, r *http.Request, logger
 		writeAPIError(w, http.StatusConflict, "POSTING_ACCOUNT_VERSION_STALE", "a posting account changed after this write was prepared; reload it and try again")
 	case errors.Is(err, app.ErrTransactionDeleted):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "soft-deleted transaction must be restored first")
+	case errors.Is(err, app.ErrTransactionDraftNotSoftDeletable):
+		writeAPIError(w, http.StatusConflict, "CONFLICT", "draft transaction cannot be soft-deleted; discard it instead")
 	case errors.Is(err, app.ErrTransactionDraftNotVoidable):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "draft transaction cannot be voided; post or delete it instead")
 	case errors.Is(err, app.ErrInvestmentWorkflowRequired):

@@ -184,4 +184,42 @@ silently lets the server substitute the stored default. Named checks: `TestCateg
 `TestCategoryDisableRefusesALaterPosting`,
 `TestCategoryDisableDayAllowanceLeavesOtherContracts`,
 `TestCategoryDisableDayMigrationUpgradesAnExistingDatabase`,
-`category-disable-day.spec.ts`. Re-entry through restore is [#78](https://github.com/Rekenraam/rekenraam/issues/78).
+`category-disable-day.spec.ts`. Re-entry through unvoid and restore is item 92.
+
+## 92. A flag flip that skips the trigger guarding the rows it brings back
+
+Restore cleared `transactions.deleted_at` and inserted no posting version, so
+the posting trigger that refuses an account or category on an entry date it
+does not accept never saw the postings it put back: after a close or category
+disable dated before a deleted entry, restore returned 200 and left a posted
+entry the ledger itself refuses, and its next edit failed. Unvoid inserts
+versions, so the trigger fired, but as an anonymous 400 naming neither the
+account nor the date ([#78](https://github.com/Rekenraam/rekenraam/issues/78)).
+Lifecycle guards that skip voided and deleted entries
+(`requirePostingsStayEligibleTx`) are only sound if re-entry asks the question
+itself. Any write that re-activates stored rows by flipping a flag
+(`deleted_at`, a status, an active link) runs the insert-time rule on the rows
+it brings back, against their own dates, inside its transaction, and its
+preview calls the same check. The reverse holds too: a flag flip on rows
+that are out of the ledger (a voided entry deleted or restored) changes no
+balance, so it gets no reconciliation candidates; the Deleted view's restore
+flag and the write once planned this separately and disagreed. Name each
+refusal by the repair it needs (closed, archived, disabled, Allow postings
+off), and point the owner at a control that can carry the repair's date.
+A check run before the write (outside it) answers for the version the request
+reviewed, or a request overtaken by another gets a refusal about a version it
+never saw instead of the stale-version answer; every later read it makes is
+bounded by that version (the unvoid source is the last non-voided version
+*before* it), since an unbounded "latest" read sees versions appended after
+the check. A refusal from such a check is confirmed against the current
+version before it is returned: advice about an overtaken version can be
+needless. Named regressions:
+`TestReentryRefusalForAnOvertakenVersionIsStale`,
+`TestUnvoidSourceIsBoundToTheVerifiedVersion`,
+`TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
+`TestReentryPrecheckIsBoundToTheReviewedVersion`,
+`TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,
+`TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule`,
+`TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
+`TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
+`TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`.

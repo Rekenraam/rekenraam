@@ -470,14 +470,20 @@ func (r *TransactionRepository) UnvoidTransaction(ctx context.Context, params Tr
 			return records[0], nil
 		}
 
+		// The postings come back on their own entry dates, so the accounts
+		// must accept them there (Rekenraam/rekenraam#78). Asking before the insert names the
+		// account and date the trigger's refusal would not.
+		if err := requireReentryEligible(ctx, tx, current, ReentryUnvoid); err != nil {
+			return TransactionRecord{}, err
+		}
+		priorVersionID, _, err := reentryVersionID(ctx, tx, current, ReentryUnvoid)
+		if err != nil {
+			return TransactionRecord{}, err
+		}
 		var prior TransactionRecord
 		if err := scanTransactionRecord(tx.QueryRowContext(ctx, transactionVersionSelect("transaction_versions", `
-		WHERE tv.id = (
-			SELECT prior.id FROM transaction_versions prior
-			WHERE prior.transaction_id = ? AND prior.status <> 'voided'
-			ORDER BY prior.version_seq DESC, prior.id DESC LIMIT 1
-		)
-	`), params.TransactionID), &prior); err != nil {
+		WHERE tv.id = ?
+	`), priorVersionID), &prior); err != nil {
 			return TransactionRecord{}, err
 		}
 		priorRecords := []TransactionRecord{prior}
@@ -539,7 +545,15 @@ func (r *TransactionRepository) SetTransactionDeleted(ctx context.Context, param
 			return records[0], nil
 		}
 		if params.Deleted && current.Status == "draft" {
-			return TransactionRecord{}, ErrTransactionHasPostedVersions
+			return TransactionRecord{}, ErrTransactionDraftNotSoftDeletable
+		}
+		// Restore inserts no posting version, so no trigger checks the
+		// postings it puts back: ask here (Rekenraam/rekenraam#78). A voided record restored
+		// stays voided and puts nothing back.
+		if !params.Deleted {
+			if err := requireReentryEligible(ctx, tx, current, ReentryRestore); err != nil {
+				return TransactionRecord{}, err
+			}
 		}
 		auditEventID, err := insertAuditEvent(ctx, tx, AuditEventParams{
 			BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID,

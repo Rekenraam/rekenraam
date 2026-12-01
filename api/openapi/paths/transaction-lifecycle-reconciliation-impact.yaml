@@ -30,7 +30,10 @@ get:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     "409":
-      description: State changed or action not allowed
+      description: >
+        State changed or action not allowed. For unvoid and restore,
+        POSTING_REENTRY_INELIGIBLE with the refusal the write would return
+        (Rekenraam/rekenraam#78); the write asks again in its own transaction.
       content:
         application/json:
           schema:

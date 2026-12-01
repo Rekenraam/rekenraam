@@ -22,12 +22,15 @@ var (
 	// decided against an account that has been restructured since (T-100).
 	// Like ErrTransactionVersionStale it is a retry-after-reload conflict, not
 	// a rejection of what the caller asked for.
-	ErrPostingAccountVersionStale     = errors.New("posting account changed after this write was prepared")
-	ErrTransactionDeleted             = errors.New("soft-deleted transaction must be restored first")
-	ErrTransactionDraftNotVoidable    = errors.New("draft transaction cannot be voided; post or delete it instead")
-	ErrInvestmentWorkflowRequired     = errors.New("investment-linked transaction requires an investment workflow")
-	ErrTransactionTag                 = errors.New("transaction tag is invalid")
-	ErrReconciliationOverrideRequired = errors.New("reconciliation override is required")
+	ErrPostingAccountVersionStale  = errors.New("posting account changed after this write was prepared")
+	ErrTransactionDeleted          = errors.New("soft-deleted transaction must be restored first")
+	ErrTransactionDraftNotVoidable = errors.New("draft transaction cannot be voided; post or delete it instead")
+	// ErrTransactionDraftNotSoftDeletable: a draft has no ledger footprint to
+	// hide, so it is discarded (hard-deleted) instead.
+	ErrTransactionDraftNotSoftDeletable = errors.New("draft transaction cannot be soft-deleted; discard it instead")
+	ErrInvestmentWorkflowRequired       = errors.New("investment-linked transaction requires an investment workflow")
+	ErrTransactionTag                   = errors.New("transaction tag is invalid")
+	ErrReconciliationOverrideRequired   = errors.New("reconciliation override is required")
 	// ErrReconciliationImpactStale refuses an override reviewed against a
 	// checkpoint set other than the one the write would invalidate now (#296).
 	ErrReconciliationImpactStale = errors.New("the checkpoints this write would invalidate changed after they were reviewed")

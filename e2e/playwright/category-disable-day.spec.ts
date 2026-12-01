@@ -17,6 +17,12 @@ function addDays(day: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 }
 
+/** Archives a category from its row, confirming the dialog with no date (today). */
+async function archiveCategory(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: `Archive ${name}` }).click();
+  await page.getByRole('dialog', { name: `Archive ${name}` }).getByRole('button', { name: 'Archive', exact: true }).click();
+}
+
 type Stored = {
   version_id: number;
   description: string;
@@ -48,7 +54,7 @@ test('[acceptance] an entry dated the disable day still saves with its disabled 
 
   // Disable it from the category screen; the screen disables from today.
   await page.goto('/app/ledger/categories');
-  await page.getByRole('button', { name: `Archive ${name}` }).click();
+  await archiveCategory(page, name);
   await expect.poll(async () => (await apiJSON<{ status: string }>(page, 'GET', `/api/v1/categories/${category.id}`)).status).toBe('archived');
   const disabled = await apiJSON<{ status: string; closed_on: string }>(page, 'GET', `/api/v1/categories/${category.id}`);
   expect(disabled).toMatchObject({ status: 'archived', closed_on: today });
@@ -103,6 +109,9 @@ for (const locale of translationLocales) {
     const archive = settings.categories_action_archive.replace('{name}', name);
     const answered = page.waitForResponse((response) => response.url().endsWith(`/api/v1/categories/${category.id}/disable`));
     await page.getByRole('button', { name: archive }).click();
+    // The dialog's date stays empty: the disable is dated today.
+    await page.getByRole('dialog', { name: archive })
+      .getByRole('button', { name: settings.categories_lifecycle_confirm_archive, exact: true }).click();
     const response = await answered;
     expect(response.status()).toBe(409);
     expect((await response.json()).error).toMatchObject({
@@ -179,7 +188,7 @@ test('[acceptance] a category archived in the same tab leaves every picker while
   });
 
   for (const [name, id] of [[retired, retiredCategory.id], [`Dividends retired ${suffix}`, retiredIncome.id]] as const) {
-    await page.getByRole('button', { name: `Archive ${name}` }).click();
+    await archiveCategory(page, name);
     await expect.poll(async () => (await apiJSON<{ status: string }>(page, 'GET', `/api/v1/categories/${id}`)).status).toBe('archived');
   }
 
@@ -234,9 +243,9 @@ ownedBookTest('[acceptance] overlapping archive refusals stay on their own rows'
       await route.fulfill({ response });
     });
   });
-  await page.getByRole('button', { name: `Archive ${a.name}` }).click();
+  await archiveCategory(page, a.name);
   await aHeld;
-  await page.getByRole('button', { name: `Archive ${b.name}` }).click();
+  await archiveCategory(page, b.name);
   const errorOf = (id: number) => page.locator(`#categories-action-error-${id}`);
   await expect(errorOf(b.id)).toContainText(await formatted(b.date));
   releaseA();

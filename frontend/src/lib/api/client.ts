@@ -24,6 +24,9 @@ function referenceConflict(body: APIErrorBody | undefined): APIReferenceConflict
   };
 }
 
+/** On POSTING_REENTRY_INELIGIBLE: the posting an unvoid or restore cannot put back (Rekenraam/rekenraam#78). */
+export type APIPostingReentry = NonNullable<APIErrorBody['posting_reentry']>;
+
 export class APIClientError extends Error {
   status: number;
   code?: APIErrorCode;
@@ -33,6 +36,8 @@ export class APIClientError extends Error {
   checkpointIDs?: number[];
   /** On a dated reference-data refusal: the rule, date and other record to explain (#552). */
   conflict?: APIReferenceConflict;
+  /** On POSTING_REENTRY_INELIGIBLE: the account, entry date and repair date to explain (Rekenraam/rekenraam#78). */
+  postingReentry?: APIPostingReentry;
 
   constructor({
     status,
@@ -40,7 +45,8 @@ export class APIClientError extends Error {
     detail,
     requestId,
     checkpointIDs,
-    conflict
+    conflict,
+    postingReentry
   }: {
     status: number;
     code?: APIErrorCode;
@@ -48,6 +54,7 @@ export class APIClientError extends Error {
     requestId?: string;
     checkpointIDs?: number[];
     conflict?: APIReferenceConflict;
+    postingReentry?: APIPostingReentry;
   }) {
     super(code ?? 'API_REQUEST_FAILED');
 
@@ -58,6 +65,7 @@ export class APIClientError extends Error {
     this.requestId = requestId;
     this.checkpointIDs = checkpointIDs;
     this.conflict = conflict;
+    this.postingReentry = postingReentry;
   }
 }
 
@@ -81,7 +89,8 @@ export function toAPIClientError(
     detail: errorBody?.message,
     requestId: response?.headers.get('X-Request-ID') ?? undefined,
     checkpointIDs: errorBody?.checkpoint_ids,
-    conflict: referenceConflict(errorBody)
+    conflict: referenceConflict(errorBody),
+    postingReentry: errorBody?.posting_reentry
   });
 }
 
