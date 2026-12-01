@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
+  import { untrack } from 'svelte';
   import { payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { trimPayeeName } from '#lib/transactions/payee-matching.ts';
@@ -14,11 +15,14 @@
     id,
     label,
     disabled = false,
+    focusOnMount = false,
     onselect
   }: {
     id: string;
     label: string;
     disabled?: boolean;
+    /** Focus the field when it appears, as after the owner clears a chosen payee. */
+    focusOnMount?: boolean;
     onselect: (payee: PayeeSuggestion) => void;
   } = $props();
 
@@ -54,6 +58,7 @@
     placeholder={m.payees_search_placeholder()}
     {disabled}
     bind:value={search}
+    {@attach (node) => { if (untrack(() => focusOnMount)) node.focus(); }}
   />
   <div aria-live="polite">
     {#if term !== '' && tooLong}

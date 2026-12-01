@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
@@ -37,6 +38,10 @@
   // the payee may be past any list the page could load
   // (https://github.com/Rekenraam/rekenraam/issues/64).
   let payeeName = $state('');
+  // Choosing or clearing the payee swaps the control that had focus for
+  // another; this names the control that takes focus when it appears
+  // (PR 112 review). Opening a form sets none.
+  let payeeFocus = $state<'chosen' | 'search' | null>(null);
   let tagIDs = $state<number[]>([]);
   let saving = $state(false);
   let deletingID = $state<number | null>(null);
@@ -58,6 +63,7 @@
     categoryID = '';
     payeeID = '';
     payeeName = '';
+    payeeFocus = null;
     tagIDs = [];
     mutationError = undefined;
   }
@@ -79,6 +85,7 @@
     categoryID = rule.category_id ? String(rule.category_id) : '';
     payeeID = rule.payee_id ? String(rule.payee_id) : '';
     payeeName = rule.payee_name ?? '';
+    payeeFocus = null;
     tagIDs = [...rule.tag_ids];
     mutationError = undefined;
     savedMessage = '';
@@ -196,11 +203,11 @@
             <span id="import-rule-payee-label">{m.import_rules_payee()}</span>
             <div class="flex min-h-10 items-center gap-2" aria-labelledby="import-rule-payee-label" role="group">
               <span class="min-w-0 text-sm text-foreground wrap-anywhere">{payeeName || `#${payeeID}`}</span>
-              <button type="button" class="shrink-0 text-sm text-accent underline" onclick={() => { payeeID = ''; payeeName = ''; }}>{m.import_rules_payee_clear()}</button>
+              <button type="button" class="shrink-0 text-sm text-accent underline" onclick={() => { payeeID = ''; payeeName = ''; payeeFocus = 'search'; }} {@attach (node) => { if (untrack(() => payeeFocus) === 'chosen') node.focus(); }}>{m.import_rules_payee_clear()}</button>
             </div>
           </div>
         {:else}
-          <PayeeSearchField id="import-rule-payee" label={m.import_rules_payee()} onselect={(payee) => { payeeID = String(payee.id); payeeName = payee.name; }} />
+          <PayeeSearchField id="import-rule-payee" label={m.import_rules_payee()} focusOnMount={payeeFocus === 'search'} onselect={(payee) => { payeeID = String(payee.id); payeeName = payee.name; payeeFocus = 'chosen'; }} />
         {/if}
       </div>
       <fieldset>

@@ -189,6 +189,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 86 — A final action enabled by an older saved selection
 - 90 — Cached figures rendered after a failed refresh
 - 93 — A browser copy of a server comparison under different Unicode rules
+- 94 — A read-only POST treated as a write by the shell's cache refresh
 
 **Browser journeys and test fixtures** — `bug-classes/e2e.md`
 

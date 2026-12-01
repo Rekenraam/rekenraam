@@ -114,6 +114,30 @@ describe('unknownImportPayeeGroups', () => {
     ]);
   });
 
+  // PR 112 review: a refetch still reports success with the last answer, so
+  // a name being checked again must not offer Create.
+  it('keeps an earlier answer on screen but out of the create flow while it is checked again', () => {
+    const near = [suggestion(1, 'Market Hall')];
+    const refreshing = (key: string): PayeeNameLookup =>
+      key === 'markt hall' ? { status: 'pending', matches: near } : { status: 'failed', matches: [suggestion(2, 'Corner Bakery', true)] };
+    const groups = unknownImportPayeeGroups([row(1, 'Markt Hall'), row(2, 'corner bakery')], new Map(), refreshing);
+
+    expect(groups).toEqual([
+      { key: 'markt hall', name: 'Markt Hall', lookupName: 'Markt Hall', rowIDs: [1], status: 'pending', answered: true, suggestions: near }
+    ]);
+  });
+
+  // PR 112 review: lowercasing "Ⱥ" (two bytes) gives "ⱥ" (three), so the
+  // lookup sends the name in its own case and lets the server normalize it.
+  it('looks a name up in its own case, collapsed like the server', () => {
+    const [spaced, growing] = unknownImportPayeeGroups(
+      [row(1, '  Vendor \u00a0  2000 '), row(2, 'Ⱥ'.repeat(67))],
+      new Map()
+    );
+    expect(spaced).toMatchObject({ key: 'vendor 2000', lookupName: 'Vendor 2000', answered: false });
+    expect(growing).toMatchObject({ key: 'ⱥ'.repeat(67), lookupName: 'Ⱥ'.repeat(67) });
+  });
+
   it('lists every name that needs a check when no lookup is given', () => {
     const groups = unknownImportPayeeGroups([row(1, 'Market Hall'), row(2, 'market hall'), row(3, 'Coffee Place')], new Map());
     expect(groups.map((group) => [group.key, group.status])).toEqual([
@@ -194,12 +218,17 @@ describe('createPayeeNameBatcher', () => {
     await settled;
   });
 
-  it('answers a name longer than any payee name without a request', async () => {
+  // A stored name is at most 200 bytes; the three-byte Kelvin sign
+  // lowercases to the one-byte "k", so 600 bytes can still be an exact match.
+  it('asks about a name up to three times a payee name and answers a longer one without a request', async () => {
     const fetchBatch = vi.fn(async (names: string[]) => answer(names));
     const batcher = createPayeeNameBatcher(fetchBatch);
 
-    await expect(batcher.load('é'.repeat(101))).resolves.toEqual([]);
+    const longest = '\u212a'.repeat(200);
+    const asked = batcher.load(longest);
+    await expect(batcher.load('\u212a'.repeat(201))).resolves.toEqual([]);
     await vi.runAllTimersAsync();
-    expect(fetchBatch).not.toHaveBeenCalled();
+    await expect(asked).resolves.toEqual([suggestion(1, longest, true)]);
+    expect(fetchBatch).toHaveBeenCalledWith([longest]);
   });
 });

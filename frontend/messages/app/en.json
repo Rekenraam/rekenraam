@@ -259,6 +259,7 @@
   "import_payees_existing_label": "Existing payee",
   "import_payees_create": "Create “{name}”",
   "import_payees_creating": "Creating…",
+  "import_payees_all_resolved": "All payee names in this import are resolved.",
   "import_commit_button": "Commit to ledger",
   "import_commit_pending": "Committing…",
   "import_commit_reconciliation_override": "Override reconciliation guards",

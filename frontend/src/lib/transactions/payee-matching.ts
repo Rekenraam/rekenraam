@@ -115,5 +115,15 @@ function lowerLikeServer(value: string): string {
  * keep the two equal.
  */
 export function normalizePayeeName(value: string): string {
-  return value.split(SERVER_SPACE).filter((word) => word !== '').map(lowerLikeServer).join(' ');
+  return lowerLikeServer(collapsePayeeName(value));
+}
+
+/**
+ * The server's whitespace collapse without its lowercasing. A lookup sends
+ * names this way: lowercasing can lengthen a name ("Ⱥ" is two bytes, "ⱥ"
+ * three), so a name the server would accept could stop fitting its limit
+ * (PR 112 review).
+ */
+export function collapsePayeeName(value: string): string {
+  return value.split(SERVER_SPACE).filter((word) => word !== '').join(' ');
 }

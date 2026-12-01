@@ -67,19 +67,33 @@ test('import review and rules find Vendor 2000 beyond the legacy payee list', as
   const near = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Vendr 2000', exact: true }) });
   await near.getByRole('button', { name: target.name, exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Vendr 2000', exact: true })).toHaveCount(0);
+  // The resolved group's controls are gone; focus moves to the next group.
+  await expect(page.getByRole('heading', { name: 'Fresh corner shop', exact: true })).toBeFocused();
 
   const fresh = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Fresh corner shop', exact: true }) });
   await fresh.getByLabel('Existing payee').fill('vendor 2000');
   await fresh.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: target.name, exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Resolve payees' })).toBeHidden();
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeFocused();
   expect(payeeWrites).toEqual([]);
 
   await page.getByRole('button', { name: 'Rules and profiles', exact: true }).click();
   await page.getByRole('button', { name: 'Add rule' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Late vendor rule');
   await page.getByLabel('Contains').fill('vendor');
-  await page.getByLabel('Set payee').fill('Vendor 2000');
-  await page.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: target.name, exact: true }).click();
+  // Keyboard choice and clear keep focus on the payee control (PR 112 review).
+  const payeeSearch = page.getByLabel('Set payee');
+  await payeeSearch.fill('Vendor 2000');
+  const result = page.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: target.name, exact: true });
+  await result.focus();
+  await page.keyboard.press('Enter');
+  const clearPayee = page.getByRole('button', { name: 'Clear payee' });
+  await expect(clearPayee).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(payeeSearch).toBeFocused();
+  await payeeSearch.fill('Vendor 2000');
+  await result.click();
+  await expect(clearPayee).toBeFocused();
   const saved = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/v1/import-rules' && response.request().method() === 'POST'
   );
@@ -92,4 +106,78 @@ test('import review and rules find Vendor 2000 beyond the legacy payee list', as
   const payeeGroup = page.getByRole('group', { name: 'Set payee' });
   await expect(payeeGroup.getByText(target.name, { exact: true })).toBeVisible();
   await expect(payeeGroup.getByRole('button', { name: 'Clear payee' })).toBeVisible();
+  // Opening a rule does not move focus to its payee.
+  await expect(payeeGroup.getByRole('button', { name: 'Clear payee' })).not.toBeFocused();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  // A rename in the payee directory reaches the rules without a reload
+  // (PR 112 review).
+  const ledgerPages = page.getByRole('navigation', { name: 'Ledger pages' });
+  await ledgerPages.getByRole('link', { name: 'Payees' }).click();
+  const main = page.getByRole('main');
+  await main.getByRole('searchbox', { name: 'Search payees' }).fill('vendor 2000');
+  await main.getByRole('button', { name: `Rename ${target.name}` }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Payee name' }).fill('Vendor 2000 renamed');
+  await dialog.getByRole('button', { name: 'Save name' }).click();
+  await expect(main.getByRole('link', { name: 'Vendor 2000 renamed' })).toBeVisible();
+  await ledgerPages.getByRole('link', { name: 'Import' }).click();
+  await page.getByRole('button', { name: 'Rules and profiles', exact: true }).click();
+  await expect(page.getByText('Payee: Vendor 2000 renamed')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Set payee' }).getByText('Vendor 2000 renamed', { exact: true })).toBeVisible();
+});
+
+// PR 112 review: the shell refreshed payee queries after every non-GET
+// response, so each lookup answer re-asked every name; and a refetch reports
+// success with its last answer, which left Create enabled mid-check.
+test('a 101-name statement is checked in two requests, and Create waits for a recheck', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Import batch checking', currencyID);
+  const names = Array.from({ length: 101 }, (_, index) => `Batch shop ${String(index).padStart(3, '0')}`);
+
+  const batches: string[][] = [];
+  let releaseSecond!: () => void;
+  const secondHeld = new Promise<void>((resolve) => { releaseSecond = resolve; });
+  let releaseRecheck!: () => void;
+  const recheckHeld = new Promise<void>((resolve) => { releaseRecheck = resolve; });
+  await page.route(`**${batchPath}`, async (route) => {
+    const batch = (route.request().postDataJSON() as { names: string[] }).names;
+    batches.push(batch);
+    // The second batch answers only after the first has settled, and the
+    // recheck after a create is held so the test can look at Create.
+    if (batches.length === 2) await secondHeld;
+    if (batches.length > 2) await recheckHeld;
+    await route.continue();
+  });
+  const firstAnswered = page.waitForResponse((response) => new URL(response.url()).pathname === batchPath);
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'many-shops.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${names.map((name) => `${todayDMY()};${name};-1,00`).join('\n')}\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Many shops mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  await firstAnswered;
+  releaseSecond();
+
+  const firstCreate = page.getByRole('button', { name: `Create “${names[0]}”` });
+  const secondCreate = page.getByRole('button', { name: `Create “${names[1]}”` });
+  await expect(page.getByRole('button', { name: `Create “${names[100]}”` })).toBeEnabled();
+  await expect(firstCreate).toBeEnabled();
+  await expect(page.getByText('Checking payee names…')).toHaveCount(0);
+  expect(batches.map((batch) => batch.length)).toEqual([100, 1]);
+
+  await firstCreate.click();
+  await expect(page.getByRole('heading', { name: names[0], exact: true })).toHaveCount(0);
+  await expect.poll(() => batches.length).toBeGreaterThan(2);
+  await expect(page.getByText('Checking payee names…')).toBeVisible();
+  await expect(secondCreate).toBeDisabled();
+  releaseRecheck();
+  await expect(secondCreate).toBeEnabled();
+  await expect(page.getByText('Checking payee names…')).toHaveCount(0);
+  expect(batches.map((batch) => batch.length)).toEqual([100, 1, 100]);
+  expect(batches[2]).not.toContain(names[0]);
 });

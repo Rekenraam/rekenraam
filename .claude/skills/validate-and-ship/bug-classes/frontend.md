@@ -300,6 +300,14 @@ for the read. The Planning and Reports refresh cases in
 `section-overviews.spec.ts` load data, fail both attempts on return, and
 verify recovery after Retry.
 
+The same cache misleads during a refetch: TanStack Query reports `isSuccess`
+with the last answer while it fetches again. Import review offered Create for
+a name being rechecked (PR 112 review,
+[#64](https://github.com/Rekenraam/rekenraam/issues/64)). An answer a decision
+depends on is current only when the query is successful and its `fetchStatus`
+is idle. Named check: *a 101-name statement is checked in two requests, and
+Create waits for a recheck* in `import-payee-lookup.spec.ts`.
+
 ## 93. A browser copy of a server comparison under different Unicode rules
 
 The transaction editor decides whether a typed payee name repeats the recorded
@@ -325,3 +333,18 @@ stalled a frame by about two seconds (*payee name trimming cost*). Named checks:
 the server*), both on `backend/internal/app/testdata/payee_name_normalization.json`,
 `payee-resolution.test.ts` (trailing byte-order mark), and the Unicode case and
 trailing byte-order mark retypes in `transaction-archived-payee.spec.ts`.
+
+## 94. A read-only POST treated as a write by the shell's cache refresh
+
+The app shell refreshes shared caches after every successful non-GET response.
+Import review's batched payee lookup is a POST that only reads, and its own
+queries sat under the payee key the shell invalidates. Each answer re-asked
+every name, so a 101-name statement sent five requests instead of two, and a
+check never settled while answers kept arriving (PR 112 review,
+[#64](https://github.com/Rekenraam/rekenraam/issues/64)). A POST that only
+reads is listed in `isAPIWrite` (`frontend/src/lib/api/write-requests.ts`) in
+the change that adds it. Before keying a query, check whether the shell
+middleware invalidates that key after the query's own request. Named checks:
+`write-requests.test.ts` and *a 101-name statement is checked in two
+requests* in `import-payee-lookup.spec.ts`. The other read-only POSTs still
+trigger a refresh ([#113](https://github.com/Rekenraam/rekenraam/issues/113)).

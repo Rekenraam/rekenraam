@@ -259,6 +259,7 @@
   "import_payees_existing_label": "Bestaande begunstigde",
   "import_payees_create": "‘{name}’ aanmaken",
   "import_payees_creating": "Aanmaken…",
+  "import_payees_all_resolved": "Alle namen van begunstigden in deze import zijn opgelost.",
   "import_commit_button": "Vastleggen in grootboek",
   "import_commit_pending": "Vastleggen…",
   "import_commit_reconciliation_override": "Afstemmingsvergrendeling negeren",

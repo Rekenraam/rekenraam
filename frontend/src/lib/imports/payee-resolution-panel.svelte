@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQueries, useQueryClient } from '@tanstack/svelte-query';
+  import { tick } from 'svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import Panel from '#lib/components/panel.svelte';
   import type { ImportResolution, ImportStagedRow } from '#lib/api/imports.ts';
@@ -29,11 +30,14 @@
   // batches (https://github.com/Rekenraam/rekenraam/issues/64). One query per
   // name keeps an answered name answered while other groups are resolved.
   const batcher = createPayeeNameBatcher((names) => suggestPayeesBatch(names));
-  const candidateKeys = $derived(unknownImportPayeeGroups(rows, resolutions).map((group) => group.key));
+  // Keyed by the normalized name; the lookup sends the name in its own case,
+  // which the server normalizes (PR 112 review).
+  const candidates = $derived(unknownImportPayeeGroups(rows, resolutions));
+  const candidateKeys = $derived(candidates.map((group) => group.key));
   const lookups = createQueries(() => ({
-    queries: candidateKeys.map((key) => ({
+    queries: candidates.map(({ key, lookupName }) => ({
       queryKey: [...payeesQueryKey, 'import-name', key] as const,
-      queryFn: () => batcher.load(key),
+      queryFn: () => batcher.load(lookupName),
       retry: false,
       staleTime: 30_000
     }))
@@ -42,24 +46,44 @@
     const byKey = new Map<string, PayeeNameLookup>();
     candidateKeys.forEach((key, index) => {
       const lookup = lookups[index];
-      if (lookup?.isSuccess) byKey.set(key, { status: 'ready', matches: lookup.data });
-      else if (lookup?.isError && lookup.fetchStatus === 'idle') byKey.set(key, { status: 'failed' });
+      if (!lookup) return;
+      // A refetch keeps the last answer and still reports success, so only an
+      // idle success is current (PR 112 review).
+      const idle = lookup.fetchStatus === 'idle';
+      if (lookup.isSuccess && idle) byKey.set(key, { status: 'ready', matches: lookup.data });
+      else byKey.set(key, { status: lookup.isError && idle ? 'failed' : 'pending', matches: lookup.data });
     });
     return byKey;
   });
   const groups = $derived(
     unknownImportPayeeGroups(rows, resolutions, (key) => lookupByKey.get(key) ?? { status: 'pending' })
   );
-  const readyGroups = $derived(groups.filter((group) => group.status === 'ready'));
+  // A group with an earlier answer stays on screen while it is checked again,
+  // so the owner can still link it; only a current answer offers Create.
+  const shownGroups = $derived(groups.filter((group) => group.answered));
   const checking = $derived(groups.some((group) => group.status === 'pending'));
   const failed = $derived(groups.some((group) => group.status === 'failed'));
 
   let creatingKey = $state<string | null>(null);
   let mutationError = $state<unknown>(undefined);
+  let resolvedAny = $state(false);
 
-  function resolveWith(rowIDs: number[], payee: { id: number; name: string }) {
+  function resolveWith(rowIDs: number[], payee: { id: number; name: string }, index: number) {
     mutationError = undefined;
+    resolvedAny = true;
     onresolve(rowIDs, payee);
+    void focusAfterResolve(index);
+  }
+
+  // The resolved group's controls disappear with it, so focus moves to the
+  // group that took its place, the one before it, or the all-resolved note.
+  async function focusAfterResolve(index: number) {
+    await tick();
+    const target =
+      document.getElementById(`import-payee-${index}`) ??
+      document.getElementById(`import-payee-${index - 1}`) ??
+      document.getElementById('import-payees-done');
+    target?.focus();
   }
 
   function retryFailed() {
@@ -68,13 +92,15 @@
     });
   }
 
-  async function createAndResolve(groupKey: string, name: string, rowIDs: number[]) {
+  async function createAndResolve(groupKey: string, name: string, rowIDs: number[], index: number) {
     if (!csrfToken) return;
     creatingKey = groupKey;
     mutationError = undefined;
     try {
       const created = await createPayee({ name }, csrfToken);
-      resolveWith(rowIDs, created);
+      resolveWith(rowIDs, created, index);
+      // Once the resolved group has left, so its name is not asked again.
+      await tick();
       await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
     } catch (error) {
       mutationError = error;
@@ -105,12 +131,12 @@
         </button>
       </div>
     {/if}
-    {#if readyGroups.length > 0}
+    {#if shownGroups.length > 0}
       <div class="mt-4 space-y-3">
-        {#each readyGroups as group, index (group.key)}
+        {#each shownGroups as group, index (group.key)}
           <section class="rounded-(--radius-control) border border-border bg-surface-strong p-4" aria-labelledby={`import-payee-${index}`}>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 id={`import-payee-${index}`} class="font-semibold text-foreground">{group.name}</h3>
+              <h3 id={`import-payee-${index}`} tabindex="-1" class="font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground">{group.name}</h3>
               <span class="text-xs text-muted">{m.import_payees_row_count({ count: group.rowIDs.length })}</span>
             </div>
 
@@ -122,7 +148,7 @@
                     <button
                       type="button"
                       class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-control-hover"
-                      onclick={() => resolveWith(group.rowIDs, suggestion)}
+                      onclick={() => resolveWith(group.rowIDs, suggestion, index)}
                     >
                       {suggestion.name}
                     </button>
@@ -136,14 +162,14 @@
                 <PayeeSearchField
                   id={`import-payee-search-${index}`}
                   label={m.import_payees_existing_label()}
-                  onselect={(payee) => resolveWith(group.rowIDs, payee)}
+                  onselect={(payee) => resolveWith(group.rowIDs, payee, index)}
                 />
               </div>
               <button
                 type="button"
                 class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={creatingKey !== null || !csrfToken}
-                onclick={() => createAndResolve(group.key, group.name, group.rowIDs)}
+                disabled={creatingKey !== null || !csrfToken || group.status !== 'ready'}
+                onclick={() => createAndResolve(group.key, group.name, group.rowIDs, index)}
               >
                 {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: group.name })}
               </button>
@@ -157,4 +183,9 @@
       <APIFormError error={mutationError} id="import-payee-error" />
     </div>
   </Panel>
+{/if}
+{#if groups.length === 0 && resolvedAny}
+  <p id="import-payees-done" tabindex="-1" role="status" class="text-sm text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground">
+    {m.import_payees_all_resolved()}
+  </p>
 {/if}

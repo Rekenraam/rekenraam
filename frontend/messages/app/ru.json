@@ -259,6 +259,7 @@
   "import_payees_existing_label": "Существующий получатель",
   "import_payees_create": "Создать «{name}»",
   "import_payees_creating": "Создание…",
+  "import_payees_all_resolved": "Все имена получателей в этом импорте сопоставлены.",
   "import_commit_button": "Провести в книгу",
   "import_commit_pending": "Проводим…",
   "import_commit_reconciliation_override": "Обойти защиту сверки",
