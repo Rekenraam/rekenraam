@@ -9,8 +9,9 @@
  * wall-clock time passes it — so every posting date must be derived from today.
  */
 
-import type { Page } from '@playwright/test';
-import { apiJSON } from './api';
+// No imports: the Trading 212 stub test loads this file directly through
+// Node's ESM loader, which resolves no extensionless paths. A helper that
+// needs the page belongs in `./api` (`ownerToday`).
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -36,15 +37,6 @@ export function todayQIF(date: Date = new Date()): string {
 /** First day of the current month as `YYYY-MM-DD`, for `opened_on` values. */
 export function monthStartISO(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-01`;
-}
-
-/**
- * The owner's day, not the runner's: the server dates lifecycle changes and
- * date defaults on it, and the two differ near midnight or across time zones
- * (#664 review).
- */
-export async function ownerToday(page: Page): Promise<string> {
-  return (await apiJSON<{ owner_today: string }>(page, 'GET', '/api/v1/auth/session')).owner_today;
 }
 
 /** A `YYYY-MM-DD` calendar day shifted by whole days, with no time zone involved. */
