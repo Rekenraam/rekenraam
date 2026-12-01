@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from './support/fixtures';
 import { apiJSON, ownerToday } from './support/api';
 import { addDays } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
+import { test as ownedBookTest } from './support/owned-book';
 
 const ruApp = JSON.parse(readFileSync(new URL('../../frontend/messages/app/ru.json', import.meta.url), 'utf8')) as Record<string, string>;
 const ruSettings = JSON.parse(readFileSync(new URL('../../frontend/messages/settings/ru.json', import.meta.url), 'utf8')) as Record<string, string>;
@@ -31,6 +32,35 @@ function ownerLines(stored: Stored) {
 
 /** The text of the option a select shows. */
 const shown = (select: Locator) => select.locator('option:checked');
+
+/**
+ * Records the editor's `/categories` and `/accounts` responses until `freeze`,
+ * then keeps serving those bodies: the cache a long-open tab would hold after
+ * a category or account was retired.
+ */
+async function cacheCatalogs(page: Page) {
+  const catalogs = new Map<string, string>();
+  let frozen = false;
+  await page.route((url) => url.pathname === '/api/v1/categories' || url.pathname === '/api/v1/accounts', async (route) => {
+    const key = route.request().url();
+    const kept = catalogs.get(key);
+    if (frozen && kept !== undefined) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: kept });
+      return;
+    }
+    const response = await route.fetch();
+    if (!frozen) catalogs.set(key, await response.text());
+    await route.fulfill({ response });
+  });
+  return {
+    /** Waits until both catalogs are recorded, then serves only those. */
+    async freeze() {
+      const recorded = () => [...catalogs.keys()].map((url) => new URL(url).pathname);
+      await expect.poll(recorded).toEqual(expect.arrayContaining(['/api/v1/categories', '/api/v1/accounts']));
+      frozen = true;
+    }
+  };
+}
 
 /** Opens the spec's own transaction in the editor through its owned link, not
  *  by scanning the shared worker book's list (bug class 67). */
@@ -227,26 +257,10 @@ test('a cached catalog that still lists a retired category and account active do
     { account_id: savings.id, quantity_value: '400' }
   ]);
 
-  // Record the catalogs the editor reads while everything is active, then
-  // keep serving those bodies: the cache a long-open tab would hold.
-  const catalogs = new Map<string, string>();
-  let stale = false;
-  await page.route((url) => url.pathname === '/api/v1/categories' || url.pathname === '/api/v1/accounts', async (route) => {
-    const key = route.request().url();
-    const kept = catalogs.get(key);
-    if (stale && kept !== undefined) {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: kept });
-      return;
-    }
-    const response = await route.fetch();
-    if (!stale) catalogs.set(key, await response.text());
-    await route.fulfill({ response });
-  });
+  const catalogs = await cacheCatalogs(page);
   let edit = await openEditor(page, split.id);
   await expect(edit.getByRole('heading', { name: 'Edit transaction' })).toBeVisible();
-  const recorded = () => [...catalogs.keys()].map((url) => new URL(url).pathname);
-  await expect.poll(recorded).toEqual(expect.arrayContaining(['/api/v1/categories', '/api/v1/accounts']));
-  stale = true;
+  await catalogs.freeze();
   await apiJSON(page, 'POST', `/api/v1/categories/${category.id}/disable`, csrfToken, { effective_from: addDays(today, -1) });
   await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/close`, csrfToken, { closed_on: addDays(today, -1) });
   await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/archive`, csrfToken, {});
@@ -267,4 +281,41 @@ test('a cached catalog that still lists a retired category and account active do
   await edit.getByRole('button', { name: 'Clear selection' }).click();
   await edit.getByRole('combobox', { name: 'Category', exact: true }).fill(String(suffix));
   await expect(edit.getByRole('listbox', { name: 'Category', exact: true }).getByRole('option', { name: categoryName })).toHaveCount(0);
+});
+
+// The same cached catalog must not supply a retired Bank fees category as the
+// default for a new transfer fee. The fee category is book-wide, so the test
+// retires it in a book of its own.
+ownedBookTest('a cached catalog does not supply a retired Bank fees category for a new transfer fee', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const today = await ownerToday(page);
+  const madeOn = addDays(today, -3);
+  const opened = addDays(today, -30);
+  const wallet = await createCashAccount(page, csrfToken, 'Fee wallet', currencyID, opened);
+  const savings = await createCashAccount(page, csrfToken, 'Fee savings', currencyID, opened);
+  const { categories } = await apiJSON<{ categories: Array<{ id: number; builtin_key: string | null }> }>(page, 'GET', '/api/v1/categories');
+  const bankFees = categories.find((c) => c.builtin_key === 'expense.financial.bank_fees')!;
+  const charge = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: madeOn, status: 'posted', description: 'Fee history',
+    journal_entries: [{ entry_date: madeOn, postings: [
+      { account_id: wallet.id, commodity_id: currencyID, quantity_value: '-500', quantity_scale: 2 },
+      { account_id: bankFees.id, commodity_id: currencyID, quantity_value: '500', quantity_scale: 2 }
+    ] }]
+  });
+  const catalogs = await cacheCatalogs(page);
+  let edit = await openEditor(page, charge.id);
+  await expect(edit.getByText('Bank Fees', { exact: true })).toBeVisible();
+  await catalogs.freeze();
+  await apiJSON(page, 'POST', `/api/v1/categories/${bankFees.id}/disable`, csrfToken, { effective_from: addDays(today, -1) });
+
+  const before = (await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${charge.id}`)).version_id;
+  edit = await openEditor(page, charge.id);
+  await expect(edit.getByText('Bank Fees (archived)', { exact: true })).toBeVisible();
+  await edit.getByRole('button', { name: 'Transfer between accounts', exact: true }).click();
+  await edit.getByRole('combobox', { name: 'To account', exact: true }).selectOption({ label: savings.name });
+  await edit.getByLabel('Amount', { exact: true }).fill('5.00');
+  await edit.getByLabel('Fee (optional)', { exact: true }).fill('1.00');
+  await edit.getByRole('button', { name: 'Save transaction', exact: true }).click();
+  await expect(edit.getByText('There is no Bank fees category to record the fee on.')).toBeVisible();
+  expect((await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${charge.id}`)).version_id).toBe(before);
 });

@@ -145,7 +145,8 @@ only; the split-to-simple switch applies the same rule, and a retained
 category is still recognised as a category for that switch. A held account
 keeps its posting day. A closed or archived status on the posting wins over
 an editor catalog cached before the change, so the label keeps the status
-and no other line or choice offers it. An unrelated edit saves the same accounts, line keys,
+and no other line or choice offers it, nor does a new transfer fee take it as
+its default Bank fees category. An unrelated edit saves the same accounts, line keys,
 posting days and amounts; a change the dated posting rules refuse is still
 refused. The [archived references rules](design/accounts-system-design.md#archived-references-by-operation)
 describe it. Named cases: API `TestPostingsCarryTheirAccountsCurrentStatus`;

@@ -534,8 +534,12 @@
   const transferIsExchange = $derived(
     transferFromCommodity !== undefined && transferToCommodity !== undefined && transferFromCommodity !== transferToCommodity
   );
+  // The default for a new transfer fee comes from the same choices as every
+  // other new posting, so a cached catalog cannot supply a Bank fees category
+  // the transaction read reports retired (#83). A fee the transfer already
+  // records keeps its own category (feeAccountID).
   const bankFeesCategoryID = $derived(
-    (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.builtin_key === transferFeeCategoryKey && c.status === 'active')?.id
+    incomeExpenseCategories.find((c: CategoryResponse) => c.builtin_key === transferFeeCategoryKey)?.id
   );
   // Display only: what converted (the statement amounts with the fee taken
   // back out of its payer) and the rate those imply, never used to fill one in.
