@@ -1115,8 +1115,21 @@ history. The rules below are shared; each kind's design links here.
   `keep_journal` or restating the same posting lines, writes new posting
   versions, so each is judged against its own entry date: an entry on a
   disabled category's disable day saves; one stranded after an older
-  version's dates answers `400 VALIDATION_FAILED` until repaired. How the
-  editor shows a retained archived category or account is [#83](https://github.com/Rekenraam/rekenraam/issues/83).
+  version's dates answers `400 VALIDATION_FAILED` until repaired.
+- **The editor names what a posting holds ([#83](https://github.com/Rekenraam/rekenraam/issues/83)).**
+  Every posting read carries its account's label parts and today's
+  `account_status`, so the transaction editor resolves an assigned category
+  or account from the transaction, never from a capped or active-only
+  catalog and never with a request per line. A disabled category shows its
+  name with *(archived)* in the simple form and on its split line; a closed or
+  archived account shows with its status on its own split line, which is the
+  only place it is offered and where the owner can replace it with an active
+  choice. Because the simple and Transfer forms' account pickers list active
+  accounts only, an entry that holds a closed or archived account opens in
+  the split, and switching a split to the simple form applies the same rule.
+  The retained reference keeps its posting day and is classified as a
+  category or an account by its posting class. Showing it changes no rule:
+  the save is judged by the dated posting rules above.
 - **Stored automation targets versus new generation and application.** A
   stored import rule or recurring template keeps naming an archived target and
   stays readable and repairable (#283, #656). Applying an import rule skips it

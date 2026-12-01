@@ -94,6 +94,7 @@
   import { accountDisplayName } from '#lib/accounts/account-labels.ts';
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
   import { categoryDisplayName } from '#lib/categories/category-labels.ts';
+  import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
   import {
     commodityImbalance,
     formatEditableAmount,
@@ -179,6 +180,11 @@
   );
   /** Shown once the form has been reloaded with a newer version. */
   let reloadedNotice = $state(false);
+  // The accounts and categories the saved postings hold, with their current
+  // status, from the transaction itself (#83): the pickers list only active
+  // choices, so a disabled category or a closed or archived account is named
+  // from here wherever a line still holds it.
+  const held = $derived(heldAccounts(transaction?.journal_entries));
 
   let tagIDs = $state<number[]>([]);
   /** The tags the form was filled with; an archived one among them stays listed (#650). */
@@ -223,6 +229,7 @@
   /** The name the editor opened with, so an untouched payee never blocks a save. */
   let initialPayeeName = $state('');
   let payeeConfirmationName = $state<string | null>(null);
+  let entryForm = $state<HTMLFormElement>();
   let payeeCreatePending = $state(false);
   const queryClient = useQueryClient();
   let categoryDropdownOpen = $state(false);
@@ -338,7 +345,6 @@
 
   // Tier 1: simple two-posting form
   let categoryID = $state<number | undefined>(undefined);
-  let categoryLabel = $state('');
   // The positive amount; `direction` says which way it moves (#506).
   let amountStr = $state('');
   // The entry's account: the simple form's account and a transfer's From.
@@ -429,15 +435,18 @@
   }>({ open: false, impacts: [], pendingPayload: {} as TransactionRequest });
 
   // ── Derived ───────────────────────────────────────────────────────
+  // Choices are what a new posting may use. An account or category the
+  // transaction read reports closed or archived is left out even while a
+  // cached catalog still lists it active (#83).
   const assetLiabilityAccounts = $derived(
     (accountsQuery.data?.accounts ?? []).filter(
-      (a: AccountResponse) => isOrdinaryEntryAccount(a)
+      (a: AccountResponse) => isOrdinaryEntryAccount(a) && !inactiveHeld(held, a.id)
     )
   );
 
   const incomeExpenseCategories = $derived(
     (categoriesQuery.data?.categories ?? []).filter(
-      (c: CategoryResponse) => c.status === 'active' && c.allows_postings
+      (c: CategoryResponse) => c.status === 'active' && c.allows_postings && !inactiveHeld(held, c.id)
     )
   );
 
@@ -452,12 +461,20 @@
       .slice(0, 40);
   });
 
-  // A pre-selected category gets its label once the categories load, without
-  // re-running the form initialisation (which would clear typed input).
-  $effect(() => {
-    if (categoryID === undefined || categoryLabel !== '') return;
+  // The chosen category's label, derived so neither a categories refetch nor
+  // the form initialisation touches typed input. A category the posting
+  // already holds is named from the transaction, with its status, whether or
+  // not the active catalog lists it; a status the transaction reports
+  // inactive wins over a cached catalog (#83).
+  const categoryText = $derived.by(() => {
+    if (categoryID === undefined) return '';
+    const inactive = inactiveHeld(held, categoryID);
+    if (inactive) return heldAccountLabel(inactive);
     const category = (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.id === categoryID);
-    if (category) categoryLabel = categoryDisplayName(category);
+    if (category) return categoryDisplayName(category);
+    const posting = held.get(categoryID);
+    if (posting) return heldAccountLabel(posting);
+    return categoriesQuery.data ? String(categoryID) : '';
   });
 
   const selectedAccount = $derived(
@@ -518,8 +535,12 @@
   const transferIsExchange = $derived(
     transferFromCommodity !== undefined && transferToCommodity !== undefined && transferFromCommodity !== transferToCommodity
   );
+  // The default for a new transfer fee comes from the same choices as every
+  // other new posting, so a cached catalog cannot supply a Bank fees category
+  // the transaction read reports retired (#83). A fee the transfer already
+  // records keeps its own category (feeAccountID).
   const bankFeesCategoryID = $derived(
-    (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.builtin_key === transferFeeCategoryKey && c.status === 'active')?.id
+    incomeExpenseCategories.find((c: CategoryResponse) => c.builtin_key === transferFeeCategoryKey)?.id
   );
   // Display only: what converted (the statement amounts with the fee taken
   // back out of its payer) and the rate those imply, never used to fill one in.
@@ -542,7 +563,7 @@
 
   // Each split line's currency: its own, its account's, or the one the
   // split's account lines share; '' when the owner must choose it (#511).
-  const splitCommodities = $derived(splitLegCommodities(splitLegs, commodityForAccount, (id) => hasPostingDay(accountForLeg(id))));
+  const splitCommodities = $derived(splitLegCommodities(splitLegs, commodityForAccount, legHasPostingDay));
   const resolvedSplitLegs = $derived(splitLegs.map((leg, i) => ({ ...leg, commodityID: splitCommodities[i] ?? '' })));
 
   // For Tier 3 imbalance check — summed per commodity, scale-aware, in #lib/money.
@@ -551,7 +572,7 @@
   const splitProblem = $derived(splitLineProblem(resolvedSplitLegs));
   function splitProblemMessage(problem: NonNullable<typeof splitProblem>): string {
     const line = problem.line;
-    const account = accountForLeg(splitLegs[line - 1]?.accountID ?? '');
+    const account = legAccountLabel(splitLegs[line - 1]?.accountID ?? '');
     switch (problem.missing) {
       case 'account':
         return m.transactions_split_line_needs_account({ line });
@@ -560,7 +581,7 @@
       case 'number':
         return m.transactions_split_line_needs_number({ line });
       case 'currency':
-        return m.transactions_split_line_needs_currency({ line, account: account ? postingAccountLabel(account) : '' });
+        return m.transactions_split_line_needs_currency({ line, account });
     }
   }
 
@@ -638,7 +659,6 @@
       description = '';
       // Read once: a later filter change must not clear a form in progress.
       categoryID = untrack(() => createDefaults?.categoryID);
-      categoryLabel = '';
       amountStr = '';
       accountID = untrack(() => createDefaults?.accountID);
       entryMessage = '';
@@ -697,10 +717,13 @@
     );
 
     // A transfer between two accounts, in one currency or two, with or
-    // without a fee, opens in Transfer mode (#481).
+    // without a fee, opens in Transfer mode (#481). An account the entry
+    // holds that was closed or archived since keeps the entry in the split,
+    // on its own line; so does the simple form below (#83).
+    const heldHere = heldAccounts(entries);
     const transfer = preservePostings ? null : transferFields(transaction);
     resetTransfer();
-    if (transfer) {
+    if (transfer && accountPickerShows(heldHere, transfer.from.accountID) && accountPickerShows(heldHere, transfer.to.accountID)) {
       tier = 'transfer';
       accountID = transfer.from.accountID;
       transferToID = transfer.to.accountID;
@@ -737,7 +760,8 @@
 
     // The simple form is one account and one category, with nothing it would
     // drop; anything else opens as splits.
-    if (editable && simpleFormKeeps(editable, (id) => accountIDs.has(id)) && shown.length <= 2 && assetLegs.length <= 1 && categoryLegs.length <= 1 && assetLegs.length + categoryLegs.length === shown.length) {
+    if (editable && simpleFormKeeps(editable, (id) => accountIDs.has(id)) && shown.length <= 2 && assetLegs.length <= 1 && categoryLegs.length <= 1 && assetLegs.length + categoryLegs.length === shown.length
+      && assetLegs.every(({ posting }) => accountPickerShows(heldHere, posting.account_id))) {
       tier = 'simple';
       const assetLeg = assetLegs[0];
       const catLeg = categoryLegs[0]?.posting;
@@ -752,15 +776,7 @@
         accountPostedOn = assetLeg.postedOn;
         showAccountPostedOn = assetLeg.postedOn !== '';
       }
-      if (catLeg) {
-        categoryID = catLeg.account_id;
-        // Untracked: a categories refetch must not reset an edit in progress.
-        // Until categories load the label stays empty for the label effect
-        // above to fill.
-        const allCats = untrack(() => categoriesQuery.data?.categories);
-        const cat = allCats?.find((c: CategoryResponse) => c.id === catLeg.account_id);
-        categoryLabel = cat ? categoryDisplayName(cat) : allCats ? String(catLeg.account_id) : '';
-      }
+      if (catLeg) categoryID = catLeg.account_id;
     } else if (editable) {
       tier = 'split';
       splitLegs = editable.postings.map((p) => {
@@ -797,6 +813,57 @@
   const labelClass = 'block text-xs font-semibold uppercase tracking-[0.12em] text-muted';
 
   // ── Submit ────────────────────────────────────────────────────────
+  /**
+   * The checks every save applies before it writes, shown beside the form:
+   * true when one stops the save. Save runs them first, and so does every
+   * path that writes after a question (the payee confirmation, a suggested
+   * payee), because the owner can edit the entry while the question is open
+   * (#83 review: a fee changed to unreadable text was saved without it).
+   */
+  function entryProblemShown(): boolean {
+    transferMessage = '';
+    entryMessage = '';
+    // The browser's own checks (a required Date or amount) run on a native
+    // submit only; a write from a payee button reaches here without one, so
+    // ask the form directly. Otherwise a cleared Date was sent empty and the
+    // server posted the entry on today (#83 review).
+    if (entryForm && !entryForm.reportValidity()) return true;
+    // An account that cannot take this posting stays selected, explained
+    // beside its picker; the save waits for another choice (#506).
+    if ((tier === 'simple' || tier === 'transfer') && accountProblem) {
+      if (tier === 'transfer') transferMessage = accountProblemText;
+      else entryMessage = accountProblemText;
+      return true;
+    }
+    if (tier === 'simple' && simpleAmount() === 'negative') {
+      entryMessage = m.transactions_entry_amount_positive();
+      return true;
+    }
+    // A filled split line saves whole or the save stops on it (#511).
+    if (tier === 'split' && splitProblem) {
+      entryMessage = splitProblemMessage(splitProblem);
+      return true;
+    }
+    // A split's amounts are signed: under a cash tab they must move the
+    // entry's account the way the tab says, or the tab would misname what
+    // is saved (#506 review).
+    if (tabbed && tier === 'split' && (entryTab === 'out' || entryTab === 'in')) {
+      const moves = currentSplitDirection();
+      if (moves && moves !== entryTab && contextAccount) {
+        entryMessage = m.transactions_entry_split_direction({ account: accountDisplayName(contextAccount), tab: directionLabel(moves) });
+        return true;
+      }
+    }
+    if (tier === 'transfer') {
+      const problem = currentTransferProblem();
+      if (problem) {
+        transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
+        return true;
+      }
+    }
+    return false;
+  }
+
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
 
@@ -809,41 +876,7 @@
       return; // blocked by UI; should not happen
     }
 
-    transferMessage = '';
-    entryMessage = '';
-    // An account that cannot take this posting stays selected, explained
-    // beside its picker; the save waits for another choice (#506).
-    if ((tier === 'simple' || tier === 'transfer') && accountProblem) {
-      if (tier === 'transfer') transferMessage = accountProblemText;
-      else entryMessage = accountProblemText;
-      return;
-    }
-    if (tier === 'simple' && simpleAmount() === 'negative') {
-      entryMessage = m.transactions_entry_amount_positive();
-      return;
-    }
-    // A filled split line saves whole or the save stops on it (#511).
-    if (tier === 'split' && splitProblem) {
-      entryMessage = splitProblemMessage(splitProblem);
-      return;
-    }
-    // A split's amounts are signed: under a cash tab they must move the
-    // entry's account the way the tab says, or the tab would misname what
-    // is saved (#506 review).
-    if (tabbed && tier === 'split' && (entryTab === 'out' || entryTab === 'in')) {
-      const moves = currentSplitDirection();
-      if (moves && moves !== entryTab && contextAccount) {
-        entryMessage = m.transactions_entry_split_direction({ account: accountDisplayName(contextAccount), tab: directionLabel(moves) });
-        return;
-      }
-    }
-    if (tier === 'transfer') {
-      const problem = currentTransferProblem();
-      if (problem) {
-        transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
-        return;
-      }
-    }
+    if (entryProblemShown()) return;
 
     // An unchanged new entry whose last save has an unknown outcome is sent
     // again as it was (#660): its payee question was settled for that save,
@@ -865,6 +898,7 @@
 
   /** The save itself, reached directly or once the payee question is settled. */
   async function savePayee() {
+    if (entryProblemShown()) return;
     pending = true;
     formError = undefined;
     reloadedNotice = false;
@@ -906,6 +940,9 @@
       formError = new Error(m.transactions_form_missing_session());
       return;
     }
+    // The entry is checked before the payee is created, so a save the checks
+    // stop leaves no new payee behind.
+    if (entryProblemShown()) return;
     payeeCreatePending = true;
     formError = undefined;
     try {
@@ -1109,8 +1146,7 @@
       // A leg the user filled in but we cannot parse must not silently become a
       // zero posting — refuse to build the payload, as the simple tier does.
       if (parsed === null) return null;
-      const account = accountForLeg(leg.accountID);
-      const isAccount = hasPostingDay(account);
+      const isAccount = legHasPostingDay(leg.accountID);
       postings.push({
         lineKey: leg.lineKey,
         accountID: Number(leg.accountID),
@@ -1134,7 +1170,7 @@
     // Account postings in two currencies are an exchange: the server adds
     // the commodity_trading legs the editor never shows (#481). What the
     // editor carries goes back while it still fits.
-    const hasSystemAccount = postings.some((posting) => !!accountForLeg(String(posting.accountID))?.system_role);
+    const hasSystemAccount = postings.some((posting) => !!(accountForLeg(String(posting.accountID))?.system_role ?? held.get(posting.accountID)?.account_system_role));
     return [splitEntryRequest(postings, splitCarry, transactionDate, hasSystemAccount)];
   }
 
@@ -1225,6 +1261,11 @@
     if (!accountID || !transferToID || transferFromCommodity === undefined || transferToCommodity === undefined || !amount) return [];
     const parsed = parsedFee();
     const feeCategory = feeAccountID ?? bankFeesCategoryID;
+    // An entered fee is never left out of the journal: one that cannot be
+    // read, or has no category to record it on, means no journal until the
+    // owner resolves it.
+    if (feeStr.trim() && parsed === null) return [];
+    if (parsed && parsed.value !== '0' && !feeCategory) return [];
     const fee = parsed && parsed.value !== '0' && feeCategory ? { amount: parsed, paidBy: feePaidBy } : undefined;
     let statements = sameCurrencyStatements(amount, fee);
     if (transferIsExchange) {
@@ -1246,6 +1287,15 @@
   }
 
   function switchTransferToSplit() {
+    // The fee checks Save applies hold for the switch too: a fee the split
+    // could not carry (unreadable, or no Bank fees category to record it on)
+    // keeps the Transfer form open, with the fee as typed and the reason,
+    // instead of a split that silently leaves it out (#83 review).
+    const problem = currentTransferProblem();
+    if (problem === 'invalid_fee' || problem === 'no_fee_category') {
+      transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
+      return;
+    }
     const built = buildTransferJournalEntries() ?? [];
     const entry = built[0];
     const postings = entry?.postings ?? [];
@@ -1253,7 +1303,7 @@
       // The transfer's days, memos and choices travel into the split: a fee's
       // day is carried, as the split shows no day for a category (#481).
       splitLegs = postings.map((p: JournalEntryPostingRequest) => {
-        const isAccount = hasPostingDay(accountForLeg(String(p.account_id)));
+        const isAccount = legHasPostingDay(String(p.account_id));
         return {
           accountID: String(p.account_id),
           commodityID: String(p.commodity_id),
@@ -1436,7 +1486,6 @@
 
   async function selectCategory(cat: CategoryResponse) {
     categoryID = cat.id;
-    categoryLabel = categoryDisplayName(cat);
     categorySearch = '';
     categoryDropdownOpen = false;
     categoryActive = -1;
@@ -1447,7 +1496,6 @@
 
   function clearCategory() {
     categoryID = undefined;
-    categoryLabel = '';
     categorySearch = '';
   }
 
@@ -1500,8 +1548,12 @@
     if (tier !== 'split' || preservePostings) return null;
     const postings = splitPostings();
     if (!postings) return null;
+    // A category the line holds counts as one whether or not the active
+    // catalog lists it; an account it holds closed or archived keeps the split
+    // (#83), the same rule as the initial load.
     const categoryIDs = new Set((categoriesQuery.data?.categories ?? []).map((category: CategoryResponse) => category.id));
-    return simpleFormFits(postings, splitCarry, (id) => categoryIDs.has(id));
+    const fit = simpleFormFits(postings, splitCarry, (id) => categoryIDs.has(id) || isHeldCategory(held.get(id)));
+    return fit && accountPickerShows(held, fit.account.accountID) ? fit : null;
   });
 
   function switchToSimple() {
@@ -1516,8 +1568,6 @@
       accountPostedOn = fit.account.postedOn;
       showAccountPostedOn = fit.account.postedOn !== '';
       categoryID = fit.category.accountID;
-      const category = categoriesQuery.data?.categories.find((c: CategoryResponse) => c.id === fit.category.accountID);
-      categoryLabel = category ? categoryDisplayName(category) : String(fit.category.accountID);
       simpleLineKeys = { account: fit.account.lineKey, category: fit.category.lineKey };
     } else if (!splitIsEmpty) {
       return;
@@ -1533,6 +1583,7 @@
   const allPostingAccounts = $derived(
     (accountsQuery.data?.accounts ?? []).filter(
       (a: AccountResponse) => a.status === 'active' && a.allows_postings && !isSubledgerManagedAccountKind(a.account_kind)
+        && !inactiveHeld(held, a.id)
     )
   );
 
@@ -1553,6 +1604,23 @@
     if (!accIDStr) return undefined;
     return (accountsQuery.data?.accounts ?? []).find((a: AccountResponse) => a.id === Number(accIDStr));
   }
+
+  // A line's account as the catalog has it, else as the saved posting holds
+  // it: an archived account keeps its posting day and its label (#83).
+  function legHasPostingDay(accIDStr: string): boolean {
+    return hasPostingDay(accountForLeg(accIDStr) ?? (accIDStr ? held.get(Number(accIDStr)) : undefined));
+  }
+
+  function legAccountLabel(accIDStr: string): string {
+    const inactive = accIDStr ? inactiveHeld(held, Number(accIDStr)) : undefined;
+    if (inactive) return heldAccountLabel(inactive);
+    const account = accountForLeg(accIDStr);
+    if (account) return postingAccountLabel(account);
+    const posting = accIDStr ? held.get(Number(accIDStr)) : undefined;
+    return posting ? heldAccountLabel(posting) : '';
+  }
+
+  const postingAccountIDs = $derived(new Set(allPostingAccounts.map((a: AccountResponse) => a.id)));
 
   function setLegPostedOn(i: number, postedOn: string) {
     const legs = [...splitLegs];
@@ -1693,7 +1761,7 @@
   <div id={`${uid}-entry-panel`} role={tabbed ? 'tabpanel' : undefined} aria-labelledby={tabbed ? `${uid}-tab-${entryTab}` : undefined}>
   <!-- Hidden, not unmounted, on the Investment tab: its fields are the
        entry's shared context and working copies (#506). -->
-  <form class="space-y-4" onsubmit={handleSubmit} aria-busy={busy} hidden={tabbed && entryTab === 'investment'}>
+  <form bind:this={entryForm} class="space-y-4" onsubmit={handleSubmit} aria-busy={busy} hidden={tabbed && entryTab === 'investment'}>
   <fieldset disabled={busy} class="space-y-4">
   {#if templateFields}{@render templateFields()}{/if}
 
@@ -2166,7 +2234,7 @@
         {#if categoryID !== undefined}
           <div class="mt-1.5 flex items-center gap-2">
             <span class="flex-1 truncate rounded-[var(--radius-control)] border border-border bg-control px-3 py-2.5 text-sm text-foreground">
-              {categoryLabel}
+              {categoryText}
             </span>
             <button
               type="button"
@@ -2279,6 +2347,7 @@
       </div>
 
       {#each splitLegs as leg, i (i)}
+        {@const heldChoice = heldLineChoice(held, postingAccountIDs, leg.accountID)}
         <div class="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-3">
           <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <!-- Account -->
@@ -2290,6 +2359,11 @@
                 class={inputClass}
               >
                 <option value="">—</option>
+                <!-- The account or category this line already holds, closed or
+                     archived since: its own option, offered on no other line (#83). -->
+                {#if heldChoice}
+                  <option value={leg.accountID}>{heldAccountLabel(heldChoice)}</option>
+                {/if}
                 {#each allPostingAccounts as a (a.id)}
                   <option value={String(a.id)}>{postingAccountLabel(a)}</option>
                 {/each}
@@ -2322,7 +2396,7 @@
               </button>
             </div>
 
-            {#if mode !== 'template' && hasPostingDay(accountForLeg(leg.accountID))}
+            {#if mode !== 'template' && legHasPostingDay(leg.accountID)}
               {#if leg.postedOn !== '' || splitPostedOnOpen[i]}
                 <label class="sm:col-span-3">
                   <span class={labelClass}>{m.transactions_field_posted_on()}</span>

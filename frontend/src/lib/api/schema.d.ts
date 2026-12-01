@@ -32020,6 +32020,8 @@ export interface components {
             account_currency_code?: string | null;
             /** @description Account class (asset | liability | income | expense | equity). Always present. */
             account_class: components["schemas"]["AccountClass"];
+            /** @description The account's current lifecycle status (a category is active or archived). Lets an editor show an account or category the posting already holds, and its status, without a request per line (#83). */
+            account_status: components["schemas"]["AccountStatus"];
             /** Format: int64 */
             commodity_id: number;
             /** @description e.g. USD, EUR, AAPL. Always present. */

@@ -84,3 +84,12 @@ export async function apiExactText(
 export function exactJSON(body: unknown): string {
   return JSON.stringify(body).replace(/"EXACT:(-?[0-9.eE+-]+)"/g, '$1');
 }
+
+/**
+ * The owner's day, not the runner's: the server dates lifecycle changes and
+ * date defaults on it, and the two differ near midnight or across time zones
+ * (#664 review).
+ */
+export async function ownerToday(page: Page): Promise<string> {
+  return (await apiJSON<{ owner_today: string }>(page, 'GET', '/api/v1/auth/session')).owner_today;
+}

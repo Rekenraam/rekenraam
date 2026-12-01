@@ -402,3 +402,63 @@ test.describe('a description edit or a mode switch changes no financial fact', (
     expect(choices(after)).toEqual(['|receiving']);
   });
 });
+
+// Save's checks stop every write, not only the first click: while the payee
+// question is open the owner can still edit the transfer, and confirming the
+// payee must not save a fee changed to unreadable text by leaving it out, or a
+// cleared Date as today, nor create the payee for a save that is then refused
+// (#83 review).
+test('confirming a new payee rechecks a transfer edited while the question was open', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const opened = daysFromTodayISO(-30);
+  const wallet = await createCashAccount(page, csrfToken, `Payee fee wallet ${suffix}`, currencyID, opened);
+  const savings = await createCashAccount(page, csrfToken, `Payee fee savings ${suffix}`, currencyID, opened);
+  const payee = `Fee payee ${suffix}`;
+  const writes: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && (path === '/api/v1/transactions' || path === '/api/v1/payees')) writes.push(path);
+  });
+  await page.goto('/app');
+  await shortcuts(page).getByRole('button', { name: 'Transfer', exact: true }).click();
+  const dialog = transferDialog(page);
+  const weekAgo = daysFromTodayISO(-7);
+  const date = dialog.getByLabel('Date', { exact: true });
+  await date.fill(weekAgo);
+  await dialog.getByRole('combobox', { name: 'From account', exact: true }).selectOption({ label: wallet.name });
+  await dialog.getByRole('combobox', { name: 'To account', exact: true }).selectOption({ label: savings.name });
+  await dialog.getByLabel('Amount', { exact: true }).fill('5.00');
+  const fee = dialog.getByLabel('Fee (optional)', { exact: true });
+  await fee.fill('1.00');
+  await dialog.getByRole('combobox', { name: 'Payee' }).fill(payee);
+  await dialog.getByRole('button', { name: 'Save transaction', exact: true }).click();
+  const create = dialog.getByRole('button', { name: `Create “${payee}”`, exact: true });
+  await expect(create).toBeVisible();
+
+  // A required field the browser checks: cleared, it stops the write and
+  // takes focus, rather than the server dating the entry today.
+  await date.fill('');
+  await create.click();
+  await expect(date).toBeFocused();
+  expect(await date.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+  expect(writes).toEqual([]);
+  await date.fill(weekAgo);
+
+  await fee.fill('1.0x');
+  await create.click();
+  await expect(dialog.getByText('Enter a fee greater than zero, or leave it empty.')).toBeVisible();
+  await expect(fee).toHaveValue('1.0x');
+  expect(writes).toEqual([]);
+
+  // Corrected, the same confirmation saves the transfer with its fee.
+  await fee.fill('1.00');
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/transactions');
+  await create.click();
+  expect((await created).status()).toBe(201);
+  const { id } = await (await created).json() as { id: number };
+  const journal = await apiJSON<Journal & { transaction_date: string }>(page, 'GET', `/api/v1/transactions/${id}`);
+  expect(journal.transaction_date).toBe(weekAgo);
+  const values = journal.journal_entries.flatMap(entry => entry.postings.filter(p => !p.account_system_role).map(p => [p.account_class, p.quantity_value]));
+  expect(values).toEqual(expect.arrayContaining([['asset', '-600'], ['asset', '500'], ['expense', '100']]));
+});

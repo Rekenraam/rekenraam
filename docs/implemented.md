@@ -130,6 +130,30 @@ list had always dropped it). Named cases: API
 `TestReentryRefusalForAnOvertakenVersionIsStale`;
 `form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
 
+## Held categories and accounts in the transaction editor — [#83](https://github.com/Rekenraam/rekenraam/issues/83)
+
+Each posting in a transaction or register read carries `account_status`, its
+account's current lifecycle status, beside the label parts it already had.
+The transaction editor names a category or account a saved posting holds from
+that read: a category disabled after the entry shows its name and *(archived)*
+in the simple form and on its split line, and a closed or archived account
+shows with its status on its own split line. Only that line offers it; new
+entries and other lines list active choices only, and the owner can replace
+it with one. An entry holding a closed or archived account opens in the split
+rather than the simple or Transfer form, whose pickers list active accounts
+only; the split-to-simple switch applies the same rule, and a retained
+category is still recognised as a category for that switch. A held account
+keeps its posting day. A closed or archived status on the posting wins over
+an editor catalog cached before the change, so the label keeps the status
+and no other line or choice offers it, nor does a new transfer fee take it as
+its default Bank fees category. An unrelated edit saves the same accounts, line keys,
+posting days and amounts; a change the dated posting rules refuse is still
+refused. The [archived references rules](design/accounts-system-design.md#archived-references-by-operation)
+describe it. Named cases: API `TestPostingsCarryTheirAccountsCurrentStatus`;
+`held-references.test.ts`; browser `transaction-held-references.spec.ts`
+(simple and split edits at 390 px, the split round trip, a refused re-dated
+save, replacing the archived account, new-entry controls, Russian status).
+
 ## Category disable keeps its disable day — #664
 
 A category disabled on a date is archived with that date as `closed_on`, and,
