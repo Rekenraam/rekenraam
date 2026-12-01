@@ -113,7 +113,7 @@ func TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate(t *tes
 	f.changeAccount(t, "archive", `{"effective_from":"2025-03-05"}`)
 
 	previewed := reentryRefusal(t, f.preview(t, "unvoid", subject.ID))
-	assert.Equal(t, "account_inactive", previewed.Rule)
+	assert.Equal(t, "account_archived", previewed.Rule, "an archived account needs a restore and then a reopen")
 	assert.Equal(t, postingDate, previewed.EntryDate)
 	assert.Equal(t, "2025-03-05", previewed.LatestChangeDate)
 	assert.Equal(t, postingDate, previewed.RepairDate, "a reopen dated on the posting day repairs it")
@@ -131,6 +131,7 @@ func TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate(t *tes
 	// Restoring the archive on the posting date still leaves it closed then.
 	f.changeAccount(t, "restore", `{"effective_from":"`+postingDate+`"}`)
 	stillClosed := reentryRefusal(t, f.preview(t, "unvoid", subject.ID))
+	assert.Equal(t, "account_closed", stillClosed.Rule)
 	assert.Equal(t, postingDate, stillClosed.LatestChangeDate)
 	assert.Equal(t, postingDate, stillClosed.RepairDate)
 
@@ -262,4 +263,27 @@ func TestRestoringADeletedVoidedEntryOnlyMakesItVisible(t *testing.T) {
 	again := mutateTransaction(t, f.handler, f.cookie, f.csrf, http.MethodPost,
 		"/api/v1/transactions/"+strconvFormatInt(subject.ID)+"/restore", `{"change_reason":"again"}`, http.StatusOK)
 	assert.Equal(t, restored.VersionID, again.VersionID)
+}
+
+// Rekenraam/rekenraam#86 keeps turning off Allows postings possible while only voided or
+// deleted entries use a category. That is its own refusal, repaired by
+// turning it back on from the posting date, not a currency or precision one.
+func TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule(t *testing.T) {
+	t.Parallel()
+	f := newReentryFixture(t)
+	const postingDate = "2025-06-10"
+	subject := f.spend(t, postingDate)
+	require.Equal(t, http.StatusOK, f.lifecycle(t, "soft-delete", subject.ID, "").Code)
+	categoryPath := "/api/v1/categories/" + strconvFormatInt(f.food.ID)
+	mutateCategory(t, f.handler, f.cookie, f.csrf, http.MethodPatch, categoryPath, `{"allows_postings":false,"effective_from":"2025-06-01"}`, http.StatusOK)
+
+	refusal := reentryRefusal(t, f.lifecycle(t, "restore", subject.ID, ""))
+	assert.Equal(t, "postings_disabled", refusal.Rule)
+	assert.Equal(t, f.food.ID, refusal.Account.ID)
+	assert.Equal(t, postingDate, refusal.RepairDate)
+
+	mutateCategory(t, f.handler, f.cookie, f.csrf, http.MethodPatch, categoryPath, `{"allows_postings":true,"effective_from":"`+postingDate+`"}`, http.StatusOK)
+	restored := mutateTransaction(t, f.handler, f.cookie, f.csrf, http.MethodPost,
+		"/api/v1/transactions/"+strconvFormatInt(subject.ID)+"/restore", `{"change_reason":"postings allowed again"}`, http.StatusOK)
+	assert.Empty(t, restored.DeletedAt)
 }

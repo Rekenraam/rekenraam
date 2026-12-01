@@ -13,10 +13,10 @@ import (
 // not accept (Rekenraam/rekenraam#78). The entry keeps its voided or soft-deleted state.
 type PostingReentryIneligibleError struct {
 	db.PostingReentryBlocker
-	// RepairOn is the date a lifecycle change (reopen, restore) must carry to
-	// make the account accept the posting: the entry date, or the owner's
-	// today when the entry is in the future, since a lifecycle change cannot
-	// be future-dated. Empty when no dated change can repair it: the account
+	// RepairOn is the date a lifecycle change (reopen, restore) or an Allows
+	// postings edit must carry to make the account accept the posting: the
+	// entry date, or the owner's today when the entry is in the future, since
+	// a reference change cannot be future-dated. Empty when no dated change can repair it: the account
 	// has a version dated after RepairOn, before which a lifecycle change is
 	// refused (#293), or the rule is not one a lifecycle change answers.
 	// Changing the account today then does not reach the posting's date.
@@ -67,7 +67,10 @@ func (s *TransactionService) reentryRefusal(ctx context.Context, err error) erro
 	}
 	blocker := refusal.Blocker
 	result := PostingReentryIneligibleError{PostingReentryBlocker: blocker}
-	if blocker.Rule != db.PostingReentryAccountInactive && blocker.Rule != db.PostingReentryCategoryInactive {
+	switch blocker.Rule {
+	case db.PostingReentryAccountClosed, db.PostingReentryAccountArchived,
+		db.PostingReentryCategoryInactive, db.PostingReentryPostingsDisabled:
+	default:
 		return result
 	}
 	// A day the request already pinned is kept; otherwise this pins one.

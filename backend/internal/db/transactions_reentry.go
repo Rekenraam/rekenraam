@@ -14,15 +14,23 @@ const (
 	// the date is before the account opened. Nothing can be dated before an
 	// account's first version, so no dated change repairs it.
 	PostingReentryNotOpen = "not_open"
-	// PostingReentryAccountInactive: the account was closed or archived on
-	// the entry date.
-	PostingReentryAccountInactive = "account_inactive"
+	// PostingReentryAccountClosed: the account was closed before the entry
+	// date. A reopen repairs it.
+	PostingReentryAccountClosed = "account_closed"
+	// PostingReentryAccountArchived: the account was archived on the entry
+	// date. An archived account accepts nothing, and restoring it returns it
+	// to closed, so a restore and then a reopen repair it.
+	PostingReentryAccountArchived = "account_archived"
 	// PostingReentryCategoryInactive: the category was disabled before the
 	// entry date. A disabled category keeps its disable day (#664).
 	PostingReentryCategoryInactive = "category_inactive"
-	// PostingReentryPostingRules: the version on the entry date takes no
-	// postings at all, or not in this commodity or precision. These are
-	// structural fields, which an account with posted activity keeps.
+	// PostingReentryPostingsDisabled: the version on the entry date has
+	// Allows postings turned off, which a category may do while only voided
+	// or deleted entries use it (Rekenraam/rekenraam#86).
+	PostingReentryPostingsDisabled = "postings_disabled"
+	// PostingReentryPostingRules: the version on the entry date does not take
+	// this commodity or precision. These are structural fields, which an
+	// account with postings keeps, voided ones included.
 	PostingReentryPostingRules = "posting_rules"
 )
 
@@ -138,7 +146,7 @@ func (r *TransactionRepository) RequireReentryEligible(ctx context.Context, book
 func firstIneligibleStoredPosting(ctx context.Context, queryer rowQueryer, transactionVersionID int64) (PostingReentryBlocker, bool, error) {
 	var blocker PostingReentryBlocker
 	var asOfVersionID sql.NullInt64
-	var openedOn sql.NullString
+	var openedOn, status, closedOn sql.NullString
 	var allowsPostings, commodityAllowed, scaleAllowed, isCategory sql.NullBool
 	err := queryer.QueryRowContext(ctx, `
 		SELECT
@@ -146,6 +154,8 @@ func firstIneligibleStoredPosting(ctx context.Context, queryer rowQueryer, trans
 			je.entry_date,
 			av.id,
 			av.opened_on,
+			av.status,
+			av.closed_on,
 			av.allows_postings = 1,
 			(av.default_commodity_id IS NULL OR av.default_commodity_id = pv.commodity_id),
 			(av.quantity_scale_override IS NULL OR pv.quantity_scale <= av.quantity_scale_override),
@@ -177,6 +187,8 @@ func firstIneligibleStoredPosting(ctx context.Context, queryer rowQueryer, trans
 		&blocker.EntryDate,
 		&asOfVersionID,
 		&openedOn,
+		&status,
+		&closedOn,
 		&allowsPostings,
 		&commodityAllowed,
 		&scaleAllowed,
@@ -194,15 +206,38 @@ func firstIneligibleStoredPosting(ctx context.Context, queryer rowQueryer, trans
 	if err != nil {
 		return PostingReentryBlocker{}, false, fmt.Errorf("check stored postings for re-entry: %w", err)
 	}
-	switch {
-	case !asOfVersionID.Valid || (openedOn.Valid && blocker.EntryDate < openedOn.String):
-		blocker.Rule = PostingReentryNotOpen
-	case !allowsPostings.Bool || !commodityAllowed.Bool || !scaleAllowed.Bool:
-		blocker.Rule = PostingReentryPostingRules
-	case isCategory.Bool:
-		blocker.Rule = PostingReentryCategoryInactive
-	default:
-		blocker.Rule = PostingReentryAccountInactive
-	}
+	blocker.Rule = reentryRule(blocker.EntryDate, asOfVersionID.Valid, openedOn, status.String, closedOn,
+		allowsPostings.Bool, commodityAllowed.Bool && scaleAllowed.Bool, isCategory.Bool)
 	return blocker, true, nil
+}
+
+// reentryRule names why the version governing entryDate refuses the posting,
+// in the order a repair has to address them: nothing repairs a date before
+// the account opened or a structural mismatch; a closed, archived or disabled
+// status is repaired by a dated lifecycle change, and Allows postings by a
+// dated edit. The checks mirror versionAcceptsPostingSQL.
+func reentryRule(entryDate string, hasVersion bool, openedOn sql.NullString, status string, closedOn sql.NullString,
+	allowsPostings bool, structureAccepts bool, isCategory bool) string {
+	withinClosedOn := !closedOn.Valid || entryDate <= closedOn.String
+	statusAccepts := withinClosedOn && (status == "active" ||
+		(status == "closed" && closedOn.Valid) ||
+		(status == "archived" && isCategory && closedOn.Valid))
+	switch {
+	case !hasVersion || (openedOn.Valid && entryDate < openedOn.String):
+		return PostingReentryNotOpen
+	case !structureAccepts:
+		return PostingReentryPostingRules
+	case !statusAccepts && isCategory:
+		return PostingReentryCategoryInactive
+	case !statusAccepts && status == "archived":
+		return PostingReentryAccountArchived
+	case !statusAccepts:
+		return PostingReentryAccountClosed
+	case !allowsPostings:
+		return PostingReentryPostingsDisabled
+	default:
+		// The SQL refused a posting every check above accepts: report the
+		// structure, which no dated change is claimed to repair.
+		return PostingReentryPostingRules
+	}
 }

@@ -151,17 +151,35 @@ describe('a refused unvoid or restore names the account, the day and the repair 
     try {
       overwriteGetLocale(() => locale);
       const message = refusal({
-        rule: 'account_inactive', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
+        rule: 'account_closed', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
       });
       const date = formatCalendarDate('2025-03-10', locale);
-      expect(message).toBe(m.api_error_posting_reentry_account_repair({ account: 'Old checking', date, repairDate: date }));
+      expect(message).toBe(m.api_error_posting_reentry_account_closed_repair({ account: 'Old checking', date, repairDate: date }));
       expect(message).toContain('Old checking');
       if (locale !== 'en') {
-        expect(message).not.toBe(m.api_error_posting_reentry_account_repair({ account: 'Old checking', date, repairDate: date }, { locale: 'en' }));
+        expect(message).not.toBe(m.api_error_posting_reentry_account_closed_repair({ account: 'Old checking', date, repairDate: date }, { locale: 'en' }));
       }
     } finally {
       overwriteGetLocale(previous);
     }
+  });
+
+  it('tells the owner to restore and then reopen an archived account', () => {
+    const date = formatCalendarDate('2025-03-10', getLocale());
+    const message = refusal({
+      rule: 'account_archived', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
+    });
+    expect(message).toBe(m.api_error_posting_reentry_account_archived_repair({ account: 'Old checking', date, repairDate: date }));
+    expect(message).not.toBe(m.api_error_posting_reentry_account_closed_repair({ account: 'Old checking', date, repairDate: date }));
+  });
+
+  it('names Allow postings, not currency or precision, when postings were turned off (#86)', () => {
+    const date = formatCalendarDate('2025-06-10', getLocale());
+    const message = refusal({
+      rule: 'postings_disabled', entry_date: '2025-06-10', latest_change_date: '2025-06-01', repair_date: '2025-06-10', account
+    });
+    expect(message).toBe(m.api_error_posting_reentry_postings_disabled_repair({ account: 'Old checking', date, repairDate: date }));
+    expect(message).not.toBe(m.api_error_posting_reentry_posting_rules({ account: 'Old checking', date }));
   });
 
   it('uses the category wording for a disabled category, labelled by its built-in key', () => {
@@ -184,6 +202,22 @@ describe('a refused unvoid or restore names the account, the day and the repair 
     expect(message).not.toBe(m.api_error_posting_reentry_category_repair({
       account: 'Old checking', date: formatCalendarDate('2025-06-10', locale), repairDate: formatCalendarDate('2025-06-10', locale)
     }));
+  });
+
+  it.each(['en', 'nl', 'ru'] as const)('keeps every fallback on the posting date in %s', (locale) => {
+    const previous = getLocale;
+    try {
+      overwriteGetLocale(() => locale);
+      const date = formatCalendarDate('2025-12-31', locale);
+      for (const rule of ['not_open', 'posting_rules', 'account_closed'] as const) {
+        const message = refusal({ rule, entry_date: '2025-12-31', latest_change_date: '2026-01-05', account });
+        // The fallback never offers another date for the entry: moving it
+        // across a period end changes balances and reports.
+        expect(message?.split(date).length, `${rule} names the posting date where it should be recorded`).toBeGreaterThan(2);
+      }
+    } finally {
+      overwriteGetLocale(previous);
+    }
   });
 
   it('names the account for the rules no lifecycle change repairs', () => {

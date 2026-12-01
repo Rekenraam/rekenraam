@@ -200,7 +200,15 @@ Lifecycle guards that skip voided and deleted entries
 itself. Any write that re-activates stored rows by flipping a flag
 (`deleted_at`, a status, an active link) runs the insert-time rule on the rows
 it brings back, against their own dates, inside its transaction, and its
-preview calls the same check. Named regressions:
+preview calls the same check. The reverse holds too: a flag flip on rows
+that are out of the ledger (a voided entry deleted or restored) changes no
+balance, so it gets no reconciliation candidates; the Deleted view's restore
+flag and the write once planned this separately and disagreed. Name each
+refusal by the repair it needs (closed, archived, disabled, Allow postings
+off), and point the owner at a control that can carry the repair's date.
+Named regressions:
+`TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,
+`TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule`,
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
 `TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
 `TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`.

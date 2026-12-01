@@ -1064,15 +1064,25 @@ history. The rules below are shared; each kind's design links here.
   the same posting rule. The lifecycle preview and the write refuse alike,
   before the reconciliation guard, with `409 POSTING_REENTRY_INELIGIBLE`; the
   write asks again inside its transaction. `posting_reentry` names the first
-  refused posting: `rule` (`not_open`, `account_inactive`, `category_inactive`,
-  `posting_rules`), `entry_date`, the account's label parts,
-  `latest_change_date`, and `repair_date` when a reopen or restore effective on
-  that date repairs it. `repair_date` is the entry date, or today for a future
-  entry, and is absent once the record changed after it: a lifecycle change
-  cannot be dated before the latest version (#293), so a change dated today
-  does not reach the posting. The entry keeps its state and nothing is written.
-  Restoring a voided soft-deleted entry only makes it visible and is not
-  checked. Investment lifecycle commands keep their own rules.
+  refused posting: `rule`, `entry_date`, the account's label parts,
+  `latest_change_date`, and `repair_date` when a dated change repairs it. The
+  rule names that change: `account_closed` a reopen, `account_archived` a
+  restore and then a reopen (restoring returns an archived account to
+  closed), `category_inactive` a restore, `postings_disabled` turning Allow
+  postings back on ([#86](https://github.com/Rekenraam/rekenraam/issues/86)).
+  `not_open` and `posting_rules` (commodity or precision) have no dated
+  repair. `repair_date` is the entry date, or today for a future entry, and is
+  absent once the record changed after it: a lifecycle change cannot be dated
+  before the latest version (#293), so a change dated today does not reach the
+  posting. Guidance then stays on the posting's date: the entry stays as it
+  is, or is entered again on that date with an account or category that
+  accepted postings then; it never suggests another date, which would move
+  the entry across periods. The account register's Account actions and the
+  category disable and restore dialog take an optional effective date (empty
+  means today) for the repair. The entry keeps its state and nothing is
+  written. Restoring or soft-deleting a voided entry only changes what the
+  Deleted view shows: it is neither checked here nor reconciliation-guarded.
+  Investment lifecycle commands keep their own rules.
 - **Everyday choices read today's status.** Pickers, payee defaults and import
   rule application treat an archived target as absent from the moment it is
   archived, even on the day the ledger still accepts it. The app shell

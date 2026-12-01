@@ -181,16 +181,20 @@ function postingReentryMessage(code: APIErrorCode, reentry: APIPostingReentry | 
       return m.api_error_posting_reentry_not_open({ account, date });
     case 'posting_rules':
       return m.api_error_posting_reentry_posting_rules({ account, date });
-    case 'account_inactive':
-    case 'category_inactive': {
+    case 'account_closed':
+    case 'account_archived':
+    case 'category_inactive':
+    case 'postings_disabled': {
+      // No dated change reaches the posting: the guidance stays on its date.
       if (!reentry.repair_date) {
         const latestDate = formatCalendarDate(reentry.latest_change_date, locale);
         return m.api_error_posting_reentry_no_dated_repair({ account, date, latestDate });
       }
       const repairDate = formatCalendarDate(reentry.repair_date, locale);
-      return reentry.rule === 'category_inactive'
-        ? m.api_error_posting_reentry_category_repair({ account, date, repairDate })
-        : m.api_error_posting_reentry_account_repair({ account, date, repairDate });
+      if (reentry.rule === 'account_closed') return m.api_error_posting_reentry_account_closed_repair({ account, date, repairDate });
+      if (reentry.rule === 'account_archived') return m.api_error_posting_reentry_account_archived_repair({ account, date, repairDate });
+      if (reentry.rule === 'category_inactive') return m.api_error_posting_reentry_category_repair({ account, date, repairDate });
+      return m.api_error_posting_reentry_postings_disabled_repair({ account, date, repairDate });
     }
     default:
       return undefined;

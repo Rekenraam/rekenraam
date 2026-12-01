@@ -182,16 +182,22 @@ PostingReentryRefusal:
       type: string
       enum:
         - not_open
-        - account_inactive
+        - account_closed
+        - account_archived
         - category_inactive
+        - postings_disabled
         - posting_rules
       description: >
         not_open: the account had no version on entry_date or had not opened
         yet; nothing can be dated before an account's first version.
-        account_inactive: the account was closed or archived on entry_date.
-        category_inactive: the category was disabled before entry_date.
-        posting_rules: the account took no postings, or not in this commodity
-        or precision, on entry_date.
+        account_closed: the account was closed before entry_date; a reopen
+        repairs it. account_archived: the account was archived on entry_date;
+        a restore returns it to closed, so a restore and then a reopen repair
+        it. category_inactive: the category was disabled before entry_date; a
+        restore repairs it. postings_disabled: Allows postings was off on
+        entry_date; an edit turning it back on repairs it. posting_rules: the
+        account did not take this commodity or precision on entry_date, which
+        no dated change repairs.
     entry_date:
       type: string
       format: date
@@ -206,9 +212,10 @@ PostingReentryRefusal:
       type: string
       format: date
       description: >
-        Present only for account_inactive and category_inactive when a dated
-        repair exists: a reopen or restore effective on this date makes the
-        account accept the posting. It is entry_date, or today for a
+        Present only for account_closed, account_archived, category_inactive
+        and postings_disabled when a dated repair exists: the repair named by
+        the rule, effective on this date, makes the account accept the
+        posting. It is entry_date, or today for a
         future-dated entry. Absent when the account changed after entry_date:
         a change dated today does not reach the posting's date.
     account:

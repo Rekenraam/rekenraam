@@ -9,6 +9,7 @@
   import Tags from '@lucide/svelte/icons/tags';
   import Trash from '@lucide/svelte/icons/trash';
   import APIFormError from '#lib/components/api-form-error.svelte';
+  import ModalDialog from '#lib/components/modal-dialog.svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import Panel from '#lib/components/panel.svelte';
   import StatePanel from '#lib/components/state-panel.svelte';
@@ -340,15 +341,39 @@
     await refreshCategories();
   }
 
-  async function handleArchiveCategory(category: CategoryResponse) {
+  // Disable and restore ask for an optional effective date; empty means
+  // today. An entry dated before today can need its category restored from
+  // that day before it can be restored or unvoided (Rekenraam/rekenraam#78).
+  let lifecycle = $state<{ action: 'archive' | 'restore'; category: CategoryResponse }>();
+  let lifecycleDate = $state('');
+  const ownerToday = $derived(sessionQuery.data?.authenticated ? sessionQuery.data.owner_today : undefined);
+
+  function openLifecycle(action: 'archive' | 'restore', category: CategoryResponse) {
+    lifecycleDate = '';
+    lifecycle = { action, category };
+  }
+
+  function confirmLifecycle(event: SubmitEvent) {
+    event.preventDefault();
+    if (!lifecycle) return;
+    const { action, category } = lifecycle;
+    const input = lifecycleDate ? { effective_from: lifecycleDate } : {};
+    lifecycle = undefined;
+    // The row shows the outcome, as before: a refusal stays beside the
+    // category it is about, and another row can act meanwhile.
+    if (action === 'archive') void handleArchiveCategory(category, input);
+    else void handleRestoreCategory(category, input);
+  }
+
+  async function handleArchiveCategory(category: CategoryResponse, input: { effective_from?: string } = {}) {
     await runCategoryAction(category.id, `archive:${category.id}`, async (token) => {
-      await disableCategory(category.id, token);
+      await disableCategory(category.id, token, input);
     });
   }
 
-  async function handleRestoreCategory(category: CategoryResponse) {
+  async function handleRestoreCategory(category: CategoryResponse, input: { effective_from?: string } = {}) {
     await runCategoryAction(category.id, `restore:${category.id}`, async (token) => {
-      await restoreCategory(category.id, token);
+      await restoreCategory(category.id, token, input);
     });
   }
 
@@ -579,7 +604,7 @@
                     <button
                       type="button"
                       class="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-control) border border-border bg-control text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50"
-                      onclick={() => handleArchiveCategory(category)}
+                      onclick={() => openLifecycle('archive', category)}
                       disabled={category.is_builtin || (activeChildCounts.get(category.id) ?? 0) > 0 || actionsPending.has(`archive:${category.id}`)}
                       aria-label={m.categories_action_archive({ name: categoryDisplayName(category) })}
                       title={m.categories_action_archive({ name: categoryDisplayName(category) })}
@@ -590,7 +615,7 @@
                     <button
                       type="button"
                       class="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-control) border border-border bg-control text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50"
-                      onclick={() => handleRestoreCategory(category)}
+                      onclick={() => openLifecycle('restore', category)}
                       disabled={category.is_builtin || actionsPending.has(`restore:${category.id}`)}
                       aria-label={m.categories_action_restore({ name: categoryDisplayName(category) })}
                       title={m.categories_action_restore({ name: categoryDisplayName(category) })}
@@ -624,3 +649,30 @@
     </div>
   {/if}
 </div>
+
+{#if lifecycle}
+  <ModalDialog labelledby="category-lifecycle-heading" onCancel={() => { lifecycle = undefined; }} class="max-w-md p-5">
+    <form class="space-y-4" onsubmit={confirmLifecycle}>
+      <h2 id="category-lifecycle-heading" class="text-lg font-semibold wrap-anywhere">
+        {lifecycle.action === 'archive'
+          ? m.categories_action_archive({ name: categoryDisplayName(lifecycle.category) })
+          : m.categories_action_restore({ name: categoryDisplayName(lifecycle.category) })}
+      </h2>
+      <label class="block space-y-1 text-sm">
+        <span class="font-medium text-foreground">{m.reference_lifecycle_date()}</span>
+        <input type="date" bind:value={lifecycleDate} max={ownerToday} data-initial-focus aria-describedby="category-lifecycle-date-help"
+          class="min-h-11 w-full rounded-(--radius-control) border border-border bg-control px-3 text-sm text-foreground focus:border-accent" />
+        <span id="category-lifecycle-date-help" class="block text-muted">{m.reference_lifecycle_date_help()}</span>
+      </label>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" onclick={() => { lifecycle = undefined; }}
+          class="inline-flex min-h-11 items-center justify-center rounded-(--radius-control) border border-border bg-control px-3 text-sm font-semibold text-foreground hover:bg-control-hover">
+          {m.transactions_form_cancel()}
+        </button>
+        <button type="submit" class="min-h-11 rounded-(--radius-control) bg-accent px-4 text-sm font-semibold text-accent-foreground">
+          {lifecycle.action === 'archive' ? m.categories_lifecycle_confirm_archive() : m.categories_lifecycle_confirm_restore()}
+        </button>
+      </div>
+    </form>
+  </ModalDialog>
+{/if}

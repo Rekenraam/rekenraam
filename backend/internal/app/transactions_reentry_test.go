@@ -101,7 +101,7 @@ func TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit(t *testing.T) {
 			require.Truef(t, ok, "the write refuses the re-entry itself, got %v", err)
 			assert.Equal(t, f.cashAccountID, refusal.Blocker.AccountID)
 			assert.Equal(t, "2026-03-10", refusal.Blocker.EntryDate)
-			assert.Equal(t, db.PostingReentryAccountInactive, refusal.Blocker.Rule)
+			assert.Equal(t, db.PostingReentryAccountClosed, refusal.Blocker.Rule)
 			assert.Equal(t, "2026-03-01", refusal.Blocker.LatestEffectiveFrom)
 
 			after, err := f.transactionService.repository.TransactionByIDIncludingDeleted(ctx, BookID, posted.ID)
