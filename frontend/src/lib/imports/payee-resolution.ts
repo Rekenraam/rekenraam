@@ -1,7 +1,7 @@
 import type { ImportResolution, ImportStagedRow } from '#lib/api/imports.ts';
 import { parseNormalized } from '#lib/api/imports.ts';
 import type { PayeeResponse } from '#lib/api/payees.ts';
-import { exactPayeeMatch, normalizePayeeName, payeeSuggestions } from '#lib/transactions/payee-matching.ts';
+import { exactPayeeMatch, normalizePayeeName, payeeSuggestions, trimPayeeName } from '#lib/transactions/payee-matching.ts';
 
 export interface UnknownImportPayeeGroup {
   key: string;
@@ -35,7 +35,7 @@ export function unknownImportPayeeGroups(
       continue;
     }
 
-    const name = (resolution.payee_name || parseNormalized(row).payee_hint).trim();
+    const name = trimPayeeName(resolution.payee_name || parseNormalized(row).payee_hint);
     const key = normalizePayeeName(name);
     if (key === '' || exactPayeeMatch(name, payees)) continue;
 

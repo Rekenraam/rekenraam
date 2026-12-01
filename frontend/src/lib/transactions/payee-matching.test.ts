@@ -7,7 +7,8 @@ import {
   payeeLookupRequest,
   payeeRequestFields,
   payeeSuggestions,
-  resolvePayeeSave
+  resolvePayeeSave,
+  trimPayeeName
 } from './payee-matching';
 
 const payee = (id: number, name: string): PayeeResponse => ({ id, name }) as unknown as PayeeResponse;
@@ -27,11 +28,12 @@ describe('normalizePayeeName', () => {
   // The server's own vectors (TestPayeeNameNormalizationVectors): the editor
   // decides a repeat of the recorded name by this comparison, so it must
   // agree with the server's exactly, whatever the browser's locale.
-  const vectors: Array<{ name: string; input: string; normalized: string }> = JSON.parse(readFileSync(
+  const vectors: Array<{ name: string; input: string; normalized: string; trimmed: string }> = JSON.parse(readFileSync(
     new URL('../../../../backend/internal/app/testdata/payee_name_normalization.json', import.meta.url), 'utf8'));
 
-  it.each(vectors)('agrees with the server: $name', ({ input, normalized }) => {
+  it.each(vectors)('agrees with the server: $name', ({ input, normalized, trimmed }) => {
     expect(normalizePayeeName(input)).toBe(normalized);
+    expect(trimPayeeName(input)).toBe(trimmed);
   });
 });
 
@@ -164,5 +166,20 @@ describe('transaction editor payee repeat across Unicode case', () => {
   it('treats a lowercase retype of a dotted capital I as a repeat, not a new name', () => {
     const request = payeeLookupRequest('istanbul shop', 'İstanbul Shop', 'typed');
     expect(resolvePayeeSave(request, 'ready', { id: 3, name: 'istanbul shop', exact: true }).kind).toBe('save');
+  });
+});
+
+// PR #111 review: String.prototype.trim strips U+FEFF, which the server keeps,
+// so a retyped "kiosk\uFEFF" looked up and saved as "kiosk".
+describe('transaction editor payee repeat with a trailing byte-order mark', () => {
+  it('keeps U+FEFF in the lookup term and treats the retype as a repeat', () => {
+    const request = payeeLookupRequest('kiosk\uFEFF', 'Kiosk\uFEFF', 'typed');
+    expect(request.term).toBe('kiosk\uFEFF');
+    expect(resolvePayeeSave(request, 'ready', { id: 3, name: 'Kiosk', exact: true }).kind).toBe('save');
+  });
+
+  it('keeps U+FEFF in the saved name', () => {
+    expect(payeeRequestFields({ name: ' kiosk\uFEFF ', unlinked: false, saved: { id: 4, name: 'Kiosk\uFEFF' } }))
+      .toEqual({ payee_name: 'kiosk\uFEFF' });
   });
 });

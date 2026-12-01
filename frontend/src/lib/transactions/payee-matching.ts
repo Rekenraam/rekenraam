@@ -21,7 +21,7 @@ export type PayeeInteraction = 'untouched' | 'focused' | 'typed';
  * the name saves as text until the owner picks a payee from the suggestions.
  */
 export function payeeLookupRequest(name: string, openingName: string, interaction: PayeeInteraction, unlinked = false) {
-  const term = interaction === 'untouched' ? '' : name.trim();
+  const term = interaction === 'untouched' ? '' : trimPayeeName(name);
   return {
     term,
     requiredForSave: !unlinked && interaction === 'typed' && term !== '' &&
@@ -47,7 +47,7 @@ export function payeeRequestFields(input: {
   saved?: { id?: number | null; name?: string | null };
 }): PayeeRequestFields {
   if (input.payeeID !== undefined) return { payee_id: input.payeeID };
-  const name = input.name.trim();
+  const name = trimPayeeName(input.name);
   const fields: PayeeRequestFields = name ? { payee_name: name } : {};
   const saved = input.saved;
   if (!saved) return fields;
@@ -74,7 +74,18 @@ export function resolvePayeeSave(
  * Go's unicode.IsSpace, which the server's strings.Fields splits on. It is
  * not JavaScript's \s: U+0085 is a space here and U+FEFF is not.
  */
-const SERVER_SPACE = /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/u;
+const SERVER_SPACE_CLASS = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+';
+const SERVER_SPACE = new RegExp(SERVER_SPACE_CLASS, 'u');
+const SERVER_EDGE_SPACE = new RegExp(`^${SERVER_SPACE_CLASS}|${SERVER_SPACE_CLASS}$`, 'gu');
+
+/**
+ * The server's strings.TrimSpace on a payee name. String.prototype.trim is
+ * not it: it strips U+FEFF, which the server keeps as part of the name, and
+ * keeps U+0085, which the server strips (PR #111 review).
+ */
+export function trimPayeeName(value: string): string {
+  return value.replace(SERVER_EDGE_SPACE, '');
+}
 
 /**
  * Lowercases code point by code point with Unicode's simple mapping, as Go's

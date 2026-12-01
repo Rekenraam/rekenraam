@@ -65,7 +65,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
-  import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, type PayeeInteraction } from './payee-matching.ts';
+  import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, trimPayeeName, type PayeeInteraction } from './payee-matching.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import {
     createTransaction,
@@ -1925,7 +1925,7 @@
         >
           {m.transactions_payee_unlink()}
         </button>
-      {:else if mode === 'edit' && payeeUnlinked && payeeSearch.trim() !== ''}
+      {:else if mode === 'edit' && payeeUnlinked && trimPayeeName(payeeSearch) !== ''}
         <p class="mt-1 text-xs text-muted" role="status">{m.transactions_payee_unlinked()}</p>
       {/if}
     </div>
