@@ -114,7 +114,7 @@ type Posting struct {
 	AccountClass        string // asset | liability | income | expense | equity
 	// AccountStatus is the account's current lifecycle status (active |
 	// closed | archived), so an editor can show an assignment the record
-	// already holds without a request per line (#83).
+	// already holds without a request per line (https://github.com/Rekenraam/rekenraam/issues/83).
 	AccountStatus   string
 	CommodityCode   string  // "USD", "EUR", "AAPL"
 	CommoditySymbol *string // "$", "€"; nil when no symbol is set

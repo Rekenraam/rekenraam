@@ -105,7 +105,7 @@ PostingResponse:
       description: >-
         The account's current lifecycle status (a category is active or
         archived). Lets an editor show an account or category the posting
-        already holds, and its status, without a request per line (#83).
+        already holds, and its status, without a request per line ([#83](https://github.com/Rekenraam/rekenraam/issues/83)).
     commodity_id:
       type: integer
       format: int64

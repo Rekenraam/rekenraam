@@ -407,7 +407,7 @@ test.describe('a description edit or a mode switch changes no financial fact', (
 // question is open the owner can still edit the transfer, and confirming the
 // payee must not save a fee changed to unreadable text by leaving it out, or a
 // cleared Date as today, nor create the payee for a save that is then refused
-// (#83 review).
+// (https://github.com/Rekenraam/rekenraam/issues/83 review).
 test('confirming a new payee rechecks a transfer edited while the question was open', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const suffix = Date.now();

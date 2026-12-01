@@ -15,7 +15,7 @@ const savings = held(3, 'asset', 'closed', 'Savings');
 const oldCard = held(4, 'liability', 'archived', 'Old card');
 const clearing = held(5, 'asset', 'active', null, { account_system_role: 'transfer_clearing' });
 
-describe('heldAccounts (#83)', () => {
+describe('heldAccounts (https://github.com/Rekenraam/rekenraam/issues/83)', () => {
   it('keys every posting account by ID across journal entries, once each', () => {
     const map = heldAccounts([{ postings: [checking, groceries] }, { postings: [savings, groceries] }]);
     expect([...map.keys()]).toEqual([1, 2, 3]);
