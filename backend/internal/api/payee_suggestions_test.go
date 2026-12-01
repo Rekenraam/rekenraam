@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -39,19 +40,7 @@ func TestPayeeSuggestionsSearchPastTheLegacyListLimit(t *testing.T) {
 
 	handler, database := newSetupTestHandler(t)
 	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
-	_, err := database.Exec(`
-		WITH RECURSIVE numbers(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1999)
-		INSERT INTO payees (id, book_id, created_at, created_by_user_id)
-		SELECT n + 1, books.id, '2020-01-01T00:00:00Z', books.owner_user_id FROM numbers CROSS JOIN books;
-		INSERT INTO payee_versions (
-			payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason, status, name, normalized_name
-		)
-		SELECT id, 1, '2020-01-01', created_at, created_by_user_id, 'seed', 'active',
-			printf('Vendor %04d', id - 1), printf('vendor %04d', id - 1)
-		FROM payees
-	`)
-	require.NoError(t, err)
-	target := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Vendor 2000"}`)
+	target := seedPayeesPastLegacyListLimit(t, handler, database, sessionCookie, csrfToken)
 
 	legacy := listPayeesForSession(t, handler, sessionCookie, "")
 	require.Len(t, legacy.Payees, 2000)
@@ -97,4 +86,107 @@ func TestPayeeSuggestionsSearchPastTheLegacyListLimit(t *testing.T) {
 		assert.False(t, candidate.Exact)
 	}
 	assert.Equal(t, "archived", readPayeeForSession(t, handler, sessionCookie, target.ID, http.StatusOK).Status)
+}
+
+// seedPayeesPastLegacyListLimit stores Vendor 0000 to Vendor 1999 directly and
+// then creates Vendor 2000, the first payee GET /api/v1/payees leaves out.
+func seedPayeesPastLegacyListLimit(t *testing.T, handler http.Handler, database *sql.DB, sessionCookie *http.Cookie, csrfToken string) payeeResponse {
+	t.Helper()
+	_, err := database.Exec(`
+		WITH RECURSIVE numbers(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1999)
+		INSERT INTO payees (id, book_id, created_at, created_by_user_id)
+		SELECT n + 1, books.id, '2020-01-01T00:00:00Z', books.owner_user_id FROM numbers CROSS JOIN books;
+		INSERT INTO payee_versions (
+			payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason, status, name, normalized_name
+		)
+		SELECT id, 1, '2020-01-01', created_at, created_by_user_id, 'seed', 'active',
+			printf('Vendor %04d', id - 1), printf('vendor %04d', id - 1)
+		FROM payees
+	`)
+	require.NoError(t, err)
+	return createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Vendor 2000"}`)
+}
+
+// Import review checks a statement's names in batches against every active
+// payee (https://github.com/Rekenraam/rekenraam/issues/64).
+func TestPayeeSuggestionBatchSearchesPastTheLegacyListLimit(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	target := seedPayeesPastLegacyListLimit(t, handler, database, sessionCookie, csrfToken)
+	require.Len(t, listPayeesForSession(t, handler, sessionCookie, "").Payees, 2000)
+
+	post := func(body string, wantStatus int) payeeSuggestionBatchResponse {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payees/suggestions/batch", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(csrfTokenHeader, csrfToken)
+		setSameOrigin(req)
+		req.AddCookie(sessionCookie)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		require.Equal(t, wantStatus, res.Code, res.Body.String())
+		var result payeeSuggestionBatchResponse
+		if wantStatus == http.StatusOK {
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&result))
+		}
+		return result
+	}
+
+	result := post(`{"names":["vendor 2000","Vendr 2000","ZZZZZZZZZZ"]}`, http.StatusOK)
+	require.Len(t, result.Results, 3)
+	exact := payeeSuggestionResponse{ID: target.ID, Name: target.Name, Exact: true}
+	near := payeeSuggestionResponse{ID: target.ID, Name: target.Name, Exact: false}
+	assert.Equal(t, "vendor 2000", result.Results[0].Name)
+	require.NotEmpty(t, result.Results[0].Payees)
+	assert.Equal(t, exact, result.Results[0].Payees[0])
+	assert.Equal(t, "Vendr 2000", result.Results[1].Name)
+	assert.Contains(t, result.Results[1].Payees, near)
+	assert.Equal(t, "ZZZZZZZZZZ", result.Results[2].Name)
+	assert.NotNil(t, result.Results[2].Payees)
+	assert.Empty(t, result.Results[2].Payees)
+
+	names := make([]string, app.PayeeSuggestionBatchLimit+1)
+	for index := range names {
+		names[index] = "Vendor 2000"
+	}
+	full, err := json.Marshal(map[string][]string{"names": names[:app.PayeeSuggestionBatchLimit]})
+	require.NoError(t, err)
+	assert.Len(t, post(string(full), http.StatusOK).Results, app.PayeeSuggestionBatchLimit)
+	tooMany, err := json.Marshal(map[string][]string{"names": names})
+	require.NoError(t, err)
+	post(string(tooMany), http.StatusBadRequest)
+	post(`{"names":[]}`, http.StatusBadRequest)
+	post(`{"names":["Vendor 2000"," "]}`, http.StatusBadRequest)
+	post(`{"names":["`+strings.Repeat("x", 201)+`"]}`, http.StatusBadRequest)
+}
+
+// The rule editor shows a rule's payee from the rule itself, so a payee
+// past the payee list's limit still shows
+// (https://github.com/Rekenraam/rekenraam/issues/64).
+func TestImportRulesNamePayeesPastTheLegacyListLimit(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	target := seedPayeesPastLegacyListLimit(t, handler, database, sessionCookie, csrfToken)
+
+	created := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Late vendor","match_field":"payee","contains_text":"vendor","payee_id":`+strconvFormatInt(target.ID)+`}`)
+	require.NotNil(t, created.PayeeID)
+	assert.Equal(t, target.ID, *created.PayeeID)
+	require.NotNil(t, created.PayeeName)
+	assert.Equal(t, "Vendor 2000", *created.PayeeName)
+
+	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPatch, "/api/v1/payees/"+strconvFormatInt(target.ID), `{"name":"Vendor 2000 renamed"}`, http.StatusOK)
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/v1/import-rules", nil)
+	listRequest.AddCookie(sessionCookie)
+	listResponse := httptest.NewRecorder()
+	handler.ServeHTTP(listResponse, listRequest)
+	require.Equal(t, http.StatusOK, listResponse.Code, listResponse.Body.String())
+	var listed listImportRulesResponse
+	require.NoError(t, json.NewDecoder(listResponse.Body).Decode(&listed))
+	require.Len(t, listed.Rules, 1)
+	require.NotNil(t, listed.Rules[0].PayeeName)
+	assert.Equal(t, "Vendor 2000 renamed", *listed.Rules[0].PayeeName)
 }

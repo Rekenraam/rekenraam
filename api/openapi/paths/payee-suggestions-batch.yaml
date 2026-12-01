@@ -1,0 +1,40 @@
+post:
+  summary: Suggest active payees for several names at once
+  security:
+    - CookieSession: []
+  description: >-
+    Read-only. Ranks each name against all currently active payees, exactly as
+    GET /api/v1/payees/suggestions does for one name, from a single read of the
+    payee list. Import review uses it to check a statement's payee names in
+    batches. Results follow the order of the request's names. Creates no payee
+    and writes nothing.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../openapi.yaml#/components/schemas/PayeeSuggestionBatchRequest"
+  responses:
+    "200":
+      description: Up to five ranked matches per name, in request order
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/PayeeSuggestionBatchResponse"
+    "400":
+      description: Invalid batch or name
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "401":
+      description: Authentication is required
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "413":
+      $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"

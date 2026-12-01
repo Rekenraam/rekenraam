@@ -274,6 +274,7 @@ type importRuleResponse struct {
 	ContainsText string  `json:"contains_text"`
 	CategoryID   *int64  `json:"category_id,omitempty"`
 	PayeeID      *int64  `json:"payee_id,omitempty"`
+	PayeeName    *string `json:"payee_name,omitempty"`
 	TagIDs       []int64 `json:"tag_ids"`
 	CreatedAt    string  `json:"created_at"`
 	UpdatedAt    string  `json:"updated_at"`
@@ -1146,7 +1147,7 @@ func toImportRuleResponse(rule app.ImportRule) importRuleResponse {
 	return importRuleResponse{
 		ID: rule.ID, Name: rule.Name, Priority: rule.Priority, Enabled: rule.Enabled,
 		MatchField: rule.MatchField, ContainsText: rule.ContainsText,
-		CategoryID: rule.CategoryID, PayeeID: rule.PayeeID, TagIDs: tagIDs,
+		CategoryID: rule.CategoryID, PayeeID: rule.PayeeID, PayeeName: rule.PayeeName, TagIDs: tagIDs,
 		CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
 	}
 }
