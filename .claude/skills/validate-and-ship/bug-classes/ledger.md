@@ -120,7 +120,12 @@ recurring template editor did that until #656, so a form's notion of fresh must
 match the server's (only a new record is). Resolve assignments by ID, never from
 the capped catalog, which archived rows can crowd (#657, item 1), and in
 batches no larger than the lookup accepts: a record can carry more tags than one
-request may name, and one refused lookup hid every tag control. The
+request may name, and one refused lookup hid every tag control. The editor
+names an assigned category or account from the posting read, which carries
+`account_status` ([#83](https://github.com/Rekenraam/rekenraam/issues/83)): a split line on an archived account read
+from the active catalog was not an account at all, so a description-only edit
+dropped its posting day. Classify a held line by its posting, and give it its
+own option on that line only. The
 archived-account template pause (#283) is the same shape; open siblings are the archived payee on a transaction ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), an archived
 category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)) and archived tags on a correction
 ([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
@@ -129,7 +134,9 @@ category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraa
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
 `TestTagListByIDResolvesAssignmentsPastTheCatalogLimit`,
 `tags.test.ts` (`getTagsByID`), `transaction-archived-tags.spec.ts` (201 tags
-and a long archived line tag at 320 px), `recurring.spec.ts`.
+and a long archived line tag at 320 px), `recurring.spec.ts`,
+`TestPostingsCarryTheirAccountsCurrentStatus`, `held-references.test.ts`,
+`transaction-held-references.spec.ts`.
 
 ## 88. A one-step lifecycle version that refuses its own last day
 
