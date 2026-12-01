@@ -600,7 +600,7 @@ func planSetDeleted(current Transaction, deleted bool) ([]db.PeriodScopedCheckpo
 		return nil, false, nil
 	}
 	if deleted && current.Status == "draft" {
-		return nil, false, ErrTransactionPosted
+		return nil, false, ErrTransactionDraftNotSoftDeletable
 	}
 	// Both directions of this flag are guarded: soft-deleting removes postings
 	// from a reconciled period, and restoring puts them back — either changes

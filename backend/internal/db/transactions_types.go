@@ -11,8 +11,10 @@ import (
 
 var (
 	ErrTransactionHasPostedVersions = errors.New("transaction has posted or voided versions")
-	ErrTransactionReconciled        = errors.New("transaction has reconciled postings")
-	ErrTransactionVoided            = errors.New("voided transaction cannot be updated")
+	// ErrTransactionDraftNotSoftDeletable: a draft is discarded, never soft-deleted.
+	ErrTransactionDraftNotSoftDeletable = errors.New("draft transaction cannot be soft-deleted")
+	ErrTransactionReconciled            = errors.New("transaction has reconciled postings")
+	ErrTransactionVoided                = errors.New("voided transaction cannot be updated")
 	// ErrTransactionVersionStale reports a write prepared against a transaction
 	// version that is no longer current. See requireExpectedVersionTx.
 	ErrTransactionVersionStale = errors.New("transaction changed after this edit was prepared")

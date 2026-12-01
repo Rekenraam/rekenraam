@@ -545,7 +545,7 @@ func (r *TransactionRepository) SetTransactionDeleted(ctx context.Context, param
 			return records[0], nil
 		}
 		if params.Deleted && current.Status == "draft" {
-			return TransactionRecord{}, ErrTransactionHasPostedVersions
+			return TransactionRecord{}, ErrTransactionDraftNotSoftDeletable
 		}
 		// Restore inserts no posting version, so no trigger checks the
 		// postings it puts back: ask here (Rekenraam/rekenraam#78). A voided record restored

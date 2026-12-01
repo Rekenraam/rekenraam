@@ -206,3 +206,20 @@ func TestGeneratedDraftIsExcludedFromLedgerReportsAndExport(t *testing.T) {
 	assert.NotEqual(t, csvBefore, downloadLedgerCSV(t, handler, f.sessionCookie, "/api/v1/exports/ledger.csv").body)
 	assert.NotEqual(t, qifBefore, downloadQIF(t, handler, f.sessionCookie, qifQuery, http.StatusOK).body)
 }
+
+// A draft has no ledger footprint to hide, so it is discarded, never
+// soft-deleted. The refusal once read "posted or voided transaction cannot be
+// deleted", which describes the opposite case and sent the owner nowhere.
+func TestSoftDeletingADraftSaysToDiscardIt(t *testing.T) {
+	t.Parallel()
+	handler, database := newSetupTestHandler(t)
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	account := createLedgerAccount(t, handler, cookie, csrf, "Draft Checking", "asset", "checking", commodityID, 2)
+	category := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Draft Expense","category_type":"expense"}`)
+	draft := generateRecurringDraft(t, handler, database, cookie, "2026-06-07", account.ID, category.ID, commodityID, 10000)
+
+	res := referenceDataRequest(handler, cookie, csrf, http.MethodPost, "/api/v1/transactions/"+strconvFormatInt(draft.ID)+"/soft-delete", `{"change_reason":"not needed"}`)
+	require.Equalf(t, http.StatusConflict, res.Code, res.Body.String())
+	assert.JSONEq(t, `{"error":{"code":"CONFLICT","message":"draft transaction cannot be soft-deleted; discard it instead"}}`, res.Body.String())
+	assert.Equal(t, "draft", readTransactionForSession(t, handler, cookie, draft.ID, http.StatusOK).Status)
+}

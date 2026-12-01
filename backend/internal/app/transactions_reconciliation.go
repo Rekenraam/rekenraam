@@ -423,6 +423,8 @@ func mapTransactionDBError(err error) error {
 		return ErrTransactionNotFound
 	case errors.Is(err, db.ErrTransactionHasPostedVersions):
 		return ErrTransactionPosted
+	case errors.Is(err, db.ErrTransactionDraftNotSoftDeletable):
+		return ErrTransactionDraftNotSoftDeletable
 	case errors.Is(err, db.ErrTransactionVoided):
 		return ErrTransactionVoided
 	case errors.Is(err, db.ErrTransactionVersionStale):
