@@ -416,6 +416,7 @@ func enrichPostingDisplay(p *Posting, acct db.PostingAccountSummary, comm db.Pos
 	p.AccountStarterKey = nullStringPointer(acct.StarterKey)
 	p.AccountCurrencyCode = nullStringPointer(acct.CurrencyCode)
 	p.AccountClass = acct.AccountClass
+	p.AccountStatus = acct.Status
 
 	p.CommodityCode = comm.Code
 	if comm.DisplaySymbol != "" {

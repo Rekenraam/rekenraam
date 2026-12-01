@@ -214,6 +214,7 @@ type postingResponse struct {
 	AccountStarterKey   *string `json:"account_starter_key"`
 	AccountCurrencyCode *string `json:"account_currency_code"`
 	AccountClass        string  `json:"account_class"`
+	AccountStatus       string  `json:"account_status"`
 	CommodityCode       string  `json:"commodity_code"`
 	CommoditySymbol     *string `json:"commodity_symbol"`
 }
@@ -497,6 +498,7 @@ func toTransactionResponse(transaction app.Transaction) transactionResponse {
 				AccountStarterKey:    posting.AccountStarterKey,
 				AccountCurrencyCode:  posting.AccountCurrencyCode,
 				AccountClass:         posting.AccountClass,
+				AccountStatus:        posting.AccountStatus,
 				CommodityCode:        posting.CommodityCode,
 				CommoditySymbol:      posting.CommoditySymbol,
 			})
@@ -616,6 +618,7 @@ func toAccountRegisterEntryResponses(entries []app.AccountRegisterEntry) []accou
 				AccountStarterKey:    entry.Posting.AccountStarterKey,
 				AccountCurrencyCode:  entry.Posting.AccountCurrencyCode,
 				AccountClass:         entry.Posting.AccountClass,
+				AccountStatus:        entry.Posting.AccountStatus,
 				CommodityCode:        entry.Posting.CommodityCode,
 				CommoditySymbol:      entry.Posting.CommoditySymbol,
 			},

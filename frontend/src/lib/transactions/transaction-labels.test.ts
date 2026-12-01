@@ -8,7 +8,7 @@ const posting = {
   id: 1, posting_line_id: 1, line_key: 'a', line_seq: 1, account_id: 9, account_class: 'asset', commodity_id: 1, commodity_code: 'USD',
   quantity_value: '100', quantity_scale: 2, memo: '', reconciliation_status: 'uncleared', metadata: {}, tag_ids: [],
   account_name: '', account_code: 'cash:USD', account_system_role: null, account_builtin_key: null,
-  account_starter_key: 'cash', account_currency_code: 'USD'
+  account_starter_key: 'cash', account_currency_code: 'USD', account_status: 'active'
 } as PostingResponse;
 
 type ReconciliationCheckpointImpact = components['schemas']['ReconciliationCheckpointImpact'];

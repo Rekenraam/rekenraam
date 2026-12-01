@@ -51,6 +51,7 @@ PostingResponse:
     - line_seq
     - account_id
     - account_class
+    - account_status
     - commodity_id
     - commodity_code
     - quantity_value
@@ -99,6 +100,12 @@ PostingResponse:
     account_class:
       $ref: "../../openapi.yaml#/components/schemas/AccountClass"
       description: "Account class (asset | liability | income | expense | equity). Always present."
+    account_status:
+      $ref: "../../openapi.yaml#/components/schemas/AccountStatus"
+      description: >-
+        The account's current lifecycle status (a category is active or
+        archived). Lets an editor show an account or category the posting
+        already holds, and its status, without a request per line (#83).
     commodity_id:
       type: integer
       format: int64

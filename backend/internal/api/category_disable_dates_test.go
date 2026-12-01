@@ -326,3 +326,46 @@ func TestCategoryDisableIgnoresPostingsAlreadyRefused(t *testing.T) {
 	disabled := mutateCategory(t, f.handler, f.cookie, f.csrf, http.MethodPost, f.disablePath(), `{"effective_from":"`+categoryDisableDay+`"}`, http.StatusOK)
 	assert.Equal(t, "archived", disabled.Status)
 }
+
+// TestPostingsCarryTheirAccountsCurrentStatus pins account_status on every
+// posting read (#83). The transaction editor shows a category or account a
+// posting already holds, and its status, from the transaction itself: the
+// active catalogs leave a disabled category or archived account out, and a
+// lookup per line is not allowed.
+func TestPostingsCarryTheirAccountsCurrentStatus(t *testing.T) {
+	t.Parallel()
+	f := newCategoryDisableFixture(t)
+	savings := createLedgerAccountOpenedOn(t, f.handler, f.cookie, f.csrf, "Status savings", "asset", "savings", f.usd, 2, "2025-01-01")
+	box := createLedgerAccountOpenedOn(t, f.handler, f.cookie, f.csrf, "Status cash box", "asset", "cash", f.usd, 2, "2025-01-01")
+	created := createTransactionForSession(t, f.handler, f.cookie, f.csrf, balancedBody(categoryDisableDayBefore,
+		posting(f.checking.ID, -1700, 2, f.usd), posting(f.category.ID, 1000, 2, f.usd),
+		posting(savings.ID, 500, 2, f.usd), posting(box.ID, 200, 2, f.usd)), http.StatusCreated)
+	for _, p := range created.JournalEntries[0].Postings {
+		assert.Equal(t, "active", p.AccountStatus, "account %d before any lifecycle change", p.AccountID)
+	}
+
+	mutateCategory(t, f.handler, f.cookie, f.csrf, http.MethodPost, f.disablePath(), `{"effective_from":"`+categoryDisableDay+`"}`, http.StatusOK)
+	savingsPath := "/api/v1/accounts/" + strconvFormatInt(savings.ID)
+	mutateAccountWithBody(t, f.handler, f.cookie, f.csrf, http.MethodPost, savingsPath+"/close", `{"closed_on":"`+categoryDisableDayBefore+`"}`, http.StatusOK)
+	mutateAccountWithBody(t, f.handler, f.cookie, f.csrf, http.MethodPost, "/api/v1/accounts/"+strconvFormatInt(box.ID)+"/close", `{"closed_on":"`+categoryDisableDayBefore+`"}`, http.StatusOK)
+	mutateAccountWithBody(t, f.handler, f.cookie, f.csrf, http.MethodPost, savingsPath+"/archive", `{}`, http.StatusOK)
+
+	want := map[int64]string{f.checking.ID: "active", f.category.ID: "archived", savings.ID: "archived", box.ID: "closed"}
+	read := readTransactionForSession(t, f.handler, f.cookie, created.ID, http.StatusOK)
+	require.Len(t, read.JournalEntries, 1)
+	require.Len(t, read.JournalEntries[0].Postings, len(want))
+	for _, p := range read.JournalEntries[0].Postings {
+		assert.Equal(t, want[p.AccountID], p.AccountStatus, "transaction read, account %d", p.AccountID)
+	}
+
+	res := referenceDataRequest(f.handler, f.cookie, "", http.MethodGet, "/api/v1/accounts/"+strconvFormatInt(f.checking.ID)+"/register", "")
+	require.Equalf(t, http.StatusOK, res.Code, res.Body.String())
+	var register struct {
+		Entries []struct {
+			Posting postingResponse `json:"posting"`
+		} `json:"entries"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &register))
+	require.NotEmpty(t, register.Entries)
+	assert.Equal(t, "active", register.Entries[0].Posting.AccountStatus, "register posting")
+}

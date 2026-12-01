@@ -111,9 +111,13 @@ type Posting struct {
 	// account (metadata starter_key, currency_code); nil otherwise.
 	AccountStarterKey   *string
 	AccountCurrencyCode *string
-	AccountClass        string  // asset | liability | income | expense | equity
-	CommodityCode       string  // "USD", "EUR", "AAPL"
-	CommoditySymbol     *string // "$", "€"; nil when no symbol is set
+	AccountClass        string // asset | liability | income | expense | equity
+	// AccountStatus is the account's current lifecycle status (active |
+	// closed | archived), so an editor can show an assignment the record
+	// already holds without a request per line (#83).
+	AccountStatus   string
+	CommodityCode   string  // "USD", "EUR", "AAPL"
+	CommoditySymbol *string // "$", "€"; nil when no symbol is set
 }
 
 type AccountRegisterEntry struct {

@@ -343,7 +343,10 @@ type PostingAccountSummary struct {
 	SystemRole   sql.NullString
 	AccountClass string
 	AccountKind  string
-	BaseKind     string         // account_kinds.base_kind — the kind's family
+	BaseKind     string // account_kinds.base_kind — the kind's family
+	// Status is the current version's lifecycle status (active, closed,
+	// archived): an editor shows a held account or category by it (#83).
+	Status       string
 	BuiltinKey   sql.NullString // json_extract(metadata_json, '$.category.builtin_key')
 	StarterKey   sql.NullString // starter label parts: see accountStarterLabelColumnsSQL
 	CurrencyCode sql.NullString
@@ -373,6 +376,7 @@ func (r *AccountRepository) AccountsByIDs(ctx context.Context, bookID int64, ids
 			av.account_class,
 			av.account_kind,
 			ak.base_kind,
+			av.status,
 			json_extract(av.metadata_json, '$.category.builtin_key'),
 			` + accountStarterLabelColumnsSQL("av") + `
 		FROM accounts a
@@ -390,7 +394,7 @@ func (r *AccountRepository) AccountsByIDs(ctx context.Context, bookID int64, ids
 	result := make(map[int64]PostingAccountSummary, len(ids))
 	for rows.Next() {
 		var s PostingAccountSummary
-		if err := rows.Scan(&s.ID, &s.Name, &s.Code, &s.SystemRole, &s.AccountClass, &s.AccountKind, &s.BaseKind, &s.BuiltinKey, &s.StarterKey, &s.CurrencyCode); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Code, &s.SystemRole, &s.AccountClass, &s.AccountKind, &s.BaseKind, &s.Status, &s.BuiltinKey, &s.StarterKey, &s.CurrencyCode); err != nil {
 			return nil, fmt.Errorf("scan posting account summary: %w", err)
 		}
 		result[s.ID] = s
