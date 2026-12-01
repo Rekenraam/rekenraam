@@ -1110,7 +1110,17 @@ history. The rules below are shared; each kind's design links here.
 - **Retained versus new links.** An edit that restates a link the record
   already carries keeps it; naming an archived tag or payee anywhere it is not
   already assigned is a fresh link and is refused. Tags follow this today
-  ([Categories And Tags](#categories-and-tags), #650); archived payees on an existing transaction are [#66](https://github.com/Rekenraam/rekenraam/issues/66).
+  ([Categories And Tags](#categories-and-tags), #650). A transaction's payee
+  follows it on edit, its preview, draft promotion and the imported-dividend
+  repair ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): the
+  server reads the stored link, and restating its ID keeps the ID and the
+  exact recorded name even after the payee is renamed or archived. A
+  name-only edit whose name matches the recorded name (normalized as
+  active-name matching is) keeps both before active-name matching runs, so
+  it neither unlinks an archived payee nor moves to an active namesake. An
+  edit unlinks only by explicit `payee_id: null`, which keeps any supplied
+  name as free text without matching; the editor's *Unlink payee* sends it.
+  Create and correct still need an active payee for every link.
 - **Descriptive edits keep structural links.** A description-only edit, with
   `keep_journal` or restating the same posting lines, writes new posting
   versions, so each is judged against its own entry date: an entry on a

@@ -112,7 +112,7 @@ func updateReconciliationImpact(logger *slog.Logger, authService *app.AuthServic
 		impact, err := transactionService.ReconciliationImpactForUpdate(r.Context(), app.UpdateReconciliationImpactInput{
 			OwnerUserID:   owner.ID,
 			TransactionID: transactionID,
-			Spec:          toTransactionInput(request),
+			Spec:          toTransactionEditInput(request),
 			// The version binds the preview to the form as the write is (#296).
 			ExpectedVersionID: request.ExpectedVersionID,
 			KeepJournal:       request.KeepJournal,

@@ -131,9 +131,18 @@ wins over a catalog that still lists the account active, for its label and for
 every choice list, including a default such as a new transfer fee's Bank fees
 category ("a cached catalog that still lists a retired category and
 account active" in `transaction-held-references.spec.ts`). The
-archived-account template pause (#283) is the same shape; open siblings are the archived payee on a transaction ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), an archived
-category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)) and archived tags on a correction
-([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+archived-account template pause (#283) is the same shape. A transaction's
+payee is a snapshot as well as a link: before [#66](https://github.com/Rekenraam/rekenraam/issues/66) an edit restating it was
+refused after archive and rewrote the recorded name after a rename, and a
+name-only edit repeating the recorded name unlinked it or moved it to an
+active namesake. The kept assignment is the server's stored link, compared by
+ID or by the normalized recorded name, and keeps the exact recorded spelling;
+unlinking needs its own explicit signal (`payee_id: null`), never an inferred
+one. Open siblings are an archived category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)),
+archived tags on a correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and retired references on recurring
+templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+`TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,
+`TestImportedDividendRepairKeepsItsPayeeSnapshot`, `transaction-archived-payee.spec.ts`,
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
