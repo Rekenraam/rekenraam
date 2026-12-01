@@ -5,17 +5,7 @@ import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
 import { openInvestmentActivity } from './support/investment-entry';
 import { translationLocales } from './support/locales';
-
-// The owner's day, not the runner's: the server dates the disable on it, and
-// the two differ near midnight or across time zones (#664 review).
-async function ownerToday(page: Page): Promise<string> {
-  return (await apiJSON<{ owner_today: string }>(page, 'GET', '/api/v1/auth/session')).owner_today;
-}
-
-function addDays(day: string, days: number): string {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
-}
+import { addDays, ownerToday } from './support/dates';
 
 /** Archives a category from its row, confirming the dialog with no date (today). */
 async function archiveCategory(page: Page, name: string): Promise<void> {
