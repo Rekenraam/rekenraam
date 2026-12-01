@@ -190,6 +190,8 @@
   // A split or short link in flight is a batch write the panels own; a
   // Dividends save is one the Dividends view owns.
   let linkPending = $state(false);
+  // A payee choice being checked or created in review (PR 112 review).
+  let payeeChoicePending = $state(false);
   let dividendPending = $state(false);
   let dividendsOpened = $state(false);
   $effect(() => { if (view === 'dividends') untrack(() => (dividendsOpened = true)); });
@@ -343,8 +345,9 @@
   // A resync or a result-view re-read replaces the working copy, so no batch
   // write may start from the stale one until it lands, nor after a resync
   // failed until it is retried; that holds Dividends saves too. Reads do not
-  // hold navigation.
-  const filesBusy = $derived(filesWriting || resyncing || reviewChangedPending || resyncError !== undefined);
+  // hold navigation. A payee choice still being checked or created holds the
+  // commit too, which would otherwise save the rows without it.
+  const filesBusy = $derived(filesWriting || resyncing || reviewChangedPending || resyncError !== undefined || payeeChoicePending);
   const batchBusy = $derived(filesBusy || dividendPending);
   beforeNavigate(navigation => {
     if (!batchWriting) return;
@@ -1924,7 +1927,9 @@
       rows={previewData.rows}
       resolutions={rowResolutions}
       {csrfToken}
+      disabled={batchBusy && !payeeChoicePending}
       onresolve={resolveImportPayee}
+      onpending={(pending) => (payeeChoicePending = pending)}
     />
 
     <!-- Global account/currency/category assignment -->
@@ -2358,7 +2363,7 @@
         <div class="flex items-center gap-3">
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+            class="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
             onclick={handleCommit}
             disabled={batchBusy || reviewedCheckpointsPending}
           >

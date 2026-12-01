@@ -350,3 +350,76 @@ test('a group creates its payee under the first spelling the payee API accepts',
   const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
   expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[payee.id, plain], [payee.id, plain]]);
 });
+
+// PR 112 review, fifth round: a chosen payee is read again before it is
+// linked. A failed read returns focus to the group's search; while a read is
+// pending the controls and Commit wait, even when an earlier choice's refresh
+// lands meanwhile; and the row commits with the latest choice.
+test('a payee choice being checked holds the controls and Commit, and the latest choice commits', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Choice checking', currencyID);
+  const create = (name: string) => apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name });
+  const zebra = await create('Zebra Market');
+  const harbor = await create('Harbor Shop');
+  const south = await create('South Shop');
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'choices.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Zebra Markt;-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Choice mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const group = page.getByRole('region', { name: 'Zebra Markt', exact: true });
+  const suggestion = group.getByRole('button', { name: zebra.name, exact: true });
+  await expect(suggestion).toBeEnabled();
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  const commit = page.getByRole('button', { name: 'Commit to ledger' });
+  await expect(commit).toBeEnabled();
+
+  // A failed read keeps the group and returns focus to its search.
+  await page.route(`**/api/v1/payees/${zebra.id}`, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } }), { times: 1 });
+  const search = group.getByLabel('Existing payee');
+  await suggestion.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#import-payee-error')).toBeVisible();
+  await expect(search).toBeFocused();
+
+  // A stale pick of an archived payee starts a refresh, which is held.
+  await search.fill('south shop');
+  const results = group.getByRole('list', { name: 'Matching payees' });
+  await expect(results.getByRole('button', { name: south.name, exact: true })).toBeVisible();
+  await apiJSON(page, 'POST', `/api/v1/payees/${south.id}/archive`, csrfToken, {});
+  let releaseRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route(`**${batchPath}`, async (route) => { await refreshHeld; await route.continue(); });
+  await results.getByRole('button', { name: south.name, exact: true }).click();
+  await expect(group.getByRole('alert')).toHaveText('“South Shop” is no longer an active payee. Choose another.');
+
+  // The next choice is held while it is read; the earlier refresh landing
+  // meanwhile must not release the controls or Commit.
+  let releaseHarbor!: () => void;
+  const harborHeld = new Promise<void>((resolve) => { releaseHarbor = resolve; });
+  await page.route(`**/api/v1/payees/${harbor.id}`, async (route) => { await harborHeld; await route.continue(); }, { times: 1 });
+  await search.fill('harbor shop');
+  await results.getByRole('button', { name: harbor.name, exact: true }).click();
+  await expect(search).toBeDisabled();
+  await expect(commit).toBeDisabled();
+  releaseRefresh();
+  await expect(page.getByText('Checking payee names…')).toHaveCount(0);
+  await expect(search).toBeDisabled();
+  await expect(commit).toBeDisabled();
+
+  releaseHarbor();
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
+  await expect(commit).toBeEnabled();
+  await commit.click();
+  await expect(page.getByText('1 transactions committed')).toBeVisible();
+  const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${harbor.id}`);
+  expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[harbor.id, harbor.name]]);
+});

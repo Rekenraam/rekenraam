@@ -8,7 +8,8 @@
     createPayee,
     getPayee,
     payeesQueryKey,
-    suggestPayeesBatch
+    suggestPayeesBatch,
+    type PayeeResponse
   } from '#lib/api/payees.ts';
   import { m } from '#lib/paraglide/messages.js';
   import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
@@ -18,12 +19,22 @@
     rows,
     resolutions,
     csrfToken,
-    onresolve
+    disabled = false,
+    onresolve,
+    onpending
   }: {
     rows: ImportStagedRow[];
     resolutions: Map<number, ImportResolution>;
     csrfToken: string;
+    /** The import screen's own work, such as a commit, holds every choice. */
+    disabled?: boolean;
     onresolve: (rowIDs: number[], payee: { id: number; name: string }) => void;
+    /**
+     * Whether a payee choice is still being checked or created. The import
+     * screen holds its commit until it settles, or the commit would save the
+     * rows without the choice (PR 112 review).
+     */
+    onpending?: (pending: boolean) => void;
   } = $props();
 
   const queryClient = useQueryClient();
@@ -71,33 +82,55 @@
   let mutationError = $state<unknown>(undefined);
   let resolvedAny = $state(false);
   const busy = $derived(creatingKey !== null || linkingKey !== null);
+  const locked = $derived(busy || disabled);
+
+  $effect(() => {
+    onpending?.(busy);
+    return () => onpending?.(false);
+  });
+
+  // Each choice is numbered, and only the latest may link or release the
+  // busy state; nothing awaits after a choice releases it. An earlier
+  // choice's late answer once re-enabled the controls and then overwrote the
+  // owner's later choice (PR 112 review).
+  let latestChoice = 0;
 
   // A suggestion or search result may be older than the payee's last change,
   // and commit refuses an archived payee long after the choice. So a chosen
   // payee is read again first, and linked under its current name only while
   // it is active (PR 112 review).
   async function linkExisting(groupKey: string, rowIDs: number[], payee: { id: number }, index: number) {
+    if (locked) return;
+    const choice = ++latestChoice;
     linkingKey = groupKey;
     archivedChoice = null;
     mutationError = undefined;
+    let current: PayeeResponse;
     try {
-      const current = await getPayee(payee.id);
-      if (current.status !== 'active') {
-        archivedChoice = { key: groupKey, name: current.name };
-        // The clicked result or suggestion is gone; the group's search, once
-        // enabled again, is where the owner picks again.
-        linkingKey = null;
-        await tick();
-        document.getElementById(`import-payee-search-${index}`)?.focus();
-        await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
-        return;
-      }
-      resolveWith(rowIDs, current, index);
+      current = await getPayee(payee.id);
     } catch (error) {
+      if (choice !== latestChoice) return;
       mutationError = error;
-    } finally {
       linkingKey = null;
+      await focusSearch(index);
+      return;
     }
+    if (choice !== latestChoice) return;
+    linkingKey = null;
+    if (current.status !== 'active') {
+      archivedChoice = { key: groupKey, name: current.name };
+      await focusSearch(index);
+      void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+      return;
+    }
+    resolveWith(rowIDs, current, index);
+  }
+
+  // The clicked result or suggestion may be gone or was disabled while the
+  // choice was checked; the group's search is where the owner picks again.
+  async function focusSearch(index: number) {
+    await tick();
+    document.getElementById(`import-payee-search-${index}`)?.focus();
   }
 
   function resolveWith(rowIDs: number[], payee: { id: number; name: string }, index: number) {
@@ -140,20 +173,25 @@
   }
 
   async function createAndResolve(groupKey: string, name: string, rowIDs: number[], index: number) {
-    if (!csrfToken) return;
+    if (!csrfToken || locked) return;
+    ++latestChoice;
     creatingKey = groupKey;
     mutationError = undefined;
+    let created: PayeeResponse;
     try {
-      const created = await createPayee({ name }, csrfToken);
-      resolveWith(rowIDs, created, index);
-      // Once the resolved group has left, so its name is not asked again.
-      await tick();
-      await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+      created = await createPayee({ name }, csrfToken);
     } catch (error) {
       mutationError = error;
-    } finally {
       creatingKey = null;
+      await tick();
+      document.getElementById(`import-payee-create-${index}`)?.focus();
+      return;
     }
+    creatingKey = null;
+    resolveWith(rowIDs, created, index);
+    // Once the resolved group has left, so its name is not asked again.
+    await tick();
+    void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
   }
 </script>
 
@@ -205,7 +243,7 @@
                     <button
                       type="button"
                       class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={group.status !== 'ready' || busy}
+                      disabled={group.status !== 'ready' || locked}
                       onclick={() => linkExisting(group.key, group.rowIDs, suggestion, index)}
                     >
                       {suggestion.name}
@@ -220,16 +258,17 @@
                 <PayeeSearchField
                   id={`import-payee-search-${index}`}
                   label={m.import_payees_existing_label()}
-                  disabled={busy}
+                  disabled={locked}
                   onselect={(payee) => linkExisting(group.key, group.rowIDs, payee, index)}
                 />
               </div>
               {#if group.createName}
                 {@const createName = group.createName}
                 <button
+                  id={`import-payee-create-${index}`}
                   type="button"
                   class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={busy || !csrfToken || group.status !== 'ready'}
+                  disabled={locked || !csrfToken || group.status !== 'ready'}
                   onclick={() => createAndResolve(group.key, createName, group.rowIDs, index)}
                 >
                   {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: createName })}

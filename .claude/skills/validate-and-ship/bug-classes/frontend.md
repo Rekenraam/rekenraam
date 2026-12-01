@@ -289,6 +289,18 @@ instances were #660 (creates that duplicate on retry, fixed), #661 (fixed) and
 [#77](https://github.com/Rekenraam/rekenraam/issues/77) (rows left on screen after a guarded delete or correction). Not
 mechanically detectable: whether a repeat is harmless depends on the endpoint.
 
+
+Import review reads a chosen payee again before linking it, and the import
+commit did not wait for that read: it saved the rows without the choice
+(PR 112 review, [#64](https://github.com/Rekenraam/rekenraam/issues/64)).
+In the same review, an earlier choice's refresh released the shared busy
+state while a later choice was still being read, and the earlier answer then
+overwrote it. A panel that makes a choice asynchronous reports it to the
+screen's commit guard (`onpending`, as the split and short link panels do),
+numbers its choices so only the latest may link or release busy, and awaits
+nothing after releasing it. Named check: *a payee choice being checked holds
+the controls and Commit, and the latest choice commits* in
+`import-payee-lookup.spec.ts`.
 ## 90. Cached figures rendered after a failed refresh
 
 The Planning and Reports overviews rendered cached data before checking the
