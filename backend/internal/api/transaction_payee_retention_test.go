@@ -14,8 +14,8 @@ import (
 // TestTransactionEditKeepsItsPayeeSnapshot walks the payee request table of
 // https://github.com/Rekenraam/rekenraam/issues/66 through wire JSON. Archiving or
 // renaming a payee stops new use; an edit that keeps the transaction's
-// assignment keeps its link and recorded name. Explicit `payee_id: null` is
-// the only way an edit unlinks.
+// assignment keeps its link and recorded name. Explicit `payee_id: null`
+// unlinks while keeping a name; omitting both fields clears the payee.
 func TestTransactionEditKeepsItsPayeeSnapshot(t *testing.T) {
 	t.Parallel()
 

@@ -1118,9 +1118,15 @@ history. The rules below are shared; each kind's design links here.
   name-only edit whose name matches the recorded name (normalized as
   active-name matching is) keeps both before active-name matching runs, so
   it neither unlinks an archived payee nor moves to an active namesake. An
-  edit unlinks only by explicit `payee_id: null`, which keeps any supplied
-  name as free text without matching; the editor's *Unlink payee* sends it.
-  Create and correct still need an active payee for every link.
+  edit that omits both payee fields clears the payee, as the full spec
+  replaces the stored one. Explicit `payee_id: null` is the way to unlink
+  while keeping a name: the name stays free text and is never matched. The
+  editor's *Unlink payee* sends it, keeps sending it after the text is
+  edited until the owner picks a payee, and also sends it when stored free
+  text is saved unchanged, so an unrelated save never links an active
+  namesake. A restatement of the stored transaction (draft promotion,
+  posting moves, the dividend repair) keeps free text unlinked the same
+  way. Create and correct still need an active payee for every link.
 - **Descriptive edits keep structural links.** A description-only edit, with
   `keep_journal` or restating the same posting lines, writes new posting
   versions, so each is judged against its own entry date: an entry on a

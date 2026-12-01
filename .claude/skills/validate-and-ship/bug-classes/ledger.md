@@ -136,13 +136,22 @@ payee is a snapshot as well as a link: before [#66](https://github.com/Rekenraam
 refused after archive and rewrote the recorded name after a rename, and a
 name-only edit repeating the recorded name unlinked it or moved it to an
 active namesake. The kept assignment is the server's stored link, compared by
-ID or by the normalized recorded name, and keeps the exact recorded spelling;
-unlinking needs its own explicit signal (`payee_id: null`), never an inferred
-one. Open siblings are an archived category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)),
+ID or by the normalized recorded name, and keeps the exact recorded spelling.
+Keeping a name while unlinking needs its own explicit signal (`payee_id:
+null`), never an inferred one, and the reverse holds too: nothing may infer a
+link the owner did not choose. The PR #111 review found three such paths: the
+editor linked an active namesake when the owner retyped the recorded name in
+other capitals or edited the text after *Unlink payee*, an unrelated save or a
+draft promotion matched stored free text again, and the dividend repair judged
+a staged copy of the original's archived payee as a fresh link. Restating
+stored free text sends or sets the unlink signal; a write that keeps the
+original's payee does not validate a staged one. Open siblings are an archived category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)),
 archived tags on a correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and retired references on recurring
 templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,
-`TestImportedDividendRepairKeepsItsPayeeSnapshot`, `transaction-archived-payee.spec.ts`,
+`TestImportedDividendRepairKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsAFreeTextPayeeUnlinked`,
+`TestImportedDividendRepairIgnoresAnArchivedPayeeInTheResolution`, `payee-matching.test.ts`,
+`transaction-archived-payee.spec.ts`,
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
