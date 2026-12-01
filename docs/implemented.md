@@ -125,7 +125,8 @@ list had always dropped it). Named cases: API
 `TestUnvoidOnAnArchivedAccountsCloseDayNeedsOnlyARestore`; app
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
 `TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`,
-`TestReentryPrecheckIsBoundToTheReviewedVersion`;
+`TestReentryPrecheckIsBoundToTheReviewedVersion`; db
+`TestUnvoidSourceIsBoundToTheVerifiedVersion`;
 `form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
 
 ## Category disable keeps its disable day — #664

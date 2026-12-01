@@ -208,7 +208,11 @@ refusal by the repair it needs (closed, archived, disabled, Allow postings
 off), and point the owner at a control that can carry the repair's date.
 A check run before the write (outside it) answers for the version the request
 reviewed, or a request overtaken by another gets a refusal about a version it
-never saw instead of the stale-version answer. Named regressions:
+never saw instead of the stale-version answer; every later read it makes is
+bounded by that version (the unvoid source is the last non-voided version
+*before* it), since an unbounded "latest" read sees versions appended after
+the check. Named regressions:
+`TestUnvoidSourceIsBoundToTheVerifiedVersion`,
 `TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
 `TestReentryPrecheckIsBoundToTheReviewedVersion`,
 `TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,

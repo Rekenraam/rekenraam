@@ -80,11 +80,15 @@ const (
 	ReentryRestore
 )
 
-// unvoidSourceVersionSQL selects the version an unvoid restores: the latest
-// version that is not voided. The write and its preview read the same one.
+// unvoidSourceVersionSQL selects the version an unvoid of the given voided
+// version restores: the latest version before it that is not voided. The
+// write and its preview read the same one. It is bounded by the verified
+// version, not read as "the latest" at query time: versions are append-only,
+// so for one verified version the answer is a fixed row, even when another
+// request appends versions between the version check and this read.
 const unvoidSourceVersionSQL = `
 	SELECT prior.id FROM transaction_versions prior
-	WHERE prior.transaction_id = ? AND prior.status <> 'voided'
+	WHERE prior.transaction_id = ? AND prior.version_seq < ? AND prior.status <> 'voided'
 	ORDER BY prior.version_seq DESC, prior.id DESC LIMIT 1`
 
 // reentryVersionID is the transaction version whose journal the action would
@@ -99,7 +103,7 @@ func reentryVersionID(ctx context.Context, queryer rowQueryer, current Transacti
 			return 0, false, nil
 		}
 		var versionID int64
-		if err := queryer.QueryRowContext(ctx, unvoidSourceVersionSQL, current.ID).Scan(&versionID); err != nil {
+		if err := queryer.QueryRowContext(ctx, unvoidSourceVersionSQL, current.ID, current.VersionSeq).Scan(&versionID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return 0, false, ErrNotFound
 			}
