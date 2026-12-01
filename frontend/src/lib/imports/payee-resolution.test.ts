@@ -130,10 +130,10 @@ describe('unknownImportPayeeGroups', () => {
     const groups = unknownImportPayeeGroups([row(1, 'Markt Hall'), row(2, 'corner bakery')], new Map(), refreshing);
 
     expect(groups).toEqual([
-      { key: 'markt hall', name: 'Markt Hall', lookupName: 'Markt Hall', rowIDs: [1], status: 'pending', answered: true, needsPayeeID: false, creatable: true, suggestions: near },
+      { key: 'markt hall', name: 'Markt Hall', lookupName: 'Markt Hall', rowIDs: [1], status: 'pending', answered: true, needsPayeeID: false, createName: 'Markt Hall', suggestions: near },
       // Last known as a payee, but its recheck failed: it counts toward the
       // panel's failure (with Retry) and shows no choices (PR 112 review).
-      { key: 'corner bakery', name: 'corner bakery', lookupName: 'corner bakery', rowIDs: [2], status: 'failed', answered: false, needsPayeeID: false, creatable: true, suggestions: [] }
+      { key: 'corner bakery', name: 'corner bakery', lookupName: 'corner bakery', rowIDs: [2], status: 'failed', answered: false, needsPayeeID: false, createName: 'corner bakery', suggestions: [] }
     ]);
   });
 
@@ -153,7 +153,7 @@ describe('unknownImportPayeeGroups', () => {
     const stored = suggestion(7, 'k'.repeat(90), true);
     const [group] = unknownImportPayeeGroups([row(1, kelvin)], new Map(), () => ({ status: 'ready', matches: [stored] }));
 
-    expect(group).toMatchObject({ name: kelvin, status: 'ready', answered: true, needsPayeeID: true, creatable: false, suggestions: [stored] });
+    expect(group).toMatchObject({ name: kelvin, status: 'ready', answered: true, needsPayeeID: true, createName: undefined, suggestions: [stored] });
     const [fits] = unknownImportPayeeGroups([row(1, '\u212a'.repeat(66))], new Map(), () => ({ status: 'ready', matches: [stored] }));
     expect(fits).toBeUndefined();
   });
@@ -185,11 +185,24 @@ describe('unknownImportPayeeGroups', () => {
   it('asks for a payee when a spelling fails commit, and offers Create when the payee API accepts the name', () => {
     const padded = `New padded${' '.repeat(205)}shop`;
     const [fresh] = unknownImportPayeeGroups([row(1, padded)], new Map(), () => ({ status: 'ready', matches: [] }));
-    expect(fresh).toMatchObject({ key: 'new padded shop', needsPayeeID: true, creatable: true, suggestions: [] });
+    expect(fresh).toMatchObject({ key: 'new padded shop', needsPayeeID: true, createName: 'New padded shop', suggestions: [] });
 
     const zebra = suggestion(2001, 'Zebra Market', true);
     const [tabbed] = unknownImportPayeeGroups([row(2, 'Zebra\tMarket')], new Map(), () => ({ status: 'ready', matches: [zebra] }));
-    expect(tabbed).toMatchObject({ key: 'zebra market', needsPayeeID: true, suggestions: [zebra] });
+    // A current exact answer offers the link and no Create, which would only
+    // conflict with the existing payee (PR 112 review).
+    expect(tabbed).toMatchObject({ key: 'zebra market', needsPayeeID: true, createName: undefined, suggestions: [zebra] });
+  });
+
+  // PR 112 review: the first row's spelling (270 bytes of Kelvin signs) cannot
+  // be a payee name, but the second row's "k" x 90 can; the group creates that.
+  it('creates a payee under the first spelling in the group the payee API accepts', () => {
+    const rows = [row(1, '\u212a'.repeat(90)), row(2, 'k'.repeat(90))];
+    const [group] = unknownImportPayeeGroups(rows, new Map(), () => ({ status: 'ready', matches: [] }));
+    expect(group).toMatchObject({ name: '\u212a'.repeat(90), rowIDs: [1, 2], needsPayeeID: true, createName: 'k'.repeat(90) });
+
+    const [alone] = unknownImportPayeeGroups([rows[0]], new Map(), () => ({ status: 'ready', matches: [] }));
+    expect(alone.createName).toBeUndefined();
   });
 
   it('lists every name that needs a check when no lookup is given', () => {

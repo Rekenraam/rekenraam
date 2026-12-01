@@ -261,6 +261,7 @@
   "import_payees_creating": "Создание…",
   "import_payees_all_resolved": "Все имена получателей в этом импорте сопоставлены.",
   "import_payees_needs_payee": "Это написание нельзя сохранить как есть: оно слишком длинное или содержит управляющие символы. Выберите для него получателя.",
+  "import_payees_choice_archived": "«{name}» больше не активный получатель. Выберите другого.",
   "import_commit_button": "Провести в книгу",
   "import_commit_pending": "Проводим…",
   "import_commit_reconciliation_override": "Обойти защиту сверки",

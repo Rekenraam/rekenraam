@@ -6,6 +6,7 @@
   import type { ImportResolution, ImportStagedRow } from '#lib/api/imports.ts';
   import {
     createPayee,
+    getPayee,
     payeesQueryKey,
     suggestPayeesBatch
   } from '#lib/api/payees.ts';
@@ -65,8 +66,39 @@
   const failed = $derived(groups.some((group) => group.status === 'failed'));
 
   let creatingKey = $state<string | null>(null);
+  let linkingKey = $state<string | null>(null);
+  let archivedChoice = $state<{ key: string; name: string } | null>(null);
   let mutationError = $state<unknown>(undefined);
   let resolvedAny = $state(false);
+  const busy = $derived(creatingKey !== null || linkingKey !== null);
+
+  // A suggestion or search result may be older than the payee's last change,
+  // and commit refuses an archived payee long after the choice. So a chosen
+  // payee is read again first, and linked under its current name only while
+  // it is active (PR 112 review).
+  async function linkExisting(groupKey: string, rowIDs: number[], payee: { id: number }, index: number) {
+    linkingKey = groupKey;
+    archivedChoice = null;
+    mutationError = undefined;
+    try {
+      const current = await getPayee(payee.id);
+      if (current.status !== 'active') {
+        archivedChoice = { key: groupKey, name: current.name };
+        // The clicked result or suggestion is gone; the group's search, once
+        // enabled again, is where the owner picks again.
+        linkingKey = null;
+        await tick();
+        document.getElementById(`import-payee-search-${index}`)?.focus();
+        await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+        return;
+      }
+      resolveWith(rowIDs, current, index);
+    } catch (error) {
+      mutationError = error;
+    } finally {
+      linkingKey = null;
+    }
+  }
 
   function resolveWith(rowIDs: number[], payee: { id: number; name: string }, index: number) {
     mutationError = undefined;
@@ -173,8 +205,8 @@
                     <button
                       type="button"
                       class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={group.status !== 'ready'}
-                      onclick={() => resolveWith(group.rowIDs, suggestion, index)}
+                      disabled={group.status !== 'ready' || busy}
+                      onclick={() => linkExisting(group.key, group.rowIDs, suggestion, index)}
                     >
                       {suggestion.name}
                     </button>
@@ -188,20 +220,25 @@
                 <PayeeSearchField
                   id={`import-payee-search-${index}`}
                   label={m.import_payees_existing_label()}
-                  onselect={(payee) => resolveWith(group.rowIDs, payee, index)}
+                  disabled={busy}
+                  onselect={(payee) => linkExisting(group.key, group.rowIDs, payee, index)}
                 />
               </div>
-              {#if group.creatable}
+              {#if group.createName}
+                {@const createName = group.createName}
                 <button
                   type="button"
                   class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={creatingKey !== null || !csrfToken || group.status !== 'ready'}
-                  onclick={() => createAndResolve(group.key, group.name, group.rowIDs, index)}
+                  disabled={busy || !csrfToken || group.status !== 'ready'}
+                  onclick={() => createAndResolve(group.key, createName, group.rowIDs, index)}
                 >
-                  {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: group.name })}
+                  {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: createName })}
                 </button>
               {/if}
             </div>
+            {#if archivedChoice?.key === group.key}
+              <p class="mt-2 text-sm text-danger" role="alert">{m.import_payees_choice_archived({ name: archivedChoice.name })}</p>
+            {/if}
           </section>
         {/each}
       </div>

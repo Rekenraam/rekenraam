@@ -35,8 +35,13 @@ export interface UnknownImportPayeeGroup {
    * the owner must choose a payee for it, even an exact one (PR 112 review).
    */
   needsPayeeID: boolean;
-  /** Whether a payee can be created under the group's name. */
-  creatable: boolean;
+  /**
+   * The name to create a payee under: the first spelling in the group the
+   * payee API accepts, collapsed as it would store it. Absent when none is
+   * valid, or when a current answer names an exact payee, which creating would
+   * only duplicate (PR 112 review).
+   */
+  createName?: string;
   suggestions: PayeeSuggestion[];
 }
 
@@ -92,7 +97,7 @@ export function unknownImportPayeeGroups(
   resolutions: Map<number, ImportResolution>,
   lookup: (key: string) => PayeeNameLookup = () => PENDING
 ): UnknownImportPayeeGroup[] {
-  const groups = new Map<string, { name: string; rowIDs: number[]; needsPayeeID: boolean }>();
+  const groups = new Map<string, { name: string; rowIDs: number[]; needsPayeeID: boolean; createName?: string }>();
 
   for (const row of rows) {
     const resolution = resolutions.get(row.id) ?? {};
@@ -110,12 +115,14 @@ export function unknownImportPayeeGroups(
     if (key === '') continue;
 
     const needsPayeeID = !keepsAsPayeeText(name);
+    const createName = canCreatePayeeNamed(name) ? collapsePayeeName(name) : undefined;
     const group = groups.get(key);
     if (group) {
       group.rowIDs.push(row.id);
       group.needsPayeeID ||= needsPayeeID;
+      group.createName ??= createName;
     } else {
-      groups.set(key, { name, rowIDs: [row.id], needsPayeeID });
+      groups.set(key, { name, rowIDs: [row.id], needsPayeeID, createName });
     }
   }
 
@@ -123,13 +130,14 @@ export function unknownImportPayeeGroups(
   for (const [key, group] of groups) {
     const found = lookup(key);
     const exact = found.matches?.some((match) => match.exact) ?? false;
-    if (exact && found.status === 'ready' && !group.needsPayeeID) continue;
+    const exactNow = exact && found.status === 'ready';
+    if (exactNow && !group.needsPayeeID) continue;
     const answered = found.matches !== undefined && (!exact || group.needsPayeeID);
     result.push({
       key,
       ...group,
+      createName: exactNow ? undefined : group.createName,
       lookupName: collapsePayeeName(group.name),
-      creatable: canCreatePayeeNamed(group.name),
       status: found.status,
       answered,
       suggestions: answered ? (found.matches ?? []) : []

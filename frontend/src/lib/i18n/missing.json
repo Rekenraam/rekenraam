@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 268,
-    "fr": 268,
-    "de": 268
+    "es": 269,
+    "fr": 269,
+    "de": 269
   },
   "keys": {
     "es": [
@@ -93,6 +93,7 @@
       "home_reconciliation_title",
       "home_reconciliation_zero",
       "import_payees_all_resolved",
+      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",
@@ -363,6 +364,7 @@
       "home_reconciliation_title",
       "home_reconciliation_zero",
       "import_payees_all_resolved",
+      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",
@@ -633,6 +635,7 @@
       "home_reconciliation_title",
       "home_reconciliation_zero",
       "import_payees_all_resolved",
+      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",

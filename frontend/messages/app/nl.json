@@ -261,6 +261,7 @@
   "import_payees_creating": "Aanmaken…",
   "import_payees_all_resolved": "Alle namen van begunstigden in deze import zijn opgelost.",
   "import_payees_needs_payee": "Deze schrijfwijze kan niet zo worden opgeslagen: ze is te lang of bevat stuurtekens. Kies er een begunstigde voor.",
+  "import_payees_choice_archived": "“{name}” is geen actieve begunstigde meer. Kies een andere.",
   "import_commit_button": "Vastleggen in grootboek",
   "import_commit_pending": "Vastleggen…",
   "import_commit_reconciliation_override": "Afstemmingsvergrendeling negeren",

@@ -261,6 +261,7 @@
   "import_payees_creating": "Creating…",
   "import_payees_all_resolved": "All payee names in this import are resolved.",
   "import_payees_needs_payee": "This spelling cannot be stored as written: it is too long or contains control characters. Choose a payee for it.",
+  "import_payees_choice_archived": "“{name}” is no longer an active payee. Choose another.",
   "import_commit_button": "Commit to ledger",
   "import_commit_pending": "Committing…",
   "import_commit_reconciliation_override": "Override reconciliation guards",

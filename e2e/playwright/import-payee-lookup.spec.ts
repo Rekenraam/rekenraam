@@ -243,7 +243,7 @@ test('an over-long exact spelling is linked, and a failed recheck keeps its stat
 // payee API checks it collapsed. Internal padding still lets the owner create
 // the payee, an internal tab still offers the exact payee, and a cached
 // suggestion is not clickable while its recheck has failed.
-test('padded and tabbed spellings resolve, and a failed recheck disables cached suggestions', async ({ page }) => {
+test('padded and tabbed spellings resolve, and stale or unchecked choices cannot link an archived payee', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const account = await createCashAccount(page, csrfToken, 'Padded checking', currencyID);
   const zebra = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Zebra Market' });
@@ -262,33 +262,42 @@ test('padded and tabbed spellings resolve, and a failed recheck disables cached 
   await expect(zebraGroup.getByText('This spelling cannot be stored as written', { exact: false })).toBeVisible();
   const cached = zebraGroup.getByRole('button', { name: zebra.name, exact: true });
   await expect(cached).toBeEnabled();
+  // A current exact answer offers the link, not a Create that would conflict.
+  await expect(zebraGroup.getByRole('button', { name: /^Create “/ })).toHaveCount(0);
 
-  // Archive the exact payee behind the review's back, then fail the recheck
-  // that the create below starts.
+  // Search finds the payee; it is then archived behind the review's back, so
+  // the shown result is stale. The recheck the stale pick starts fails once.
+  const search = zebraGroup.getByLabel('Existing payee');
+  await search.fill('zebra market');
+  const staleResult = zebraGroup.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: zebra.name, exact: true });
+  await expect(staleResult).toBeVisible();
   await apiJSON(page, 'POST', `/api/v1/payees/${zebra.id}/archive`, csrfToken, {});
   await page.route(`**${batchPath}`, async (route) => {
     await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
   }, { times: 1 });
-  const paddedGroup = page.getByRole('region', { name: /^New padded/ });
-  await expect(paddedGroup.getByText('This spelling cannot be stored as written', { exact: false })).toBeVisible();
-  const created = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v1/payees' && response.request().method() === 'POST'
-  );
-  await paddedGroup.getByRole('button', { name: /^Create “New padded/ }).click();
-  const newPayee = await (await created).json() as { id: number; name: string };
-  expect(newPayee.name).toBe('New padded shop');
-
+  await staleResult.click();
+  await expect(zebraGroup.getByRole('alert')).toHaveText('“Zebra Market” is no longer an active payee. Choose another.');
+  await expect(search).toBeFocused();
   await expect(page.getByText('Payee names could not be checked')).toBeVisible();
   await expect(cached).toBeDisabled();
-  await expect(zebraGroup.getByLabel('Existing payee')).toBeEnabled();
+  await expect(search).toBeEnabled();
   await expect(page.getByText('All payee names in this import are resolved.')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByText('Payee names could not be checked')).toHaveCount(0);
   await expect(cached).toHaveCount(0);
 
+  const paddedGroup = page.getByRole('region', { name: /^New padded/ });
+  await expect(paddedGroup.getByText('This spelling cannot be stored as written', { exact: false })).toBeVisible();
+  const created = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/payees' && response.request().method() === 'POST'
+  );
+  await paddedGroup.getByRole('button', { name: 'Create “New padded shop”', exact: true }).click();
+  const newPayee = await (await created).json() as { id: number; name: string };
+  expect(newPayee.name).toBe('New padded shop');
+
   await apiJSON(page, 'POST', `/api/v1/payees/${zebra.id}/restore`, csrfToken, {});
-  await zebraGroup.getByLabel('Existing payee').fill('zebra market');
+  await search.fill('zebra market');
   await zebraGroup.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: zebra.name, exact: true }).click();
   await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
 
@@ -302,4 +311,42 @@ test('padded and tabbed spellings resolve, and a failed recheck disables cached 
     const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
     expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[payee.id, payee.name]]);
   }
+});
+
+// PR 112 review, fourth round: the group's first spelling (270 bytes of
+// Kelvin signs) cannot be a payee name, but the second row's "k" x 90 can, so
+// the group creates the payee under that spelling and both rows link to it.
+test('a group creates its payee under the first spelling the payee API accepts', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Mixed spelling checking', currencyID);
+  const kelvin = 'K'.repeat(90);
+  const plain = 'k'.repeat(90);
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'mixed.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};${kelvin};-1,00\n${todayDMY()};${plain};-2,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Mixed spelling mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+
+  const group = page.getByRole('region', { name: kelvin, exact: true });
+  await expect(group.getByText('Matching rows: 2')).toBeVisible();
+  const created = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/payees' && response.request().method() === 'POST'
+  );
+  await group.getByRole('button', { name: `Create “${plain}”`, exact: true }).click();
+  const payee = await (await created).json() as { id: number; name: string };
+  expect(payee.name).toBe(plain);
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
+
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  await page.getByRole('button', { name: 'Commit to ledger' }).click();
+  await expect(page.getByText('2 transactions committed')).toBeVisible();
+  const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
+  expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[payee.id, plain], [payee.id, plain]]);
 });
