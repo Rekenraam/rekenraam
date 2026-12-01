@@ -183,6 +183,7 @@ function postingReentryMessage(code: APIErrorCode, reentry: APIPostingReentry | 
       return m.api_error_posting_reentry_posting_rules({ account, date });
     case 'account_closed':
     case 'account_archived':
+    case 'account_archived_after_close':
     case 'category_inactive':
     case 'postings_disabled': {
       // No dated change reaches the posting: the guidance stays on its date.
@@ -193,6 +194,9 @@ function postingReentryMessage(code: APIErrorCode, reentry: APIPostingReentry | 
       const repairDate = formatCalendarDate(reentry.repair_date, locale);
       if (reentry.rule === 'account_closed') return m.api_error_posting_reentry_account_closed_repair({ account, date, repairDate });
       if (reentry.rule === 'account_archived') return m.api_error_posting_reentry_account_archived_repair({ account, date, repairDate });
+      if (reentry.rule === 'account_archived_after_close') {
+        return m.api_error_posting_reentry_account_archived_after_close_repair({ account, date, repairDate });
+      }
       if (reentry.rule === 'category_inactive') return m.api_error_posting_reentry_category_repair({ account, date, repairDate });
       return m.api_error_posting_reentry_postings_disabled_repair({ account, date, repairDate });
     }

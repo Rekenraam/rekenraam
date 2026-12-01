@@ -37023,10 +37023,10 @@ export interface components {
         /** @description On POSTING_REENTRY_INELIGIBLE (Rekenraam/rekenraam#78): an unvoid or restore would put a stored posting back in the ledger on an entry date its account or category does not accept then. The first such posting by entry date is named. The transaction keeps its voided or soft-deleted state. */
         PostingReentryRefusal: {
             /**
-             * @description not_open: the account had no version on entry_date or had not opened yet; nothing can be dated before an account's first version. account_closed: the account was closed before entry_date; a reopen repairs it. account_archived: the account was archived on entry_date; a restore returns it to closed, so a restore and then a reopen repair it. category_inactive: the category was disabled before entry_date; a restore repairs it. postings_disabled: Allows postings was off on entry_date; an edit turning it back on repairs it. posting_rules: the account did not take this commodity or precision on entry_date, which no dated change repairs.
+             * @description not_open: the account had no version on entry_date or had not opened yet; nothing can be dated before an account's first version. account_closed: the account was closed before entry_date; a reopen repairs it. account_archived: the account was archived on entry_date, which is on or before its close date; a restore returns it to closed, which accepts the posting, so a restore alone repairs it. account_archived_after_close: the account was archived on entry_date, which is after its close date; a restore and then a reopen repair it. category_inactive: the category was disabled before entry_date; a restore repairs it. postings_disabled: Allows postings was off on entry_date; an edit turning it back on repairs it. posting_rules: the account did not take this commodity or precision on entry_date, which no dated change repairs.
              * @enum {string}
              */
-            rule: "not_open" | "account_closed" | "account_archived" | "category_inactive" | "postings_disabled" | "posting_rules";
+            rule: "not_open" | "account_closed" | "account_archived" | "account_archived_after_close" | "category_inactive" | "postings_disabled" | "posting_rules";
             /**
              * Format: date
              * @description The refused posting's own entry date.
@@ -37039,7 +37039,7 @@ export interface components {
             latest_change_date: string;
             /**
              * Format: date
-             * @description Present only for account_closed, account_archived, category_inactive and postings_disabled when a dated repair exists: the repair named by the rule, effective on this date, makes the account accept the posting. It is entry_date, or today for a future-dated entry. Absent when the account changed after entry_date: a change dated today does not reach the posting's date.
+             * @description Present only for the rules a dated change answers (account_closed, account_archived, account_archived_after_close, category_inactive, postings_disabled) when that change can reach the posting: it is the date that addresses posting eligibility. It is entry_date, or today for a future-dated entry. The change itself still obeys the account's or category's own rules, so it can be refused for another reason (for example a category name another category now uses), which must be resolved first. Absent when the account changed after entry_date: a change dated today does not reach the posting's date.
              */
             repair_date?: string;
             /** @description The account's current label parts, labelled the way every list labels an account: name, else a built-in category's or starter account's localized label, else its code. */

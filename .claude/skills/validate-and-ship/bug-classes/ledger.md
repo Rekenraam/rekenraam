@@ -206,7 +206,11 @@ balance, so it gets no reconciliation candidates; the Deleted view's restore
 flag and the write once planned this separately and disagreed. Name each
 refusal by the repair it needs (closed, archived, disabled, Allow postings
 off), and point the owner at a control that can carry the repair's date.
-Named regressions:
+A check run before the write (outside it) answers for the version the request
+reviewed, or a request overtaken by another gets a refusal about a version it
+never saw instead of the stale-version answer. Named regressions:
+`TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
+`TestReentryPrecheckIsBoundToTheReviewedVersion`,
 `TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,
 `TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule`,
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,

@@ -113,7 +113,7 @@ func TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate(t *tes
 	f.changeAccount(t, "archive", `{"effective_from":"2025-03-05"}`)
 
 	previewed := reentryRefusal(t, f.preview(t, "unvoid", subject.ID))
-	assert.Equal(t, "account_archived", previewed.Rule, "an archived account needs a restore and then a reopen")
+	assert.Equal(t, "account_archived_after_close", previewed.Rule, "closed before the posting: a restore and then a reopen")
 	assert.Equal(t, postingDate, previewed.EntryDate)
 	assert.Equal(t, "2025-03-05", previewed.LatestChangeDate)
 	assert.Equal(t, postingDate, previewed.RepairDate, "a reopen dated on the posting day repairs it")
@@ -286,4 +286,36 @@ func TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule(t *testing.T) {
 	restored := mutateTransaction(t, f.handler, f.cookie, f.csrf, http.MethodPost,
 		"/api/v1/transactions/"+strconvFormatInt(subject.ID)+"/restore", `{"change_reason":"postings allowed again"}`, http.StatusOK)
 	assert.Empty(t, restored.DeletedAt)
+}
+
+// An archived account whose close date still covers the posting needs only a
+// restore: restoring returns it to closed, which accepts entries up to its
+// close date. Reopening it as well would make it active for no reason.
+func TestUnvoidOnAnArchivedAccountsCloseDayNeedsOnlyARestore(t *testing.T) {
+	t.Parallel()
+	f := newReentryFixture(t)
+	const day = "2025-03-10"
+	subject := f.spend(t, day)
+	require.Equal(t, http.StatusOK, f.lifecycle(t, "void", subject.ID, "").Code)
+	f.changeAccount(t, "close", `{"closed_on":"`+day+`"}`)
+	f.changeAccount(t, "archive", `{"effective_from":"`+day+`"}`)
+
+	refusal := reentryRefusal(t, f.lifecycle(t, "unvoid", subject.ID, ""))
+	assert.Equal(t, "account_archived", refusal.Rule)
+	assert.Equal(t, day, refusal.RepairDate)
+
+	f.changeAccount(t, "restore", `{"effective_from":"`+day+`"}`)
+	unvoided := mutateTransaction(t, f.handler, f.cookie, f.csrf, http.MethodPost,
+		"/api/v1/transactions/"+strconvFormatInt(subject.ID)+"/unvoid", `{"change_reason":"restored"}`, http.StatusOK)
+	assert.Equal(t, "posted", unvoided.Status)
+	assert.Equal(t, "closed", readAccountStatus(t, f), "the account stays closed")
+}
+
+func readAccountStatus(t *testing.T, f reentryFixture) string {
+	t.Helper()
+	var status string
+	require.NoError(t, f.database.QueryRow(`
+		SELECT status FROM account_versions WHERE account_id = ?
+		ORDER BY effective_from DESC, version_seq DESC LIMIT 1`, f.checking.ID).Scan(&status))
+	return status
 }

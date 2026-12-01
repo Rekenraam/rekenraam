@@ -112,16 +112,20 @@ register's Account actions and the category disable and restore dialog take
 an optional effective date, so the repair can be made in the browser.
 Soft-deleting or restoring a voided entry changes no reconciled balance and
 is no longer reconciliation-guarded; the Deleted view's restore flag now uses
-the write's own plan. Named cases: API
+the write's own plan, and Deleted rows carry their deletion time again (the
+list had always dropped it). Named cases: API
 `TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`,
 `TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
 `TestReentryRetriedAfterARepairGoesThroughTheReconciliationReview`,
 `TestReentryAcceptsPostingsStillEligibleOnTheirOwnDates`,
 `TestRestoringADeletedVoidedEntryOnlyMakesItVisible`,
 `TestRestoreAfterAllowsPostingsWasTurnedOffNamesThatRule`,
-`TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`; app
+`TestDeletingOrRestoringAVoidedEntryLeavesReconciliationAlone`,
+`TestDeletedListRestoreFlagAgreesWithPreviewAndWrite`,
+`TestUnvoidOnAnArchivedAccountsCloseDayNeedsOnlyARestore`; app
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
-`TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`;
+`TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`,
+`TestReentryPrecheckIsBoundToTheReviewedVersion`;
 `form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
 
 ## Category disable keeps its disable day — #664

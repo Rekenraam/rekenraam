@@ -164,13 +164,21 @@ describe('a refused unvoid or restore names the account, the day and the repair 
     }
   });
 
-  it('tells the owner to restore and then reopen an archived account', () => {
+  it('tells the owner to restore and then reopen an account archived after it closed', () => {
     const date = formatCalendarDate('2025-03-10', getLocale());
     const message = refusal({
-      rule: 'account_archived', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
+      rule: 'account_archived_after_close', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
+    });
+    expect(message).toBe(m.api_error_posting_reentry_account_archived_after_close_repair({ account: 'Old checking', date, repairDate: date }));
+  });
+
+  it("asks only for a restore when the archived account's close date covers the entry", () => {
+    const date = formatCalendarDate('2025-03-10', getLocale());
+    const message = refusal({
+      rule: 'account_archived', entry_date: '2025-03-10', latest_change_date: '2025-03-10', repair_date: '2025-03-10', account
     });
     expect(message).toBe(m.api_error_posting_reentry_account_archived_repair({ account: 'Old checking', date, repairDate: date }));
-    expect(message).not.toBe(m.api_error_posting_reentry_account_closed_repair({ account: 'Old checking', date, repairDate: date }));
+    expect(message).not.toBe(m.api_error_posting_reentry_account_archived_after_close_repair({ account: 'Old checking', date, repairDate: date }));
   });
 
   it('names Allow postings, not currency or precision, when postings were turned off (#86)', () => {

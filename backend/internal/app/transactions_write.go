@@ -483,7 +483,7 @@ func (s *TransactionService) UnvoidTransaction(ctx context.Context, input Transa
 	if !changes {
 		return current, nil
 	}
-	if err := s.requireReentryEligible(ctx, input.TransactionID, LifecycleUnvoid); err != nil {
+	if err := s.requireReentryEligible(ctx, input.TransactionID, current.VersionID, LifecycleUnvoid); err != nil {
 		return Transaction{}, err
 	}
 	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
@@ -529,7 +529,7 @@ func (s *TransactionService) setTransactionDeleted(ctx context.Context, input Tr
 		operation = "transaction.soft_delete"
 		action = LifecycleSoftDelete
 	}
-	if err := s.requireReentryEligible(ctx, input.TransactionID, action); err != nil {
+	if err := s.requireReentryEligible(ctx, input.TransactionID, current.VersionID, action); err != nil {
 		return Transaction{}, err
 	}
 	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {

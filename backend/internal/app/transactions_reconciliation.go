@@ -201,7 +201,7 @@ func (s *TransactionService) ReconciliationImpactForLifecycle(ctx context.Contex
 		// The write refuses an ineligible re-entry before its guard, so
 		// the preview does too (Rekenraam/rekenraam#78).
 		if changes {
-			if err := s.requireReentryEligible(ctx, transactionID, action); err != nil {
+			if err := s.requireReentryEligible(ctx, transactionID, current.VersionID, action); err != nil {
 				return ReconciliationImpact{}, err
 			}
 		}

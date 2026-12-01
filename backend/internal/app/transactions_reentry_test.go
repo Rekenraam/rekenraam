@@ -140,3 +140,34 @@ func TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts(t *testing
 	require.Truef(t, ok, "got %v", err)
 	assert.Equal(t, "2026-03-10", refusal.RepairOn)
 }
+
+// The service checks eligibility before the reconciliation guard, outside
+// the write. It must answer for the version the request reviewed: when
+// another request has unvoided, re-voided and closed the account in between,
+// the caller needs the stale-version answer that makes the browser reload,
+// not a refusal about a version it never saw.
+func TestReentryPrecheckIsBoundToTheReviewedVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newInvestmentsTestFixture(t)
+	posted := postEUR(t, f, "2026-03-10", 10)
+	voidTransaction(t, f, posted.ID)
+	reviewed, err := f.transactionService.repository.TransactionByIDIncludingDeleted(ctx, BookID, posted.ID)
+	require.NoError(t, err)
+
+	// Meanwhile another request unvoids, voids again and closes the account.
+	unvoidTransaction(t, f, posted.ID)
+	voidTransaction(t, f, posted.ID)
+	closeCashAccount(t, f, "2026-03-01")
+
+	err = f.transactionService.requireReentryEligible(ctx, posted.ID, reviewed.VersionID, LifecycleUnvoid)
+	require.ErrorIs(t, err, ErrTransactionVersionStale)
+	_, ineligible := errors.AsType[PostingReentryIneligibleError](err)
+	assert.False(t, ineligible, "a stale request is told to reload, not given another version's refusal")
+
+	current, err := f.transactionService.repository.TransactionByIDIncludingDeleted(ctx, BookID, posted.ID)
+	require.NoError(t, err)
+	err = f.transactionService.requireReentryEligible(ctx, posted.ID, current.VersionID, LifecycleUnvoid)
+	_, ineligible = errors.AsType[PostingReentryIneligibleError](err)
+	assert.Truef(t, ineligible, "the current version still gets the eligibility refusal, got %v", err)
+}

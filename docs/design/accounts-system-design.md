@@ -1067,17 +1067,25 @@ history. The rules below are shared; each kind's design links here.
   refused posting: `rule`, `entry_date`, the account's label parts,
   `latest_change_date`, and `repair_date` when a dated change repairs it. The
   rule names that change: `account_closed` a reopen, `account_archived` a
-  restore and then a reopen (restoring returns an archived account to
-  closed), `category_inactive` a restore, `postings_disabled` turning Allow
-  postings back on ([#86](https://github.com/Rekenraam/rekenraam/issues/86)).
+  restore alone (restoring returns an archived account to closed, and its
+  close date still covers the posting), `account_archived_after_close` a
+  restore and then a reopen, `category_inactive` a restore,
+  `postings_disabled` turning Allow postings back on
+  ([#86](https://github.com/Rekenraam/rekenraam/issues/86)). `repair_date`
+  is the date that addresses posting eligibility; the change still obeys the
+  record's own rules and can be refused for another reason (a category name
+  another category now uses), which is resolved first.
   `not_open` and `posting_rules` (commodity or precision) have no dated
   repair. `repair_date` is the entry date, or today for a future entry, and is
   absent once the record changed after it: a lifecycle change cannot be dated
   before the latest version (#293), so a change dated today does not reach the
   posting. Guidance then stays on the posting's date: the entry stays as it
-  is, or is entered again on that date with an account or category that
-  accepted postings then; it never suggests another date, which would move
-  the entry across periods. The account register's Account actions and the
+  is, and only if the account or category was wrong is it entered again on
+  that date with the right one; it never suggests another date, which would
+  move the entry across periods, nor another account when the original was
+  right. The service's check before the guard is bound to the version the
+  request reviewed, so a request overtaken by another is told its version is
+  stale rather than refused about a version it never saw. The account register's Account actions and the
   category disable and restore dialog take an optional effective date (empty
   means today) for the repair. The entry keeps its state and nothing is
   written. Restoring or soft-deleting a voided entry only changes what the

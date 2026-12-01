@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 251,
-    "fr": 251,
-    "de": 251
+    "es": 252,
+    "fr": 252,
+    "de": 252
   },
   "keys": {
     "es": [
@@ -75,6 +75,7 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_archived_after_close_repair",
       "api_error_posting_reentry_account_archived_repair",
       "api_error_posting_reentry_account_closed_repair",
       "api_error_posting_reentry_category_repair",
@@ -328,6 +329,7 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_archived_after_close_repair",
       "api_error_posting_reentry_account_archived_repair",
       "api_error_posting_reentry_account_closed_repair",
       "api_error_posting_reentry_category_repair",
@@ -581,6 +583,7 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_archived_after_close_repair",
       "api_error_posting_reentry_account_archived_repair",
       "api_error_posting_reentry_account_closed_repair",
       "api_error_posting_reentry_category_repair",

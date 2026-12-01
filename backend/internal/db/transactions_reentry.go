@@ -18,9 +18,14 @@ const (
 	// date. A reopen repairs it.
 	PostingReentryAccountClosed = "account_closed"
 	// PostingReentryAccountArchived: the account was archived on the entry
-	// date. An archived account accepts nothing, and restoring it returns it
-	// to closed, so a restore and then a reopen repair it.
+	// date, which is on or before its close date. An archived account accepts
+	// nothing; restoring it returns it to closed, which accepts the posting,
+	// so a restore alone repairs it and the account stays closed.
 	PostingReentryAccountArchived = "account_archived"
+	// PostingReentryAccountArchivedAfterClose: the account was archived on
+	// the entry date, which is after its close date, so a restore and then a
+	// reopen repair it.
+	PostingReentryAccountArchivedAfterClose = "account_archived_after_close"
 	// PostingReentryCategoryInactive: the category was disabled before the
 	// entry date. A disabled category keeps its disable day (#664).
 	PostingReentryCategoryInactive = "category_inactive"
@@ -133,11 +138,18 @@ func requireReentryEligible(ctx context.Context, queryer rowQueryer, current Tra
 }
 
 // RequireReentryEligible is requireReentryEligible outside a write, for the
-// lifecycle preview. The write asks again inside its own transaction, so an
-// account change between the two is caught at commit.
-func (r *TransactionRepository) RequireReentryEligible(ctx context.Context, bookID int64, transactionID int64, action ReentryAction) error {
+// lifecycle preview and the service's check before the guard. It is bound to
+// the version the caller reviewed: if another request changed the transaction
+// since, the answer is ErrTransactionVersionStale, as the write would give,
+// not a refusal about a version the caller never saw. The write asks again
+// inside its own transaction, so an account change between the two is caught
+// at commit.
+func (r *TransactionRepository) RequireReentryEligible(ctx context.Context, bookID int64, transactionID int64, reviewedVersionID int64, action ReentryAction) error {
 	current, err := r.TransactionByIDIncludingDeleted(ctx, bookID, transactionID)
 	if err != nil {
+		return err
+	}
+	if err := requireExpectedVersionTx(reviewedVersionID, current); err != nil {
 		return err
 	}
 	return requireReentryEligible(ctx, r.database, current, action)
@@ -229,8 +241,10 @@ func reentryRule(entryDate string, hasVersion bool, openedOn sql.NullString, sta
 		return PostingReentryPostingRules
 	case !statusAccepts && isCategory:
 		return PostingReentryCategoryInactive
-	case !statusAccepts && status == "archived":
+	case !statusAccepts && status == "archived" && withinClosedOn && closedOn.Valid:
 		return PostingReentryAccountArchived
+	case !statusAccepts && status == "archived":
+		return PostingReentryAccountArchivedAfterClose
 	case !statusAccepts:
 		return PostingReentryAccountClosed
 	case !allowsPostings:

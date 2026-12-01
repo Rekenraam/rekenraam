@@ -46,12 +46,12 @@ func reentryAction(action LifecycleAction) (db.ReentryAction, bool) {
 // The lifecycle preview and the write both call it before the reconciliation
 // guard, so they report the same refusal; the write asks again inside its
 // transaction.
-func (s *TransactionService) requireReentryEligible(ctx context.Context, transactionID int64, action LifecycleAction) error {
+func (s *TransactionService) requireReentryEligible(ctx context.Context, transactionID int64, reviewedVersionID int64, action LifecycleAction) error {
 	reentry, ok := reentryAction(action)
 	if !ok {
 		return nil
 	}
-	if err := s.repository.RequireReentryEligible(ctx, BookID, transactionID, reentry); err != nil {
+	if err := s.repository.RequireReentryEligible(ctx, BookID, transactionID, reviewedVersionID, reentry); err != nil {
 		return s.reentryRefusal(ctx, err)
 	}
 	return nil
@@ -68,7 +68,7 @@ func (s *TransactionService) reentryRefusal(ctx context.Context, err error) erro
 	blocker := refusal.Blocker
 	result := PostingReentryIneligibleError{PostingReentryBlocker: blocker}
 	switch blocker.Rule {
-	case db.PostingReentryAccountClosed, db.PostingReentryAccountArchived,
+	case db.PostingReentryAccountClosed, db.PostingReentryAccountArchived, db.PostingReentryAccountArchivedAfterClose,
 		db.PostingReentryCategoryInactive, db.PostingReentryPostingsDisabled:
 	default:
 		return result
