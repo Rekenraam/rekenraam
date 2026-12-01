@@ -311,8 +311,11 @@ type TransactionInput struct {
 	// UnlinkPayee is an edit's explicit `payee_id: null`
 	// (https://github.com/Rekenraam/rekenraam/issues/66): the
 	// transaction leaves its payee link and keeps PayeeName as free text,
-	// with no active-name matching. Only edits and their previews set it;
-	// without it, an edit that repeats the recorded name keeps the link.
+	// with no active-name matching. An edit or its preview sets it from the
+	// request; a restatement of a stored transaction whose payee is free
+	// text sets it too (transactionInputFromTransaction), so that text is
+	// never matched again. Without it, an edit that repeats the recorded
+	// name keeps the link.
 	UnlinkPayee     bool
 	Description     string
 	ExternalRefHint string

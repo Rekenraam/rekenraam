@@ -77,3 +77,59 @@ func TestImportedDividendRepairKeepsItsPayeeSnapshot(t *testing.T) {
 	require.Equal(t, payee.ID, *repaired.PayeeID)
 	require.Equal(t, "Broker Payer", repaired.PayeeName)
 }
+
+// A draft saved with a free-text payee, whose name an active payee takes
+// later, posts with the text it was saved with: promotion restates the draft,
+// it does not match its name again (PR #111 review).
+func TestDraftPromotionKeepsAFreeTextPayeeUnlinked(t *testing.T) {
+	t.Parallel()
+	f := newInvestmentsTestFixture(t)
+	ctx := context.Background()
+	draftSpec := ordinaryEntry(f.cashAccountID, f.incomeAccountID, f.eurCommodityID, 5)
+	draftSpec.Status = "draft"
+	draftSpec.PayeeName = "Corner Garage"
+	draft, err := f.transactionService.CreateTransaction(ctx, CreateTransactionInput{OwnerUserID: f.ownerUserID, OriginType: "scheduled", Spec: draftSpec})
+	require.NoError(t, err)
+	require.Nil(t, draft.PayeeID)
+	payees := NewPayeeService(db.NewPayeeRepository(f.database), db.NewAccountRepository(f.database))
+	_, err = payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "corner garage"})
+	require.NoError(t, err)
+
+	posted, err := f.transactionService.PostTransaction(ctx, PostTransactionInput{
+		OwnerUserID: f.ownerUserID, OriginType: "browser_api", TransactionID: draft.ID, ChangeReason: "promoted by the user",
+	})
+	require.NoError(t, err)
+	require.Nil(t, posted.PayeeID, "promotion must not link the draft's free text to an active namesake")
+	require.Equal(t, "Corner Garage", posted.PayeeName)
+}
+
+// The repair keeps the original transaction's payee whatever the staged
+// resolution names, so a resolution still carrying the original's archived
+// payee is not judged as a fresh link (PR #111 review).
+func TestImportedDividendRepairIgnoresAnArchivedPayeeInTheResolution(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var payees *PayeeService
+	var payee Payee
+	f, batch, rowID, transactionID, _ := legacyDividendFallbackWith(t, "100.00", true, func(f *investTestFixture, spec *TransactionInput) {
+		payees = NewPayeeService(db.NewPayeeRepository(f.database), db.NewAccountRepository(f.database))
+		var err error
+		payee, err = payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "Staged Payer"})
+		require.NoError(t, err)
+		spec.PayeeID, spec.PayeeName = &payee.ID, ""
+	})
+	renameAndArchivePayee(t, payees, f.ownerUserID, payee.ID)
+
+	current, err := f.importService.transactionService.Transaction(ctx, transactionID)
+	require.NoError(t, err)
+	resolution := reviewedDividendResolution(f, "100.00", "0")
+	resolution.PayeeID = &payee.ID
+	input := ReviewImportDividendInput{OwnerUserID: f.ownerUserID, BatchID: batch, RowID: rowID, ExpectedTransactionVersionID: current.VersionID, Reason: "payer attribution only", Resolution: resolution}
+	_, err = f.importService.ImportDividendReviewImpact(ctx, input)
+	require.NoError(t, err)
+	repaired, err := f.importService.ReviewImportDividend(ctx, input)
+	require.NoError(t, err)
+	require.NotNil(t, repaired.PayeeID)
+	require.Equal(t, payee.ID, *repaired.PayeeID)
+	require.Equal(t, "Staged Payer", repaired.PayeeName)
+}

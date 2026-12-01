@@ -816,6 +816,9 @@ func transactionInputFromTransaction(transaction Transaction) TransactionInput {
 		TransactionDate: transaction.TransactionDate,
 		PayeeID:         transaction.PayeeID,
 		PayeeName:       transaction.PayeeName,
+		// Stored free text is restated as text: a promotion, a move or a
+		// repair never links it to an active namesake (PR #111 review).
+		UnlinkPayee:     transaction.PayeeID == nil,
 		Description:     transaction.Description,
 		ExternalRefHint: transaction.ExternalRefHint,
 		NoteMarkdown:    transaction.NoteMarkdown,
