@@ -159,7 +159,37 @@ func TestPayeeSuggestionBatchSearchesPastTheLegacyListLimit(t *testing.T) {
 	post(string(tooMany), http.StatusBadRequest)
 	post(`{"names":[]}`, http.StatusBadRequest)
 	post(`{"names":["Vendor 2000"," "]}`, http.StatusBadRequest)
-	post(`{"names":["`+strings.Repeat("x", 201)+`"]}`, http.StatusBadRequest)
+	post(`{"names":["`+strings.Repeat("x", 601)+`"]}`, http.StatusBadRequest)
+}
+
+// A name differing from a stored payee only in case can be longer than any
+// payee name: lowercasing turns two-byte "Ⱥ" into three-byte "ⱥ", and the
+// three-byte Kelvin sign lowercases to "k". The batch lookup still finds the
+// payee (PR 112 review).
+func TestPayeeSuggestionBatchFindsCaseVariantsLongerThanAPayeeName(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	growing := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"`+strings.Repeat("Ⱥ", 67)+`"}`)
+	shrinking := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"`+strings.Repeat("k", 200)+`"}`)
+
+	body, err := json.Marshal(map[string][]string{"names": {strings.Repeat("Ⱥ", 67), strings.Repeat("\u212a", 200)}})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/payees/suggestions/batch", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(sessionCookie)
+	setSameOrigin(req)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var result payeeSuggestionBatchResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&result))
+	require.Len(t, result.Results, 2)
+	require.NotEmpty(t, result.Results[0].Payees)
+	assert.Equal(t, payeeSuggestionResponse{ID: growing.ID, Name: growing.Name, Exact: true}, result.Results[0].Payees[0])
+	require.NotEmpty(t, result.Results[1].Payees)
+	assert.Equal(t, payeeSuggestionResponse{ID: shrinking.ID, Name: shrinking.Name, Exact: true}, result.Results[1].Payees[0])
 }
 
 // The rule editor shows a rule's payee from the rule itself, so a payee

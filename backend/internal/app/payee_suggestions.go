@@ -18,6 +18,14 @@ const payeeSuggestionLimit = 5
 // list of names into batches of this size.
 const PayeeSuggestionBatchLimit = 100
 
+// payeeLookupNameMaxBytes bounds one name in a batch lookup. A stored payee
+// name is at most payeeNameMaxBytes, and a name equal to it except in case is
+// at most three times as long: the three-byte Kelvin sign lowercases to the
+// one-byte "k". Import review sends names in their own case, since
+// lowercasing can lengthen one ("Ⱥ" is two bytes, "ⱥ" three), so a longer
+// limit than a payee name's keeps every possible exact match in reach.
+const payeeLookupNameMaxBytes = 3 * payeeNameMaxBytes
+
 type PayeeSuggestion struct {
 	ID    int64
 	Name  string
@@ -25,6 +33,9 @@ type PayeeSuggestion struct {
 }
 
 func (s *PayeeService) PayeeSuggestions(ctx context.Context, query string) ([]PayeeSuggestion, error) {
+	if trimmed := strings.TrimSpace(query); trimmed == "" || len(trimmed) > payeeNameMaxBytes {
+		return nil, ValidationError{Message: "payee suggestion query must contain 1 to 200 bytes"}
+	}
 	results, err := s.PayeeSuggestionsFor(ctx, []string{query})
 	if err != nil {
 		return nil, err
@@ -43,8 +54,8 @@ func (s *PayeeService) PayeeSuggestionsFor(ctx context.Context, queries []string
 	trimmed := make([]string, len(queries))
 	for index, query := range queries {
 		trimmed[index] = strings.TrimSpace(query)
-		if trimmed[index] == "" || len(trimmed[index]) > payeeNameMaxBytes {
-			return nil, ValidationError{Message: "payee suggestion query must contain 1 to 200 bytes"}
+		if trimmed[index] == "" || len(trimmed[index]) > payeeLookupNameMaxBytes {
+			return nil, ValidationError{Message: fmt.Sprintf("payee lookup names must contain 1 to %d bytes", payeeLookupNameMaxBytes)}
 		}
 	}
 	ctx, err := s.settings.referenceContext(ctx, s.now())

@@ -30534,7 +30534,7 @@ export interface components {
             payees: components["schemas"]["PayeeSuggestion"][];
         };
         PayeeSuggestionBatchRequest: {
-            /** @description Names to check. Each is nonblank and at most 200 bytes after trimming. */
+            /** @description Names to check, best sent in their own case. Each is nonblank and at most 600 bytes after trimming: three times a payee name's limit, since a name differing only in case can be that much longer (the Kelvin sign is three bytes, "k" one). */
             names: string[];
         };
         PayeeSuggestionBatchResponse: {
