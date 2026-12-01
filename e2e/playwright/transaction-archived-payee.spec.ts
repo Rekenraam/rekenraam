@@ -91,3 +91,41 @@ test('an edit keeps an archived payee until the owner unlinks it', async ({ page
   await open();
   await expect(edit.getByRole('button', { name: 'Unlink payee' })).toHaveCount(0);
 });
+
+// PR #111 review: the editor's name comparison must be the server's. A
+// browser lowercases İ to "i̇" and the server to "i", so retyping an archived
+// "İstanbul Shop" as "istanbul shop" looked like a new name and linked the
+// active namesake the server would never have chosen.
+test('a lowercase retype across a Unicode case change keeps the archived payee', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const payeeName = `İstanbul Shop ${suffix}`;
+  const account = await createCashAccount(page, csrfToken, `Unicode payee wallet ${suffix}`, currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: `Unicode payee meals ${suffix}`, category_type: 'expense'
+  });
+  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: payeeName });
+  const today = todayISO();
+  const created = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: today, status: 'posted', description: `Unicode payee lunch ${suffix}`, payee_id: payee.id,
+    journal_entries: [{ entry_date: today, postings: [
+      { account_id: account.id, commodity_id: currencyID, quantity_value: '-990', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '990', quantity_scale: 2 }
+    ] }]
+  });
+  await apiJSON(page, 'POST', `/api/v1/payees/${payee.id}/archive`, csrfToken, { change_reason: 'shop closed' });
+  const namesake = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: `istanbul shop ${suffix}` });
+  expect(namesake.id).not.toBe(payee.id);
+
+  const read = () => apiJSON<Stored>(page, 'GET', `/api/v1/transactions/${created.id}`);
+  const before = (await read()).version_id;
+  await page.goto(`/app/ledger/transactions?transaction_id=${created.id}`);
+  const edit = page.getByRole('complementary', { name: 'Actions' });
+  await edit.getByRole('button', { name: 'Edit', exact: true }).click();
+  await edit.getByRole('combobox', { name: 'Payee' }).fill(`istanbul shop ${suffix}`);
+  await edit.getByRole('button', { name: 'Save transaction' }).click();
+  await expect.poll(async () => (await read()).version_id).not.toBe(before);
+  const stored = await read();
+  expect(stored.payee_id).toBe(payee.id);
+  expect(stored.payee_name).toBe(payeeName);
+});

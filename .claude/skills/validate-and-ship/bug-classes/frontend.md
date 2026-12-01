@@ -299,3 +299,21 @@ present. Hide the figures or identify them as stale and give the user a retry
 for the read. The Planning and Reports refresh cases in
 `section-overviews.spec.ts` load data, fail both attempts on return, and
 verify recovery after Retry.
+
+## 93. A browser copy of a server comparison under different Unicode rules
+
+The transaction editor decides whether a typed payee name repeats the recorded
+one with `normalizePayeeName`, a copy of the server's
+`normalizePayeeNameForMatch` (PR #111 review,
+[#66](https://github.com/Rekenraam/rekenraam/issues/66)). The copy used `\s`, `trim` and `toLocaleLowerCase`. Go
+lowercases one code point at a time with the simple mapping and splits on
+`unicode.IsSpace`, so the two disagreed on `İ` (Go `i`, browser `i̇`), final
+sigma, U+0085 and U+FEFF. In a Turkish-locale browser they even disagreed on
+ASCII `I`. Retyping an archived "İstanbul Shop" as "istanbul shop" looked new
+to the editor, which linked the active namesake the server would have kept the
+archived payee over. A browser copy of a server comparison must reproduce it
+exactly: no locale-sensitive or full-mapping case functions, the server's
+whitespace set, and conformance vectors that both sides test. Named checks:
+`TestPayeeNameNormalizationVectors` and `payee-matching.test.ts` (*agrees with
+the server*), both on `backend/internal/app/testdata/payee_name_normalization.json`,
+and the Unicode case in `transaction-archived-payee.spec.ts`.

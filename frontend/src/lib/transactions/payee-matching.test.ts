@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PayeeResponse } from '#lib/api/payees.ts';
 import {
@@ -21,6 +22,16 @@ const payees = [
 describe('normalizePayeeName', () => {
   it('matches how payee records are stored: trimmed, collapsed, lowercased', () => {
     expect(normalizePayeeName('  Market   Hall ')).toBe('market hall');
+  });
+
+  // The server's own vectors (TestPayeeNameNormalizationVectors): the editor
+  // decides a repeat of the recorded name by this comparison, so it must
+  // agree with the server's exactly, whatever the browser's locale.
+  const vectors: Array<{ name: string; input: string; normalized: string }> = JSON.parse(readFileSync(
+    new URL('../../../../backend/internal/app/testdata/payee_name_normalization.json', import.meta.url), 'utf8'));
+
+  it.each(vectors)('agrees with the server: $name', ({ input, normalized }) => {
+    expect(normalizePayeeName(input)).toBe(normalized);
   });
 });
 
@@ -146,5 +157,12 @@ describe('payeeRequestFields', () => {
   it('clears the payee when the field is emptied without an unlink', () => {
     expect(payeeRequestFields({ name: ' ', unlinked: false, saved: linked })).toEqual({});
     expect(payeeRequestFields({ name: '', unlinked: false, saved: freeText })).toEqual({});
+  });
+});
+
+describe('transaction editor payee repeat across Unicode case', () => {
+  it('treats a lowercase retype of a dotted capital I as a repeat, not a new name', () => {
+    const request = payeeLookupRequest('istanbul shop', 'İstanbul Shop', 'typed');
+    expect(resolvePayeeSave(request, 'ready', { id: 3, name: 'istanbul shop', exact: true }).kind).toBe('save');
   });
 });

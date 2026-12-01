@@ -70,9 +70,35 @@ export function resolvePayeeSave(
   return exact ? { kind: 'link', payee: exact } : { kind: 'confirm' };
 }
 
-/** The same normalization payee records are stored under, mirrored here. */
+/**
+ * Go's unicode.IsSpace, which the server's strings.Fields splits on. It is
+ * not JavaScript's \s: U+0085 is a space here and U+FEFF is not.
+ */
+const SERVER_SPACE = /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/u;
+
+/**
+ * Lowercases code point by code point with Unicode's simple mapping, as Go's
+ * strings.ToLower does. A string's toLowerCase applies the full mapping,
+ * which differs for U+0130 (İ to "i̇", not "i") and for a final sigma, and
+ * toLocaleLowerCase depends on the browser's locale (a Turkish one turns "I"
+ * into "ı"). One code point at a time, only U+0130 still differs.
+ */
+function lowerLikeServer(value: string): string {
+  let lowered = '';
+  for (const character of value) lowered += character === '\u0130' ? 'i' : character.toLowerCase();
+  return lowered;
+}
+
+/**
+ * The server's normalizePayeeNameForMatch, exactly: payee names compare
+ * trimmed, with whitespace runs collapsed, lowercased. The editor decides
+ * from it whether a typed name repeats the recorded one, so any disagreement
+ * would let it link a payee the server would not (PR #111 review). Shared
+ * vectors in backend/internal/app/testdata/payee_name_normalization.json
+ * keep the two equal.
+ */
 export function normalizePayeeName(value: string): string {
-  return value.trim().replaceAll(/\s+/gu, ' ').toLocaleLowerCase();
+  return value.split(SERVER_SPACE).filter((word) => word !== '').map(lowerLikeServer).join(' ');
 }
 
 /** The payee whose name matches exactly once normalized, if there is one. */
