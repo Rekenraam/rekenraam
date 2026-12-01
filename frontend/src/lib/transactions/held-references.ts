@@ -47,6 +47,18 @@ export function isHeldCategory(account: HeldAccount | undefined): boolean {
 }
 
 /**
+ * The held account when the transaction read says it is closed or archived.
+ * That status wins over the editor's catalogs: they are cached and may be
+ * older than the transaction just read, and a catalog that still lists the
+ * account as active must neither drop its status from the label nor offer it
+ * on another line or as a new choice.
+ */
+export function inactiveHeld(held: ReadonlyMap<number, HeldAccount>, accountID: number): HeldAccount | undefined {
+  const account = held.get(accountID);
+  return account && account.account_status !== 'active' ? account : undefined;
+}
+
+/**
  * Whether the simple or Transfer form can show this account posting: not
  * when the account is held but closed or archived. Their account pickers list
  * active accounts only, so such an entry opens, and stays, in the split
@@ -54,8 +66,7 @@ export function isHeldCategory(account: HeldAccount | undefined): boolean {
  * switch from the split apply this same rule (bug class 79).
  */
 export function accountPickerShows(held: ReadonlyMap<number, HeldAccount>, accountID: number): boolean {
-  const account = held.get(accountID);
-  return account === undefined || account.account_status === 'active';
+  return inactiveHeld(held, accountID) === undefined;
 }
 
 /**

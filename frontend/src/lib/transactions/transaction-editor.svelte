@@ -94,7 +94,7 @@
   import { accountDisplayName } from '#lib/accounts/account-labels.ts';
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
   import { categoryDisplayName } from '#lib/categories/category-labels.ts';
-  import { heldAccountLabel, heldAccounts, heldLineChoice, isHeldCategory, accountPickerShows } from './held-references.ts';
+  import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
   import {
     commodityImbalance,
     formatEditableAmount,
@@ -434,15 +434,18 @@
   }>({ open: false, impacts: [], pendingPayload: {} as TransactionRequest });
 
   // ── Derived ───────────────────────────────────────────────────────
+  // Choices are what a new posting may use. An account or category the
+  // transaction read reports closed or archived is left out even while a
+  // cached catalog still lists it active (#83).
   const assetLiabilityAccounts = $derived(
     (accountsQuery.data?.accounts ?? []).filter(
-      (a: AccountResponse) => isOrdinaryEntryAccount(a)
+      (a: AccountResponse) => isOrdinaryEntryAccount(a) && !inactiveHeld(held, a.id)
     )
   );
 
   const incomeExpenseCategories = $derived(
     (categoriesQuery.data?.categories ?? []).filter(
-      (c: CategoryResponse) => c.status === 'active' && c.allows_postings
+      (c: CategoryResponse) => c.status === 'active' && c.allows_postings && !inactiveHeld(held, c.id)
     )
   );
 
@@ -460,9 +463,12 @@
   // The chosen category's label, derived so neither a categories refetch nor
   // the form initialisation touches typed input. A category the posting
   // already holds is named from the transaction, with its status, whether or
-  // not the active catalog lists it (#83).
+  // not the active catalog lists it; a status the transaction reports
+  // inactive wins over a cached catalog (#83).
   const categoryText = $derived.by(() => {
     if (categoryID === undefined) return '';
+    const inactive = inactiveHeld(held, categoryID);
+    if (inactive) return heldAccountLabel(inactive);
     const category = (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.id === categoryID);
     if (category) return categoryDisplayName(category);
     const posting = held.get(categoryID);
@@ -1537,6 +1543,7 @@
   const allPostingAccounts = $derived(
     (accountsQuery.data?.accounts ?? []).filter(
       (a: AccountResponse) => a.status === 'active' && a.allows_postings && !isSubledgerManagedAccountKind(a.account_kind)
+        && !inactiveHeld(held, a.id)
     )
   );
 
@@ -1565,6 +1572,8 @@
   }
 
   function legAccountLabel(accIDStr: string): string {
+    const inactive = accIDStr ? inactiveHeld(held, Number(accIDStr)) : undefined;
+    if (inactive) return heldAccountLabel(inactive);
     const account = accountForLeg(accIDStr);
     if (account) return postingAccountLabel(account);
     const posting = accIDStr ? held.get(Number(accIDStr)) : undefined;

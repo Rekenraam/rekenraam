@@ -125,7 +125,11 @@ names an assigned category or account from the posting read, which carries
 `account_status` ([#83](https://github.com/Rekenraam/rekenraam/issues/83)): a split line on an archived account read
 from the active catalog was not an account at all, so a description-only edit
 dropped its posting day. Classify a held line by its posting, and give it its
-own option on that line only. The
+own option on that line only. The editor's catalogs are cached and can be
+older than the transaction read, so a closed or archived status on the posting
+wins over a catalog that still lists the account active, for its label and for
+every choice list ("a cached catalog that still lists a retired category and
+account active" in `transaction-held-references.spec.ts`). The
 archived-account template pause (#283) is the same shape; open siblings are the archived payee on a transaction ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), an archived
 category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)) and archived tags on a correction
 ([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,

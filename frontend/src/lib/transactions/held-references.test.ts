@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { heldAccountLabel, heldAccounts, heldLineChoice, isHeldCategory, accountPickerShows, type HeldAccount } from './held-references.ts';
+import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows, type HeldAccount } from './held-references.ts';
 
 function held(account_id: number, account_class: HeldAccount['account_class'], account_status: HeldAccount['account_status'], name: string | null, extra: Partial<HeldAccount> = {}): HeldAccount {
   return {
@@ -52,6 +52,18 @@ describe('isHeldCategory', () => {
     expect(isHeldCategory(checking)).toBe(false);
     expect(isHeldCategory(held(8, 'expense', 'active', null, { account_system_role: 'unassigned_expense' }))).toBe(false);
     expect(isHeldCategory(undefined)).toBe(false);
+  });
+});
+
+describe('inactiveHeld', () => {
+  const map = heldAccounts([{ postings: [checking, groceries, savings] }]);
+  it('returns what the transaction read reports closed or archived, whatever a cached catalog says', () => {
+    expect(inactiveHeld(map, groceries.account_id)).toBe(groceries);
+    expect(inactiveHeld(map, savings.account_id)).toBe(savings);
+  });
+  it('leaves an active held account and an account the transaction does not hold to the catalog', () => {
+    expect(inactiveHeld(map, checking.account_id)).toBeUndefined();
+    expect(inactiveHeld(map, 99)).toBeUndefined();
   });
 });
 

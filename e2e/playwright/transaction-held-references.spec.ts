@@ -199,3 +199,72 @@ test('a disabled category on an existing entry is named in the owner\'s language
   const edit = await openEditor(page, created.id, ruSettings.transactions_panel_edit, ruSettings.transactions_detail_actions);
   await expect(edit.getByText(ruApp.transactions_reference_archived.replace('{name}', categoryName), { exact: true })).toBeVisible();
 });
+
+// The editor's catalogs are cached, so one can be older than the transaction
+// read: here it still lists the category and the account active after both
+// were retired. The status the transaction reports wins: each is named with
+// it, and no other line or new choice offers it.
+test('a cached catalog that still lists a retired category and account active does not hide their status', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const today = await ownerToday(page);
+  const madeOn = addDays(today, -3);
+  const opened = addDays(today, -30);
+  const wallet = await createCashAccount(page, csrfToken, `Stale wallet ${suffix}`, currencyID, opened);
+  const savings = await createCashAccount(page, csrfToken, `Stale savings ${suffix}`, currencyID, opened);
+  const categoryName = `Stale meals ${suffix}`;
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: categoryName, category_type: 'expense' });
+  const post = (description: string, postings: Array<{ account_id: number; quantity_value: string }>) =>
+    apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+      transaction_date: madeOn, status: 'posted', description,
+      journal_entries: [{ entry_date: madeOn, postings: postings.map((p) => ({ ...p, commodity_id: currencyID, quantity_scale: 2 })) }]
+    });
+  const simple = await post(`Stale simple ${suffix}`, [
+    { account_id: wallet.id, quantity_value: '-900' }, { account_id: category.id, quantity_value: '900' }
+  ]);
+  const split = await post(`Stale split ${suffix}`, [
+    { account_id: wallet.id, quantity_value: '-1000' }, { account_id: category.id, quantity_value: '600' },
+    { account_id: savings.id, quantity_value: '400' }
+  ]);
+
+  // Record the catalogs the editor reads while everything is active, then
+  // keep serving those bodies: the cache a long-open tab would hold.
+  const catalogs = new Map<string, string>();
+  let stale = false;
+  await page.route((url) => url.pathname === '/api/v1/categories' || url.pathname === '/api/v1/accounts', async (route) => {
+    const key = route.request().url();
+    const kept = catalogs.get(key);
+    if (stale && kept !== undefined) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: kept });
+      return;
+    }
+    const response = await route.fetch();
+    if (!stale) catalogs.set(key, await response.text());
+    await route.fulfill({ response });
+  });
+  let edit = await openEditor(page, split.id);
+  await expect(edit.getByRole('heading', { name: 'Edit transaction' })).toBeVisible();
+  const recorded = () => [...catalogs.keys()].map((url) => new URL(url).pathname);
+  await expect.poll(recorded).toEqual(expect.arrayContaining(['/api/v1/categories', '/api/v1/accounts']));
+  stale = true;
+  await apiJSON(page, 'POST', `/api/v1/categories/${category.id}/disable`, csrfToken, { effective_from: addDays(today, -1) });
+  await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/close`, csrfToken, { closed_on: addDays(today, -1) });
+  await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/archive`, csrfToken, {});
+
+  edit = await openEditor(page, split.id);
+  const lines = edit.getByRole('combobox', { name: 'Account', exact: true });
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(1)).toHaveValue(String(category.id));
+  await expect(shown(lines.nth(1))).toHaveText(`${categoryName} (archived)`);
+  await expect(lines.nth(2)).toHaveValue(String(savings.id));
+  await expect(shown(lines.nth(2))).toHaveText(`${savings.name} (archived)`);
+  for (const name of [categoryName, savings.name]) {
+    await expect(lines.nth(0).locator('option', { hasText: name })).toHaveCount(0);
+  }
+
+  edit = await openEditor(page, simple.id);
+  await expect(edit.getByText(`${categoryName} (archived)`, { exact: true })).toBeVisible();
+  await edit.getByRole('button', { name: 'Clear selection' }).click();
+  await edit.getByRole('combobox', { name: 'Category', exact: true }).fill(String(suffix));
+  await expect(edit.getByRole('listbox', { name: 'Category', exact: true }).getByRole('option', { name: categoryName })).toHaveCount(0);
+});
