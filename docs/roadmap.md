@@ -124,6 +124,17 @@ below continue alongside it and do not block it.
    publication decision is still open.
 2. **Track the remaining bounded maintenance follow-ups.**
 
+   - **Archive and transaction history (owner decision, 2026-11-23).**
+     Start with dated eligibility for unvoid and restore
+     [#78](https://github.com/Rekenraam/rekenraam/issues/78); the category
+     posting-date boundary it builds on was delivered on 2026-11-25. Showing
+     retained archived categories and accounts in the transaction editor
+     [#83](https://github.com/Rekenraam/rekenraam/issues/83) can run
+     alongside it when review capacity permits. Give the payee retention fix
+     [#66](https://github.com/Rekenraam/rekenraam/issues/66) the next
+     independent maintenance slot. When maintenance and the UI overhaul share
+     a single implementation slot, finish the current UI slice before
+     starting [#78](https://github.com/Rekenraam/rekenraam/issues/78).
    - [#14](https://github.com/Rekenraam/rekenraam/issues/14), P3:
      investigate the capital-return reversal browser stall on recurrence.
      [Fresh bounds and scoped diagnostics](reviews/capital-return-stall-2026-10-29.md)
