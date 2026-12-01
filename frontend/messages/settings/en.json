@@ -655,6 +655,8 @@
   "transactions_payee_confirm_edit": "Edit the name",
   "transactions_payee_lookup_loading": "Searching payees…",
   "transactions_payee_lookup_failed": "Could not search payees.",
+  "transactions_payee_unlink": "Unlink payee",
+  "transactions_payee_unlinked": "Saves as text, not linked to a payee.",
   "transactions_payee_lookup_too_long": "The payee name is too long.",
   "transactions_field_posting_account": "Account",
   "transactions_field_posting_amount": "Amount",

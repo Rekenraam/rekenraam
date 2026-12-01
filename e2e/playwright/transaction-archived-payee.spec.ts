@@ -1,0 +1,71 @@
+import { expect, test } from './support/fixtures';
+import { apiJSON } from './support/api';
+import { todayISO } from './support/dates';
+import { createCashAccount, readyForLedger } from './support/ledger';
+
+type Stored = { version_id: number; payee_id?: number | null; payee_name?: string | null };
+
+// https://github.com/Rekenraam/rekenraam/issues/66: archiving a payee stops
+// new links, not edits of a transaction that already has one. An unrelated
+// edit keeps the link and the recorded name, even when an active payee now
+// has that name; Unlink payee drops the link and keeps the name as text.
+test('an edit keeps an archived payee until the owner unlinks it', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const description = `Archived payee lunch ${suffix}`;
+  const payeeName = `Archived payee shop ${suffix}`;
+  const account = await createCashAccount(page, csrfToken, `Archived payee wallet ${suffix}`, currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: `Archived payee meals ${suffix}`, category_type: 'expense'
+  });
+  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: payeeName });
+  const today = todayISO();
+  const created = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: today, status: 'posted', description, payee_id: payee.id,
+    journal_entries: [{ entry_date: today, postings: [
+      { account_id: account.id, commodity_id: currencyID, quantity_value: '-1250', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '1250', quantity_scale: 2 }
+    ] }]
+  });
+  await apiJSON(page, 'POST', `/api/v1/payees/${payee.id}/archive`, csrfToken, { change_reason: 'shop closed' });
+  // An active payee with the same name must not take the link over.
+  await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name: payeeName });
+
+  const read = () => apiJSON<Stored>(page, 'GET', `/api/v1/transactions/${created.id}`);
+  const edit = page.getByRole('complementary', { name: 'Actions' });
+  const save = async () => {
+    const before = (await read()).version_id;
+    await edit.getByRole('button', { name: 'Save transaction' }).click();
+    await expect.poll(async () => (await read()).version_id).not.toBe(before);
+  };
+  // Through the owned link, never by scanning the shared worker book's list
+  // (bug class 67).
+  const open = async () => {
+    await page.goto(`/app/ledger/transactions?transaction_id=${created.id}`);
+    await edit.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(edit.getByRole('heading', { name: 'Edit transaction' })).toBeVisible();
+  };
+
+  // A description-only edit keeps the archived link and its name.
+  await open();
+  await expect(edit.getByRole('combobox', { name: 'Payee' })).toHaveValue(payeeName);
+  await edit.getByLabel('Description').fill(`${description} edited`);
+  await save();
+  let stored = await read();
+  expect(stored.payee_id).toBe(payee.id);
+  expect(stored.payee_name).toBe(payeeName);
+
+  // Unlinking keeps the name as text, and the namesake is not linked.
+  await open();
+  await edit.getByRole('button', { name: 'Unlink payee' }).click();
+  await expect(edit.getByText('Saves as text, not linked to a payee.')).toBeVisible();
+  await expect(edit.getByRole('combobox', { name: 'Payee' })).toHaveValue(payeeName);
+  await save();
+  stored = await read();
+  expect(stored.payee_id ?? null).toBeNull();
+  expect(stored.payee_name).toBe(payeeName);
+
+  // With no link left, the editor offers nothing to unlink.
+  await open();
+  await expect(edit.getByRole('button', { name: 'Unlink payee' })).toHaveCount(0);
+});

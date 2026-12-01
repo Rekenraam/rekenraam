@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 254,
-    "fr": 254,
-    "de": 254
+    "es": 256,
+    "fr": 256,
+    "de": 256
   },
   "keys": {
     "es": [
@@ -252,6 +252,8 @@
       "transactions_payee_lookup_failed",
       "transactions_payee_lookup_loading",
       "transactions_payee_lookup_too_long",
+      "transactions_payee_unlink",
+      "transactions_payee_unlinked",
       "transactions_posting_tag_remove",
       "transactions_posting_tags",
       "transactions_reference_archived",
@@ -508,6 +510,8 @@
       "transactions_payee_lookup_failed",
       "transactions_payee_lookup_loading",
       "transactions_payee_lookup_too_long",
+      "transactions_payee_unlink",
+      "transactions_payee_unlinked",
       "transactions_posting_tag_remove",
       "transactions_posting_tags",
       "transactions_reference_archived",
@@ -764,6 +768,8 @@
       "transactions_payee_lookup_failed",
       "transactions_payee_lookup_loading",
       "transactions_payee_lookup_too_long",
+      "transactions_payee_unlink",
+      "transactions_payee_unlinked",
       "transactions_posting_tag_remove",
       "transactions_posting_tags",
       "transactions_reference_archived",

@@ -224,6 +224,13 @@
 
   let payeeSearch = $state('');
   let payeeID = $state<number | undefined>(undefined);
+  /**
+   * The owner unlinked the saved payee on purpose: the edit sends
+   * `payee_id: null` and the name stays as text. Without it, an edit that
+   * keeps the saved name keeps the link, archived payee included
+   * (https://github.com/Rekenraam/rekenraam/issues/66).
+   */
+  let payeeUnlinked = $state(false);
   let payeeInteraction = $state<PayeeInteraction>('untouched');
   let payeeDropdownOpen = $state(false);
   /** The name the editor opened with, so an untouched payee never blocks a save. */
@@ -257,11 +264,23 @@
 
   function choosePayee(payee: Pick<PayeeSuggestion, 'id' | 'name'>) {
     payeeID = payee.id;
+    payeeUnlinked = false;
     payeeSearch = payee.name;
     payeeInteraction = 'untouched';
     payeeDropdownOpen = false;
     payeeActive = -1;
     payeeConfirmationName = null;
+  }
+
+  /** Keeps the name in the field as text and drops the payee link. */
+  function unlinkPayee() {
+    payeeID = undefined;
+    payeeUnlinked = true;
+    payeeInteraction = 'untouched';
+    payeeConfirmationName = null;
+    payeeDropdownOpen = false;
+    payeeActive = -1;
+    document.getElementById(payeeInputID)?.focus();
   }
 
   function payeeKeydown(event: KeyboardEvent) {
@@ -629,6 +648,7 @@
     assignedIDs = assignedTagIDs(loadedTagIDs, loadedEntries.flatMap((entry) => (entry.postings ?? []).map((posting) => posting.tag_ids)));
     payeeInteraction = 'untouched';
     payeeConfirmationName = null;
+    payeeUnlinked = false;
     splitPostedOnOpen = {};
     splitCarry = {};
     simpleLineKeys = {};
@@ -1067,8 +1087,10 @@
 
     if (payeeID !== undefined) {
       payload.payee_id = payeeID;
-    } else if (payeeSearch.trim()) {
-      payload.payee_name = payeeSearch.trim();
+    } else {
+      // Only an edit has a link to drop; a new entry has nothing to unlink.
+      if (mode === 'edit' && payeeUnlinked) payload.payee_id = null;
+      if (payeeSearch.trim()) payload.payee_name = payeeSearch.trim();
     }
 
     if (tier === 'transfer') {
@@ -1896,6 +1918,17 @@
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if mode === 'edit' && !isVoided && payeeID !== undefined}
+        <button
+          type="button"
+          class="min-h-10 text-xs font-medium text-accent underline-offset-2 hover:underline"
+          onclick={unlinkPayee}
+        >
+          {m.transactions_payee_unlink()}
+        </button>
+      {:else if mode === 'edit' && payeeUnlinked && payeeSearch.trim() !== ''}
+        <p class="mt-1 text-xs text-muted" role="status">{m.transactions_payee_unlinked()}</p>
       {/if}
     </div>
 
