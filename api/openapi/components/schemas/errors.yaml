@@ -102,6 +102,7 @@ ErrorBody:
         - EXPORT_SCOPE_UNSUPPORTED
         - QIF_ACCOUNT_UNSUPPORTED
         - DIVIDEND_DEFAULT_CHANGED
+        - POSTING_REENTRY_INELIGIBLE
         - INTERNAL_ERROR
     message:
       type: string
@@ -155,6 +156,8 @@ ErrorBody:
       description: >
         On REFERENCE_DATED_CONFLICT about an unnamed built-in or starter
         category: its built-in key, which the client labels in its locale.
+    posting_reentry:
+      $ref: "../../openapi.yaml#/components/schemas/PostingReentryRefusal"
 ErrorResponse:
   type: object
   required:
@@ -162,3 +165,71 @@ ErrorResponse:
   properties:
     error:
       $ref: "../../openapi.yaml#/components/schemas/ErrorBody"
+PostingReentryRefusal:
+  type: object
+  description: >
+    On POSTING_REENTRY_INELIGIBLE (Rekenraam/rekenraam#78): an unvoid or restore would put a
+    stored posting back in the ledger on an entry date its account or category
+    does not accept then. The first such posting by entry date is named. The
+    transaction keeps its voided or soft-deleted state.
+  required:
+    - rule
+    - entry_date
+    - latest_change_date
+    - account
+  properties:
+    rule:
+      type: string
+      enum:
+        - not_open
+        - account_inactive
+        - category_inactive
+        - posting_rules
+      description: >
+        not_open: the account had no version on entry_date or had not opened
+        yet; nothing can be dated before an account's first version.
+        account_inactive: the account was closed or archived on entry_date.
+        category_inactive: the category was disabled before entry_date.
+        posting_rules: the account took no postings, or not in this commodity
+        or precision, on entry_date.
+    entry_date:
+      type: string
+      format: date
+      description: The refused posting's own entry date.
+    latest_change_date:
+      type: string
+      format: date
+      description: >
+        The account's latest version date. A lifecycle change dated before it
+        is refused with REFERENCE_VERSION_BACKDATED.
+    repair_date:
+      type: string
+      format: date
+      description: >
+        Present only for account_inactive and category_inactive when a dated
+        repair exists: a reopen or restore effective on this date makes the
+        account accept the posting. It is entry_date, or today for a
+        future-dated entry. Absent when the account changed after entry_date:
+        a change dated today does not reach the posting's date.
+    account:
+      type: object
+      required:
+        - id
+      description: >
+        The account's current label parts, labelled the way every list labels
+        an account: name, else a built-in category's or starter account's
+        localized label, else its code.
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+        builtin_key:
+          type: string
+        starter_key:
+          type: string
+        currency_code:
+          type: string

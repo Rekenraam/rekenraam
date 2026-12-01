@@ -184,4 +184,23 @@ silently lets the server substitute the stored default. Named checks: `TestCateg
 `TestCategoryDisableRefusesALaterPosting`,
 `TestCategoryDisableDayAllowanceLeavesOtherContracts`,
 `TestCategoryDisableDayMigrationUpgradesAnExistingDatabase`,
-`category-disable-day.spec.ts`. Re-entry through restore is [#78](https://github.com/Rekenraam/rekenraam/issues/78).
+`category-disable-day.spec.ts`. Re-entry through unvoid and restore is item 92.
+
+## 92. A flag flip that skips the trigger guarding the rows it brings back
+
+Restore cleared `transactions.deleted_at` and inserted no posting version, so
+the posting trigger that refuses an account or category on an entry date it
+does not accept never saw the postings it put back: after a close or category
+disable dated before a deleted entry, restore returned 200 and left a posted
+entry the ledger itself refuses, and its next edit failed. Unvoid inserts
+versions, so the trigger fired, but as an anonymous 400 naming neither the
+account nor the date ([#78](https://github.com/Rekenraam/rekenraam/issues/78)).
+Lifecycle guards that skip voided and deleted entries
+(`requirePostingsStayEligibleTx`) are only sound if re-entry asks the question
+itself. Any write that re-activates stored rows by flipping a flag
+(`deleted_at`, a status, an active link) runs the insert-time rule on the rows
+it brings back, against their own dates, inside its transaction, and its
+preview calls the same check. Named regressions:
+`TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
+`TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
+`TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`.

@@ -1954,3 +1954,5 @@ components:
       $ref: "./components/schemas/errors.yaml#/ErrorBody"
     ErrorResponse:
       $ref: "./components/schemas/errors.yaml#/ErrorResponse"
+    PostingReentryRefusal:
+      $ref: "./components/schemas/errors.yaml#/PostingReentryRefusal"

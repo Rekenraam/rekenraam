@@ -483,6 +483,9 @@ func (s *TransactionService) UnvoidTransaction(ctx context.Context, input Transa
 	if !changes {
 		return current, nil
 	}
+	if err := s.requireReentryEligible(ctx, input.TransactionID, LifecycleUnvoid); err != nil {
+		return Transaction{}, err
+	}
 	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
 		return Transaction{}, err
 	}
@@ -495,7 +498,7 @@ func (s *TransactionService) UnvoidTransaction(ctx context.Context, input Transa
 		InvalidateCheckpointReason: changeReason, ExpectedVersionID: current.VersionID,
 	})
 	if err != nil {
-		return Transaction{}, mapTransactionDBError(err)
+		return Transaction{}, s.reentryRefusal(ctx, err)
 	}
 	return s.enrichOne(ctx, toTransaction(record))
 }
@@ -520,12 +523,17 @@ func (s *TransactionService) setTransactionDeleted(ctx context.Context, input Tr
 	if !changes {
 		return current, nil
 	}
-	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
-		return Transaction{}, err
-	}
 	operation := "transaction.restore"
+	action := LifecycleRestore
 	if deleted {
 		operation = "transaction.soft_delete"
+		action = LifecycleSoftDelete
+	}
+	if err := s.requireReentryEligible(ctx, input.TransactionID, action); err != nil {
+		return Transaction{}, err
+	}
+	if err := s.rejectIfCheckpointAlreadyInTheWay(ctx, candidates, input.ReconciliationOverride); err != nil {
+		return Transaction{}, err
 	}
 	record, err := s.repository.SetTransactionDeleted(ctx, db.SetTransactionDeletedParams{
 		BookID: BookID, TransactionID: input.TransactionID, ActorUserID: input.OwnerUserID,
@@ -536,7 +544,7 @@ func (s *TransactionService) setTransactionDeleted(ctx context.Context, input Tr
 		InvalidateCheckpointReason: changeReason, ExpectedVersionID: current.VersionID, Deleted: deleted,
 	})
 	if err != nil {
-		return Transaction{}, mapTransactionDBError(err)
+		return Transaction{}, s.reentryRefusal(ctx, err)
 	}
 	return s.enrichOne(ctx, toTransaction(record))
 }

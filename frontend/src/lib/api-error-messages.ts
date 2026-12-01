@@ -1,5 +1,6 @@
-import type { APIErrorCode, APIReferenceConflict } from '#lib/api/client.ts';
+import type { APIErrorCode, APIPostingReentry, APIReferenceConflict } from '#lib/api/client.ts';
 import { APIClientError } from '#lib/api/client.ts';
+import { accountLabelFromParts } from '#lib/accounts/account-labels.ts';
 import { builtinCategoryLabel } from '#lib/categories/category-labels.ts';
 import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -101,6 +102,7 @@ const apiErrorMessageByCode: Record<APIErrorCode, () => string> = {
   CONFIG_REQUIRED: () => m.api_error_config_required(),
   PROVIDER_ERROR: () => m.api_error_provider_error(),
   QIF_ACCOUNT_UNSUPPORTED: () => m.api_error_qif_account_unsupported(),
+  POSTING_REENTRY_INELIGIBLE: () => m.api_error_posting_reentry_ineligible(),
   INTERNAL_ERROR: () => m.api_error_internal_error()
 };
 
@@ -152,10 +154,57 @@ function referenceConflictMessage(code: APIErrorCode, conflict: APIReferenceConf
   }
 }
 
+/**
+ * Explains a refused unvoid or restore (Rekenraam/rekenraam#78): which account or category no
+ * longer accepts the entry's posting on its own date, and either the date a
+ * reopen or restore must carry or why no dated change reaches that day. The
+ * entry keeps its voided or deleted state either way.
+ */
+function postingReentryMessage(code: APIErrorCode, reentry: APIPostingReentry | undefined): string | undefined {
+  if (code !== 'POSTING_REENTRY_INELIGIBLE' || !reentry) {
+    return undefined;
+  }
+  const locale = getLocale();
+  // The wire parts are snake_case; the label owner takes camelCase.
+  const parts = reentry.account;
+  const account = accountLabelFromParts({
+    id: parts.id,
+    name: parts.name,
+    code: parts.code,
+    builtinKey: parts.builtin_key,
+    starterKey: parts.starter_key,
+    currencyCode: parts.currency_code
+  });
+  const date = formatCalendarDate(reentry.entry_date, locale);
+  switch (reentry.rule) {
+    case 'not_open':
+      return m.api_error_posting_reentry_not_open({ account, date });
+    case 'posting_rules':
+      return m.api_error_posting_reentry_posting_rules({ account, date });
+    case 'account_inactive':
+    case 'category_inactive': {
+      if (!reentry.repair_date) {
+        const latestDate = formatCalendarDate(reentry.latest_change_date, locale);
+        return m.api_error_posting_reentry_no_dated_repair({ account, date, latestDate });
+      }
+      const repairDate = formatCalendarDate(reentry.repair_date, locale);
+      return reentry.rule === 'category_inactive'
+        ? m.api_error_posting_reentry_category_repair({ account, date, repairDate })
+        : m.api_error_posting_reentry_account_repair({ account, date, repairDate });
+    }
+    default:
+      return undefined;
+  }
+}
+
 export function getAPIClientErrorMessage(error: unknown): string {
   if (error instanceof APIClientError) {
     if (error.code !== undefined) {
-      return referenceConflictMessage(error.code, error.conflict) ?? getAPIErrorMessage(error.code);
+      return (
+        postingReentryMessage(error.code, error.postingReentry) ??
+        referenceConflictMessage(error.code, error.conflict) ??
+        getAPIErrorMessage(error.code)
+      );
     }
 
     if (error.status === 0) {

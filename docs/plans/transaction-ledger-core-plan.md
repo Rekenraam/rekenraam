@@ -217,7 +217,12 @@ Soft-delete is stored as nullable `transactions.deleted_at`; delete and restore
 actions append actor, audit event, timestamp, and reason to
 `transaction_deletion_events` (see `docs/conventions.md`). Soft-delete and void remain independently
 reversible: a transaction can be unvoided, undeleted, or both, subject to the
-reconciliation guard below.
+reconciliation guard below. An unvoid, or a restore that puts a posted entry
+back in the ledger, also needs its accounts and categories to accept each
+posting on its own entry date; otherwise it is refused with
+`POSTING_REENTRY_INELIGIBLE` and the dated repair, and the entry keeps its
+state ([#78](https://github.com/Rekenraam/rekenraam/issues/78); rules in the
+[account design](../design/accounts-system-design.md#archived-references-by-operation)).
 
 ### Background preparation and FX
 

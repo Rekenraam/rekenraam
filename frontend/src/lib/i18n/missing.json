@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 239,
-    "fr": 239,
-    "de": 239
+    "es": 245,
+    "fr": 245,
+    "de": 245
   },
   "keys": {
     "es": [
@@ -75,6 +75,12 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_repair",
+      "api_error_posting_reentry_category_repair",
+      "api_error_posting_reentry_ineligible",
+      "api_error_posting_reentry_no_dated_repair",
+      "api_error_posting_reentry_not_open",
+      "api_error_posting_reentry_posting_rules",
       "home_reconciliation_fact",
       "home_reconciliation_more",
       "home_reconciliation_open",
@@ -316,6 +322,12 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_repair",
+      "api_error_posting_reentry_category_repair",
+      "api_error_posting_reentry_ineligible",
+      "api_error_posting_reentry_no_dated_repair",
+      "api_error_posting_reentry_not_open",
+      "api_error_posting_reentry_posting_rules",
       "home_reconciliation_fact",
       "home_reconciliation_more",
       "home_reconciliation_open",
@@ -557,6 +569,12 @@
       "allocation_value",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
+      "api_error_posting_reentry_account_repair",
+      "api_error_posting_reentry_category_repair",
+      "api_error_posting_reentry_ineligible",
+      "api_error_posting_reentry_no_dated_repair",
+      "api_error_posting_reentry_not_open",
+      "api_error_posting_reentry_posting_rules",
       "home_reconciliation_fact",
       "home_reconciliation_more",
       "home_reconciliation_open",

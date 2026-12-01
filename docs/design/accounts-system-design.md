@@ -1056,6 +1056,23 @@ history. The rules below are shared; each kind's design links here.
   already refuses (for example after *Allows postings* was turned off, [#86](https://github.com/Rekenraam/rekenraam/issues/86)) is
   not reported against the new version and does not block it; it keeps its own
   repair.
+- **Re-entry is checked on the original dates ([#78](https://github.com/Rekenraam/rekenraam/issues/78), owner decision
+  2026-11-23).** Voided and soft-deleted entries stay out of the rule above,
+  so an account or category can close after them. An unvoid, or a restore of a
+  posted soft-deleted entry, puts the stored journal back in the ledger, and
+  each posting is checked against the version governing its own entry date by
+  the same posting rule. The lifecycle preview and the write refuse alike,
+  before the reconciliation guard, with `409 POSTING_REENTRY_INELIGIBLE`; the
+  write asks again inside its transaction. `posting_reentry` names the first
+  refused posting: `rule` (`not_open`, `account_inactive`, `category_inactive`,
+  `posting_rules`), `entry_date`, the account's label parts,
+  `latest_change_date`, and `repair_date` when a reopen or restore effective on
+  that date repairs it. `repair_date` is the entry date, or today for a future
+  entry, and is absent once the record changed after it: a lifecycle change
+  cannot be dated before the latest version (#293), so a change dated today
+  does not reach the posting. The entry keeps its state and nothing is written.
+  Restoring a voided soft-deleted entry only makes it visible and is not
+  checked. Investment lifecycle commands keep their own rules.
 - **Everyday choices read today's status.** Pickers, payee defaults and import
   rule application treat an archived target as absent from the moment it is
   archived, even on the day the ledger still accepts it. The app shell

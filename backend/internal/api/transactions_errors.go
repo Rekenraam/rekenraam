@@ -14,6 +14,9 @@ func writeTransactionServiceError(w http.ResponseWriter, r *http.Request, logger
 	if writeCheckpointImpactRefusal(w, err) {
 		return
 	}
+	if writePostingReentryRefusal(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, app.ErrTransactionDraftNotUserCreatable):
 		writeAPIError(w, http.StatusBadRequest, "TRANSACTION_DRAFT_NOT_USER_CREATABLE", "draft transactions can only be created by a system producer")

@@ -91,6 +91,31 @@ them through the same boundary. The
 [per-kind contract and named regressions](design/accounts-system-design.md)
 record the field split, the window rule, and API and translation coverage.
 
+## Unvoid and restore check the original posting dates — [#78](https://github.com/Rekenraam/rekenraam/issues/78)
+
+Voided and soft-deleted entries do not hold back a close, archive or category
+disable. An unvoid, or a restore of a posted soft-deleted entry, puts its
+stored journal back in the ledger, so each posting is checked against the
+account or category version governing its own entry date, by the rule the
+posting trigger applies. The lifecycle preview and the write both refuse with
+`409 POSTING_REENTRY_INELIGIBLE`, before the reconciliation guard; the write
+asks again inside its transaction, so a change after the preview is caught at
+commit. `posting_reentry` names the first refused posting's account, entry
+date and rule and, when a reopen or restore effective on that date repairs it,
+the date to use; when the account changed again after the entry date the
+message explains that no change dated today reaches it. The entry keeps its
+voided or deleted state, with no version, audit or checkpoint change.
+Restoring a soft-deleted voided entry only makes it visible. The Deleted view
+and the transaction panel show the localized refusal. Named cases: API
+`TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`,
+`TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
+`TestReentryRetriedAfterARepairGoesThroughTheReconciliationReview`,
+`TestReentryAcceptsPostingsStillEligibleOnTheirOwnDates`,
+`TestRestoringADeletedVoidedEntryOnlyMakesItVisible`; app
+`TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
+`TestRestoringADeletedVoidedEntryKeepsItVoidedWhateverItsAccounts`;
+`form-errors.test.ts`; browser `transaction-reentry-refusal.spec.ts`.
+
 ## Category disable keeps its disable day — #664
 
 A category disabled on a date is archived with that date as `closed_on`, and,

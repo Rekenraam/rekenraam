@@ -134,3 +134,68 @@ describe('dated reference conflicts name the rule, day and record (#552)', () =>
     }
   });
 });
+
+describe('a refused unvoid or restore names the account, the day and the repair (Rekenraam/rekenraam#78)', () => {
+  const account = { id: 7, name: 'Old checking' };
+  const refusal = (postingReentry: NonNullable<APIClientError['postingReentry']>) =>
+    getFormErrorState(new APIClientError({
+      status: 409,
+      code: 'POSTING_REENTRY_INELIGIBLE',
+      detail: 'server detail must not replace translated guidance',
+      postingReentry
+    }))?.message;
+
+  // es, fr and de are partial catalogs that may lack new keys (#579).
+  it.each(['en', 'nl', 'ru'] as const)('gives a dated repair for a closed account in %s', (locale) => {
+    const previous = getLocale;
+    try {
+      overwriteGetLocale(() => locale);
+      const message = refusal({
+        rule: 'account_inactive', entry_date: '2025-03-10', latest_change_date: '2025-03-05', repair_date: '2025-03-10', account
+      });
+      const date = formatCalendarDate('2025-03-10', locale);
+      expect(message).toBe(m.api_error_posting_reentry_account_repair({ account: 'Old checking', date, repairDate: date }));
+      expect(message).toContain('Old checking');
+      if (locale !== 'en') {
+        expect(message).not.toBe(m.api_error_posting_reentry_account_repair({ account: 'Old checking', date, repairDate: date }, { locale: 'en' }));
+      }
+    } finally {
+      overwriteGetLocale(previous);
+    }
+  });
+
+  it('uses the category wording for a disabled category, labelled by its built-in key', () => {
+    const message = refusal({
+      rule: 'category_inactive', entry_date: '2025-06-10', latest_change_date: '2025-06-01', repair_date: '2025-06-10',
+      account: { id: 9, builtin_key: 'expense.housing' }
+    });
+    const date = formatCalendarDate('2025-06-10', getLocale());
+    expect(message).toBe(m.api_error_posting_reentry_category_repair({ account: builtinCategoryLabel('expense.housing'), date, repairDate: date }));
+  });
+
+  it('explains why no dated change reaches the day once a later change exists', () => {
+    const message = refusal({
+      rule: 'category_inactive', entry_date: '2025-06-10', latest_change_date: '2025-07-01', account
+    });
+    const locale = getLocale();
+    expect(message).toBe(m.api_error_posting_reentry_no_dated_repair({
+      account: 'Old checking', date: formatCalendarDate('2025-06-10', locale), latestDate: formatCalendarDate('2025-07-01', locale)
+    }));
+    expect(message).not.toBe(m.api_error_posting_reentry_category_repair({
+      account: 'Old checking', date: formatCalendarDate('2025-06-10', locale), repairDate: formatCalendarDate('2025-06-10', locale)
+    }));
+  });
+
+  it('names the account for the rules no lifecycle change repairs', () => {
+    const date = formatCalendarDate('2025-02-01', getLocale());
+    expect(refusal({ rule: 'not_open', entry_date: '2025-02-01', latest_change_date: '2025-03-01', account }))
+      .toBe(m.api_error_posting_reentry_not_open({ account: 'Old checking', date }));
+    expect(refusal({ rule: 'posting_rules', entry_date: '2025-02-01', latest_change_date: '2025-01-01', account }))
+      .toBe(m.api_error_posting_reentry_posting_rules({ account: 'Old checking', date }));
+  });
+
+  it('falls back to the code message without details', () => {
+    const state = getFormErrorState(new APIClientError({ status: 409, code: 'POSTING_REENTRY_INELIGIBLE' }));
+    expect(state?.message).toBe(m.api_error_posting_reentry_ineligible());
+  });
+});

@@ -189,13 +189,21 @@ func (s *TransactionService) ReconciliationImpactForLifecycle(ctx context.Contex
 		if err != nil {
 			return ReconciliationImpact{}, err
 		}
+		var changes bool
 		if action == LifecycleUnvoid {
-			candidates, _, err = planUnvoid(current)
+			candidates, changes, err = planUnvoid(current)
 		} else {
-			candidates, _, err = planSetDeleted(current, action == LifecycleSoftDelete)
+			candidates, changes, err = planSetDeleted(current, action == LifecycleSoftDelete)
 		}
 		if err != nil {
 			return ReconciliationImpact{}, err
+		}
+		// The write refuses an ineligible re-entry before its guard, so
+		// the preview does too (Rekenraam/rekenraam#78).
+		if changes {
+			if err := s.requireReentryEligible(ctx, transactionID, action); err != nil {
+				return ReconciliationImpact{}, err
+			}
 		}
 	default:
 		return ReconciliationImpact{}, ValidationError{Message: "lifecycle action is invalid"}
