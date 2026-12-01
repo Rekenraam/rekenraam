@@ -316,6 +316,22 @@ ownedBookTest('a cached catalog does not supply a retired Bank fees category for
   await edit.getByLabel('Amount', { exact: true }).fill('5.00');
   await edit.getByLabel('Fee (optional)', { exact: true }).fill('1.00');
   await edit.getByRole('button', { name: 'Save transaction', exact: true }).click();
-  await expect(edit.getByText('There is no Bank fees category to record the fee on.')).toBeVisible();
+  const refusal = edit.getByText('There is no Bank fees category to record the fee on.');
+  await expect(refusal).toBeVisible();
   expect((await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${charge.id}`)).version_id).toBe(before);
+
+  // The switch to the split applies the same check: it does not open a split
+  // without the fee. The Transfer form stays, with the fee as typed.
+  await edit.getByRole('button', { name: 'Use split entry', exact: true }).click();
+  await expect(refusal).toBeVisible();
+  await expect(edit.getByLabel('Fee (optional)', { exact: true })).toHaveValue('1.00');
+  await expect(edit.getByRole('combobox', { name: 'Account', exact: true })).toHaveCount(0);
+  await edit.getByRole('button', { name: 'Save transaction', exact: true }).click();
+  await expect(refusal).toBeVisible();
+  expect((await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${charge.id}`)).version_id).toBe(before);
+  // An unreadable fee is not dropped by the switch either.
+  await edit.getByLabel('Fee (optional)', { exact: true }).fill('1.0x');
+  await edit.getByRole('button', { name: 'Use split entry', exact: true }).click();
+  await expect(edit.getByText('Enter a fee greater than zero, or leave it empty.')).toBeVisible();
+  await expect(edit.getByLabel('Fee (optional)', { exact: true })).toHaveValue('1.0x');
 });

@@ -1239,6 +1239,9 @@
     if (!accountID || !transferToID || transferFromCommodity === undefined || transferToCommodity === undefined || !amount) return [];
     const parsed = parsedFee();
     const feeCategory = feeAccountID ?? bankFeesCategoryID;
+    // A fee with no category to record it on is never left out of the
+    // journal: there is no journal until the owner resolves it.
+    if (parsed && parsed.value !== '0' && !feeCategory) return [];
     const fee = parsed && parsed.value !== '0' && feeCategory ? { amount: parsed, paidBy: feePaidBy } : undefined;
     let statements = sameCurrencyStatements(amount, fee);
     if (transferIsExchange) {
@@ -1260,6 +1263,15 @@
   }
 
   function switchTransferToSplit() {
+    // The fee checks Save applies hold for the switch too: a fee the split
+    // could not carry (unreadable, or no Bank fees category to record it on)
+    // keeps the Transfer form open, with the fee as typed and the reason,
+    // instead of a split that silently leaves it out (#83 review).
+    const problem = currentTransferProblem();
+    if (problem === 'invalid_fee' || problem === 'no_fee_category') {
+      transferMessage = problem === 'no_fee_category' ? m.transactions_transfer_problem_no_fee_category() : transferProblemMessage(problem);
+      return;
+    }
     const built = buildTransferJournalEntries() ?? [];
     const entry = built[0];
     const postings = entry?.postings ?? [];
