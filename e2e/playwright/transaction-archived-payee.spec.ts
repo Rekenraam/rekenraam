@@ -55,15 +55,37 @@ test('an edit keeps an archived payee until the owner unlinks it', async ({ page
   expect(stored.payee_id).toBe(payee.id);
   expect(stored.payee_name).toBe(payeeName);
 
-  // Unlinking keeps the name as text, and the namesake is not linked.
+  // Retyping the recorded name with other capitals and spacing is not a new
+  // payee: the active namesake is not linked, and the server keeps the
+  // archived link and its spelling (PR #111 review).
+  await open();
+  const payeeField = edit.getByRole('combobox', { name: 'Payee' });
+  await payeeField.fill(` ${payeeName.toLowerCase().replace(' ', '  ')} `);
+  await save();
+  stored = await read();
+  expect(stored.payee_id).toBe(payee.id);
+  expect(stored.payee_name).toBe(payeeName);
+
+  // Unlinking keeps the name as text, and editing the text afterwards still
+  // saves text: the namesake is never linked unless the owner picks it.
   await open();
   await edit.getByRole('button', { name: 'Unlink payee' }).click();
   await expect(edit.getByText('Saves as text, not linked to a payee.')).toBeVisible();
-  await expect(edit.getByRole('combobox', { name: 'Payee' })).toHaveValue(payeeName);
+  await expect(payeeField).toHaveValue(payeeName);
+  await payeeField.fill(payeeName.toUpperCase());
+  await expect(edit.getByText('Saves as text, not linked to a payee.')).toBeVisible();
   await save();
   stored = await read();
   expect(stored.payee_id ?? null).toBeNull();
-  expect(stored.payee_name).toBe(payeeName);
+  expect(stored.payee_name).toBe(payeeName.toUpperCase());
+
+  // An unrelated save of the unlinked transaction keeps its text unlinked.
+  await open();
+  await edit.getByLabel('Description').fill(`${description} again`);
+  await save();
+  stored = await read();
+  expect(stored.payee_id ?? null).toBeNull();
+  expect(stored.payee_name).toBe(payeeName.toUpperCase());
 
   // With no link left, the editor offers nothing to unlink.
   await open();

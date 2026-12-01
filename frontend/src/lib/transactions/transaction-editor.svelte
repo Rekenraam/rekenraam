@@ -65,7 +65,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
-  import { payeeLookupRequest, resolvePayeeSave, type PayeeInteraction } from './payee-matching.ts';
+  import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, type PayeeInteraction } from './payee-matching.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import {
     createTransaction,
@@ -312,7 +312,7 @@
     else { categoryDropdownOpen = false; categoryActive = -1; }
   }
 
-  const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction));
+  const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction, mode === 'edit' && payeeUnlinked));
   const payeeLookupTerm = $derived(payeeLookup.term);
   const payeeNameTooLong = $derived(new TextEncoder().encode(payeeLookupTerm).length > 200);
   let debouncedPayeeLookup = $state('');
@@ -1085,13 +1085,11 @@
       payload.expected_version_id = transaction.version_id;
     }
 
-    if (payeeID !== undefined) {
-      payload.payee_id = payeeID;
-    } else {
-      // Only an edit has a link to drop; a new entry has nothing to unlink.
-      if (mode === 'edit' && payeeUnlinked) payload.payee_id = null;
-      if (payeeSearch.trim()) payload.payee_name = payeeSearch.trim();
-    }
+    // Only an edit has a stored payee to keep or drop.
+    Object.assign(payload, payeeRequestFields({
+      payeeID, name: payeeSearch, unlinked: payeeUnlinked,
+      saved: mode === 'edit' && transaction ? { id: transaction.payee_id, name: transaction.payee_name } : undefined
+    }));
 
     if (tier === 'transfer') {
       // A new transfer is one by kind; an edit or correction keeps the kind

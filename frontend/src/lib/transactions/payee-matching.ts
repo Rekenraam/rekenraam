@@ -12,12 +12,48 @@ import type { PayeeResponse, PayeeSuggestion } from '#lib/api/payees.ts';
 
 export type PayeeInteraction = 'untouched' | 'focused' | 'typed';
 
-export function payeeLookupRequest(name: string, openingName: string, interaction: PayeeInteraction) {
+/**
+ * The lookup a typed payee name needs before saving. A save waits for it only
+ * when the name is new: a repeat of the opening name (normalized, as the
+ * server compares it) keeps what the transaction has, so the editor must not
+ * link an active namesake on its own
+ * (https://github.com/Rekenraam/rekenraam/issues/66). After an explicit unlink
+ * the name saves as text until the owner picks a payee from the suggestions.
+ */
+export function payeeLookupRequest(name: string, openingName: string, interaction: PayeeInteraction, unlinked = false) {
   const term = interaction === 'untouched' ? '' : name.trim();
   return {
     term,
-    requiredForSave: interaction === 'typed' && term !== '' && term !== openingName.trim()
+    requiredForSave: !unlinked && interaction === 'typed' && term !== '' &&
+      normalizePayeeName(term) !== normalizePayeeName(openingName)
   };
+}
+
+type PayeeRequestFields = { payee_id?: number | null; payee_name?: string };
+
+/**
+ * The payee fields of a transaction request. `saved` is the edited
+ * transaction's stored payee; a new entry or a correction has none to keep or
+ * drop. On an edit, explicit null keeps the name as text
+ * (https://github.com/Rekenraam/rekenraam/issues/66): after an
+ * unlink, and for stored free text whose name is unchanged, which the server
+ * would otherwise match to an active namesake. A repeat of a linked name is
+ * sent as a name, and the server keeps the link.
+ */
+export function payeeRequestFields(input: {
+  payeeID?: number;
+  name: string;
+  unlinked: boolean;
+  saved?: { id?: number | null; name?: string | null };
+}): PayeeRequestFields {
+  if (input.payeeID !== undefined) return { payee_id: input.payeeID };
+  const name = input.name.trim();
+  const fields: PayeeRequestFields = name ? { payee_name: name } : {};
+  const saved = input.saved;
+  if (!saved) return fields;
+  const keepsFreeText = saved.id == null && name !== '' &&
+    normalizePayeeName(name) === normalizePayeeName(saved.name ?? '');
+  return input.unlinked || keepsFreeText ? { payee_id: null, ...fields } : fields;
 }
 
 type PayeeSaveDecision =
