@@ -14,6 +14,7 @@
   import StatePanel from '#lib/components/state-panel.svelte';
   import StatusBadge from '#lib/components/status-badge.svelte';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
+  import { importRulesPath } from '#lib/imports/views.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
@@ -216,6 +217,10 @@
         </label>
       {:else}
         <p class="text-sm text-muted">{editing.action === 'archive' ? m.payees_archive_copy() : m.payees_restore_copy()}</p>
+        {#if editing.action === 'archive'}
+          <p class="text-sm text-muted">{m.payees_archive_import_rules()}</p>
+          <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
+        {/if}
       {/if}
       <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}>

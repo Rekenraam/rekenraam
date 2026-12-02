@@ -11,6 +11,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import Panel from '#lib/components/panel.svelte';
   import StatusBadge from '#lib/components/status-badge.svelte';
+  import { importRulesPath } from '#lib/imports/views.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { tagTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
@@ -214,6 +215,7 @@
         </label>
       {:else if editing.action === 'archive'}
         <p class="text-sm text-muted">{m.tags_archive_copy()}</p>
+        <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
       {/if}
       <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}>

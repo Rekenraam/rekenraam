@@ -2,7 +2,9 @@
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
+  import CircleExclamationPoint from '@lucide/svelte/icons/circle-exclamation-point';
   import Panel from '#lib/components/panel.svelte';
+  import StatusBadge from '#lib/components/status-badge.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
@@ -15,7 +17,18 @@
     updateImportRule,
     type ImportRule
   } from '#lib/api/import-rules.ts';
+  import {
+    categoryChoices,
+    retiredTargets,
+    ruleCategory,
+    rulePayee,
+    ruleSkipped,
+    ruleTags,
+    tagChoices,
+    targetLabel
+  } from '#lib/imports/import-rule-targets.ts';
   import { m } from '#lib/paraglide/messages.js';
+  import { getLocale } from '#lib/paraglide/runtime.js';
 
   let { csrfToken }: { csrfToken: string } = $props();
   const queryClient = useQueryClient();
@@ -27,6 +40,10 @@
 
   let showForm = $state(false);
   let editingID = $state<number | null>(null);
+  // The rule as read when editing began: its targets are named and stated by
+  // ID, so a retired one the catalogs no longer list stays visible, kept and
+  // removable (https://github.com/Rekenraam/rekenraam/issues/74).
+  let editingRule = $state.raw<ImportRule | null>(null);
   let name = $state('');
   let priority = $state(100);
   let enabled = $state(true);
@@ -49,12 +66,26 @@
   let mutationError = $state<unknown>(undefined);
   let savedMessage = $state('');
 
+  const heldCategory = $derived(editingRule ? ruleCategory(editingRule) : undefined);
+  const heldPayee = $derived(editingRule ? rulePayee(editingRule) : undefined);
+  const heldTags = $derived(editingRule ? ruleTags(editingRule) : []);
+  const categoryOptions = $derived(categoryChoices(categories, heldCategory));
+  const tagOptions = $derived(tagChoices(tags, heldTags));
+  const keepsHeldPayee = $derived(!!heldPayee && payeeID === String(heldPayee.id));
+  // Retired targets still selected in the form: imports keep skipping the
+  // rule until each one is removed or replaced.
+  const selectedRetired = $derived(
+    (!!heldCategory && heldCategory.state !== 'active' && categoryID === String(heldCategory.id)) ||
+      (keepsHeldPayee && heldPayee?.state !== 'active') ||
+      heldTags.some((tag) => tag.state !== 'active' && tagIDs.includes(tag.id))
+  );
   const targetsReady = $derived(!categoriesQuery.isLoading && !tagsQuery.isLoading);
   const valid = $derived(!!name.trim() && !!containsText.trim() && (!!categoryID || !!payeeID || tagIDs.length > 0));
 
   function resetForm() {
     showForm = false;
     editingID = null;
+    editingRule = null;
     name = '';
     priority = 100;
     enabled = true;
@@ -77,6 +108,7 @@
   function beginEdit(rule: ImportRule) {
     showForm = true;
     editingID = rule.id;
+    editingRule = rule;
     name = rule.name;
     priority = rule.priority;
     enabled = rule.enabled;
@@ -139,11 +171,17 @@
 
   function actionSummary(rule: ImportRule): string {
     const actions: string[] = [];
-    const category = categories.find((item) => item.id === rule.category_id);
-    if (category) actions.push(m.import_rules_action_category({ name: category.name ?? '' }));
-    if (rule.payee_name) actions.push(m.import_rules_action_payee({ name: rule.payee_name }));
-    if (rule.tag_ids.length) actions.push(m.import_rules_action_tags({ names: rule.tag_ids.map((id) => tags.find((tag) => tag.id === id)?.name ?? String(id)).join(', ') }));
+    const category = ruleCategory(rule);
+    if (category) actions.push(m.import_rules_action_category({ name: targetLabel(category) }));
+    const payee = rulePayee(rule);
+    if (payee) actions.push(m.import_rules_action_payee({ name: targetLabel(payee) }));
+    const ruleTagList = ruleTags(rule);
+    if (ruleTagList.length) actions.push(m.import_rules_action_tags({ names: listNames(ruleTagList.map(targetLabel)) }));
     return actions.join(' · ');
+  }
+
+  function listNames(names: string[]): string {
+    return new Intl.ListFormat(getLocale(), { style: 'short', type: 'unit' }).format(names);
   }
 </script>
 
@@ -167,12 +205,15 @@
   {:else}
     <ul class="mt-4 space-y-2">
       {#each rulesQuery.data?.rules ?? [] as rule (rule.id)}
-        <li class="rounded-(--radius-control) border border-border p-3" class:opacity-60={!rule.enabled}>
+        <li class="rounded-(--radius-control) border border-border p-3">
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p class="text-sm font-semibold text-foreground">{rule.name}</p>
-              <p class="mt-1 text-xs text-muted">{m.import_rules_match_summary({ priority: rule.priority, field: rule.match_field === 'payee' ? m.import_rules_field_payee() : m.import_rules_field_description(), text: rule.contains_text })}</p>
-              <p class="mt-1 text-xs text-muted">{actionSummary(rule)}</p>
+            <div class="min-w-0" class:opacity-60={!rule.enabled}>
+              <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                <span class="wrap-anywhere">{rule.name}</span>
+                {#if !rule.enabled}<StatusBadge>{m.import_rules_disabled()}</StatusBadge>{/if}
+              </p>
+              <p class="mt-1 text-xs text-muted wrap-anywhere">{m.import_rules_match_summary({ priority: rule.priority, field: rule.match_field === 'payee' ? m.import_rules_field_payee() : m.import_rules_field_description(), text: rule.contains_text })}</p>
+              <p class="mt-1 text-xs text-muted wrap-anywhere">{actionSummary(rule)}</p>
             </div>
             <div class="flex items-center gap-2">
               <button type="button" class="text-sm text-muted hover:text-foreground" onclick={() => beginEdit(rule)}>{m.import_rules_edit()}</button>
@@ -184,6 +225,12 @@
               {/if}
             </div>
           </div>
+          {#if ruleSkipped(rule)}
+            <p class="mt-2 flex items-start gap-1.5 text-xs text-warning">
+              <CircleExclamationPoint size={14} class="mt-px shrink-0" aria-hidden="true" />
+              <span class="wrap-anywhere">{m.import_rules_skipped({ targets: listNames(retiredTargets(rule).map((target) => target.name)) })}</span>
+            </p>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -197,12 +244,12 @@
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_priority()}<input type="number" min="0" max="1000000" class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={priority} /></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_field()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={matchField}><option value="payee">{m.import_rules_field_payee()}</option><option value="description">{m.import_rules_field_description()}</option></select></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_contains()}<input class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={containsText} /></label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_category()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={categoryID}><option value="">{m.import_rules_no_action()}</option>{#each categories as category}<option value={String(category.id)}>{category.name}</option>{/each}</select></label>
+        <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_category()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={categoryID}><option value="">{m.import_rules_no_action()}</option>{#each categoryOptions as option (option.id)}<option value={String(option.id)}>{option.label}</option>{/each}</select></label>
         {#if payeeID}
           <div class="flex flex-col gap-1.5 text-xs font-medium text-muted">
             <span id="import-rule-payee-label">{m.import_rules_payee()}</span>
             <div class="flex min-h-10 items-center gap-2" aria-labelledby="import-rule-payee-label" role="group">
-              <span class="min-w-0 text-sm text-foreground wrap-anywhere">{payeeName || `#${payeeID}`}</span>
+              <span class="min-w-0 text-sm text-foreground wrap-anywhere">{keepsHeldPayee && heldPayee ? targetLabel(heldPayee) : payeeName || `#${payeeID}`}</span>
               <button type="button" class="shrink-0 text-sm text-accent underline" onclick={() => { payeeID = ''; payeeName = ''; payeeFocus = 'search'; }} {@attach (node) => { if (untrack(() => payeeFocus) === 'chosen') node.focus(); }}>{m.import_rules_payee_clear()}</button>
             </div>
           </div>
@@ -212,9 +259,10 @@
       </div>
       <fieldset>
         <legend class="text-xs font-medium text-muted">{m.import_rules_tags()}</legend>
-        <div class="mt-2 flex flex-wrap gap-3">{#each tags as tag}<label class="flex items-center gap-1.5 text-sm text-foreground"><input type="checkbox" checked={tagIDs.includes(tag.id)} onchange={() => toggleTag(tag.id)} />{tag.name}</label>{/each}</div>
+        <div class="mt-2 flex flex-wrap gap-3">{#each tagOptions as option (option.id)}<label class="flex items-center gap-1.5 text-sm text-foreground wrap-anywhere"><input type="checkbox" checked={tagIDs.includes(option.id)} onchange={() => toggleTag(option.id)} />{option.label}</label>{/each}</div>
       </fieldset>
       <label class="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" bind:checked={enabled} />{m.import_rules_enabled()}</label>
+      {#if selectedRetired}<p class="flex items-start gap-1.5 text-xs text-warning"><CircleExclamationPoint size={14} class="mt-px shrink-0" aria-hidden="true" /><span>{m.import_rules_repair_hint()}</span></p>{/if}
       {#if !valid}<p class="text-xs text-muted">{m.import_rules_action_required()}</p>{/if}
       <APIFormError error={mutationError} id="import-rule-error" />
       <div class="flex gap-3">
