@@ -95,8 +95,10 @@
   // it (PR 112 review). A choice's own focus move, which picks the next group,
   // has already taken focus by then.
   let focusedGroupKey: string | null = null;
+  let focusedGroupIndex = 0;
   function trackGroupFocus(event: FocusEvent) {
     focusedGroupKey = (event.target as Element).closest('[data-payee-group]')?.getAttribute('data-payee-group') ?? null;
+    if (focusedGroupKey !== null) focusedGroupIndex = groupIndex(focusedGroupKey);
   }
   function trackGroupBlur(event: FocusEvent) {
     // Removal blurs with no next target; leaving for another control does not.
@@ -110,11 +112,13 @@
     const key = focusedGroupKey;
     if (key === null || keys.includes(key)) return;
     focusedGroupKey = null;
+    const index = focusedGroupIndex;
     void tick().then(() => {
       const active = document.activeElement;
-      if (!active || active === document.body || !active.isConnected) {
-        document.getElementById('import-payees-status')?.focus();
-      }
+      // The group now in its place, or the status line once none is left: a
+      // blank status line is no destination while a group still waits
+      // (PR 112 review).
+      if (!active || active === document.body || !active.isConnected) void focusAfterResolve(index);
     });
   });
   const busy = $derived(creatingKey !== null || linkingKey !== null);
@@ -174,15 +178,16 @@
 
   // The clicked result or suggestion may be gone or was disabled while the
   // choice was checked, and groups may have moved meanwhile, so the group is
-  // found by its key; the status line is the fallback if it left
-  // (PR 112 review). The search field, unlike Create or a suggestion, stays
+  // found by its key; if it left, focus goes where it would after a
+  // resolution (PR 112 review). The search field, unlike Create or a suggestion, stays
   // enabled while the lookups refresh, so it is the one target that can take
   // focus at once.
   async function focusGroupSearch(key: string) {
     await tick();
     const index = groupIndex(key);
     const target = index >= 0 ? document.getElementById(`import-payee-search-${index}`) : null;
-    (target ?? document.getElementById('import-payees-status'))?.focus();
+    if (target) target.focus();
+    else await focusAfterResolve(0);
   }
 
   function resolveWith(groupKey: string, rowIDs: number[], payee: { id: number; name: string }) {

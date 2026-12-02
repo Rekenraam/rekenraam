@@ -613,7 +613,7 @@ test('a failed Create returns focus to the group search while the lookups refres
 // PR 112 review, ninth round: a failed Create's refresh can find the payee
 // (409, or a lost response after the server saved it) and remove the group
 // that held focus. Focus moves to the panel's status line, which stays.
-test('a group resolved by a refresh after a failed Create hands focus to the status line', async ({ page }) => {
+test('a group resolved by a refresh after a failed Create hands focus to the next group or the status line', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const account = await createCashAccount(page, csrfToken, 'Recovery checking', currencyID);
 
@@ -635,8 +635,8 @@ test('a group resolved by a refresh after a failed Create hands focus to the sta
   await conflictGroup.getByRole('button', { name: 'Create “Conflict place”' }).focus();
   await page.keyboard.press('Enter');
   await expect(conflictGroup).toHaveCount(0);
-  await expect(status).toBeFocused();
-  await expect(lostGroup).toBeVisible();
+  // Another group still waits, so focus goes to it, not the blank status line.
+  await expect(lostGroup.getByRole('heading', { name: 'Lost answer place', exact: true })).toBeFocused();
 
   // The server saves the next payee, but its answer is lost.
   await page.route('**/api/v1/payees', async (route) => {
