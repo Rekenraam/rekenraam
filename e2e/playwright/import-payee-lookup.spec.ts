@@ -609,3 +609,58 @@ test('a failed Create returns focus to the group search while the lookups refres
   await expect(createButton).toBeEnabled();
   await expect(search).toBeFocused();
 });
+
+// PR 112 review, ninth round: a failed Create's refresh can find the payee
+// (409, or a lost response after the server saved it) and remove the group
+// that held focus. Focus moves to the panel's status line, which stays.
+test('a group resolved by a refresh after a failed Create hands focus to the status line', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Recovery checking', currencyID);
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'recovery.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Conflict place;-1,00\n${todayDMY()};Lost answer place;-2,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Recovery mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const conflictGroup = page.getByRole('region', { name: 'Conflict place', exact: true });
+  const lostGroup = page.getByRole('region', { name: 'Lost answer place', exact: true });
+  await expect(conflictGroup.getByRole('button', { name: 'Create “Conflict place”' })).toBeEnabled();
+  const status = page.locator('#import-payees-status');
+
+  // Someone else creates the payee first: Create gets 409.
+  const conflict = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Conflict place' });
+  await conflictGroup.getByRole('button', { name: 'Create “Conflict place”' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(conflictGroup).toHaveCount(0);
+  await expect(status).toBeFocused();
+  await expect(lostGroup).toBeVisible();
+
+  // The server saves the next payee, but its answer is lost.
+  await page.route('**/api/v1/payees', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fetch();
+    await route.abort('connectionreset');
+  }, { times: 1 });
+  await lostGroup.getByRole('button', { name: 'Create “Lost answer place”' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(lostGroup).toHaveCount(0);
+  await expect(status).toHaveText('All payee names in this import are resolved.');
+  await expect(status).toBeFocused();
+
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  await page.getByRole('button', { name: 'Commit to ledger' }).click();
+  await expect(page.getByText('2 transactions committed')).toBeVisible();
+  const lost = (await apiJSON<{ payees: Array<{ id: number; name: string }> }>(page, 'GET', '/api/v1/payees?q=Lost%20answer%20place')).payees
+    .find((payee) => payee.name === 'Lost answer place');
+  expect(lost).toBeDefined();
+  for (const payee of [conflict, lost!]) {
+    const linked = await apiJSON<{ transactions: Array<{ payee_id: number }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
+    expect(linked.transactions.map((transaction) => transaction.payee_id), payee.name).toEqual([payee.id]);
+  }
+});

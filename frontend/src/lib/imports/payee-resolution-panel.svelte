@@ -81,6 +81,42 @@
   let archivedChoice = $state<{ key: string; name: string } | null>(null);
   let mutationError = $state<unknown>(undefined);
   let resolvedAny = $state(false);
+  // Once the owner has seen a group, the panel stays to report the outcome,
+  // even when a refresh rather than a choice resolves the last group (a
+  // Create answered 409, or saved under a lost response; PR 112 review).
+  let shownAny = $state(false);
+  $effect(() => {
+    if (shownGroups.length > 0) shownAny = true;
+  });
+
+  // A group can leave while focus is inside it, by the owner's choice or by
+  // a refresh. The group list records which group holds focus as focus moves;
+  // when that group is gone and focus fell to the page, the status line takes
+  // it (PR 112 review). A choice's own focus move, which picks the next group,
+  // has already taken focus by then.
+  let focusedGroupKey: string | null = null;
+  function trackGroupFocus(event: FocusEvent) {
+    focusedGroupKey = (event.target as Element).closest('[data-payee-group]')?.getAttribute('data-payee-group') ?? null;
+  }
+  function trackGroupBlur(event: FocusEvent) {
+    // Removal blurs with no next target; leaving for another control does not.
+    const next = event.relatedTarget as Node | null;
+    if (next && !(event.currentTarget as Element).contains(next)) focusedGroupKey = null;
+  }
+  $effect(() => {
+    // Read the groups before any early return, so the effect always tracks
+    // them; focusedGroupKey is a plain variable and tracks nothing.
+    const keys = shownGroups.map((group) => group.key);
+    const key = focusedGroupKey;
+    if (key === null || keys.includes(key)) return;
+    focusedGroupKey = null;
+    void tick().then(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) {
+        document.getElementById('import-payees-status')?.focus();
+      }
+    });
+  });
   const busy = $derived(creatingKey !== null || linkingKey !== null);
   const locked = $derived(busy || disabled);
 
@@ -223,7 +259,7 @@
   }
 </script>
 
-{#if groups.length > 0 || resolvedAny}
+{#if groups.length > 0 || resolvedAny || shownAny}
   <Panel>
     <h2 class="text-sm font-semibold text-foreground">{m.import_payees_title()}</h2>
     {#if groups.length > 0}
@@ -252,9 +288,9 @@
       </div>
     {/if}
     {#if shownGroups.length > 0}
-      <div class="mt-4 space-y-3">
+      <div class="mt-4 space-y-3" onfocusin={trackGroupFocus} onfocusout={trackGroupBlur}>
         {#each shownGroups as group, index (group.key)}
-          <section class="rounded-(--radius-control) border border-border bg-surface-strong p-4" aria-labelledby={`import-payee-${index}`}>
+          <section data-payee-group={group.key} class="rounded-(--radius-control) border border-border bg-surface-strong p-4" aria-labelledby={`import-payee-${index}`}>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h3 id={`import-payee-${index}`} tabindex="-1" class="font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground">{group.name}</h3>
               <span class="text-xs text-muted">{m.import_payees_row_count({ count: group.rowIDs.length })}</span>
