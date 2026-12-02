@@ -538,10 +538,7 @@ func importRuleTargetState(ctx context.Context, database targetStateQueryer, boo
 				JOIN `+CurrentReferenceVersions(ctx, "account")+` version ON version.account_id = account.id
 				WHERE account.book_id = ?
 				  AND account.id = ?
-				  AND account.system_role IS NULL
-				  AND version.account_class IN ('income', 'expense')
-				  AND version.status = 'active'
-				  AND version.allows_postings = 1
+				  AND `+assignableRuleCategory("account", "version")+`
 			)
 		`, bookID, categoryID.Int64).Scan(&state.CategoryActive)
 		if err != nil {
@@ -703,6 +700,16 @@ func (r *ImportRepository) DeleteImportRule(ctx context.Context, params DeleteIm
 	return nil
 }
 
+// assignableRuleCategory is the one test of whether an account can be an
+// import rule's category, for a fresh assignment and for applying the rule:
+// an active, postable income or expense category.
+func assignableRuleCategory(account, version string) string {
+	return account + `.system_role IS NULL
+		AND ` + version + `.account_class IN ('income', 'expense')
+		AND ` + version + `.status = 'active'
+		AND ` + version + `.allows_postings = 1`
+}
+
 func listImportRules(ctx context.Context, queryer queryer, bookID int64, applicableOnly bool) ([]ImportRuleRecord, error) {
 	// One definition of each target's state serves both the rules list and
 	// the rules an import applies, so a rule the list shows as skipped is
@@ -732,10 +739,7 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 				       CASE
 				         WHEN rule.category_id IS NULL THEN ''
 				         WHEN category_version.status = 'archived' THEN 'archived'
-				         WHEN category_version.status = 'active'
-				              AND category.system_role IS NULL
-				              AND category_version.account_class IN ('income', 'expense')
-				              AND category_version.allows_postings = 1 THEN 'active'
+				         WHEN `+assignableRuleCategory("category", "category_version")+` THEN 'active'
 				         ELSE 'unavailable'
 				       END AS category_state,
 				       CASE
