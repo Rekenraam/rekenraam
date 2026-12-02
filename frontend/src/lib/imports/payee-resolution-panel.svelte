@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQueries, useQueryClient } from '@tanstack/svelte-query';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import Panel from '#lib/components/panel.svelte';
   import type { ImportResolution, ImportStagedRow } from '#lib/api/imports.ts';
@@ -94,12 +94,22 @@
   // choice's late answer once re-enabled the controls and then overwrote the
   // owner's later choice (PR 112 review).
   let latestChoice = 0;
+  // A panel that leaves retires its choices: the screen's resolutions outlive
+  // it, and a reopened batch gets a new panel whose choices must win
+  // (PR 112 review).
+  onDestroy(() => {
+    latestChoice++;
+  });
+
+  function groupIndex(key: string): number {
+    return shownGroups.findIndex((group) => group.key === key);
+  }
 
   // A suggestion or search result may be older than the payee's last change,
   // and commit refuses an archived payee long after the choice. So a chosen
   // payee is read again first, and linked under its current name only while
   // it is active (PR 112 review).
-  async function linkExisting(groupKey: string, rowIDs: number[], payee: { id: number }, index: number) {
+  async function linkExisting(groupKey: string, rowIDs: number[], payee: { id: number }) {
     if (locked) return;
     const choice = ++latestChoice;
     linkingKey = groupKey;
@@ -112,28 +122,33 @@
       if (choice !== latestChoice) return;
       mutationError = error;
       linkingKey = null;
-      await focusSearch(index);
+      await focusGroupControl(groupKey, 'search');
       return;
     }
     if (choice !== latestChoice) return;
     linkingKey = null;
     if (current.status !== 'active') {
       archivedChoice = { key: groupKey, name: current.name };
-      await focusSearch(index);
+      await focusGroupControl(groupKey, 'search');
       void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
       return;
     }
-    resolveWith(rowIDs, current, index);
+    resolveWith(groupKey, rowIDs, current);
   }
 
   // The clicked result or suggestion may be gone or was disabled while the
-  // choice was checked; the group's search is where the owner picks again.
-  async function focusSearch(index: number) {
+  // choice was checked, and groups may have moved meanwhile, so the group is
+  // found by its key; the status line is the fallback if it left
+  // (PR 112 review).
+  async function focusGroupControl(key: string, control: 'search' | 'create') {
     await tick();
-    document.getElementById(`import-payee-search-${index}`)?.focus();
+    const index = groupIndex(key);
+    const target = index >= 0 ? document.getElementById(`import-payee-${control}-${index}`) : null;
+    (target ?? document.getElementById('import-payees-status'))?.focus();
   }
 
-  function resolveWith(rowIDs: number[], payee: { id: number; name: string }, index: number) {
+  function resolveWith(groupKey: string, rowIDs: number[], payee: { id: number; name: string }) {
+    const index = groupIndex(groupKey);
     mutationError = undefined;
     resolvedAny = true;
     onresolve(rowIDs, payee);
@@ -172,23 +187,24 @@
     });
   }
 
-  async function createAndResolve(groupKey: string, name: string, rowIDs: number[], index: number) {
+  async function createAndResolve(groupKey: string, name: string, rowIDs: number[]) {
     if (!csrfToken || locked) return;
-    ++latestChoice;
+    const choice = ++latestChoice;
     creatingKey = groupKey;
     mutationError = undefined;
     let created: PayeeResponse;
     try {
       created = await createPayee({ name }, csrfToken);
     } catch (error) {
+      if (choice !== latestChoice) return;
       mutationError = error;
       creatingKey = null;
-      await tick();
-      document.getElementById(`import-payee-create-${index}`)?.focus();
+      await focusGroupControl(groupKey, 'create');
       return;
     }
+    if (choice !== latestChoice) return;
     creatingKey = null;
-    resolveWith(rowIDs, created, index);
+    resolveWith(groupKey, rowIDs, created);
     // Once the resolved group has left, so its name is not asked again.
     await tick();
     void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
@@ -244,7 +260,7 @@
                       type="button"
                       class="rounded-(--radius-control) border border-border bg-control px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
                       disabled={group.status !== 'ready' || locked}
-                      onclick={() => linkExisting(group.key, group.rowIDs, suggestion, index)}
+                      onclick={() => linkExisting(group.key, group.rowIDs, suggestion)}
                     >
                       {suggestion.name}
                     </button>
@@ -259,7 +275,7 @@
                   id={`import-payee-search-${index}`}
                   label={m.import_payees_existing_label()}
                   disabled={locked}
-                  onselect={(payee) => linkExisting(group.key, group.rowIDs, payee, index)}
+                  onselect={(payee) => linkExisting(group.key, group.rowIDs, payee)}
                 />
               </div>
               {#if group.createName}
@@ -269,7 +285,7 @@
                   type="button"
                   class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={locked || !csrfToken || group.status !== 'ready'}
-                  onclick={() => createAndResolve(group.key, createName, group.rowIDs, index)}
+                  onclick={() => createAndResolve(group.key, createName, group.rowIDs)}
                 >
                   {creatingKey === group.key ? m.import_payees_creating() : m.import_payees_create({ name: createName })}
                 </button>

@@ -298,9 +298,15 @@ state while a later choice was still being read, and the earlier answer then
 overwrote it. A panel that makes a choice asynchronous reports it to the
 screen's commit guard (`onpending`, as the split and short link panels do),
 numbers its choices so only the latest may link or release busy, and awaits
-nothing after releasing it. Named check: *a payee choice being checked holds
-the controls and Commit, and the latest choice commits* in
-`import-payee-lookup.spec.ts`.
+nothing after releasing it. The numbering belongs to one panel instance while
+the screen's resolutions outlive it: a check from before the batch was closed
+and reopened still overwrote the new choice, so a destroyed panel retires its
+choices and the screen remounts the panel per batch. Focus after a choice
+finds its group by key, since groups move while it is checked. Named checks:
+*a payee choice being checked holds the controls and Commit, and the latest
+choice commits*, *a payee check from before the batch was reopened cannot
+overwrite the new choice* and *a failed payee check returns focus to its own
+group after another group is inserted above* in `import-payee-lookup.spec.ts`.
 ## 90. Cached figures rendered after a failed refresh
 
 The Planning and Reports overviews rendered cached data before checking the

@@ -1923,14 +1923,18 @@
     {/if}
 
     {#if previewData.batch.source_kind !== 'crypto_csv'}
-    <PayeeResolutionPanel
-      rows={previewData.rows}
-      resolutions={rowResolutions}
-      {csrfToken}
-      disabled={batchBusy && !payeeChoicePending}
-      onresolve={resolveImportPayee}
-      onpending={(pending) => (payeeChoicePending = pending)}
-    />
+    <!-- A new batch gets a new panel, which retires the old one's pending
+         payee choices (PR 112 review). -->
+    {#key batchId}
+      <PayeeResolutionPanel
+        rows={previewData.rows}
+        resolutions={rowResolutions}
+        {csrfToken}
+        disabled={batchBusy && !payeeChoicePending}
+        onresolve={resolveImportPayee}
+        onpending={(pending) => (payeeChoicePending = pending)}
+      />
+    {/key}
 
     <!-- Global account/currency/category assignment -->
     <Panel>

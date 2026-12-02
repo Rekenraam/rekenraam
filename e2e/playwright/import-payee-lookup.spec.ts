@@ -423,3 +423,102 @@ test('a payee choice being checked holds the controls and Commit, and the latest
   const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${harbor.id}`);
   expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[harbor.id, harbor.name]]);
 });
+
+// PR 112 review, sixth round: a check started before the batch was closed
+// and reopened must not overwrite the choice made in the reopened review.
+test('a payee check from before the batch was reopened cannot overwrite the new choice', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Reopen checking', currencyID);
+  const create = (name: string) => apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name });
+  const harbor = await create('Harbor Shop');
+  const south = await create('South Shop');
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'reopen.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Corner place;-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Reopen mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const group = page.getByRole('region', { name: 'Corner place', exact: true });
+  const search = group.getByLabel('Existing payee');
+  const results = group.getByRole('list', { name: 'Matching payees' });
+
+  let releaseHarbor!: () => void;
+  const harborHeld = new Promise<void>((resolve) => { releaseHarbor = resolve; });
+  await page.route(`**/api/v1/payees/${harbor.id}`, async (route) => { await harborHeld; await route.continue(); }, { times: 1 });
+  await search.fill('harbor shop');
+  await results.getByRole('button', { name: harbor.name, exact: true }).click();
+  await expect(search).toBeDisabled();
+
+  await page.getByRole('navigation', { name: 'Ledger pages' }).getByRole('link', { name: 'Import' }).click();
+  await expect(group).toHaveCount(0);
+  await page.goBack();
+  await expect(search).toBeEnabled();
+  await search.fill('south shop');
+  await results.getByRole('button', { name: south.name, exact: true }).click();
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
+
+  const staleAnswer = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/payees/${harbor.id}`);
+  releaseHarbor();
+  await staleAnswer;
+
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  await page.getByRole('button', { name: 'Commit to ledger' }).click();
+  await expect(page.getByText('1 transactions committed')).toBeVisible();
+  for (const [payee, count] of [[south, 1], [harbor, 0]] as const) {
+    const linked = await apiJSON<{ transactions: unknown[] }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
+    expect(linked.transactions, payee.name).toHaveLength(count);
+  }
+});
+
+// PR 112 review, sixth round: groups can move while a choice is checked, so
+// a failed check returns focus to its own group, found by name.
+test('a failed payee check returns focus to its own group after another group is inserted above', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Focus order checking', currencyID);
+  const zebra = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Zebra Market' });
+
+  // The first lookup drops Alpha shop's answer, so only Zebra Markt shows.
+  await page.route(`**${batchPath}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { results: Array<{ name: string }> };
+    await route.fulfill({ response, json: { results: body.results.filter((result) => result.name !== 'Alpha shop') } });
+  }, { times: 1 });
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'order.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Alpha shop;-1,00\n${todayDMY()};Zebra Markt;-2,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Order mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const zebraGroup = page.getByRole('region', { name: 'Zebra Markt', exact: true });
+  const alphaHeading = page.getByRole('heading', { name: 'Alpha shop', exact: true });
+  await expect(zebraGroup).toBeVisible();
+  await expect(alphaHeading).toHaveCount(0);
+
+  // Zebra Markt's check is held; meanwhile a Retry inserts Alpha shop above
+  // it; then the check fails.
+  let releaseCheck!: () => void;
+  const checkHeld = new Promise<void>((resolve) => { releaseCheck = resolve; });
+  await page.route(`**/api/v1/payees/${zebra.id}`, async (route) => {
+    await checkHeld;
+    await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
+  }, { times: 1 });
+  await zebraGroup.getByRole('button', { name: zebra.name, exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(zebraGroup.getByLabel('Existing payee')).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(alphaHeading).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3 }).first()).toHaveText('Alpha shop');
+  releaseCheck();
+  await expect(page.locator('#import-payee-error')).toBeVisible();
+  await expect(zebraGroup.getByLabel('Existing payee')).toBeFocused();
+});
