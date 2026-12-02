@@ -199,15 +199,16 @@
   }
 
   // The resolved group's controls disappear with it, so focus moves to the
-  // group that took its place, the one before it, the retry for a failed
-  // check, or the panel's status line. The status line stays mounted while
-  // the panel shows, so focus survives a recheck that starts or ends after
-  // the move (PR 112 review).
+  // nearest group still shown: the one now at its position, or the last one
+  // when one change removed several, possibly including those before it. With
+  // no group left, the retry for a failed check, or the panel's status line,
+  // which stays mounted while the panel shows, so focus survives a recheck
+  // that starts or ends after the move (PR 112 review).
   async function focusAfterResolve(index: number) {
     await tick();
+    const nearest = Math.min(Math.max(index, 0), shownGroups.length - 1);
     const target =
-      document.getElementById(`import-payee-${index}`) ??
-      document.getElementById(`import-payee-${index - 1}`) ??
+      (nearest >= 0 ? document.getElementById(`import-payee-${nearest}`) : null) ??
       document.getElementById('import-payees-retry') ??
       document.getElementById('import-payees-status');
     target?.focus();

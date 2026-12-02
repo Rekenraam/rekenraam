@@ -664,3 +664,32 @@ test('a group resolved by a refresh after a failed Create hands focus to the nex
     expect(linked.transactions.map((transaction) => transaction.payee_id), payee.name).toEqual([payee.id]);
   }
 });
+
+// PR 112 review, eleventh round: one refresh can remove the focused group and
+// the one before it; focus goes to the nearest group still shown.
+test('a refresh that removes the focused group and its predecessor focuses the nearest remaining group', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Nearest group checking', currencyID);
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'nearest.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};First waiting place;-1,00\n${todayDMY()};Second taken place;-2,00\n${todayDMY()};Third taken place;-3,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Nearest mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const third = page.getByRole('region', { name: 'Third taken place', exact: true });
+  await expect(third.getByRole('button', { name: 'Create “Third taken place”' })).toBeEnabled();
+
+  // Both later names are created elsewhere; Create on the third gets 409,
+  // and the refresh that follows removes the second and third groups at once.
+  for (const name of ['Second taken place', 'Third taken place']) {
+    await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name });
+  }
+  await third.getByRole('button', { name: 'Create “Third taken place”' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Second taken place', exact: true })).toHaveCount(0);
+  await expect(third).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'First waiting place', exact: true })).toBeFocused();
+});
