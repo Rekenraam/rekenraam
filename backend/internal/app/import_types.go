@@ -213,9 +213,13 @@ type ImportRule struct {
 	ContainsText string
 	CategoryID   *int64
 	PayeeID      *int64
-	TagIDs       []int64
-	CreatedAt    string
-	UpdatedAt    string
+	// PayeeName is the payee's current name, so a rule can show its payee
+	// without the owner's whole payee list
+	// (https://github.com/Rekenraam/rekenraam/issues/64).
+	PayeeName *string
+	TagIDs    []int64
+	CreatedAt string
+	UpdatedAt string
 }
 
 type CreateImportRuleInput struct {

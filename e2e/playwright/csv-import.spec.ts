@@ -27,7 +27,8 @@ test('[acceptance] a bank CSV mapping is reused with payee resolution and previe
   await expect(page.getByRole('heading', { name: 'Resolve payees' })).toBeVisible();
   await expect(page.getByText('Matching rows: 2')).toBeVisible();
   await page.getByRole('button', { name: 'Create “Bakker”' }).click();
-  await expect(page.getByRole('heading', { name: 'Resolve payees' })).toBeHidden();
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Bakker', exact: true })).toHaveCount(0);
   // #330: every per-row picker in the staged preview has its own name.
   await expect(page.getByRole('combobox', { name: 'Category, row 2', exact: true })).toBeVisible();
   await expectNoAccessibilityViolations(page, 'staged CSV preview');
@@ -49,7 +50,8 @@ test('[acceptance] a bank CSV mapping is reused with payee resolution and previe
   await page.getByLabel('Name').fill(ruleName);
   await page.getByLabel('Contains').fill('Bakkr');
   await page.getByLabel('Set category').selectOption({ index: 1 });
-  await page.getByLabel('Set payee').selectOption({ label: 'Bakker' });
+  await page.getByLabel('Set payee').fill('Bakker');
+  await page.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: 'Bakker', exact: true }).click();
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByText('Import rule saved.')).toBeVisible();
 

@@ -486,7 +486,7 @@ func toImportRule(record db.ImportRuleRecord) ImportRule {
 		ID: record.ID, BookID: record.BookID, Name: record.Name, Priority: record.Priority,
 		Enabled: record.Enabled, MatchField: record.MatchField, ContainsText: record.ContainsText,
 		CategoryID: int64Ptr(record.CategoryID), PayeeID: int64Ptr(record.PayeeID), TagIDs: record.TagIDs,
-		CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+		PayeeName: nullStringPointer(record.PayeeName), CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
 	}
 }
 

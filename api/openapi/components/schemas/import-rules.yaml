@@ -28,6 +28,9 @@ ImportRuleResponse:
     payee_id:
       type: integer
       format: int64
+    payee_name:
+      type: string
+      description: Current name of the rule's payee, present whenever payee_id is.
     tag_ids:
       type: array
       items:

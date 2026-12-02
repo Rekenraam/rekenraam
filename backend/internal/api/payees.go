@@ -347,3 +347,44 @@ func suggestPayees(logger *slog.Logger, authService *app.AuthService, payeeServi
 		writeJSON(w, http.StatusOK, payeeSuggestionsResponse{Payees: payees})
 	}
 }
+
+type payeeSuggestionBatchRequest struct {
+	Names []string `json:"names"`
+}
+
+type payeeSuggestionBatchResult struct {
+	Name   string                    `json:"name"`
+	Payees []payeeSuggestionResponse `json:"payees"`
+}
+
+type payeeSuggestionBatchResponse struct {
+	Results []payeeSuggestionBatchResult `json:"results"`
+}
+
+func suggestPayeesBatch(logger *slog.Logger, authService *app.AuthService, payeeService *app.PayeeService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := authenticatedOwner(w, r, logger, authService); !ok {
+			return
+		}
+		var request payeeSuggestionBatchRequest
+		if err := decodeJSONBody(r, &request); err != nil {
+			writeDecodeError(w, err)
+			return
+		}
+
+		batches, err := payeeService.PayeeSuggestionsFor(r.Context(), request.Names)
+		if err != nil {
+			writePayeeServiceError(w, r, logger, "suggest payees", err)
+			return
+		}
+		results := make([]payeeSuggestionBatchResult, 0, len(batches))
+		for index, suggestions := range batches {
+			payees := make([]payeeSuggestionResponse, 0, len(suggestions))
+			for _, suggestion := range suggestions {
+				payees = append(payees, payeeSuggestionResponse(suggestion))
+			}
+			results = append(results, payeeSuggestionBatchResult{Name: request.Names[index], Payees: payees})
+		}
+		writeJSON(w, http.StatusOK, payeeSuggestionBatchResponse{Results: results})
+	}
+}

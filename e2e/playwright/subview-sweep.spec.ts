@@ -869,7 +869,10 @@ test.describe('sub-view sweep (#331)', () => {
       await page.route('**/api/v1/**', async (route) => {
         const request = route.request();
         const url = new URL(request.url()).pathname;
-        if (request.method() === 'GET' || /impact|preview/.test(url) || writes?.test(url)) return route.continue();
+        // Read-only POSTs pass: impact and preview checks, and the import
+        // review's batched payee lookup
+        // (https://github.com/Rekenraam/rekenraam/issues/64).
+        if (request.method() === 'GET' || /impact|preview|\/payees\/suggestions\/batch$/.test(url) || writes?.test(url)) return route.continue();
         await route.abort();
       });
 

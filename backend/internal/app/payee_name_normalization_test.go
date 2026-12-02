@@ -30,3 +30,28 @@ func TestPayeeNameNormalizationVectors(t *testing.T) {
 		assert.Equal(t, vector.Trimmed, strings.TrimSpace(vector.Input), vector.Name)
 	}
 }
+
+// Import review decides from the same vectors whether commit keeps a row's
+// spelling as payee text (cleanOptionalText checks it as written) and whether
+// the payee API would create a payee under it (cleanPayeeName collapses
+// whitespace first). A browser copy that disagrees hides the only way to
+// resolve a row (PR 112 review).
+func TestPayeeTextCheckVectors(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("testdata/payee_text_checks.json")
+	require.NoError(t, err)
+	var vectors []struct {
+		Name        string `json:"name"`
+		Input       string `json:"input"`
+		KeepsAsText bool   `json:"keeps_as_text"`
+		Creatable   bool   `json:"creatable"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &vectors))
+	require.NotEmpty(t, vectors)
+	for _, vector := range vectors {
+		_, textErr := cleanOptionalText(vector.Input, "payee name", payeeNameMaxBytes)
+		assert.Equal(t, vector.KeepsAsText, textErr == nil, vector.Name)
+		_, _, createErr := cleanPayeeName(vector.Input)
+		assert.Equal(t, vector.Creatable, createErr == nil, vector.Name)
+	}
+}

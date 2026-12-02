@@ -9517,6 +9517,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payees/suggestions/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest active payees for several names at once
+         * @description Read-only. Ranks each name against all currently active payees, exactly as GET /api/v1/payees/suggestions does for one name, from a single read of the payee list. Import review uses it to check a statement's payee names in batches. Results follow the order of the request's names. Creates no payee and writes nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayeeSuggestionBatchRequest"];
+                };
+            };
+            responses: {
+                /** @description Up to five ranked matches per name, in request order */
+                200: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PayeeSuggestionBatchResponse"];
+                    };
+                };
+                /** @description Invalid batch or name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                413: components["responses"]["JSONBodyTooLarge"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -30460,13 +30523,26 @@ export interface components {
             effective_from?: string;
             change_reason?: string;
         };
+        PayeeSuggestion: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Whether the full normalized name equals the query. */
+            exact: boolean;
+        };
         PayeeSuggestionsResponse: {
-            payees: {
-                /** Format: int64 */
-                id: number;
+            payees: components["schemas"]["PayeeSuggestion"][];
+        };
+        PayeeSuggestionBatchRequest: {
+            /** @description Names to check, best sent in their own case. Each is nonblank and at most 600 bytes after trimming: three times a payee name's limit, since a name differing only in case can be that much longer (the Kelvin sign is three bytes, "k" one). */
+            names: string[];
+        };
+        PayeeSuggestionBatchResponse: {
+            /** @description One result per requested name, in request order. */
+            results: {
+                /** @description The name exactly as it was requested. */
                 name: string;
-                /** @description Whether the full normalized name equals the query. */
-                exact: boolean;
+                payees: components["schemas"]["PayeeSuggestion"][];
             }[];
         };
         /** @enum {string} */
@@ -33058,6 +33134,8 @@ export interface components {
             category_id?: number;
             /** Format: int64 */
             payee_id?: number;
+            /** @description Current name of the rule's payee, present whenever payee_id is. */
+            payee_name?: string;
             tag_ids: number[];
             /** Format: date-time */
             created_at: string;
