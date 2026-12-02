@@ -457,6 +457,101 @@ func TestImportRules_ArchivedTagSurvivesRuleEdits(t *testing.T) {
 	patch(untagged.ID, `{"tag_ids":[`+strconvFormatInt(active.ID)+`,`+strconvFormatInt(retired.ID)+`]}`, http.StatusBadRequest)
 }
 
+// TestImportRules_ArchivedCategoryAndPayeeSurviveRuleEdits is the category and
+// payee half of the #650 bug class (#72, validate-and-ship item 87): a rule
+// keeps the category and payee it already names after they are archived, so
+// it can be renamed, disabled or repaired, while a fresh assignment of an
+// archived record is still refused and the rule is not applied until the
+// last retired target is gone.
+func TestImportRules_ArchivedCategoryAndPayeeSurviveRuleEdits(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _, _, groceries := bootstrapImportAPITest(t, handler)
+	retiredCategory := createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Retired category","category_type":"expense"}`)
+	retiredPayee := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Retired payee"}`)
+	activePayee := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Active payee"}`)
+	id := strconvFormatInt
+	both := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Both retired","priority":10,"match_field":"payee","contains_text":"shop","category_id":`+id(retiredCategory.ID)+`,"payee_id":`+id(retiredPayee.ID)+`}`)
+	other := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Other","priority":20,"match_field":"payee","contains_text":"cafe","category_id":`+id(groceries.ID)+`}`)
+	mutateCategory(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/categories/"+id(retiredCategory.ID)+"/disable", `{}`, http.StatusOK)
+	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/payees/"+id(retiredPayee.ID)+"/archive", `{}`, http.StatusOK)
+
+	patch := func(ruleID int64, body string, wantStatus int) importRuleResponse {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/import-rules/"+id(ruleID), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(csrfTokenHeader, csrfToken)
+		setSameOrigin(req)
+		req.AddCookie(sessionCookie)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		require.Equal(t, wantStatus, res.Code, res.Body.String())
+		var rule importRuleResponse
+		if wantStatus == http.StatusOK {
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&rule))
+		}
+		return rule
+	}
+	appliedRule := func(payee string) *int64 {
+		t.Helper()
+		started := startQIFImportForSession(t, handler, sessionCookie, csrfToken, "bank.qif", qifRow("08/28/26", "-4.00", payee), http.StatusCreated)
+		require.Len(t, started.Rows, 1)
+		var resolution app.ImportRowResolution
+		require.NoError(t, json.Unmarshal([]byte(started.Rows[0].ResolutionJSON), &resolution))
+		return resolution.AppliedRuleID
+	}
+
+	// Renaming, disabling and reprioritising keep both retired targets.
+	edited := patch(both.ID, `{"name":"Both retired, renamed","enabled":false,"priority":5}`, http.StatusOK)
+	require.NotNil(t, edited.CategoryID)
+	require.NotNil(t, edited.PayeeID)
+	assert.Equal(t, retiredCategory.ID, *edited.CategoryID)
+	assert.Equal(t, retiredPayee.ID, *edited.PayeeID)
+	assert.False(t, edited.Enabled)
+	edited = patch(both.ID, `{"enabled":true}`, http.StatusOK)
+	assert.True(t, edited.Enabled)
+	assert.Nil(t, appliedRule("Shop one"), "an enabled rule with retired targets is skipped")
+
+	// Restating the kept targets is a keep, not a fresh assignment.
+	patch(both.ID, `{"category_id":`+id(retiredCategory.ID)+`,"payee_id":`+id(retiredPayee.ID)+`}`, http.StatusOK)
+
+	// A fresh assignment of either archived record is refused with the existing errors.
+	assert.Contains(t, string(patchBody(t, handler, sessionCookie, csrfToken, other.ID, `{"category_id":`+id(retiredCategory.ID)+`}`)), "import rule category is invalid")
+	assert.Contains(t, string(patchBody(t, handler, sessionCookie, csrfToken, other.ID, `{"payee_id":`+id(retiredPayee.ID)+`}`)), "import rule payee is invalid")
+
+	// Clearing the category keeps the retired payee, and the rule stays skipped.
+	cleared := patch(both.ID, `{"clear_category":true}`, http.StatusOK)
+	assert.Nil(t, cleared.CategoryID)
+	require.NotNil(t, cleared.PayeeID)
+	assert.Equal(t, retiredPayee.ID, *cleared.PayeeID)
+	assert.Nil(t, appliedRule("Shop two"))
+
+	// Once cleared, the archived category is fresh again and refused.
+	patch(both.ID, `{"category_id":`+id(retiredCategory.ID)+`}`, http.StatusBadRequest)
+
+	// Replacing the last retired target makes the rule apply again.
+	replaced := patch(both.ID, `{"payee_id":`+id(activePayee.ID)+`}`, http.StatusOK)
+	require.NotNil(t, replaced.PayeeID)
+	assert.Equal(t, activePayee.ID, *replaced.PayeeID)
+	applied := appliedRule("Shop three")
+	require.NotNil(t, applied)
+	assert.Equal(t, both.ID, *applied)
+}
+
+func patchBody(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, ruleID int64, body string) []byte {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/import-rules/"+strconvFormatInt(ruleID), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfTokenHeader, csrfToken)
+	setSameOrigin(req)
+	req.AddCookie(sessionCookie)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	return res.Body.Bytes()
+}
+
 // --- Malformed / missing input ---
 
 func TestStartImport_UnrecognizedFormatRejectedNoBatchPersisted(t *testing.T) {

@@ -328,7 +328,7 @@ func (s *ImportService) CreateImportRule(ctx context.Context, input CreateImport
 		Name: input.Name, Priority: input.Priority, Enabled: input.Enabled,
 		MatchField: input.MatchField, ContainsText: input.ContainsText,
 		CategoryID: nullableInt64(input.CategoryID), PayeeID: nullableInt64(input.PayeeID), TagIDs: input.TagIDs,
-	}, nil)
+	}, importRuleAssignments{})
 	if err != nil {
 		return ImportRule{}, err
 	}
@@ -392,7 +392,9 @@ func (s *ImportService) UpdateImportRule(ctx context.Context, input UpdateImport
 	if input.TagIDs != nil {
 		spec.TagIDs = *input.TagIDs
 	}
-	spec, err = s.cleanImportRuleSpec(ctx, spec, tagIDSet(existing.TagIDs))
+	spec, err = s.cleanImportRuleSpec(ctx, spec, importRuleAssignments{
+		CategoryID: existing.CategoryID, PayeeID: existing.PayeeID, TagIDs: tagIDSet(existing.TagIDs),
+	})
 	if err != nil {
 		return ImportRule{}, err
 	}
@@ -428,11 +430,25 @@ func (s *ImportService) DeleteImportRule(ctx context.Context, input DeleteImport
 	return nil
 }
 
-// cleanImportRuleSpec validates a rule's targets. A tag in assignedTagIDs is
-// one the stored rule already names: it stays valid after the tag is archived,
-// so the rule can still be renamed, disabled or have that tag removed (#650).
-// Applying the rule skips it while any of its targets is archived.
-func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assignedTagIDs map[int64]bool) (db.ImportRuleSpec, error) {
+// importRuleAssignments are the targets a stored rule already names. A new
+// rule has none.
+type importRuleAssignments struct {
+	CategoryID sql.NullInt64
+	PayeeID    sql.NullInt64
+	TagIDs     map[int64]bool
+}
+
+// keepsAssignment reports whether target is the assignment the rule already has.
+func keepsAssignment(target, assigned sql.NullInt64) bool {
+	return target.Valid && assigned.Valid && target.Int64 == assigned.Int64
+}
+
+// cleanImportRuleSpec validates a rule's targets. A category, payee or tag in
+// assigned is one the stored rule already names: it stays valid after it is
+// archived, so the rule can still be renamed, disabled or have that target
+// removed or replaced (#650, #72). Only a fresh assignment must name an active
+// record. Applying the rule skips it while any of its targets is archived.
+func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assigned importRuleAssignments) (db.ImportRuleSpec, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
 		return db.ImportRuleSpec{}, referenceErr
@@ -467,14 +483,14 @@ func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportR
 	if err != nil {
 		return db.ImportRuleSpec{}, fmt.Errorf("validate import rule targets: %w", err)
 	}
-	if !state.CategoryActive {
+	if !state.CategoryActive && !keepsAssignment(spec.CategoryID, assigned.CategoryID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule category is invalid"}
 	}
-	if !state.PayeeActive {
+	if !state.PayeeActive && !keepsAssignment(spec.PayeeID, assigned.PayeeID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule payee is invalid"}
 	}
 	for _, tagID := range spec.TagIDs {
-		if !state.ActiveTagIDs[tagID] && !assignedTagIDs[tagID] {
+		if !state.ActiveTagIDs[tagID] && !assigned.TagIDs[tagID] {
 			return db.ImportRuleSpec{}, ValidationError{Message: "import rule tag is invalid"}
 		}
 	}
