@@ -122,14 +122,14 @@
       if (choice !== latestChoice) return;
       mutationError = error;
       linkingKey = null;
-      await focusGroupControl(groupKey, 'search');
+      await focusGroupSearch(groupKey);
       return;
     }
     if (choice !== latestChoice) return;
     linkingKey = null;
     if (current.status !== 'active') {
       archivedChoice = { key: groupKey, name: current.name };
-      await focusGroupControl(groupKey, 'search');
+      await focusGroupSearch(groupKey);
       void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
       return;
     }
@@ -139,11 +139,13 @@
   // The clicked result or suggestion may be gone or was disabled while the
   // choice was checked, and groups may have moved meanwhile, so the group is
   // found by its key; the status line is the fallback if it left
-  // (PR 112 review).
-  async function focusGroupControl(key: string, control: 'search' | 'create') {
+  // (PR 112 review). The search field, unlike Create or a suggestion, stays
+  // enabled while the lookups refresh, so it is the one target that can take
+  // focus at once.
+  async function focusGroupSearch(key: string) {
     await tick();
     const index = groupIndex(key);
-    const target = index >= 0 ? document.getElementById(`import-payee-${control}-${index}`) : null;
+    const target = index >= 0 ? document.getElementById(`import-payee-search-${index}`) : null;
     (target ?? document.getElementById('import-payees-status'))?.focus();
   }
 
@@ -205,7 +207,8 @@
       if (choice !== latestChoice) return;
       mutationError = error;
       creatingKey = null;
-      await focusGroupControl(groupKey, 'create');
+      // The refresh above disables Create until it lands (PR 112 review).
+      await focusGroupSearch(groupKey);
       return;
     }
     if (choice !== latestChoice) {
@@ -290,7 +293,6 @@
               {#if group.createName}
                 {@const createName = group.createName}
                 <button
-                  id={`import-payee-create-${index}`}
                   type="button"
                   class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={locked || !csrfToken || group.status !== 'ready'}

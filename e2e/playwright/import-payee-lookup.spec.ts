@@ -573,3 +573,39 @@ test('a payee created before the batch was reopened is offered, not created agai
   await group.getByRole('button', { name: created.name, exact: true }).click();
   await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
 });
+
+// PR 112 review, eighth round: a failed Create refreshes the lookups, which
+// disables Create until they land, so focus goes to the group's search field.
+test('a failed Create returns focus to the group search while the lookups refresh', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Failed create checking', currencyID);
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'failed-create.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Brand new place;-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Failed create mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const group = page.getByRole('region', { name: 'Brand new place', exact: true });
+  const createButton = group.getByRole('button', { name: 'Create “Brand new place”', exact: true });
+  await expect(createButton).toBeEnabled();
+
+  await page.route('**/api/v1/payees', (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } })
+    : route.fallback(), { times: 1 });
+  let releaseRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route(`**${batchPath}`, async (route) => { await refreshHeld; await route.continue(); }, { times: 1 });
+
+  await createButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#import-payee-error')).toBeVisible();
+  const search = group.getByLabel('Existing payee');
+  await expect(createButton).toBeDisabled();
+  await expect(search).toBeFocused();
+  releaseRefresh();
+  await expect(createButton).toBeEnabled();
+  await expect(search).toBeFocused();
+});
