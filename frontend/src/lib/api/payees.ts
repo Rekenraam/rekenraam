@@ -191,8 +191,7 @@ async function payeeLifecycleMutation(
   }
 }
 
-type PayeeSuggestionsResponse = components['schemas']['PayeeSuggestionsResponse'];
-export type PayeeSuggestion = PayeeSuggestionsResponse['payees'][number];
+export type PayeeSuggestion = components['schemas']['PayeeSuggestion'];
 
 export function payeeSuggestionsQueryOptions(q: string) {
   return {
@@ -215,4 +214,26 @@ export function payeeSuggestionsQueryOptions(q: string) {
       }
     }
   };
+}
+
+/** The most names one batch lookup accepts (the server's PayeeSuggestionBatchLimit). */
+export const PAYEE_SUGGESTION_BATCH_LIMIT = 100;
+
+/**
+ * Ranked active-payee matches for each name, from one request
+ * (https://github.com/Rekenraam/rekenraam/issues/64). Read-only. The result
+ * maps each requested name to its matches.
+ */
+export async function suggestPayeesBatch(names: string[], signal?: AbortSignal): Promise<Map<string, PayeeSuggestion[]>> {
+  try {
+    const { data, error, response } = await apiClient.POST('/api/v1/payees/suggestions/batch', {
+      body: { names },
+      signal
+    });
+    if (data !== undefined) return new Map(data.results.map((result) => [result.name, result.payees]));
+    throw toAPIClientError(response, error);
+  } catch (error) {
+    if (error instanceof APIClientError) throw error;
+    throw toNetworkError(error);
+  }
 }

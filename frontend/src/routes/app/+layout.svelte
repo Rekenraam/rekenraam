@@ -14,6 +14,8 @@
   import HomeCustomizeDialog from '#lib/home/home-customize-dialog.svelte';
   import { tagDirectoryQueryKey, tagsQueryKey } from '#lib/api/tags.ts';
   import { payeeDirectoryQueryKey, payeesQueryKey } from '#lib/api/payees.ts';
+  import { importRulesQueryKey } from '#lib/api/import-rules.ts';
+  import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
   import { provideAttention } from '#lib/attention/context.ts';
@@ -106,7 +108,7 @@
     const middleware: Middleware = {
       async onResponse({ request, response }) {
         const path = new URL(request.url).pathname;
-        if (path !== '/api/v1/home/layout' && response.ok && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        if (path !== '/api/v1/home/layout' && response.ok && isAPIWrite(request.method, path)) {
           void queryClient.invalidateQueries({ queryKey: attentionQueryKey });
           void queryClient.invalidateQueries({ queryKey: homeQueryKey });
           void queryClient.invalidateQueries({ queryKey: ledgerQueryKey });
@@ -118,6 +120,9 @@
           if (path.startsWith('/api/v1/payees/')) {
             void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
             void queryClient.invalidateQueries({ queryKey: searchCatalogQueryKey });
+            // A rule shows its payee's current name
+            // (https://github.com/Rekenraam/rekenraam/issues/64).
+            void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
           }
           // Awaited, so the caller sees the response only after a disabled
           // category has left every cached picker (#664 review).

@@ -289,6 +289,24 @@ instances were #660 (creates that duplicate on retry, fixed), #661 (fixed) and
 [#77](https://github.com/Rekenraam/rekenraam/issues/77) (rows left on screen after a guarded delete or correction). Not
 mechanically detectable: whether a repeat is harmless depends on the endpoint.
 
+
+Import review reads a chosen payee again before linking it, and the import
+commit did not wait for that read: it saved the rows without the choice
+(PR 112 review, [#64](https://github.com/Rekenraam/rekenraam/issues/64)).
+In the same review, an earlier choice's refresh released the shared busy
+state while a later choice was still being read, and the earlier answer then
+overwrote it. A panel that makes a choice asynchronous reports it to the
+screen's commit guard (`onpending`, as the split and short link panels do),
+numbers its choices so only the latest may link or release busy, and awaits
+nothing after releasing it. The numbering belongs to one panel instance while
+the screen's resolutions outlive it: a check from before the batch was closed
+and reopened still overwrote the new choice, so a destroyed panel retires its
+choices and the screen remounts the panel per batch. Focus after a choice
+finds its group by key, since groups move while it is checked. Named checks:
+*a payee choice being checked holds the controls and Commit, and the latest
+choice commits*, *a payee check from before the batch was reopened cannot
+overwrite the new choice* and *a failed payee check returns focus to its own
+group after another group is inserted above* in `import-payee-lookup.spec.ts`.
 ## 90. Cached figures rendered after a failed refresh
 
 The Planning and Reports overviews rendered cached data before checking the
@@ -299,6 +317,14 @@ present. Hide the figures or identify them as stale and give the user a retry
 for the read. The Planning and Reports refresh cases in
 `section-overviews.spec.ts` load data, fail both attempts on return, and
 verify recovery after Retry.
+
+The same cache misleads during a refetch: TanStack Query reports `isSuccess`
+with the last answer while it fetches again. Import review offered Create for
+a name being rechecked (PR 112 review,
+[#64](https://github.com/Rekenraam/rekenraam/issues/64)). An answer a decision
+depends on is current only when the query is successful and its `fetchStatus`
+is idle. Named check: *a 101-name statement is checked in two requests, and
+Create waits for a recheck* in `import-payee-lookup.spec.ts`.
 
 ## 93. A browser copy of a server comparison under different Unicode rules
 
@@ -325,3 +351,18 @@ stalled a frame by about two seconds (*payee name trimming cost*). Named checks:
 the server*), both on `backend/internal/app/testdata/payee_name_normalization.json`,
 `payee-resolution.test.ts` (trailing byte-order mark), and the Unicode case and
 trailing byte-order mark retypes in `transaction-archived-payee.spec.ts`.
+
+## 94. A read-only POST treated as a write by the shell's cache refresh
+
+The app shell refreshes shared caches after every successful non-GET response.
+Import review's batched payee lookup is a POST that only reads, and its own
+queries sat under the payee key the shell invalidates. Each answer re-asked
+every name, so a 101-name statement sent five requests instead of two, and a
+check never settled while answers kept arriving (PR 112 review,
+[#64](https://github.com/Rekenraam/rekenraam/issues/64)). A POST that only
+reads is listed in `isAPIWrite` (`frontend/src/lib/api/write-requests.ts`) in
+the change that adds it. Before keying a query, check whether the shell
+middleware invalidates that key after the query's own request. Named checks:
+`write-requests.test.ts` and *a 101-name statement is checked in two
+requests* in `import-payee-lookup.spec.ts`. The other read-only POSTs still
+trigger a refresh ([#113](https://github.com/Rekenraam/rekenraam/issues/113)).
