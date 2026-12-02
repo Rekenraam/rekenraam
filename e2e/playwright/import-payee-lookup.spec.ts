@@ -522,3 +522,54 @@ test('a failed payee check returns focus to its own group after another group is
   await expect(page.locator('#import-payee-error')).toBeVisible();
   await expect(zebraGroup.getByLabel('Existing payee')).toBeFocused();
 });
+
+// PR 112 review, seventh round: a create whose answer arrives after its batch
+// was closed and reopened has still written the payee, so the reopened review
+// must stop offering Create (which would get 409) and offer the payee instead.
+test('a payee created before the batch was reopened is offered, not created again', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Late create checking', currencyID);
+  const padded = `New padded${' '.repeat(205)}shop`;
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'late-create.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};${padded};-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Late create mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const group = page.getByRole('region', { name: /^New padded/ });
+  const createButton = group.getByRole('button', { name: 'Create “New padded shop”', exact: true });
+  await expect(createButton).toBeEnabled();
+
+  // The server saves the payee; its 201 reaches the page only after the
+  // batch was left and reopened.
+  let releaseCreated!: () => void;
+  const createdHeld = new Promise<void>((resolve) => { releaseCreated = resolve; });
+  let saved!: () => void;
+  const serverSaved = new Promise<void>((resolve) => { saved = resolve; });
+  await page.route('**/api/v1/payees', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch();
+    saved();
+    await createdHeld;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await createButton.click();
+  await serverSaved;
+
+  await page.getByRole('navigation', { name: 'Ledger pages' }).getByRole('link', { name: 'Import' }).click();
+  await expect(group).toHaveCount(0);
+  await page.goBack();
+  await expect(group).toBeVisible();
+
+  const answered = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/payees' && response.request().method() === 'POST'
+  );
+  releaseCreated();
+  const created = await (await answered).json() as { id: number; name: string };
+  await expect(createButton).toHaveCount(0);
+  await group.getByRole('button', { name: created.name, exact: true }).click();
+  await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
+});

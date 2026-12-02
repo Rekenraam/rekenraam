@@ -192,22 +192,31 @@
     const choice = ++latestChoice;
     creatingKey = groupKey;
     mutationError = undefined;
+    // The payee lookups are shared beyond this panel, so they refresh after
+    // every create that may have written, even one this panel no longer owns
+    // (a reopened batch offered Create again and got 409; PR 112 review). A
+    // failed create refreshes too: a lost response may still have saved it.
+    const refreshLookups = () => void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
     let created: PayeeResponse;
     try {
       created = await createPayee({ name }, csrfToken);
     } catch (error) {
+      refreshLookups();
       if (choice !== latestChoice) return;
       mutationError = error;
       creatingKey = null;
       await focusGroupControl(groupKey, 'create');
       return;
     }
-    if (choice !== latestChoice) return;
+    if (choice !== latestChoice) {
+      refreshLookups();
+      return;
+    }
     creatingKey = null;
     resolveWith(groupKey, rowIDs, created);
     // Once the resolved group has left, so its name is not asked again.
     await tick();
-    void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+    refreshLookups();
   }
 </script>
 
