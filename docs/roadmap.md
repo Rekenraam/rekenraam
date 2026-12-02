@@ -91,19 +91,16 @@ below continue alongside it and do not block it.
    package at 192.4 / 212.8 s, so the act threshold no longer fires. On
    2026-11-12 [ADR 0016](adrs/0016-native-backend-test-resources.md) recorded
    three of the six successful `main` CI runs its investigate median needs
-   (median 220.8 s). The latest six successful archive `main` runs before the
-   cutover (2026-11-24 to 2026-11-26) have an `internal/app` median of
-   182.6 s, below the 210 s investigate line; ADR 0016 does not record them
-   yet. Since 2026-11-29, Backend Tests on `main` has timed out in
-   `internal/app` on every completed run: the archive's last run and both
-   attempts that ran of the canonical repository's first run (its first
-   attempt was cancelled at start). That breach is tracked
-   separately in [#94](https://github.com/Rekenraam/rekenraam/issues/94).
-   Its matched pair (ADR 0016 result note, 2026-11-29) shows no work
-   regression and no act-threshold breach on the six-CPU shape; the hosted
-   runs, on two-vCPU private-repository runners, got about half the parallel
-   CPU. The owner's decision is to publish the repository, which restores the
-   four-vCPU standard runner; three green `main` runs confirm it.
+   (median 220.8 s). On 2026-11-29 Backend Tests on `main` timed out in
+   `internal/app` on two-vCPU private-repository runners
+   ([#94](https://github.com/Rekenraam/rekenraam/issues/94)). Its matched pair
+   (ADR 0016 result note, 2026-11-29) showed no work regression and no
+   act-threshold breach on the six-CPU shape. The owner published the
+   repository, which restored the four-vCPU standard runner. The rollout
+   result (ADR 0016, 2026-12-02) records six consecutive green four-vCPU
+   `main` runs with an `internal/app` median of 190.1 s, below the 210 s
+   investigate line, so investigate method (b) does not fire; method (a) still
+   needs the ten-CPU reference host.
    Release remains on hold; these gates do not block accepted
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.

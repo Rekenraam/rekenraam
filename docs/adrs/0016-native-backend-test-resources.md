@@ -281,6 +281,36 @@ Backend Coverage capacity lines on `main` report `cpus=4`, and three
 consecutive push-to-`main` Backend Tests runs pass. If either fails, the
 larger-runner or deadline choice returns to the owner with those logs.
 
+**#94 rollout result (2026-12-02).** The repository is public. All seven
+push-to-`main` CI runs from 2026-11-30 to 2026-12-01 passed Backend Tests.
+The first still reported two vCPUs; the six after it report `cpus=4
+gomaxprocs=4 model="AMD EPYC 9V74 80-Core Processor"` in both Backend Tests
+and Backend Coverage. `internal/app` and `internal/api` ran uncached in every
+run; three runs served only small leaf packages from Go's test cache.
+
+| Run | Tree | Capacity | `internal/app` | `internal/api` | race-tests wall / user / sys | CPU-s per wall-s |
+|---|---|---|---:|---:|---|---:|
+| 46372313633 | `15804380` | `cpus=2` | 251.211 s | 180.414 s | 296.09 / 372.72 / 118.42 s | 1.66 |
+| 46442289320 | `d29c4121` | `cpus=4` | 219.889 s | 155.817 s | 264.32 / 612.27 / 276.24 s | 3.36 |
+| 46446900260 | `5ec9bbf4` | `cpus=4` | 161.229 s | 123.019 s | 202.57 / 444.80 / 229.54 s | 3.33 |
+| 46587454225 | `e7b3d249` | `cpus=4` | 132.767 s | 90.371 s | 171.23 / 413.74 / 166.76 s | 3.39 |
+| 46616378749 | `fc4b3470` | `cpus=4` | 213.235 s | 147.209 s | 258.13 / 601.95 / 272.45 s | 3.39 |
+| 46663010379 | `adb03aca` | `cpus=4` | 218.734 s | 148.932 s | 264.56 / 610.15 / 254.85 s | 3.27 |
+| 46704671935 | `9b038ee4` | `cpus=4` | 166.915 s | 119.390 s | 209.70 / 450.05 / 230.72 s | 3.25 |
+
+Both rollout checks pass: the capacity lines report `cpus=4`, and six
+consecutive four-vCPU runs passed, back at the 3.2–3.4 CPU-seconds per
+wall-second of the green archive runs. The last two-vCPU run passed at 251 s,
+which confirms the 2026-11-29 reading that two vCPUs make the bound marginal
+rather than certain to fail. No larger runner or deadline amendment is needed.
+
+These six four-vCPU runs are also the latest six successful `main` runs for
+investigate method (b): `internal/app` median **190.075 s**, below 210 s, so
+method (b) does not fire. Method (a) still needs the ten-CPU reference host.
+The same-shape spread is wide (132.8–219.9 s), so a single CI run remains an
+observation. No deadline, scheduling, cache, durability, coverage or schema
+policy changes.
+
 ## References
 
 - [ADR 0014](0014-native-sqlite-driver.md), native driver admission.
