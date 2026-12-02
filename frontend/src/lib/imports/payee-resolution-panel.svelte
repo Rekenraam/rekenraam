@@ -214,12 +214,20 @@
     target?.focus();
   }
 
-  // A recheck that fails while focus rests on the status line hands focus to
-  // the Retry it brings, the one thing left to act on.
+  // The status line holds focus only while it says something. A recheck that
+  // fails hands focus to the Retry it brings; one that succeeds with names
+  // still to review blanks the line, so focus moves to the first of them
+  // (PR 112 review).
+  const statusBlank = $derived(!checking && groups.length > 0);
   $effect(() => {
-    if (!failed) return;
+    const hasFailed = failed;
+    const blank = statusBlank;
+    const waiting = shownGroups.length > 0;
+    if (!hasFailed && !(blank && waiting)) return;
     void tick().then(() => {
-      if (document.activeElement?.id === 'import-payees-status') document.getElementById('import-payees-retry')?.focus();
+      if (document.activeElement?.id !== 'import-payees-status') return;
+      if (hasFailed) document.getElementById('import-payees-retry')?.focus();
+      else void focusAfterResolve(0);
     });
   });
 

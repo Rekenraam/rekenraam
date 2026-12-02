@@ -693,3 +693,26 @@ test('a refresh that removes the focused group and its predecessor focuses the n
   await expect(third).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'First waiting place', exact: true })).toBeFocused();
 });
+
+// PR 112 review, twelfth round: a Retry that succeeds with a name still to
+// review blanks the status line that held focus; focus moves to that group.
+test('a successful Retry moves focus from the status line to the group it brings', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Retry focus checking', currencyID);
+
+  await page.route(`**${batchPath}`, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } }), { times: 1 });
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'retry-focus.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Retry review place;-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Retry focus mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Retry review place', exact: true })).toBeFocused();
+  await expect(page.locator('#import-payees-status')).toHaveText('');
+});
