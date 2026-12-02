@@ -33137,10 +33137,34 @@ export interface components {
             /** @description Current name of the rule's payee, present whenever payee_id is. */
             payee_name?: string;
             tag_ids: number[];
+            /** @description The category's own name. A built-in or starter category omits it until renamed; label it from category_builtin_key, then category_code. */
+            category_name?: string;
+            category_code?: string;
+            /** @description Stable translation key suffix of an app-defined category. */
+            category_builtin_key?: string;
+            /** @description Present whenever category_id is. */
+            category_state?: components["schemas"]["ImportRuleTargetState"];
+            /** @description Present whenever payee_id is. */
+            payee_state?: components["schemas"]["ImportRuleTargetState"];
+            /** @description The tags in tag_ids, in the same order, named and with their state, read by ID rather than from the active tag list. */
+            tags: components["schemas"]["ImportRuleTag"][];
+            /** @description Whether imports apply the rule. False when the rule is disabled or any target is not active; an enabled rule with a retired target is skipped until that target is removed, replaced or restored. */
+            applicable: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /**
+         * @description Whether a rule's target can still be applied. archived is a retired record the rule still names; the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh. unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
+         * @enum {string}
+         */
+        ImportRuleTargetState: "active" | "archived" | "unavailable";
+        ImportRuleTag: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            state: components["schemas"]["ImportRuleTargetState"];
         };
         ListImportRulesResponse: {
             rules: components["schemas"]["ImportRuleResponse"][];

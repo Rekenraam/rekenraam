@@ -520,7 +520,18 @@ func toImportRule(record db.ImportRuleRecord) ImportRule {
 		Enabled: record.Enabled, MatchField: record.MatchField, ContainsText: record.ContainsText,
 		CategoryID: int64Ptr(record.CategoryID), PayeeID: int64Ptr(record.PayeeID), TagIDs: record.TagIDs,
 		PayeeName: nullStringPointer(record.PayeeName), CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+		CategoryName: nullStringPointer(record.CategoryName), CategoryCode: nullStringPointer(record.CategoryCode),
+		CategoryBuiltinKey: nullStringPointer(record.CategoryBuiltinKey), CategoryState: record.CategoryState,
+		PayeeState: record.PayeeState, Tags: toImportRuleTags(record.Tags), Applicable: record.Applicable,
 	}
+}
+
+func toImportRuleTags(records []db.ImportRuleTagRecord) []ImportRuleTag {
+	tags := make([]ImportRuleTag, 0, len(records))
+	for _, record := range records {
+		tags = append(tags, ImportRuleTag{ID: record.ID, Name: record.Name, State: record.State})
+	}
+	return tags
 }
 
 func toImportRules(records []db.ImportRuleRecord) []ImportRule {

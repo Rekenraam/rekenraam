@@ -3,7 +3,7 @@ ImportRuleMatchField:
   enum: [payee, description]
 ImportRuleResponse:
   type: object
-  required: [id, name, priority, enabled, match_field, contains_text, tag_ids, created_at, updated_at]
+  required: [id, name, priority, enabled, match_field, contains_text, tag_ids, tags, applicable, created_at, updated_at]
   properties:
     id:
       type: integer
@@ -36,12 +36,52 @@ ImportRuleResponse:
       items:
         type: integer
         format: int64
+    category_name:
+      type: string
+      description: The category's own name. A built-in or starter category omits it until renamed; label it from category_builtin_key, then category_code.
+    category_code:
+      type: string
+    category_builtin_key:
+      type: string
+      description: Stable translation key suffix of an app-defined category.
+    category_state:
+      $ref: "../../openapi.yaml#/components/schemas/ImportRuleTargetState"
+      description: Present whenever category_id is.
+    payee_state:
+      $ref: "../../openapi.yaml#/components/schemas/ImportRuleTargetState"
+      description: Present whenever payee_id is.
+    tags:
+      type: array
+      description: The tags in tag_ids, in the same order, named and with their state, read by ID rather than from the active tag list.
+      items:
+        $ref: "../../openapi.yaml#/components/schemas/ImportRuleTag"
+    applicable:
+      type: boolean
+      description: Whether imports apply the rule. False when the rule is disabled or any target is not active; an enabled rule with a retired target is skipped until that target is removed, replaced or restored.
     created_at:
       type: string
       format: date-time
     updated_at:
       type: string
       format: date-time
+ImportRuleTargetState:
+  type: string
+  enum: [active, archived, unavailable]
+  description: >-
+    Whether a rule's target can still be applied. archived is a retired record the rule still names;
+    the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh.
+    unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
+ImportRuleTag:
+  type: object
+  required: [id, name, state]
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    state:
+      $ref: "../../openapi.yaml#/components/schemas/ImportRuleTargetState"
 ListImportRulesResponse:
   type: object
   required: [rules]

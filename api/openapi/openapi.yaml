@@ -1484,6 +1484,10 @@ components:
       $ref: "./components/schemas/import-rules.yaml#/ImportRuleMatchField"
     ImportRuleResponse:
       $ref: "./components/schemas/import-rules.yaml#/ImportRuleResponse"
+    ImportRuleTargetState:
+      $ref: "./components/schemas/import-rules.yaml#/ImportRuleTargetState"
+    ImportRuleTag:
+      $ref: "./components/schemas/import-rules.yaml#/ImportRuleTag"
     ListImportRulesResponse:
       $ref: "./components/schemas/import-rules.yaml#/ListImportRulesResponse"
     CreateImportRuleRequest:

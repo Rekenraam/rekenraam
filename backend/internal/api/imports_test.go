@@ -1395,3 +1395,145 @@ func TestStatementLinkEndpoints_UnknownRowReturnsNotFound(t *testing.T) {
 	missingReason := request(http.MethodPost, "/api/v1/import-identities/999999/reassign", `{"expected_link_id":1,"reason":""}`)
 	assert.Equal(t, http.StatusBadRequest, missingReason.Code, missingReason.Body.String())
 }
+
+// --- Import rule repair (https://github.com/Rekenraam/rekenraam/issues/74) ---
+
+func patchImportRuleForSession(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, ruleID int64, body string) importRuleResponse {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/import-rules/"+strconvFormatInt(ruleID), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfTokenHeader, csrfToken)
+	setSameOrigin(req)
+	req.AddCookie(sessionCookie)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var rule importRuleResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&rule))
+	return rule
+}
+
+func listImportRulesByID(t *testing.T, handler http.Handler, sessionCookie *http.Cookie) map[int64]importRuleResponse {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/import-rules", nil)
+	req.AddCookie(sessionCookie)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var list listImportRulesResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&list))
+	rules := make(map[int64]importRuleResponse, len(list.Rules))
+	for _, rule := range list.Rules {
+		rules[rule.ID] = rule
+	}
+	return rules
+}
+
+// stagedRuleID stages one QIF row with the given payee and returns the rule
+// the import applied to it, or nil.
+func stagedRuleID(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken, payee string) *int64 {
+	t.Helper()
+	started := startQIFImportForSession(t, handler, sessionCookie, csrfToken, "bank.qif", qifRow("08/28/26", "-4.00", payee), http.StatusCreated)
+	require.Len(t, started.Rows, 1)
+	var resolution app.ImportRowResolution
+	require.NoError(t, json.Unmarshal([]byte(started.Rows[0].ResolutionJSON), &resolution))
+	return resolution.AppliedRuleID
+}
+
+// TestImportRules_ListNamesRetiredTargetsAndRepairMakesTheRuleApply covers
+// the rules list for a rule with an archived category, payee and tag: each
+// target is named and stated by ID, the rule reports that imports skip it,
+// and a staged row matches only once the last retired target is removed,
+// replaced or restored.
+func TestImportRules_ListNamesRetiredTargetsAndRepairMakesTheRuleApply(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _, _, groceries := bootstrapImportAPITest(t, handler)
+	id := strconvFormatInt
+	category := createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Old hobby","category_type":"expense"}`)
+	payee := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Closed shop"}`)
+	tag := createTagForSession(t, handler, sessionCookie, csrfToken, `{"name":"Old project","kind":"project"}`)
+	keptTag := createTagForSession(t, handler, sessionCookie, csrfToken, `{"name":"Kept","kind":"flag"}`)
+	everything := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Everything","priority":10,"match_field":"payee","contains_text":"shop",
+		"category_id":`+id(category.ID)+`,"payee_id":`+id(payee.ID)+`,"tag_ids":[`+id(tag.ID)+`,`+id(keptTag.ID)+`]}`)
+	tagOnly := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Tag only","priority":20,"match_field":"payee","contains_text":"cafe","tag_ids":[`+id(tag.ID)+`]}`)
+	disabled := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Disabled","priority":30,"enabled":false,"match_field":"payee","contains_text":"bar","category_id":`+id(groceries.ID)+`}`)
+
+	listed := listImportRulesByID(t, handler, sessionCookie)
+	assert.True(t, listed[everything.ID].Applicable)
+	assert.Equal(t, "active", listed[everything.ID].CategoryState)
+	assert.False(t, listed[disabled.ID].Applicable, "a disabled rule is never applied")
+	assert.Equal(t, "active", listed[disabled.ID].CategoryState)
+	require.NotNil(t, stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner shop"))
+
+	mutateCategory(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/categories/"+id(category.ID)+"/disable", `{}`, http.StatusOK)
+	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/payees/"+id(payee.ID)+"/archive", `{}`, http.StatusOK)
+	mutateTag(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/tags/"+id(tag.ID)+"/archive", http.StatusOK)
+
+	listed = listImportRulesByID(t, handler, sessionCookie)
+	rule := listed[everything.ID]
+	assert.True(t, rule.Enabled)
+	assert.False(t, rule.Applicable)
+	require.NotNil(t, rule.CategoryName)
+	assert.Equal(t, "Old hobby", *rule.CategoryName)
+	assert.Equal(t, "archived", rule.CategoryState)
+	require.NotNil(t, rule.PayeeName)
+	assert.Equal(t, "Closed shop", *rule.PayeeName)
+	assert.Equal(t, "archived", rule.PayeeState)
+	assert.Equal(t, []importRuleTagResponse{
+		{ID: tag.ID, Name: "Old project", State: "archived"},
+		{ID: keptTag.ID, Name: "Kept", State: "active"},
+	}, rule.Tags)
+	assert.False(t, listed[tagOnly.ID].Applicable)
+	assert.False(t, listed[disabled.ID].Applicable)
+	assert.Nil(t, stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner shop"), "a rule with retired targets is skipped")
+
+	// Removing the tag and replacing the category leave the archived payee:
+	// still skipped, and the active tag survives each edit.
+	rule = patchImportRuleForSession(t, handler, sessionCookie, csrfToken, everything.ID, `{"tag_ids":[`+id(keptTag.ID)+`]}`)
+	assert.Equal(t, []importRuleTagResponse{{ID: keptTag.ID, Name: "Kept", State: "active"}}, rule.Tags)
+	assert.Equal(t, "archived", rule.CategoryState)
+	rule = patchImportRuleForSession(t, handler, sessionCookie, csrfToken, everything.ID, `{"category_id":`+id(groceries.ID)+`}`)
+	assert.Equal(t, "active", rule.CategoryState)
+	assert.Equal(t, "archived", rule.PayeeState)
+	assert.Equal(t, []int64{keptTag.ID}, rule.TagIDs)
+	assert.False(t, rule.Applicable)
+	assert.Nil(t, stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner shop"))
+
+	// Clearing the last retired target makes the rule apply again.
+	rule = patchImportRuleForSession(t, handler, sessionCookie, csrfToken, everything.ID, `{"clear_payee":true}`)
+	assert.Empty(t, rule.PayeeState)
+	assert.True(t, rule.Applicable)
+	applied := stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner shop")
+	require.NotNil(t, applied)
+	assert.Equal(t, everything.ID, *applied)
+
+	// Restoring the only retired target repairs a rule as well.
+	assert.Nil(t, stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner cafe"))
+	mutateTag(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/tags/"+id(tag.ID)+"/restore", http.StatusOK)
+	assert.True(t, listImportRulesByID(t, handler, sessionCookie)[tagOnly.ID].Applicable)
+	applied = stagedRuleID(t, handler, sessionCookie, csrfToken, "Corner cafe")
+	require.NotNil(t, applied)
+	assert.Equal(t, tagOnly.ID, *applied)
+}
+
+// TestImportRules_NameABuiltinCategoryByItsKey: a built-in category has no
+// name of its own, so the rule carries its key for the screen to translate.
+func TestImportRules_NameABuiltinCategoryByItsKey(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	setup := mutateCategoriesSetup(t, handler, sessionCookie, csrfToken, http.StatusCreated)
+	other := categoryByCode(t, setup.Categories, "expense_other")
+	rule := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Other","match_field":"payee","contains_text":"misc","category_id":`+strconvFormatInt(other.ID)+`}`)
+	assert.Nil(t, rule.CategoryName)
+	require.NotNil(t, rule.CategoryBuiltinKey)
+	assert.Equal(t, "expense.other", *rule.CategoryBuiltinKey)
+	require.NotNil(t, rule.CategoryCode)
+	assert.Equal(t, "expense_other", *rule.CategoryCode)
+	assert.Equal(t, "active", rule.CategoryState)
+	assert.True(t, rule.Applicable)
+	assert.Empty(t, rule.Tags)
+}

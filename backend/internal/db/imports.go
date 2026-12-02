@@ -142,10 +142,40 @@ type ImportRuleRecord struct {
 	TagIDs       []int64
 	CreatedAt    string
 	UpdatedAt    string
+	// Category label parts and each target's ImportRuleTarget* state, so the
+	// rule names and explains its targets without the active-choice catalogs
+	// (https://github.com/Rekenraam/rekenraam/issues/74). States are empty for
+	// a target the rule does not set.
+	CategoryName       sql.NullString
+	CategoryCode       sql.NullString
+	CategoryBuiltinKey sql.NullString
+	CategoryState      string
+	PayeeState         string
+	Tags               []ImportRuleTagRecord
+	// Applicable is whether imports apply the rule: it is enabled and every
+	// target is active. ListApplicableImportRules returns exactly these rules.
+	Applicable bool
 }
 
 // ImportRuleTargetReader reports which of the given targets are active.
 type ImportRuleTargetReader func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error)
+
+// ImportRuleTagRecord is one tag a rule assigns, named by ID.
+type ImportRuleTagRecord struct {
+	ID    int64
+	Name  string
+	State string
+}
+
+// Import rule target states. A rule is applied only while every target it
+// sets is active; an archived target is a retired record the rule still
+// names, and an unavailable one exists but can no longer be assigned (a
+// category that stopped taking postings, or one not yet in effect).
+const (
+	ImportRuleTargetActive      = "active"
+	ImportRuleTargetArchived    = "archived"
+	ImportRuleTargetUnavailable = "unavailable"
+)
 
 type ImportRuleTargetState struct {
 	CategoryActive bool
@@ -674,38 +704,61 @@ func (r *ImportRepository) DeleteImportRule(ctx context.Context, params DeleteIm
 }
 
 func listImportRules(ctx context.Context, queryer queryer, bookID int64, applicableOnly bool) ([]ImportRuleRecord, error) {
-	where := "rule.book_id = ?"
+	// One definition of each target's state serves both the rules list and
+	// the rules an import applies, so a rule the list shows as skipped is
+	// exactly one an import skips.
+	where := ""
 	if applicableOnly {
-		where += `
-			AND rule.enabled = 1
-			AND (
-				rule.category_id IS NULL OR EXISTS (
-					SELECT 1 FROM accounts account
-					JOIN ` + CurrentReferenceVersions(ctx, "account") + ` version ON version.account_id = account.id
-					WHERE account.id = rule.category_id
-					  AND account.book_id = rule.book_id
-					  AND account.system_role IS NULL
-					  AND version.account_class IN ('income', 'expense')
-					  AND version.status = 'active'
-					  AND version.allows_postings = 1
-				)
-			)
-			AND (rule.payee_id IS NULL OR payee_version.status = 'active')
-			AND NOT EXISTS (
-				SELECT 1 FROM import_rule_tags rule_tag
-				JOIN tags tag ON tag.id = rule_tag.tag_id
-				WHERE rule_tag.rule_id = rule.id AND tag.status != 'active'
-			)`
+		where = "WHERE applicable = 1"
 	}
 	rows, err := queryer.QueryContext(ctx, `
-		SELECT rule.id, rule.book_id, rule.name, rule.priority, rule.enabled,
-		       rule.match_field, rule.contains_text, rule.category_id, rule.payee_id,
-		       payee_version.name, rule.created_at, rule.updated_at
-		FROM import_rules rule
-		LEFT JOIN payees payee ON payee.id = rule.payee_id AND payee.book_id = rule.book_id
-		LEFT JOIN `+CurrentReferenceVersions(ctx, "payee")+` payee_version ON payee_version.payee_id = payee.id
-		WHERE `+where+`
-		ORDER BY rule.priority ASC, rule.id ASC
+		SELECT id, book_id, name, priority, enabled, match_field, contains_text,
+		       category_id, payee_id, payee_name, created_at, updated_at,
+		       category_name, category_code, category_builtin_key,
+		       category_state, payee_state, applicable
+		FROM (
+			SELECT targets.*,
+			       (enabled = 1
+			        AND category_state IN ('', 'active')
+			        AND payee_state IN ('', 'active')
+			        AND NOT has_inactive_tag) AS applicable
+			FROM (
+				SELECT rule.id, rule.book_id, rule.name, rule.priority, rule.enabled,
+				       rule.match_field, rule.contains_text, rule.category_id, rule.payee_id,
+				       payee_version.name AS payee_name, rule.created_at, rule.updated_at,
+				       category_version.name AS category_name,
+				       category_version.code AS category_code,
+				       json_extract(category_version.metadata_json, '$.category.builtin_key') AS category_builtin_key,
+				       CASE
+				         WHEN rule.category_id IS NULL THEN ''
+				         WHEN category_version.status = 'archived' THEN 'archived'
+				         WHEN category_version.status = 'active'
+				              AND category.system_role IS NULL
+				              AND category_version.account_class IN ('income', 'expense')
+				              AND category_version.allows_postings = 1 THEN 'active'
+				         ELSE 'unavailable'
+				       END AS category_state,
+				       CASE
+				         WHEN rule.payee_id IS NULL THEN ''
+				         WHEN payee_version.status = 'active' THEN 'active'
+				         WHEN payee_version.status = 'archived' THEN 'archived'
+				         ELSE 'unavailable'
+				       END AS payee_state,
+				       EXISTS (
+				         SELECT 1 FROM import_rule_tags rule_tag
+				         JOIN tags tag ON tag.id = rule_tag.tag_id
+				         WHERE rule_tag.rule_id = rule.id AND tag.status != 'active'
+				       ) AS has_inactive_tag
+				FROM import_rules rule
+				LEFT JOIN accounts category ON category.id = rule.category_id AND category.book_id = rule.book_id
+				LEFT JOIN `+CurrentReferenceVersions(ctx, "account")+` category_version ON category_version.account_id = category.id
+				LEFT JOIN payees payee ON payee.id = rule.payee_id AND payee.book_id = rule.book_id
+				LEFT JOIN `+CurrentReferenceVersions(ctx, "payee")+` payee_version ON payee_version.payee_id = payee.id
+				WHERE rule.book_id = ?
+			) targets
+		)
+		`+where+`
+		ORDER BY priority ASC, id ASC
 	`, bookID)
 	if err != nil {
 		return nil, fmt.Errorf("list import rules: %w", err)
@@ -714,7 +767,8 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 	records := make([]ImportRuleRecord, 0)
 	for rows.Next() {
 		var record ImportRuleRecord
-		if err := rows.Scan(&record.ID, &record.BookID, &record.Name, &record.Priority, &record.Enabled, &record.MatchField, &record.ContainsText, &record.CategoryID, &record.PayeeID, &record.PayeeName, &record.CreatedAt, &record.UpdatedAt); err != nil {
+		if err := rows.Scan(&record.ID, &record.BookID, &record.Name, &record.Priority, &record.Enabled, &record.MatchField, &record.ContainsText, &record.CategoryID, &record.PayeeID, &record.PayeeName, &record.CreatedAt, &record.UpdatedAt,
+			&record.CategoryName, &record.CategoryCode, &record.CategoryBuiltinKey, &record.CategoryState, &record.PayeeState, &record.Applicable); err != nil {
 			return nil, fmt.Errorf("scan import rule: %w", err)
 		}
 		records = append(records, record)
@@ -729,18 +783,26 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 	for index := range records {
 		byID[records[index].ID] = &records[index]
 	}
-	tagRows, err := queryer.QueryContext(ctx, `SELECT rule_id, tag_id FROM import_rule_tags WHERE book_id = ? ORDER BY rule_id, tag_id`, bookID)
+	tagRows, err := queryer.QueryContext(ctx, `
+		SELECT rule_tag.rule_id, rule_tag.tag_id, tag.name, tag.status
+		FROM import_rule_tags rule_tag
+		JOIN tags tag ON tag.id = rule_tag.tag_id
+		WHERE rule_tag.book_id = ?
+		ORDER BY rule_tag.rule_id, rule_tag.tag_id
+	`, bookID)
 	if err != nil {
 		return nil, fmt.Errorf("list import rule tags: %w", err)
 	}
 	defer tagRows.Close()
 	for tagRows.Next() {
-		var ruleID, tagID int64
-		if err := tagRows.Scan(&ruleID, &tagID); err != nil {
+		var ruleID int64
+		var tag ImportRuleTagRecord
+		if err := tagRows.Scan(&ruleID, &tag.ID, &tag.Name, &tag.State); err != nil {
 			return nil, fmt.Errorf("scan import rule tag: %w", err)
 		}
 		if record := byID[ruleID]; record != nil {
-			record.TagIDs = append(record.TagIDs, tagID)
+			record.TagIDs = append(record.TagIDs, tag.ID)
+			record.Tags = append(record.Tags, tag)
 		}
 	}
 	if err := tagRows.Err(); err != nil {
