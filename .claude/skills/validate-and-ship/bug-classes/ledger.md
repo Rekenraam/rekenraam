@@ -110,7 +110,10 @@ hidden archived tag (#650). Validation checked every restated tag against the
 active list, and the writer deleted and reinserted the assignments, so the
 active-tag insert triggers fired on rows that were only being kept. Import rule
 updates and the imported-dividend repair inherited the same check; the rule's
-category and payee kept it until [#72](https://github.com/Rekenraam/rekenraam/issues/72). Archiving
+category and payee kept it until [#72](https://github.com/Rekenraam/rekenraam/issues/72). Judge kept against the stored set
+read inside the write transaction: a rule update that read the rule first
+wrote back an archived payee a concurrent update had just cleared (PR 116
+review, `TestImportRules_ConcurrentEditCannotReattachAClearedTarget`; item 3). Archiving
 reference data stops *new* use: a restated record keeps what it already
 carries (transaction tags by transaction, posting tags by kept line key), and
 only a fresh assignment must name an active record. A writer that replaces a
