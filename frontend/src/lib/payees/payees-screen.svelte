@@ -219,7 +219,8 @@
         <p class="text-sm text-muted">{editing.action === 'archive' ? m.payees_archive_copy() : m.payees_restore_copy()}</p>
         {#if editing.action === 'archive'}
           <p class="text-sm text-muted">{m.payees_archive_import_rules()}</p>
-          <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
+          <!-- Not a link while the archive is pending, so the dialog stays to show its result. -->
+          <a href={pending ? undefined : importRulesPath} aria-disabled={pending || undefined} class="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2 {pending ? 'text-muted' : 'text-foreground'}">{m.reference_archive_import_rules_link()}</a>
         {/if}
       {/if}
       <div class="flex flex-wrap justify-end gap-2">

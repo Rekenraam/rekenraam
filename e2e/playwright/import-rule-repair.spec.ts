@@ -164,3 +164,89 @@ test('a cached Rules view shows a tag and category archived on their own pages',
   await expect(rule.getByText('Category: Cached hobby (archived) · Tags: Cached project (archived)')).toBeVisible();
   await expect(rule.getByText('Skipped during imports. No longer usable: Cached hobby, Cached project.', { exact: false })).toBeVisible();
 });
+
+// PR 118 review, round 2: a Rules read still in flight when a tag is
+// archived answered with the tag as it was. Invalidating left that older
+// answer to land and mark the rules fresh, so returning to Rules showed the
+// tag active with no skip reason.
+test('an older Rules response cannot undo the refresh after an archive', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const tag = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Racing project', kind: 'project' });
+  await apiJSON(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Racing rule', priority: 10, match_field: 'payee', contains_text: 'racing', tag_ids: [tag.id]
+  });
+
+  // Hold the first Rules read, answered with the rule as it is now.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let readHeld!: () => void;
+  const held = new Promise<void>((resolve) => { readHeld = resolve; });
+  let holding = true;
+  await page.route('**/api/v1/import-rules', async (route) => {
+    if (!holding || route.request().method() !== 'GET') return route.fallback();
+    holding = false;
+    const response = await route.fetch();
+    readHeld();
+    await released;
+    await route.fulfill({ response }).catch(() => {});
+  });
+
+  await page.goto('/app/ledger/import?view=rules');
+  await held;
+  const ledgerPages = page.getByRole('navigation', { name: 'Ledger pages' });
+  await ledgerPages.getByRole('link', { name: 'Categories' }).click();
+  await page.getByRole('navigation', { name: 'Category views' }).getByRole('link', { name: 'Tags' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Archive Racing project' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await ledgerPages.getByRole('link', { name: 'Import' }).click();
+  await page.getByRole('button', { name: 'Rules and profiles', exact: true }).click();
+  release();
+
+  const rule = page.getByRole('listitem').filter({ hasText: 'Racing rule' });
+  await expect(rule.getByText('Tags: Racing project (archived)')).toBeVisible();
+  await expect(rule.getByText('Skipped during imports. No longer usable: Racing project.', { exact: false })).toBeVisible();
+});
+
+// PR 118 review, round 2: while an archive was pending, the dialog's rules
+// link still navigated away, so the archive's failure was never shown.
+test('the archive guidance link waits for a pending archive and its result', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  await apiJSON(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Pending project', kind: 'project' });
+  await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Pending shop' });
+  const dialog = page.getByRole('dialog');
+
+  async function archiveHeld(pattern: string, archive: () => Promise<void>) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(pattern, async (route) => {
+      await released;
+      await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
+    }, { times: 1 });
+    await archive();
+    // While the archive is pending the guidance is not a link to follow.
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await expect(dialog.getByText('Review import rules')).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Review import rules' })).toHaveCount(0);
+    release();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Review import rules' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await page.goto('/app/ledger/categories');
+  await page.getByRole('navigation', { name: 'Category views' }).getByRole('link', { name: 'Tags' }).click();
+  await archiveHeld('**/api/v1/tags/*/archive', async () => {
+    await page.getByRole('main').getByRole('button', { name: 'Archive Pending project' }).click();
+    await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  });
+
+  await page.goto('/app/ledger/payees');
+  await page.getByRole('main').getByRole('searchbox', { name: 'Search payees' }).fill('pending');
+  await archiveHeld('**/api/v1/payees/*/archive', async () => {
+    await page.getByRole('button', { name: 'Archive Pending shop' }).click();
+    await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  });
+});
