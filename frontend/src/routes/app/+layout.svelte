@@ -14,7 +14,7 @@
   import HomeCustomizeDialog from '#lib/home/home-customize-dialog.svelte';
   import { tagDirectoryQueryKey, tagsQueryKey } from '#lib/api/tags.ts';
   import { payeeDirectoryQueryKey, payeesQueryKey } from '#lib/api/payees.ts';
-  import { importRulesQueryKey } from '#lib/api/import-rules.ts';
+  import { changesImportRuleTargets, importRulesQueryKey } from '#lib/api/import-rules.ts';
   import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
@@ -120,8 +120,8 @@
           if (path.startsWith('/api/v1/payees/')) {
             void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
             void queryClient.invalidateQueries({ queryKey: searchCatalogQueryKey });
-            // A rule shows its payee's current name
-            // (https://github.com/Rekenraam/rekenraam/issues/64).
+          }
+          if (changesImportRuleTargets(path)) {
             void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
           }
           // Awaited, so the caller sees the response only after a disabled

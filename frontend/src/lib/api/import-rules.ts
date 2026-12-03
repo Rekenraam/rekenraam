@@ -1,11 +1,23 @@
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
+import { changesCategories } from '#lib/api/categories.ts';
 
 export type ImportRule = components['schemas']['ImportRuleResponse'];
 export type CreateImportRuleRequest = components['schemas']['CreateImportRuleRequest'];
 export type UpdateImportRuleRequest = components['schemas']['UpdateImportRuleRequest'];
 
 export const importRulesQueryKey = ['api', 'import-rules'] as const;
+
+/**
+ * Whether a successful write to this API path can change what a rule shows:
+ * its payee's, tags' or category's name and state. The shell refreshes the
+ * rules after one, so a cached Rules view never keeps an archived target
+ * looking active (https://github.com/Rekenraam/rekenraam/issues/64, PR 118
+ * review).
+ */
+export function changesImportRuleTargets(path: string): boolean {
+  return path.startsWith('/api/v1/payees/') || path.startsWith('/api/v1/tags/') || changesCategories(path);
+}
 
 export function importRulesQueryOptions() {
   return { queryKey: importRulesQueryKey, queryFn: listImportRules, staleTime: 10_000 };

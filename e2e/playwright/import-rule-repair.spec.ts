@@ -113,8 +113,54 @@ test('archiving a payee or category points to the import rule repair view', asyn
   await page.getByRole('main').getByRole('searchbox', { name: 'Search payees' }).fill('guidance');
   await page.getByRole('button', { name: 'Archive Guidance shop' }).click();
   dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await expect(dialog.getByText(/Import rules that set this payee are skipped/)).toBeVisible();
   await dialog.getByRole('link', { name: 'Review import rules' }).click();
   await expect(page).toHaveURL(/\/app\/ledger\/import\?view=rules$/);
   await expect(page.getByText('Import rules', { exact: true })).toBeVisible();
+});
+
+// PR 118 review: the shell refreshed import rules after payee writes only,
+// so archiving a tag or category on its own page and returning in the same
+// tab left the cached Rules view showing the target as active.
+test('a cached Rules view shows a tag and category archived on their own pages', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Cached hobby', category_type: 'expense' });
+  const tag = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Cached project', kind: 'project' });
+  await apiJSON(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Cached rule', priority: 10, match_field: 'payee', contains_text: 'cached', category_id: category.id, tag_ids: [tag.id]
+  });
+
+  await page.goto('/app/ledger/import?view=rules');
+  const rule = page.getByRole('listitem').filter({ hasText: 'Cached rule' });
+  await expect(rule.getByText('Category: Cached hobby · Tags: Cached project')).toBeVisible();
+
+  // Archive the tag in the same tab; Cancel keeps first focus ahead of the
+  // dialog's rules link.
+  const ledgerPages = page.getByRole('navigation', { name: 'Ledger pages' });
+  await ledgerPages.getByRole('link', { name: 'Categories' }).click();
+  await page.getByRole('navigation', { name: 'Category views' }).getByRole('link', { name: 'Tags' }).click();
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Archive Cached project' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(dialog.getByRole('link', { name: 'Review import rules' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await ledgerPages.getByRole('link', { name: 'Import' }).click();
+  await page.getByRole('button', { name: 'Rules and profiles', exact: true }).click();
+  await expect(rule.getByText('Category: Cached hobby · Tags: Cached project (archived)')).toBeVisible();
+  await expect(rule.getByText('Skipped during imports. No longer usable: Cached project.', { exact: false })).toBeVisible();
+
+  // The same for a category archived on the Categories page.
+  await ledgerPages.getByRole('link', { name: 'Categories' }).click();
+  await main.getByRole('button', { name: 'Archive Cached hobby' }).click();
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await apiJSON<{ status: string }>(page, 'GET', `/api/v1/categories/${category.id}`)).status).toBe('archived');
+  await ledgerPages.getByRole('link', { name: 'Import' }).click();
+  await page.getByRole('button', { name: 'Rules and profiles', exact: true }).click();
+  await expect(rule.getByText('Category: Cached hobby (archived) · Tags: Cached project (archived)')).toBeVisible();
+  await expect(rule.getByText('Skipped during imports. No longer usable: Cached hobby, Cached project.', { exact: false })).toBeVisible();
 });
