@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -713,7 +714,9 @@ func assignableRuleCategory(account, version string) string {
 func listImportRules(ctx context.Context, queryer queryer, bookID int64, applicableOnly bool) ([]ImportRuleRecord, error) {
 	// One definition of each target's state serves both the rules list and
 	// the rules an import applies, so a rule the list shows as skipped is
-	// exactly one an import skips.
+	// exactly one an import skips. The tags come back in the same statement,
+	// so applicability and every target's state are read from one snapshot
+	// (PR 118 review).
 	where := ""
 	if applicableOnly {
 		where = "WHERE applicable = 1"
@@ -722,7 +725,7 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 		SELECT id, book_id, name, priority, enabled, match_field, contains_text,
 		       category_id, payee_id, payee_name, created_at, updated_at,
 		       category_name, category_code, category_builtin_key,
-		       category_state, payee_state, applicable
+		       category_state, payee_state, applicable, tags_json
 		FROM (
 			SELECT targets.*,
 			       (enabled = 1
@@ -752,7 +755,13 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 				         SELECT 1 FROM import_rule_tags rule_tag
 				         JOIN tags tag ON tag.id = rule_tag.tag_id
 				         WHERE rule_tag.rule_id = rule.id AND tag.status != 'active'
-				       ) AS has_inactive_tag
+				       ) AS has_inactive_tag,
+				       (
+				         SELECT json_group_array(json_object('id', tag.id, 'name', tag.name, 'state', tag.status) ORDER BY tag.id)
+				         FROM import_rule_tags rule_tag
+				         JOIN tags tag ON tag.id = rule_tag.tag_id
+				         WHERE rule_tag.rule_id = rule.id
+				       ) AS tags_json
 				FROM import_rules rule
 				LEFT JOIN accounts category ON category.id = rule.category_id AND category.book_id = rule.book_id
 				LEFT JOIN `+CurrentReferenceVersions(ctx, "account")+` category_version ON category_version.account_id = category.id
@@ -771,46 +780,27 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 	records := make([]ImportRuleRecord, 0)
 	for rows.Next() {
 		var record ImportRuleRecord
+		var tagsJSON string
 		if err := rows.Scan(&record.ID, &record.BookID, &record.Name, &record.Priority, &record.Enabled, &record.MatchField, &record.ContainsText, &record.CategoryID, &record.PayeeID, &record.PayeeName, &record.CreatedAt, &record.UpdatedAt,
-			&record.CategoryName, &record.CategoryCode, &record.CategoryBuiltinKey, &record.CategoryState, &record.PayeeState, &record.Applicable); err != nil {
+			&record.CategoryName, &record.CategoryCode, &record.CategoryBuiltinKey, &record.CategoryState, &record.PayeeState, &record.Applicable, &tagsJSON); err != nil {
 			return nil, fmt.Errorf("scan import rule: %w", err)
+		}
+		var tags []struct {
+			ID    int64  `json:"id"`
+			Name  string `json:"name"`
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(tagsJSON), &tags); err != nil {
+			return nil, fmt.Errorf("decode import rule tags: %w", err)
+		}
+		for _, tag := range tags {
+			record.TagIDs = append(record.TagIDs, tag.ID)
+			record.Tags = append(record.Tags, ImportRuleTagRecord{ID: tag.ID, Name: tag.Name, State: tag.State})
 		}
 		records = append(records, record)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate import rules: %w", err)
-	}
-	if len(records) == 0 {
-		return records, nil
-	}
-	byID := make(map[int64]*ImportRuleRecord, len(records))
-	for index := range records {
-		byID[records[index].ID] = &records[index]
-	}
-	tagRows, err := queryer.QueryContext(ctx, `
-		SELECT rule_tag.rule_id, rule_tag.tag_id, tag.name, tag.status
-		FROM import_rule_tags rule_tag
-		JOIN tags tag ON tag.id = rule_tag.tag_id
-		WHERE rule_tag.book_id = ?
-		ORDER BY rule_tag.rule_id, rule_tag.tag_id
-	`, bookID)
-	if err != nil {
-		return nil, fmt.Errorf("list import rule tags: %w", err)
-	}
-	defer tagRows.Close()
-	for tagRows.Next() {
-		var ruleID int64
-		var tag ImportRuleTagRecord
-		if err := tagRows.Scan(&ruleID, &tag.ID, &tag.Name, &tag.State); err != nil {
-			return nil, fmt.Errorf("scan import rule tag: %w", err)
-		}
-		if record := byID[ruleID]; record != nil {
-			record.TagIDs = append(record.TagIDs, tag.ID)
-			record.Tags = append(record.Tags, tag)
-		}
-	}
-	if err := tagRows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate import rule tags: %w", err)
 	}
 	return records, nil
 }

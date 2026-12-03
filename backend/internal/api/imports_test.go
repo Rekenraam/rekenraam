@@ -1424,9 +1424,27 @@ func listImportRulesByID(t *testing.T, handler http.Handler, sessionCookie *http
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&list))
 	rules := make(map[int64]importRuleResponse, len(list.Rules))
 	for _, rule := range list.Rules {
+		assertRuleApplicabilityMatchesTargets(t, rule)
 		rules[rule.ID] = rule
 	}
 	return rules
+}
+
+// assertRuleApplicabilityMatchesTargets: one response never reports an
+// applicable rule beside a retired target, or the reverse (PR 118 review).
+func assertRuleApplicabilityMatchesTargets(t *testing.T, rule importRuleResponse) {
+	t.Helper()
+	allActive := rule.CategoryState != "archived" && rule.CategoryState != "unavailable" &&
+		rule.PayeeState != "archived" && rule.PayeeState != "unavailable"
+	for _, tag := range rule.Tags {
+		allActive = allActive && tag.State == "active"
+	}
+	assert.Equalf(t, rule.Enabled && allActive, rule.Applicable, "rule %q: applicable disagrees with its targets", rule.Name)
+	tagIDs := make([]int64, 0, len(rule.Tags))
+	for _, tag := range rule.Tags {
+		tagIDs = append(tagIDs, tag.ID)
+	}
+	assert.Equal(t, rule.TagIDs, tagIDs)
 }
 
 // stagedRuleID stages one QIF row with the given payee and returns the rule
