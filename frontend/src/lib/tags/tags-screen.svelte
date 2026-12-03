@@ -11,6 +11,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import Panel from '#lib/components/panel.svelte';
   import StatusBadge from '#lib/components/status-badge.svelte';
+  import { importRulesPath } from '#lib/imports/views.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { tagTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
@@ -214,9 +215,13 @@
         </label>
       {:else if editing.action === 'archive'}
         <p class="text-sm text-muted">{m.tags_archive_copy()}</p>
+        <!-- Not a link while the archive is pending, so the dialog stays to show its result. -->
+        <a href={pending ? undefined : importRulesPath} aria-disabled={pending || undefined} class="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2 {pending ? 'text-muted' : 'text-foreground'}">{m.reference_archive_import_rules_link()}</a>
       {/if}
       <div class="flex flex-wrap justify-end gap-2">
-        <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}>
+        <!-- Cancel keeps first focus ahead of the archive dialog's rules link. -->
+        <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}
+          data-initial-focus={editing.action === 'rename' ? undefined : true}>
           {m.transactions_form_cancel()}
         </button>
         <button type="submit" class={primaryClass}

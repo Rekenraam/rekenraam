@@ -25,6 +25,7 @@
     type CategoryResponse
   } from '#lib/api/categories.ts';
   import { setupStatusQueryOptions } from '#lib/api/setup.ts';
+  import { importRulesPath } from '#lib/imports/views.ts';
   import { m } from '#lib/paraglide/messages.js';
   import CategoryIcon from './category-icon.svelte';
   import CategoryEditor from './category-editor.svelte';
@@ -658,6 +659,10 @@
           ? m.categories_action_archive({ name: categoryDisplayName(lifecycle.category) })
           : m.categories_action_restore({ name: categoryDisplayName(lifecycle.category) })}
       </h2>
+      {#if lifecycle.action === 'archive'}
+        <p class="text-sm text-muted">{m.categories_archive_import_rules()}</p>
+        <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
+      {/if}
       <label class="block space-y-1 text-sm">
         <span class="font-medium text-foreground">{m.reference_lifecycle_date()}</span>
         <input type="date" bind:value={lifecycleDate} max={ownerToday} data-initial-focus aria-describedby="category-lifecycle-date-help"

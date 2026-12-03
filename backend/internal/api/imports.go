@@ -278,6 +278,20 @@ type importRuleResponse struct {
 	TagIDs       []int64 `json:"tag_ids"`
 	CreatedAt    string  `json:"created_at"`
 	UpdatedAt    string  `json:"updated_at"`
+	// Target names and states (https://github.com/Rekenraam/rekenraam/issues/74).
+	CategoryName       *string                 `json:"category_name,omitempty"`
+	CategoryCode       *string                 `json:"category_code,omitempty"`
+	CategoryBuiltinKey *string                 `json:"category_builtin_key,omitempty"`
+	CategoryState      string                  `json:"category_state,omitempty"`
+	PayeeState         string                  `json:"payee_state,omitempty"`
+	Tags               []importRuleTagResponse `json:"tags"`
+	Applicable         bool                    `json:"applicable"`
+}
+
+type importRuleTagResponse struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	State string `json:"state"`
 }
 
 type listImportRulesResponse struct {
@@ -1144,11 +1158,17 @@ func toImportRuleResponse(rule app.ImportRule) importRuleResponse {
 	if tagIDs == nil {
 		tagIDs = []int64{}
 	}
+	tags := make([]importRuleTagResponse, 0, len(rule.Tags))
+	for _, tag := range rule.Tags {
+		tags = append(tags, importRuleTagResponse{ID: tag.ID, Name: tag.Name, State: tag.State})
+	}
 	return importRuleResponse{
 		ID: rule.ID, Name: rule.Name, Priority: rule.Priority, Enabled: rule.Enabled,
 		MatchField: rule.MatchField, ContainsText: rule.ContainsText,
 		CategoryID: rule.CategoryID, PayeeID: rule.PayeeID, PayeeName: rule.PayeeName, TagIDs: tagIDs,
 		CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
+		CategoryName: rule.CategoryName, CategoryCode: rule.CategoryCode, CategoryBuiltinKey: rule.CategoryBuiltinKey,
+		CategoryState: rule.CategoryState, PayeeState: rule.PayeeState, Tags: tags, Applicable: rule.Applicable,
 	}
 }
 

@@ -1,3 +1,6 @@
+/** The import rules view, where a rule with an archived target is repaired (https://github.com/Rekenraam/rekenraam/issues/74). */
+export const importRulesPath = '/app/ledger/import?view=rules';
+
 /** URL state belongs to the view, including history navigation (#447). */
 export type ImportView = 'files' | 'connections' | 'rules' | 'dividends';
 export function importView(params: Pick<URLSearchParams, 'get'>): ImportView {

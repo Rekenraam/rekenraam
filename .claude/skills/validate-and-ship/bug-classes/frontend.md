@@ -366,3 +366,24 @@ middleware invalidates that key after the query's own request. Named checks:
 `write-requests.test.ts` and *a 101-name statement is checked in two
 requests* in `import-payee-lookup.spec.ts`. The other read-only POSTs still
 trigger a refresh ([#113](https://github.com/Rekenraam/rekenraam/issues/113)).
+
+## 95. A read model that shows another record's state, missed by the shell's refresh
+
+The import rules list shows its targets' names and states, but the shell
+refreshed it only after payee writes. A payee rename first went missing (PR
+112 review, [#64](https://github.com/Rekenraam/rekenraam/issues/64)). Then,
+after [#74](https://github.com/Rekenraam/rekenraam/issues/74) added states,
+archiving a tag or category on its own page and returning in the same tab
+left the cached Rules view showing the target as active, with no skip reason
+(PR 118 review). A query whose rows name or state records owned by another
+API gets one path predicate covering every API that can change them
+(`changesImportRuleTargets` in `#lib/api/import-rules.ts`), and the shell
+middleware uses it. Do not grow a per-path branch for one owner at a time.
+The refresh cancels that key's in-flight reads before invalidating: a read
+that started before the write answers with the old state, and if it lands
+after the invalidation it marks the cache fresh again (`refreshImportRules`;
+PR 118 review, round 2). The shell's other refreshed keys still lack this
+([#119](https://github.com/Rekenraam/rekenraam/issues/119)). Named checks:
+`import-rules.test.ts`, and in `import-rule-repair.spec.ts` *a cached Rules
+view shows a tag and category archived on their own pages* and *an older
+Rules response cannot undo the refresh after an archive*.
