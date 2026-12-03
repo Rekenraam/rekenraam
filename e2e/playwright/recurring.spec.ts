@@ -291,3 +291,41 @@ test('a template edit keeps an archived tag until the owner removes it',async({p
  expect((await read()).tag_ids).toEqual([]);
  } finally { await archive(page,template.id); }
 });
+
+test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Archived tag block ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,name,currencyID);
+ const tag=await apiJSON<{id:number;name:string}>(page,'POST','/api/v1/tags',csrfToken,{name:`Paused ${Date.now()}`},[201]);
+ // Disabled until the tag is archived, so no scheduler tick can generate a
+ // draft first; once enabled, a tick and run-now both record the same block.
+ const template=await seedDue(page,name,account.id,currencyID,false);
+ type Due={items:Array<{id:number;template_id:number;status:string;block_reason:string|null;blocked_tags:Array<{id:number;name:string}>}>};
+ const dueItem=async()=>(await apiJSON<Due>(page,'GET','/api/v1/recurring/due')).items.find(i=>i.template_id===template.id)!;
+ try{
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,csrfToken,{tag_ids:[tag.id]});
+ await apiJSON(page,'POST',`/api/v1/tags/${tag.id}/archive`,await csrfTokenFor(page));
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,await csrfTokenFor(page),{enabled:true});
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const blocked=await dueItem();
+ expect(blocked).toMatchObject({status:'blocked',block_reason:'archived_tag',blocked_tags:[{id:tag.id,name:tag.name}]});
+
+ await page.goto('/app/planning/recurring');
+ const card=page.getByRole('article',{name,exact:true});
+ await expect(card).toContainText(`the template named the archived tag ${tag.name}.`);
+ await expect(card).toContainText('remove it from the template, then retry this occurrence');
+ await expectNoAccessibilityViolations(page,'recurring archived-tag block');
+ await card.getByRole('button',{name:'Edit template',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('checkbox',{name:`${tag.name} (archived)`,exact:true}).uncheck();
+ await dialog.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ await card.getByRole('button',{name:'Retry',exact:true}).click();
+ await expect(card.getByRole('button',{name:'Post draft',exact:true})).toBeVisible();
+ await expect(card).not.toContainText('archived tag');
+ const generated=await dueItem();
+ expect(generated).toMatchObject({id:blocked.id,status:'generated',block_reason:null,blocked_tags:[]});
+ const all=(await apiJSON<Due>(page,'GET','/api/v1/recurring/due')).items.filter(i=>i.template_id===template.id);
+ expect(all,'one draft for the retried occurrence').toHaveLength(1);
+ }finally{await archive(page,template.id);}
+});

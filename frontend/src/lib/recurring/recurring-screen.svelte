@@ -17,7 +17,7 @@
   import { getTransaction, getPostReconciliationImpact, postTransaction, deleteDraftTransaction, isReconciliationImpactStale, isTransactionVersionStale, reviewedOverride, transactionsQueryKey, type TransactionResponse, type ReconciliationImpactResponse } from '#lib/api/transactions.ts';
   import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
-  import { displayDate, scheduleLabel } from './recurring-model';
+  import { blockedReason, displayDate, scheduleLabel } from './recurring-model';
 
   // SvelteKit 3 keeps shallow URL changes separate from page.url.
   const filterURL = $derived(page.shallow?.url ?? page.url);
@@ -191,7 +191,7 @@
             </div>
             <ul class="my-3 space-y-1 text-sm tabular-nums">{#each item.amounts as a (a.commodity_id)}<li>{a.commodity_code}: {m.recurring_debit_credit({ debit: amount(a.debit_value,a.quantity_scale), credit: amount(a.credit_value,a.quantity_scale) })}</li>{/each}</ul>
             {#if item.status === 'blocked'}
-              <p class="text-sm text-warning">{m.recurring_blocked_help()}</p>
+              <p class="text-sm text-warning">{blockedReason(item, locale) ?? m.recurring_blocked_help()}</p>
               <details class="my-2 text-sm"><summary class="cursor-pointer">{m.recurring_error_detail()}</summary><p class="break-words">{item.error_summary}</p></details>
             {/if}
             <div class="flex flex-wrap gap-2">
@@ -200,6 +200,8 @@
                 <button class={button} disabled={pending || !csrf} onclick={() => action(async () => open({kind:'edit',transaction:await getTransaction(item.transaction_id!)}))}>{m.recurring_edit_draft()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'discard',transactionID:item.transaction_id!})}>{m.recurring_discard()}</button>
               {:else}
+                {@const blockedTemplate = item.block_reason === 'archived_tag' ? templates.data?.templates.find(t => t.id === item.template_id) : undefined}
+                {#if blockedTemplate}<button class={button} disabled={pending || !csrf} onclick={() => open({kind:'template',template:blockedTemplate})}>{m.recurring_edit_template()}</button>{/if}
                 <button class={button} disabled={pending || !csrf || !item.template_enabled || item.template_archived} onclick={() => action(async () => {const result=await retryRecurringOccurrence(item.template_id,item.occurrence_date,csrf);notice=result.blocked?m.recurring_still_blocked():m.recurring_generated_notice();})}>{m.recurring_retry()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'skip',templateID:item.template_id,date:item.occurrence_date})}>{m.recurring_skip()}</button>
               {/if}

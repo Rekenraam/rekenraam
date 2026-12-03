@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"rekenraam/backend/internal/db"
+	"rekenraam/backend/migrations"
 )
 
 func TestRecurringReviewAPIReadsSkipAndSecurity(t *testing.T) {
@@ -189,4 +193,83 @@ func TestRecurringPreviewSummaryAndRunNowAPI(t *testing.T) {
 	require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM transactions t JOIN current_transaction_versions v ON v.transaction_id=t.id WHERE v.status='draft'`).Scan(&count))
 	assert.Equal(t, 1, count)
 	assert.Equal(t, count, summary.DraftCount)
+}
+
+// TestRecurringDueAPINamesArchivedTagBlocks pins #76: a blocked row carries a
+// stable reason and the archived tags it refused, and a repaired template's
+// retry turns the same row into one draft without either.
+func TestRecurringDueAPINamesArchivedTagBlocks(t *testing.T) {
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	tag := createTagForSession(t, handler, cookie, csrf, `{"name":"Holiday","kind":"flag"}`)
+	input := recurringAPIInput(t, handler, cookie, csrf, commodityID)
+	input["tag_ids"] = []int64{tag.ID}
+	input["frequency"], input["lead_days"] = "daily", 0
+	delete(input, "day_of_month")
+	template := recurringResponse(t, recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, "/api/v1/recurring/templates", recurringJSON(t, input), http.StatusCreated))
+	path := "/api/v1/recurring/templates/" + strconvFormatInt(template.ID)
+	mutateTag(t, handler, cookie, csrf, http.MethodPost, "/api/v1/tags/"+strconvFormatInt(tag.ID)+"/archive", http.StatusOK)
+	recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, path+"/run-now", `{}`, http.StatusOK)
+
+	readDue := func() recurringDueResponse {
+		t.Helper()
+		var due recurringDueResponse
+		res := recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, "/api/v1/recurring/due", "", http.StatusOK)
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &due))
+		return due
+	}
+	due := readDue()
+	require.Len(t, due.Items, 1)
+	blocked := due.Items[0]
+	assert.Equal(t, "blocked", blocked.Status)
+	require.NotNil(t, blocked.BlockReason)
+	assert.Equal(t, "archived_tag", *blocked.BlockReason)
+	assert.Equal(t, []recurringBlockedTagResponse{{ID: tag.ID, Name: "Holiday"}}, blocked.BlockedTags)
+
+	mutateTag(t, handler, cookie, csrf, http.MethodPost, "/api/v1/tags/"+strconvFormatInt(tag.ID)+"/restore", http.StatusOK)
+	recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, path+"/retry", `{"occurrence_date":"`+blocked.OccurrenceDate+`"}`, http.StatusOK)
+	due = readDue()
+	require.Len(t, due.Items, 1)
+	assert.Equal(t, blocked.ID, due.Items[0].ID, "the retry generates the same occurrence")
+	assert.Equal(t, "generated", due.Items[0].Status)
+	assert.Nil(t, due.Items[0].BlockReason)
+	assert.NotNil(t, due.Items[0].BlockedTags, "the list is an empty array, never null")
+	assert.Empty(t, due.Items[0].BlockedTags)
+}
+
+// TestRecurringBlockReasonMigrationKeepsLegacyTagBlocksUnnamed pins #76's
+// upgrade: a row blocked by an archived tag before the reason was stored takes
+// the reason without naming a tag nobody recorded, and other blocks keep none.
+func TestRecurringBlockReasonMigrationKeepsLegacyTagBlocksUnnamed(t *testing.T) {
+	ctx := context.Background()
+	handler, database := newSetupTestHandler(t)
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	input := recurringAPIInput(t, handler, cookie, csrf, commodityID)
+	template := recurringResponse(t, recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, "/api/v1/recurring/templates", recurringJSON(t, input), http.StatusCreated))
+
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migrations.FS)
+	require.NoError(t, err)
+	_, err = provider.DownTo(ctx, 19)
+	require.NoError(t, err)
+	for date, summary := range map[string]string{"2026-02-01": "transaction tag is invalid", "2026-03-01": "recurring template is unbalanced"} {
+		_, err = database.ExecContext(ctx, `INSERT INTO recurring_occurrences
+			(book_id, template_id, occurrence_date, status, error_summary, materialized_at, created_at, updated_at)
+			VALUES (1, ?, ?, 'blocked', ?, '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z', '2026-03-01T00:00:00Z')`, template.ID, date, summary)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Migrate(ctx, database))
+
+	res := recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, "/api/v1/recurring/due", "", http.StatusOK)
+	var due recurringDueResponse
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &due))
+	require.Len(t, due.Items, 2)
+	require.NotNil(t, due.Items[0].BlockReason)
+	assert.Equal(t, "archived_tag", *due.Items[0].BlockReason)
+	assert.Empty(t, due.Items[0].BlockedTags, "the legacy row names no tag")
+	assert.Nil(t, due.Items[1].BlockReason, "another block keeps no reason")
+
+	_, err = database.ExecContext(ctx, `UPDATE recurring_occurrences SET block_reason = 'archived_tag' WHERE occurrence_date = '2026-03-01' AND status = 'blocked'`)
+	require.NoError(t, err, "the reason is a column on any blocked row")
+	_, err = database.ExecContext(ctx, `UPDATE recurring_occurrences SET status = 'skipped', error_summary = '', skip_reason = 'x' WHERE occurrence_date = '2026-02-01'`)
+	require.ErrorContains(t, err, "CHECK constraint failed", "only a blocked row carries a reason")
 }

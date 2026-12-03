@@ -1,6 +1,6 @@
 import { addDays, parseISO } from 'date-fns';
 import { m } from '#lib/paraglide/messages.js';
-import type { RecurringTemplate, RecurringTemplatePatch } from '#lib/api/recurring.ts';
+import type { RecurringDueResponse, RecurringTemplate, RecurringTemplatePatch } from '#lib/api/recurring.ts';
 import type { TransactionRequest } from '#lib/api/transactions.ts';
 
 export const scheduleKeys = ['frequency', 'interval_count', 'by_weekday', 'day_of_month', 'last_day_of_month', 'month_of_year', 'starts_on', 'ends_on', 'max_occurrences'] as const;
@@ -49,4 +49,18 @@ export function scheduleLabel(template: RecurringTemplate, locale: string): stri
     case 'monthly': return m.recurring_monthly_label({ count, day });
     case 'yearly': return m.recurring_yearly_label({ count, day, month: new Intl.NumberFormat(locale).format(template.month_of_year ?? 1) });
   }
+}
+
+type BlockExplanation = Pick<RecurringDueResponse['items'][number], 'block_reason' | 'blocked_tags'>;
+
+/**
+ * The translated reason for a blocked occurrence whose block the server
+ * classified (#76), or undefined when it has no code. A block recorded before
+ * the tags were stored names no tag: the screen must not guess one.
+ */
+export function blockedReason(item: BlockExplanation, locale: string): string | undefined {
+  if (item.block_reason !== 'archived_tag') return undefined;
+  if (!item.blocked_tags.length) return m.recurring_blocked_archived_tag_unknown();
+  const tags = new Intl.ListFormat(locale, { type: 'conjunction' }).format(item.blocked_tags.map(tag => tag.name));
+  return m.recurring_blocked_archived_tag({ count: item.blocked_tags.length, tags });
 }

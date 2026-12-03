@@ -41,6 +41,17 @@ var (
 	ErrReconciliationStartStale  = errors.New("reconciliation starting balance is no longer current")
 )
 
+// TransactionTagError names the tags a write refused: each is archived, or
+// unknown, and not already assigned. It matches ErrTransactionTag, so callers
+// that only need the category keep using errors.Is.
+type TransactionTagError struct {
+	TagIDs []int64
+}
+
+func (e TransactionTagError) Error() string { return ErrTransactionTag.Error() }
+
+func (e TransactionTagError) Is(target error) bool { return target == ErrTransactionTag }
+
 type Transaction struct {
 	ID                        int64
 	BookID                    int64

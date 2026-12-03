@@ -566,6 +566,23 @@
   "recurring_select": "Select draft",
   "recurring_debit_credit": "Debit {debit} · Credit {credit}",
   "recurring_blocked_help": "No draft was created. Fix the template or referenced account, then retry; or skip this occurrence.",
+  "recurring_blocked_archived_tag": [
+    {
+      "declarations": [
+        "input count",
+        "input tags",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "No draft was created because the template named the archived tag {tags}. Restore the tag, or remove it from the template, then retry this occurrence.",
+        "countPlural=*": "No draft was created because the template named the archived tags {tags}. Restore the tags, or remove them from the template, then retry this occurrence."
+      }
+    }
+  ],
+  "recurring_blocked_archived_tag_unknown": "No draft was created because the template named an archived tag. Restore that tag, or remove it from the template, then retry this occurrence.",
   "recurring_error_detail": "Diagnostic details",
   "recurring_post": "Post draft",
   "recurring_edit_draft": "Edit draft",

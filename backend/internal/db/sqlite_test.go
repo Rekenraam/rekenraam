@@ -1177,7 +1177,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 
 	version, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
-	assert.Equal(t, int64(19), version, "the latest forward migration orders refresh state by run (Rekenraam/rekenraam#22)")
+	assert.Equal(t, int64(20), version, "the latest forward migration stores why a recurring occurrence is blocked (Rekenraam/rekenraam#76)")
 
 	ctx := context.Background()
 	database, err := Open(ctx, SQLiteFileURL(filepath.Join(t.TempDir(), "schema.sqlite")))
@@ -1206,9 +1206,9 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 		objectCounts[kind]++
 	}
 	assert.Equal(t, map[string]int{
-		"index":   112,
-		"table":   122,
-		"trigger": 181,
+		"index":   113,
+		"table":   123,
+		"trigger": 183,
 		"view":    17,
 	}, objectCounts, "the migrated head must retain every schema object")
 	assert.NotContains(t, readTableColumns(t, database, "pricing_policies"), "base_commodity_id", "#480: the default currency is the one valuation base")
@@ -1218,6 +1218,9 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 	assert.Equal(t, "index", objects["posting_versions_commodity_idx"], "#540: holding wakeups look up the ledger by commodity")
 	assert.Equal(t, "index", objects["investment_split_facts_lookup_idx"], "#561: split reads select split facts by instrument and date")
 	assert.Equal(t, "table", objects["reconciliation_policies"], "#482: the reconciliation out-of-date window is a book setting")
+	assert.Equal(t, "table", objects["recurring_occurrence_blocked_tags"], "#76: an archived-tag block names the tags it refused")
+	assert.Equal(t, "trigger", objects["recurring_occurrence_blocked_tags_clear"], "#76: a new occurrence outcome clears the previous attempt's tags")
+	assert.Contains(t, readTableColumns(t, database, "recurring_occurrences"), "block_reason")
 	assert.Equal(t, "table", objects["investment_allocation_revisions"])
 	assert.Equal(t, "trigger", objects["investment_allocation_revisions_no_update"])
 	assert.Equal(t, "trigger", objects["investment_allocation_revisions_no_delete"])

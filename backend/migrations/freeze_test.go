@@ -32,6 +32,7 @@ var frozenMigrationChecksums = map[string]string{
 	"0017_home_layout.sql":                         "f9ac4b87616ad567c4d57921dd555d55498fd90e66a94373405c1522b6e33818",
 	"0018_pricing_refresh_last_success.sql":        "b5cf838a88c9b936643906354f4bd7c51523304ed9610a2a7d72681b1ef3b146",
 	"0019_pricing_refresh_run_order.sql":           "e9aecfaf28de16d49afba877694414d94c186b7114210b367aaeca326f59abc3",
+	"0020_recurring_block_reason.sql":              "8220b369705155cb2bd47fb6a0f65fdba42c5e1507a8da3f307a53f8f0eb1658",
 }
 
 func TestPinnedMigrationChecksums(t *testing.T) {

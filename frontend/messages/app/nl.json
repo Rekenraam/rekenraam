@@ -530,6 +530,23 @@
   "recurring_select": "Concept selecteren",
   "recurring_debit_credit": "Debet {debit} · Credit {credit}",
   "recurring_blocked_help": "Er is geen concept aangemaakt. Herstel het sjabloon of de gebruikte rekening en probeer opnieuw, of sla deze herhaling over.",
+  "recurring_blocked_archived_tag": [
+    {
+      "declarations": [
+        "input count",
+        "input tags",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Er is geen concept aangemaakt omdat het sjabloon het gearchiveerde label {tags} gebruikte. Herstel het label of verwijder het uit het sjabloon en probeer deze herhaling daarna opnieuw.",
+        "countPlural=*": "Er is geen concept aangemaakt omdat het sjabloon de gearchiveerde labels {tags} gebruikte. Herstel de labels of verwijder ze uit het sjabloon en probeer deze herhaling daarna opnieuw."
+      }
+    }
+  ],
+  "recurring_blocked_archived_tag_unknown": "Er is geen concept aangemaakt omdat het sjabloon een gearchiveerd label gebruikte. Herstel dat label of verwijder het uit het sjabloon en probeer deze herhaling daarna opnieuw.",
   "recurring_error_detail": "Diagnostische details",
   "recurring_post": "Concept boeken",
   "recurring_edit_draft": "Concept bewerken",

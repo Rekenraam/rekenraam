@@ -33,11 +33,18 @@ type recurringDueItemResponse struct {
 	TransactionID    *int64 `json:"transaction_id"`
 	// TransactionVersionID is the draft version this row shows; a post names
 	// it as expected_version_id (#296).
-	TransactionVersionID *int64                    `json:"transaction_version_id"`
-	Description          string                    `json:"description"`
-	PayeeName            string                    `json:"payee_name"`
-	ErrorSummary         string                    `json:"error_summary"`
-	Amounts              []recurringAmountResponse `json:"amounts"`
+	TransactionVersionID *int64                        `json:"transaction_version_id"`
+	Description          string                        `json:"description"`
+	PayeeName            string                        `json:"payee_name"`
+	ErrorSummary         string                        `json:"error_summary"`
+	BlockReason          *string                       `json:"block_reason"`
+	BlockedTags          []recurringBlockedTagResponse `json:"blocked_tags"`
+	Amounts              []recurringAmountResponse     `json:"amounts"`
+}
+
+type recurringBlockedTagResponse struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type recurringOccurrenceResponse struct {
@@ -87,7 +94,12 @@ func listRecurringDue(logger *slog.Logger, auth *app.AuthService, service *app.R
 		for _, item := range page.Items {
 			row := recurringDueItemResponse{ID: item.ID, TemplateID: item.TemplateID, TemplateName: item.TemplateName,
 				TemplateEnabled: item.TemplateEnabled, TemplateArchived: item.TemplateArchived, OccurrenceDate: item.OccurrenceDate, Status: item.Status,
-				Description: item.Description, PayeeName: item.PayeeName, ErrorSummary: item.ErrorSummary, Amounts: make([]recurringAmountResponse, 0, len(item.Amounts))}
+				Description: item.Description, PayeeName: item.PayeeName, ErrorSummary: item.ErrorSummary,
+				BlockReason: recurringOptionalText(item.BlockReason), BlockedTags: make([]recurringBlockedTagResponse, 0, len(item.BlockedTags)),
+				Amounts: make([]recurringAmountResponse, 0, len(item.Amounts))}
+			for _, tag := range item.BlockedTags {
+				row.BlockedTags = append(row.BlockedTags, recurringBlockedTagResponse{ID: tag.ID, Name: tag.Name})
+			}
 			if item.TransactionID.Valid {
 				id := item.TransactionID.Int64
 				row.TransactionID = &id

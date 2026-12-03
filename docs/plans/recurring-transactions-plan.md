@@ -256,6 +256,7 @@ occurrence_date  TEXT GLOB '????-??-??'
 status           TEXT CHECK IN ('generated','skipped','blocked')
 transaction_id   INTEGER NULL REFERENCES transactions
 error_summary    TEXT NOT NULL DEFAULT ''
+block_reason     TEXT NOT NULL DEFAULT '' CHECK IN ('','archived_tag'), only on blocked rows
 skip_reason      TEXT NOT NULL DEFAULT ''
 materialized_at  TEXT              -- UTC, per the conventions' run/attempt rule
 created_at, updated_at
@@ -269,6 +270,16 @@ audit through `last_audit_event_id`. Generation and blocked attempts also set
 this audit link. The original generation audit survives draft deletion; the
 discard audit includes the former transaction ID. The nullable audit link is
 part of the consolidated baseline.
+
+`error_summary` is diagnostic English, never UI copy. A block the review
+screen can explain carries a stable `block_reason` instead (migration 0020,
+[#76](https://github.com/Rekenraam/rekenraam/issues/76)): `archived_tag` when
+the occurrence would assign an archived tag, with the refused tags in
+`recurring_occurrence_blocked_tags (occurrence_id, book_id, tag_id)`. Those
+rows belong to the latest attempt: a trigger clears them on every new outcome
+(retry, skip, discard), and a still-blocked retry writes its own. Rows blocked
+by a tag before 0020 take the reason without tag rows, because which tag
+blocked them was never recorded.
 
 The unique constraint is the whole idempotency story, the same way
 `backup_runs.occurrence_key` is: two schedulers, a restart mid-tick, or a clock

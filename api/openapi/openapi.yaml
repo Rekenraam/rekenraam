@@ -930,6 +930,8 @@ components:
       $ref: "./components/schemas/recurring-review.yaml#/RecurringAmount"
     RecurringDueItem:
       $ref: "./components/schemas/recurring-review.yaml#/RecurringDueItem"
+    RecurringBlockedTag:
+      $ref: "./components/schemas/recurring-review.yaml#/RecurringBlockedTag"
     RecurringDueResponse:
       $ref: "./components/schemas/recurring-review.yaml#/RecurringDueResponse"
     RecurringOccurrence:

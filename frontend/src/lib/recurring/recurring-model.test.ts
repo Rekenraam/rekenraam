@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { templatePatch, templateValues, scheduleKeys } from './recurring-model';
+import { blockedReason, templatePatch, templateValues, scheduleKeys } from './recurring-model';
 import type { RecurringTemplate } from '#lib/api/recurring.ts';
 
 const template: RecurringTemplate = {
@@ -29,5 +29,22 @@ describe('recurring shared editor boundary',()=>{
  it('sends explicit nulls when changing frequency and clearing limits',()=>{
   const patch=templatePatch({frequency:'weekly',day_of_month:null,by_weekday:2,ends_on:null,max_occurrences:null},templateValues(template,'2026-08-31'),{...template,ends_on:'2027-01-01',max_occurrences:6});
   expect(patch).toMatchObject({frequency:'weekly',day_of_month:null,by_weekday:2,ends_on:null,max_occurrences:null});
+ });
+});
+
+describe('blocked occurrence reason (#76)',()=>{
+ it('names each archived tag in one localized list',()=>{
+  const reason=blockedReason({block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'},{id:1,name:'Travel'}]},'en');
+  expect(reason).toContain('archived tags Holiday and Travel');
+  expect(reason).toContain('retry this occurrence');
+  expect(blockedReason({block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'}]},'en')).toContain('archived tag Holiday.');
+ });
+ it('explains a legacy archived-tag block without naming a tag',()=>{
+  const reason=blockedReason({block_reason:'archived_tag',blocked_tags:[]},'en');
+  expect(reason).toContain('an archived tag');
+  expect(reason).not.toMatch(/Holiday|Travel/);
+ });
+ it('leaves blocks without a code to the generic help',()=>{
+  expect(blockedReason({block_reason:null,blocked_tags:[]},'en')).toBeUndefined();
  });
 });
