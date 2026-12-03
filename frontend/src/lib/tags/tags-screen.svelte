@@ -218,7 +218,9 @@
         <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
       {/if}
       <div class="flex flex-wrap justify-end gap-2">
-        <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}>
+        <!-- Cancel keeps first focus ahead of the archive dialog's rules link. -->
+        <button type="button" class={buttonClass} disabled={pending} onclick={() => { editing = undefined; }}
+          data-initial-focus={editing.action === 'rename' ? undefined : true}>
           {m.transactions_form_cancel()}
         </button>
         <button type="submit" class={primaryClass}
