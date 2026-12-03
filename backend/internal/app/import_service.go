@@ -28,6 +28,9 @@ type ImportService struct {
 	accountRepository  *db.AccountRepository
 	registry           *adapterRegistry
 	now                func() time.Time
+	// ruleUpdateStageForTest, when set, runs at named points of an import
+	// rule update so a test can interleave a second write.
+	ruleUpdateStageForTest func(stage string)
 
 	// Online-import dependencies (Slice 3). Both are nil-safe: callers that
 	// only exercise the file-upload pipeline (e.g. unit tests) may omit them,
@@ -328,7 +331,9 @@ func (s *ImportService) CreateImportRule(ctx context.Context, input CreateImport
 		Name: input.Name, Priority: input.Priority, Enabled: input.Enabled,
 		MatchField: input.MatchField, ContainsText: input.ContainsText,
 		CategoryID: nullableInt64(input.CategoryID), PayeeID: nullableInt64(input.PayeeID), TagIDs: input.TagIDs,
-	}, nil)
+	}, importRuleAssignments{}, func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (db.ImportRuleTargetState, error) {
+		return s.repository.ImportRuleTargetState(ctx, BookID, categoryID, payeeID, tagIDs)
+	})
 	if err != nil {
 		return ImportRule{}, err
 	}
@@ -352,53 +357,55 @@ func (s *ImportService) UpdateImportRule(ctx context.Context, input UpdateImport
 	if input.OwnerUserID <= 0 || input.RuleID <= 0 {
 		return ImportRule{}, ValidationError{Message: "import rule id is invalid"}
 	}
-	existing, err := s.repository.ImportRuleByID(ctx, BookID, input.RuleID)
-	if errors.Is(err, db.ErrImportRuleNotFound) {
-		return ImportRule{}, ErrImportRuleNotFound
-	}
-	if err != nil {
-		return ImportRule{}, fmt.Errorf("read import rule for update: %w", err)
-	}
-	spec := db.ImportRuleSpec{
-		Name: existing.Name, Priority: existing.Priority, Enabled: existing.Enabled,
-		MatchField: existing.MatchField, ContainsText: existing.ContainsText,
-		CategoryID: existing.CategoryID, PayeeID: existing.PayeeID, TagIDs: existing.TagIDs,
-	}
-	if input.Name != nil {
-		spec.Name = *input.Name
-	}
-	if input.Priority != nil {
-		spec.Priority = *input.Priority
-	}
-	if input.Enabled != nil {
-		spec.Enabled = *input.Enabled
-	}
-	if input.MatchField != nil {
-		spec.MatchField = *input.MatchField
-	}
-	if input.ContainsText != nil {
-		spec.ContainsText = *input.ContainsText
-	}
-	if input.ClearCategory {
-		spec.CategoryID = sql.NullInt64{}
-	} else if input.CategoryID != nil {
-		spec.CategoryID = nullableInt64(input.CategoryID)
-	}
-	if input.ClearPayee {
-		spec.PayeeID = sql.NullInt64{}
-	} else if input.PayeeID != nil {
-		spec.PayeeID = nullableInt64(input.PayeeID)
-	}
-	if input.TagIDs != nil {
-		spec.TagIDs = *input.TagIDs
-	}
-	spec, err = s.cleanImportRuleSpec(ctx, spec, tagIDSet(existing.TagIDs))
-	if err != nil {
-		return ImportRule{}, err
+	// The stored rule is read, merged, validated and written in one
+	// transaction, so an update never writes back what a concurrent one
+	// changed (PR 116 review).
+	build := func(existing db.ImportRuleRecord, targets db.ImportRuleTargetReader) (db.ImportRuleSpec, error) {
+		spec := db.ImportRuleSpec{
+			Name: existing.Name, Priority: existing.Priority, Enabled: existing.Enabled,
+			MatchField: existing.MatchField, ContainsText: existing.ContainsText,
+			CategoryID: existing.CategoryID, PayeeID: existing.PayeeID, TagIDs: existing.TagIDs,
+		}
+		if input.Name != nil {
+			spec.Name = *input.Name
+		}
+		if input.Priority != nil {
+			spec.Priority = *input.Priority
+		}
+		if input.Enabled != nil {
+			spec.Enabled = *input.Enabled
+		}
+		if input.MatchField != nil {
+			spec.MatchField = *input.MatchField
+		}
+		if input.ContainsText != nil {
+			spec.ContainsText = *input.ContainsText
+		}
+		if input.ClearCategory {
+			spec.CategoryID = sql.NullInt64{}
+		} else if input.CategoryID != nil {
+			spec.CategoryID = nullableInt64(input.CategoryID)
+		}
+		if input.ClearPayee {
+			spec.PayeeID = sql.NullInt64{}
+		} else if input.PayeeID != nil {
+			spec.PayeeID = nullableInt64(input.PayeeID)
+		}
+		if input.TagIDs != nil {
+			spec.TagIDs = *input.TagIDs
+		}
+		spec, err := s.cleanImportRuleSpec(ctx, spec, importRuleAssignments{
+			CategoryID: existing.CategoryID, PayeeID: existing.PayeeID, TagIDs: tagIDSet(existing.TagIDs),
+		}, targets)
+		if err != nil {
+			return db.ImportRuleSpec{}, err
+		}
+		s.ruleUpdateStage("validated")
+		return spec, nil
 	}
 	now := s.now().UTC().Format(time.RFC3339)
 	record, err := s.repository.UpdateImportRule(ctx, db.UpdateImportRuleParams{
-		BookID: BookID, RuleID: input.RuleID, Spec: spec, UpdatedAt: now,
+		BookID: BookID, RuleID: input.RuleID, Build: build, UpdatedAt: now,
 		ActorUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID,
 	})
 	if errors.Is(err, db.ErrImportRuleNotFound) {
@@ -408,6 +415,18 @@ func (s *ImportService) UpdateImportRule(ctx context.Context, input UpdateImport
 		return ImportRule{}, fmt.Errorf("update import rule: %w", err)
 	}
 	return toImportRule(record), nil
+}
+
+// SetRuleUpdateStageForTest installs a deterministic interleaving inside an
+// import rule update. Set it before serving requests; production leaves it nil.
+func (s *ImportService) SetRuleUpdateStageForTest(hook func(stage string)) {
+	s.ruleUpdateStageForTest = hook
+}
+
+func (s *ImportService) ruleUpdateStage(stage string) {
+	if s.ruleUpdateStageForTest != nil {
+		s.ruleUpdateStageForTest(stage)
+	}
 }
 
 func (s *ImportService) DeleteImportRule(ctx context.Context, input DeleteImportRuleInput) error {
@@ -428,11 +447,25 @@ func (s *ImportService) DeleteImportRule(ctx context.Context, input DeleteImport
 	return nil
 }
 
-// cleanImportRuleSpec validates a rule's targets. A tag in assignedTagIDs is
-// one the stored rule already names: it stays valid after the tag is archived,
-// so the rule can still be renamed, disabled or have that tag removed (#650).
-// Applying the rule skips it while any of its targets is archived.
-func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assignedTagIDs map[int64]bool) (db.ImportRuleSpec, error) {
+// importRuleAssignments are the targets a stored rule already names. A new
+// rule has none.
+type importRuleAssignments struct {
+	CategoryID sql.NullInt64
+	PayeeID    sql.NullInt64
+	TagIDs     map[int64]bool
+}
+
+// keepsAssignment reports whether target is the assignment the rule already has.
+func keepsAssignment(target, assigned sql.NullInt64) bool {
+	return target.Valid && assigned.Valid && target.Int64 == assigned.Int64
+}
+
+// cleanImportRuleSpec validates a rule's targets. A category, payee or tag in
+// assigned is one the stored rule already names: it stays valid after it is
+// archived, so the rule can still be renamed, disabled or have that target
+// removed or replaced (#650, #72). Only a fresh assignment must name an active
+// record. Applying the rule skips it while any of its targets is archived.
+func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assigned importRuleAssignments, targets db.ImportRuleTargetReader) (db.ImportRuleSpec, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
 		return db.ImportRuleSpec{}, referenceErr
@@ -463,18 +496,18 @@ func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportR
 	if !spec.CategoryID.Valid && !spec.PayeeID.Valid && len(spec.TagIDs) == 0 {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule must set a category, payee, or tag"}
 	}
-	state, err := s.repository.ImportRuleTargetState(ctx, BookID, spec.CategoryID, spec.PayeeID, spec.TagIDs)
+	state, err := targets(spec.CategoryID, spec.PayeeID, spec.TagIDs)
 	if err != nil {
 		return db.ImportRuleSpec{}, fmt.Errorf("validate import rule targets: %w", err)
 	}
-	if !state.CategoryActive {
+	if !state.CategoryActive && !keepsAssignment(spec.CategoryID, assigned.CategoryID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule category is invalid"}
 	}
-	if !state.PayeeActive {
+	if !state.PayeeActive && !keepsAssignment(spec.PayeeID, assigned.PayeeID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule payee is invalid"}
 	}
 	for _, tagID := range spec.TagIDs {
-		if !state.ActiveTagIDs[tagID] && !assignedTagIDs[tagID] {
+		if !state.ActiveTagIDs[tagID] && !assigned.TagIDs[tagID] {
 			return db.ImportRuleSpec{}, ValidationError{Message: "import rule tag is invalid"}
 		}
 	}

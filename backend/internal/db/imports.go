@@ -144,6 +144,9 @@ type ImportRuleRecord struct {
 	UpdatedAt    string
 }
 
+// ImportRuleTargetReader reports which of the given targets are active.
+type ImportRuleTargetReader func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error)
+
 type ImportRuleTargetState struct {
 	CategoryActive bool
 	PayeeActive    bool
@@ -171,9 +174,14 @@ type CreateImportRuleParams struct {
 }
 
 type UpdateImportRuleParams struct {
-	BookID        int64
-	RuleID        int64
-	Spec          ImportRuleSpec
+	BookID int64
+	RuleID int64
+	// Build turns the stored rule into the rule to write. The update calls it
+	// inside its write transaction, with the rule as stored there and a reader
+	// for target state on that transaction, so a concurrent update can never
+	// be overwritten from an older read (PR 116 review). An error from Build
+	// aborts the update unchanged and is returned as is.
+	Build         func(existing ImportRuleRecord, targets ImportRuleTargetReader) (ImportRuleSpec, error)
 	UpdatedAt     string
 	ActorUserID   int64
 	AuthSessionID int64
@@ -464,7 +472,11 @@ func (r *ImportRepository) ListApplicableImportRules(ctx context.Context, bookID
 }
 
 func (r *ImportRepository) ImportRuleByID(ctx context.Context, bookID, ruleID int64) (ImportRuleRecord, error) {
-	records, err := listImportRules(ctx, r.database, bookID, false)
+	return importRuleByID(ctx, r.database, bookID, ruleID)
+}
+
+func importRuleByID(ctx context.Context, queryer queryer, bookID, ruleID int64) (ImportRuleRecord, error) {
+	records, err := listImportRules(ctx, queryer, bookID, false)
 	if err != nil {
 		return ImportRuleRecord{}, err
 	}
@@ -477,9 +489,19 @@ func (r *ImportRepository) ImportRuleByID(ctx context.Context, bookID, ruleID in
 }
 
 func (r *ImportRepository) ImportRuleTargetState(ctx context.Context, bookID int64, categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
+	return importRuleTargetState(ctx, r.database, bookID, categoryID, payeeID, tagIDs)
+}
+
+// targetStateQueryer is *sql.DB outside a write or *sql.Tx inside one.
+type targetStateQueryer interface {
+	queryer
+	rowQueryer
+}
+
+func importRuleTargetState(ctx context.Context, database targetStateQueryer, bookID int64, categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
 	state := ImportRuleTargetState{CategoryActive: !categoryID.Valid, PayeeActive: !payeeID.Valid, ActiveTagIDs: make(map[int64]bool)}
 	if categoryID.Valid {
-		err := r.database.QueryRowContext(ctx, `
+		err := database.QueryRowContext(ctx, `
 			SELECT EXISTS (
 				SELECT 1
 				FROM accounts account
@@ -497,7 +519,7 @@ func (r *ImportRepository) ImportRuleTargetState(ctx context.Context, bookID int
 		}
 	}
 	if payeeID.Valid {
-		err := r.database.QueryRowContext(ctx, `
+		err := database.QueryRowContext(ctx, `
 			SELECT EXISTS (
 				SELECT 1
 				FROM payees payee
@@ -517,7 +539,7 @@ func (r *ImportRepository) ImportRuleTargetState(ctx context.Context, bookID int
 			placeholders = append(placeholders, "?")
 			args = append(args, tagID)
 		}
-		rows, err := r.database.QueryContext(ctx, `SELECT id FROM tags WHERE book_id = ? AND status = 'active' AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+		rows, err := database.QueryContext(ctx, `SELECT id FROM tags WHERE book_id = ? AND status = 'active' AND id IN (`+strings.Join(placeholders, ",")+`)`, args...)
 		if err != nil {
 			return ImportRuleTargetState{}, fmt.Errorf("check import rule tags: %w", err)
 		}
@@ -588,11 +610,15 @@ func (r *ImportRepository) UpdateImportRule(ctx context.Context, params UpdateIm
 	if _, err := readBookForUpdate(ctx, tx, params.BookID); err != nil {
 		return ImportRuleRecord{}, err
 	}
-	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM import_rules WHERE book_id = ? AND id = ?`, params.BookID, params.RuleID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
-		return ImportRuleRecord{}, ErrImportRuleNotFound
-	} else if err != nil {
-		return ImportRuleRecord{}, fmt.Errorf("read import rule for update: %w", err)
+	existing, err := importRuleByID(ctx, tx, params.BookID, params.RuleID)
+	if err != nil {
+		return ImportRuleRecord{}, err
+	}
+	spec, err := params.Build(existing, func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
+		return importRuleTargetState(ctx, tx, params.BookID, categoryID, payeeID, tagIDs)
+	})
+	if err != nil {
+		return ImportRuleRecord{}, err
 	}
 	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.UpdatedAt, RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.update", Reason: "import rule updated", MetadataJSON: fmt.Sprintf(`{"rule_id":%d}`, params.RuleID)}); err != nil {
 		return ImportRuleRecord{}, err
@@ -601,10 +627,10 @@ func (r *ImportRepository) UpdateImportRule(ctx context.Context, params UpdateIm
 		UPDATE import_rules
 		SET name = ?, priority = ?, enabled = ?, match_field = ?, contains_text = ?, category_id = ?, payee_id = ?, updated_at = ?
 		WHERE book_id = ? AND id = ?
-	`, params.Spec.Name, params.Spec.Priority, params.Spec.Enabled, params.Spec.MatchField, params.Spec.ContainsText, params.Spec.CategoryID, params.Spec.PayeeID, params.UpdatedAt, params.BookID, params.RuleID); err != nil {
+	`, spec.Name, spec.Priority, spec.Enabled, spec.MatchField, spec.ContainsText, spec.CategoryID, spec.PayeeID, params.UpdatedAt, params.BookID, params.RuleID); err != nil {
 		return ImportRuleRecord{}, fmt.Errorf("update import rule: %w", err)
 	}
-	if err := replaceImportRuleTags(ctx, tx, params.BookID, params.RuleID, params.Spec.TagIDs); err != nil {
+	if err := replaceImportRuleTags(ctx, tx, params.BookID, params.RuleID, spec.TagIDs); err != nil {
 		return ImportRuleRecord{}, err
 	}
 	if err := tx.Commit(); err != nil {
