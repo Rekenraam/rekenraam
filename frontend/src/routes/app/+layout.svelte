@@ -14,7 +14,7 @@
   import HomeCustomizeDialog from '#lib/home/home-customize-dialog.svelte';
   import { tagDirectoryQueryKey, tagsQueryKey } from '#lib/api/tags.ts';
   import { payeeDirectoryQueryKey, payeesQueryKey } from '#lib/api/payees.ts';
-  import { changesImportRuleTargets, importRulesQueryKey } from '#lib/api/import-rules.ts';
+  import { changesImportRuleTargets, refreshImportRules } from '#lib/api/import-rules.ts';
   import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
@@ -122,7 +122,7 @@
             void queryClient.invalidateQueries({ queryKey: searchCatalogQueryKey });
           }
           if (changesImportRuleTargets(path)) {
-            void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+            await refreshImportRules(queryClient);
           }
           // Awaited, so the caller sees the response only after a disabled
           // category has left every cached picker (#664 review).

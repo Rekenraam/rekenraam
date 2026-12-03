@@ -379,5 +379,11 @@ left the cached Rules view showing the target as active, with no skip reason
 API gets one path predicate covering every API that can change them
 (`changesImportRuleTargets` in `#lib/api/import-rules.ts`), and the shell
 middleware uses it. Do not grow a per-path branch for one owner at a time.
-Named checks: `import-rules.test.ts` and *a cached Rules view shows a tag and
-category archived on their own pages* in `import-rule-repair.spec.ts`.
+The refresh cancels that key's in-flight reads before invalidating: a read
+that started before the write answers with the old state, and if it lands
+after the invalidation it marks the cache fresh again (`refreshImportRules`;
+PR 118 review, round 2). The shell's other refreshed keys still lack this
+([#119](https://github.com/Rekenraam/rekenraam/issues/119)). Named checks:
+`import-rules.test.ts`, and in `import-rule-repair.spec.ts` *a cached Rules
+view shows a tag and category archived on their own pages* and *an older
+Rules response cannot undo the refresh after an archive*.
