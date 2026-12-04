@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { blockedReason, templatePatch, templateValues, scheduleKeys } from './recurring-model';
 import type { RecurringTemplate } from '#lib/api/recurring.ts';
 
@@ -43,6 +44,22 @@ describe('blocked occurrence reason (#76)',()=>{
   const reason=blockedReason({block_reason:'archived_tag',blocked_tags:[]},'en');
   expect(reason).toContain('an archived tag');
   expect(reason).not.toMatch(/Holiday|Travel/);
+ });
+ // PR 121 review: Russian selects the `one` form at 21, so a singular
+ // sentence told the owner to restore "the tag" while naming 21 of them.
+ it('words the Russian reason so it reads for any number of tags',()=>{
+  const previous=getLocale;
+  overwriteGetLocale(()=>'ru');
+  try{
+   for(const count of [1,2,21]){
+    const tags=Array.from({length:count},(_,i)=>({id:i+1,name:`Метка${i+1}`}));
+    const reason=blockedReason({block_reason:'archived_tag',blocked_tags:tags},'ru')!;
+    expect(reason,String(count)).toContain('Метка1');
+    expect(reason,String(count)).toContain(`Метка${count}`);
+    expect(reason,String(count)).toContain('каждую указанную метку');
+    expect(reason,String(count)).not.toMatch(/уберите её|указана архивная метка/);
+   }
+  }finally{overwriteGetLocale(previous);}
  });
  it('leaves blocks without a code to the generic help',()=>{
   expect(blockedReason({block_reason:null,blocked_tags:[]},'en')).toBeUndefined();
