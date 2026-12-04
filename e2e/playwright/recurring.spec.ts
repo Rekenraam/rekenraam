@@ -419,7 +419,8 @@ test('a blocked occurrence offers Edit template only when the template can be sa
  await page.getByRole('checkbox',{name:'Show archived',exact:true}).check();
  await expect(templateCard).toContainText('Archived template');
  await page.getByRole('button',{name:'Due for review',exact:true}).click();
- await expect(card).toContainText('No draft can be created because this template is archived. Skip this occurrence');
+ await expect(card).toContainText(`the template named the archived tag ${tag.name}. This template is archived, so it can no longer be changed or retried. Skip this occurrence`);
+ await expect(card).not.toContainText('retry this occurrence');
  await expect(editTemplate).toHaveCount(0);
  await expect(card.getByRole('button',{name:'Retry',exact:true})).toBeDisabled();
  await card.getByRole('button',{name:'Skip occurrence',exact:true}).click();

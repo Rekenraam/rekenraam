@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 280,
-    "fr": 280,
-    "de": 280
+    "es": 282,
+    "fr": 282,
+    "de": 282
   },
   "keys": {
     "es": [
@@ -207,7 +207,9 @@
       "reconciliation_age_out_of_date",
       "reconciliation_age_reconciled",
       "recurring_blocked_archived_tag",
+      "recurring_blocked_archived_tag_fix",
       "recurring_blocked_archived_tag_unknown",
+      "recurring_blocked_archived_tag_unknown_fix",
       "recurring_blocked_archived_template",
       "reference_archive_import_rules_link",
       "reference_lifecycle_date",
@@ -489,7 +491,9 @@
       "reconciliation_age_out_of_date",
       "reconciliation_age_reconciled",
       "recurring_blocked_archived_tag",
+      "recurring_blocked_archived_tag_fix",
       "recurring_blocked_archived_tag_unknown",
+      "recurring_blocked_archived_tag_unknown_fix",
       "recurring_blocked_archived_template",
       "reference_archive_import_rules_link",
       "reference_lifecycle_date",
@@ -771,7 +775,9 @@
       "reconciliation_age_out_of_date",
       "reconciliation_age_reconciled",
       "recurring_blocked_archived_tag",
+      "recurring_blocked_archived_tag_fix",
       "recurring_blocked_archived_tag_unknown",
+      "recurring_blocked_archived_tag_unknown_fix",
       "recurring_blocked_archived_template",
       "reference_archive_import_rules_link",
       "reference_lifecycle_date",
