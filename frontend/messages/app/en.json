@@ -583,6 +583,7 @@
     }
   ],
   "recurring_blocked_archived_tag_unknown": "No draft was created because the template named an archived tag. Restore that tag, or remove it from the template, then retry this occurrence.",
+  "recurring_blocked_archived_template": "No draft can be created because this template is archived. Skip this occurrence to clear it from Due for review.",
   "recurring_error_detail": "Diagnostic details",
   "recurring_post": "Post draft",
   "recurring_edit_draft": "Edit draft",

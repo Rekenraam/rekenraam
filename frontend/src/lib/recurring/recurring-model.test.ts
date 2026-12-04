@@ -35,13 +35,13 @@ describe('recurring shared editor boundary',()=>{
 
 describe('blocked occurrence reason (#76)',()=>{
  it('names each archived tag in one localized list',()=>{
-  const reason=blockedReason({block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'},{id:1,name:'Travel'}]},'en');
+  const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'},{id:1,name:'Travel'}]},'en');
   expect(reason).toContain('archived tags Holiday and Travel');
   expect(reason).toContain('retry this occurrence');
-  expect(blockedReason({block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'}]},'en')).toContain('archived tag Holiday.');
+  expect(blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'}]},'en')).toContain('archived tag Holiday.');
  });
  it('explains a legacy archived-tag block without naming a tag',()=>{
-  const reason=blockedReason({block_reason:'archived_tag',blocked_tags:[]},'en');
+  const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[]},'en');
   expect(reason).toContain('an archived tag');
   expect(reason).not.toMatch(/Holiday|Travel/);
  });
@@ -53,7 +53,7 @@ describe('blocked occurrence reason (#76)',()=>{
   try{
    for(const count of [1,2,21]){
     const tags=Array.from({length:count},(_,i)=>({id:i+1,name:`Метка${i+1}`}));
-    const reason=blockedReason({block_reason:'archived_tag',blocked_tags:tags},'ru')!;
+    const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:tags},'ru')!;
     expect(reason,String(count)).toContain('Метка1');
     expect(reason,String(count)).toContain(`Метка${count}`);
     expect(reason,String(count)).toContain('каждую указанную метку');
@@ -61,7 +61,17 @@ describe('blocked occurrence reason (#76)',()=>{
    }
   }finally{overwriteGetLocale(previous);}
  });
+ // PR 121 review: an archived template cannot be edited or retried, so its
+ // blocked occurrence points to Skip rather than to repairing the template.
+ it('points a blocked occurrence of an archived template to Skip',()=>{
+  for(const block of [{block_reason:'archived_tag' as const,blocked_tags:[{id:2,name:'Holiday'}]},{block_reason:null,blocked_tags:[]}]){
+   const reason=blockedReason({...block,template_archived:true},'en');
+   expect(reason).toContain('template is archived');
+   expect(reason).toContain('Skip this occurrence');
+   expect(reason).not.toMatch(/retry|Holiday/);
+  }
+ });
  it('leaves blocks without a code to the generic help',()=>{
-  expect(blockedReason({block_reason:null,blocked_tags:[]},'en')).toBeUndefined();
+  expect(blockedReason({template_archived:false,block_reason:null,blocked_tags:[]},'en')).toBeUndefined();
  });
 });

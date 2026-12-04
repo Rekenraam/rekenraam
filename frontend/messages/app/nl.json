@@ -547,6 +547,7 @@
     }
   ],
   "recurring_blocked_archived_tag_unknown": "Er is geen concept aangemaakt omdat het sjabloon een gearchiveerd label gebruikte. Herstel dat label of verwijder het uit het sjabloon en probeer deze herhaling daarna opnieuw.",
+  "recurring_blocked_archived_template": "Er kan geen concept worden aangemaakt omdat dit sjabloon is gearchiveerd. Sla deze herhaling over om haar uit de lijst Te controleren te halen.",
   "recurring_error_detail": "Diagnostische details",
   "recurring_post": "Concept boeken",
   "recurring_edit_draft": "Concept bewerken",

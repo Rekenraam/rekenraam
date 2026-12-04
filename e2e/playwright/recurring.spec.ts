@@ -385,3 +385,46 @@ test('an archived-tag reason wraps a maximum-length name on a phone and follows 
  await expect(card).toContainText(`the template named the archived tag ${renamed}.`);
  }finally{await archive(page,template.id);}
 });
+
+// PR 121 review: an archived template's blocked occurrence offered Edit
+// template, whose save the server refuses, and with the summary unavailable
+// Edit template opened the Skip confirmation instead of the editor.
+test('a blocked occurrence offers Edit template only when the template can be saved',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const stamp=Date.now();
+ const name=`Archived template block ${stamp}`;
+ const account=await createCashAccount(page,csrfToken,name,currencyID);
+ const tag=await apiJSON<{id:number;name:string}>(page,'POST','/api/v1/tags',csrfToken,{name:`Held ${stamp}`},[201]);
+ const template=await seedDue(page,name,account.id,currencyID,false);
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,csrfToken,{tag_ids:[tag.id]});
+ await apiJSON(page,'POST',`/api/v1/tags/${tag.id}/archive`,await csrfTokenFor(page));
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,await csrfTokenFor(page),{enabled:true});
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const card=page.getByRole('article',{name,exact:true});
+ const editTemplate=card.getByRole('button',{name:'Edit template',exact:true});
+
+ // Without the summary the editor cannot open, so both Edit template buttons wait.
+ await page.route('**/api/v1/recurring/summary',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'RESOURCE_BUSY',message:'busy'}})}));
+ await page.goto('/app/planning/recurring');
+ await expect(card).toContainText(`the template named the archived tag ${tag.name}.`);
+ await expect(editTemplate).toBeDisabled();
+ await page.getByRole('button',{name:'Templates',exact:true}).click();
+ const templateCard=page.getByRole('article',{name,exact:true});
+ await expect(templateCard.getByRole('button',{name:'Edit template',exact:true})).toBeDisabled();
+ await page.unroute('**/api/v1/recurring/summary');
+
+ // An archived template cannot be saved or retried: the row points to Skip.
+ await archive(page,template.id);
+ await page.goto('/app/planning/recurring?tab=templates');
+ await page.getByRole('checkbox',{name:'Show archived',exact:true}).check();
+ await expect(templateCard).toContainText('Archived template');
+ await page.getByRole('button',{name:'Due for review',exact:true}).click();
+ await expect(card).toContainText('No draft can be created because this template is archived. Skip this occurrence');
+ await expect(editTemplate).toHaveCount(0);
+ await expect(card.getByRole('button',{name:'Retry',exact:true})).toBeDisabled();
+ await card.getByRole('button',{name:'Skip occurrence',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByLabel('Reason for skipping').fill('Template retired');
+ await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+ await expect(card).toHaveCount(0);
+});

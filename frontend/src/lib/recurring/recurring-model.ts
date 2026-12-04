@@ -51,14 +51,17 @@ export function scheduleLabel(template: RecurringTemplate, locale: string): stri
   }
 }
 
-type BlockExplanation = Pick<RecurringDueResponse['items'][number], 'block_reason' | 'blocked_tags'>;
+type BlockExplanation = Pick<RecurringDueResponse['items'][number], 'block_reason' | 'blocked_tags' | 'template_archived'>;
 
 /**
  * The translated reason for a blocked occurrence whose block the server
  * classified (#76), or undefined when it has no code. A block recorded before
- * the tags were stored names no tag: the screen must not guess one.
+ * the tags were stored names no tag: the screen must not guess one. An
+ * archived template cannot be edited or retried, whatever blocked it, so
+ * skipping is the only way out (PR 121 review).
  */
 export function blockedReason(item: BlockExplanation, locale: string): string | undefined {
+  if (item.template_archived) return m.recurring_blocked_archived_template();
   if (item.block_reason !== 'archived_tag') return undefined;
   if (!item.blocked_tags.length) return m.recurring_blocked_archived_tag_unknown();
   const tags = new Intl.ListFormat(locale, { type: 'conjunction' }).format(item.blocked_tags.map(tag => tag.name));
