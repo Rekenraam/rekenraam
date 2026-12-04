@@ -18,7 +18,7 @@ RecurringAmount:
       maximum: 24
 RecurringDueItem:
   type: object
-  required: [id, template_id, template_name, template_enabled, template_archived, occurrence_date, status, transaction_id, transaction_version_id, description, payee_name, error_summary, amounts]
+  required: [id, template_id, template_name, template_enabled, template_archived, occurrence_date, status, transaction_id, transaction_version_id, description, payee_name, error_summary, block_reason, blocked_tags, amounts]
   properties:
     id:
       type: integer
@@ -51,10 +51,34 @@ RecurringDueItem:
     error_summary:
       type: string
       description: Diagnostic detail for a blocked attempt; do not treat as a localized UI message.
+    block_reason:
+      type: [string, 'null']
+      enum: [archived_tag, null]
+      description: >
+        Stable code for why a blocked attempt was refused, for the client to
+        translate; null when the attempt is not blocked or its reason has no
+        code. archived_tag means the template names a tag that is archived:
+        restore the tag or remove it from the template, then retry (#76).
+    blocked_tags:
+      type: array
+      description: >
+        The tags an archived_tag block refused, named as they are now and
+        ordered by name. Empty for any other row, and for a block recorded
+        before the tags were stored, whose tags are unknown.
+      items:
+        $ref: '../../openapi.yaml#/components/schemas/RecurringBlockedTag'
     amounts:
       type: array
       items:
         $ref: '../../openapi.yaml#/components/schemas/RecurringAmount'
+RecurringBlockedTag:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      type: integer
+    name:
+      type: string
 RecurringDueResponse:
   type: object
   required: [items, next_cursor]

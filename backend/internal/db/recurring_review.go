@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"rekenraam/backend/internal/exact"
 )
@@ -16,6 +17,9 @@ type RecurringDuePosting struct {
 
 type RecurringDueRecord struct {
 	RecurringOccurrenceRecord
+	// BlockReason and BlockedTags explain a blocked occurrence (#76).
+	BlockReason      string
+	BlockedTags      []RecurringBlockedTag
 	TemplateName     string
 	TemplateEnabled  bool
 	TemplateArchived bool
@@ -35,7 +39,11 @@ func (r *RecurringRepository) RecurringDue(ctx context.Context, bookID int64, af
  template.archived_at IS NOT NULL AS archived,
  COALESCE(tv.description, template.description) AS description,
  CASE WHEN o.status = 'generated' THEN COALESCE(pv.name, tv.payee_name, '') ELSE COALESCE(pv.name, template.payee_name, '') END AS payee_name,
- tv.id AS version_id
+ tv.id AS version_id,
+ CASE WHEN o.block_reason = 'archived_tag' THEN (
+  SELECT json_group_array(json_object('id', tag.id, 'name', tag.name) ORDER BY tag.name COLLATE NOCASE, tag.id)
+  FROM recurring_occurrence_blocked_tags blocked JOIN tags tag ON tag.id = blocked.tag_id AND tag.book_id = blocked.book_id
+  WHERE blocked.occurrence_id = o.id) ELSE '[]' END AS blocked_tags
  FROM recurring_occurrences o
  JOIN recurring_templates template ON template.id = o.template_id AND template.book_id = o.book_id
  LEFT JOIN transactions t ON t.id = o.transaction_id AND t.book_id = o.book_id
@@ -53,7 +61,7 @@ func (r *RecurringRepository) RecurringDue(ctx context.Context, bookID int64, af
  FROM page p JOIN recurring_template_postings v ON v.template_id = p.template_id WHERE p.status = 'blocked'
  )
  SELECT p.id, p.book_id, p.template_id, p.occurrence_date, p.status, p.transaction_id,
- p.error_summary, p.skip_reason, p.materialized_at, p.created_at, p.updated_at,
+ p.error_summary, p.block_reason, p.blocked_tags, p.skip_reason, p.materialized_at, p.created_at, p.updated_at,
  p.last_audit_event_id, p.template_name, p.enabled, p.archived, p.description, p.payee_name, p.version_id,
  a.commodity_id, c.code, a.quantity_value, a.quantity_scale
  FROM page p LEFT JOIN amounts a ON a.occurrence_id = p.id
@@ -68,14 +76,18 @@ func (r *RecurringRepository) RecurringDue(ctx context.Context, bookID int64, af
 		var item RecurringDueRecord
 		var commodityID, scale sql.NullInt64
 		var code, value sql.NullString
+		var blockedTags string
 		if err := rows.Scan(&item.ID, &item.BookID, &item.TemplateID, &item.OccurrenceDate, &item.Status, &item.TransactionID,
-			&item.ErrorSummary, &item.SkipReason, &item.MaterializedAt, &item.CreatedAt, &item.UpdatedAt,
+			&item.ErrorSummary, &item.BlockReason, &blockedTags, &item.SkipReason, &item.MaterializedAt, &item.CreatedAt, &item.UpdatedAt,
 			&item.LastAuditEventID, &item.TemplateName, &item.TemplateEnabled, &item.TemplateArchived, &item.Description, &item.PayeeName, &item.VersionID,
 			&commodityID, &code, &value, &scale); err != nil {
 			return nil, fmt.Errorf("scan recurring due: %w", err)
 		}
 		if len(result) == 0 || result[len(result)-1].ID != item.ID {
 			item.Postings = make([]RecurringDuePosting, 0)
+			if err := json.Unmarshal([]byte(blockedTags), &item.BlockedTags); err != nil {
+				return nil, fmt.Errorf("read recurring blocked tags: %w", err)
+			}
 			result = append(result, item)
 		}
 		if commodityID.Valid {
@@ -138,7 +150,7 @@ func (r *RecurringRepository) SkipRecurringOccurrence(ctx context.Context, revis
   VALUES (?, ?, ?, 'skipped', '', ?, ?, ?, ?, ?)`, occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate,
 			occurrence.SkipReason, occurrence.MaterializedAt, occurrence.MaterializedAt, occurrence.MaterializedAt, auditID)
 	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE recurring_occurrences SET status = 'skipped', error_summary = '', skip_reason = ?, updated_at = ?, last_audit_event_id = ?
+		_, err = tx.ExecContext(ctx, `UPDATE recurring_occurrences SET status = 'skipped', error_summary = '', block_reason = '', skip_reason = ?, updated_at = ?, last_audit_event_id = ?
   WHERE book_id = ? AND template_id = ? AND occurrence_date = ?`, occurrence.SkipReason, occurrence.MaterializedAt, auditID,
 			occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate)
 	}

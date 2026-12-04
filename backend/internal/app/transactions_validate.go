@@ -607,10 +607,14 @@ func (s *TransactionService) cleanTagIDs(ctx context.Context, tagIDs []int64, as
 	if err != nil {
 		return nil, fmt.Errorf("read active tags: %w", err)
 	}
+	var refused []int64
 	for _, tagID := range cleaned {
 		if !active[tagID] && !assigned[tagID] {
-			return nil, ErrTransactionTag
+			refused = append(refused, tagID)
 		}
+	}
+	if len(refused) > 0 {
+		return nil, TransactionTagError{TagIDs: refused}
 	}
 
 	return cleaned, nil

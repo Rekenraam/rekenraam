@@ -530,6 +530,38 @@
   "recurring_select": "Выбрать черновик",
   "recurring_debit_credit": "Дебет {debit} · Кредит {credit}",
   "recurring_blocked_help": "Черновик не создан. Исправьте шаблон или используемый счёт и повторите попытку либо пропустите это повторение.",
+  "recurring_blocked_archived_tag": [
+    {
+      "declarations": [
+        "input count",
+        "input tags",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=*": "Черновик не создан. Архивные метки в шаблоне: {tags}."
+      }
+    }
+  ],
+  "recurring_blocked_archived_tag_unknown": "Черновик не создан: в шаблоне была указана архивная метка.",
+  "recurring_blocked_archived_tag_fix": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=*": "Восстановите из архива или уберите из шаблона каждую указанную метку, затем повторите создание этого повторения."
+      }
+    }
+  ],
+  "recurring_blocked_archived_tag_unknown_fix": "Восстановите эту метку или уберите её из шаблона, затем повторите создание этого повторения.",
+  "recurring_blocked_archived_template": "Этот шаблон в архиве: его больше нельзя изменить или повторить по нему создание. Пропустите это повторение, чтобы убрать его из списка «Ожидают проверки».",
   "recurring_error_detail": "Подробности ошибки",
   "recurring_post": "Провести черновик",
   "recurring_edit_draft": "Изменить черновик",

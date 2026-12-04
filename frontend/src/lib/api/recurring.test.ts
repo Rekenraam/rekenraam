@@ -1,6 +1,7 @@
+import { QueryClient } from '@tanstack/svelte-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, APIClientError } from './client';
-import { getRecurringTemplates, createRecurringTemplate, updateRecurringTemplate, archiveRecurringTemplate } from './recurring';
+import { getRecurringTemplates, createRecurringTemplate, updateRecurringTemplate, archiveRecurringTemplate, changesRecurringDueTags, recurringDueQueryKey, refreshRecurringDue } from './recurring';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -77,5 +78,38 @@ describe('recurring review client', () => {
     expect(get).toHaveBeenCalledWith('/api/v1/transactions/{transaction_id}/post/reconciliation-impact', {
       params: { path: { transaction_id: 11 } }
     });
+  });
+});
+
+// PR 121 review: Due rows name the tags that blocked them, so renaming one on
+// the Tags page and returning while Due was still fresh showed the old name.
+describe('recurring Due refresh after tag writes', () => {
+  it('refreshes Due after writes to an existing tag only', () => {
+    for (const path of ['/api/v1/tags/9', '/api/v1/tags/9/archive', '/api/v1/tags/9/restore']) {
+      expect(changesRecurringDueTags(path), path).toBe(true);
+    }
+    for (const path of ['/api/v1/tags', '/api/v1/payees/7', '/api/v1/recurring/templates/3', '/api/v1/tagsets']) {
+      expect(changesRecurringDueTags(path), path).toBe(false);
+    }
+  });
+
+  it('discards an older Due read still in flight and leaves Due stale', async () => {
+    const queryClient = new QueryClient();
+    const key = [...recurringDueQueryKey, { limit: 50 }];
+    let answer!: (value: string) => void;
+    const older = queryClient.fetchQuery({
+      queryKey: key,
+      queryFn: () => new Promise<string>((resolve) => { answer = resolve; }),
+      staleTime: 5_000
+    }).catch((error: unknown) => error);
+
+    await refreshRecurringDue(queryClient);
+    answer('Due as it was before the rename');
+    await older;
+
+    const state = queryClient.getQueryState(key);
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+    expect(state?.fetchStatus).toBe('idle');
+    expect(state?.isInvalidated).toBe(true);
   });
 });

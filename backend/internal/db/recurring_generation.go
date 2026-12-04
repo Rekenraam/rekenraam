@@ -48,17 +48,22 @@ func (r *RecurringRepository) materializeRecurringOccurrence(ctx context.Context
 			return err
 		}
 	}
+	if occurrence.Status != "blocked" {
+		occurrence.BlockReason, occurrence.BlockedTagIDs = "", nil
+	}
 	if expectedAuditID == nil {
 		_, err = tx.ExecContext(ctx, `INSERT INTO recurring_occurrences
-		(book_id, template_id, occurrence_date, status, transaction_id, error_summary,
+		(book_id, template_id, occurrence_date, status, transaction_id, error_summary, block_reason,
 		 skip_reason, materialized_at, created_at, updated_at, last_audit_event_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate, occurrence.Status,
-			nullableOptionalInt64(occurrence.TransactionID), occurrence.ErrorSummary, occurrence.SkipReason,
+			nullableOptionalInt64(occurrence.TransactionID), occurrence.ErrorSummary, occurrence.BlockReason, occurrence.SkipReason,
 			occurrence.MaterializedAt, occurrence.MaterializedAt, occurrence.MaterializedAt, auditID)
 	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE recurring_occurrences SET status = ?, transaction_id = ?, error_summary = ?, skip_reason = '', materialized_at = ?, updated_at = ?, last_audit_event_id = ?
- WHERE book_id = ? AND template_id = ? AND occurrence_date = ?`, occurrence.Status, nullableOptionalInt64(occurrence.TransactionID), occurrence.ErrorSummary, occurrence.MaterializedAt, occurrence.MaterializedAt, auditID, occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate)
+		// The update clears the previous attempt's blocked tags (trigger
+		// recurring_occurrence_blocked_tags_clear); this attempt's follow.
+		_, err = tx.ExecContext(ctx, `UPDATE recurring_occurrences SET status = ?, transaction_id = ?, error_summary = ?, block_reason = ?, skip_reason = '', materialized_at = ?, updated_at = ?, last_audit_event_id = ?
+ WHERE book_id = ? AND template_id = ? AND occurrence_date = ?`, occurrence.Status, nullableOptionalInt64(occurrence.TransactionID), occurrence.ErrorSummary, occurrence.BlockReason, occurrence.MaterializedAt, occurrence.MaterializedAt, auditID, occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate)
 
 	}
 	if isRecurringOccurrenceConflict(err) {
@@ -66,6 +71,13 @@ func (r *RecurringRepository) materializeRecurringOccurrence(ctx context.Context
 	}
 	if err != nil {
 		return fmt.Errorf("insert generated occurrence: %w", err)
+	}
+	for _, tagID := range occurrence.BlockedTagIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_occurrence_blocked_tags (occurrence_id, book_id, tag_id)
+ SELECT id, book_id, ? FROM recurring_occurrences WHERE book_id = ? AND template_id = ? AND occurrence_date = ?`,
+			tagID, occurrence.BookID, occurrence.TemplateID, occurrence.OccurrenceDate); err != nil {
+			return fmt.Errorf("insert recurring blocked tag: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit recurring generation: %w", err)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { templatePatch, templateValues, scheduleKeys } from './recurring-model';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { blockedReason, templatePatch, templateValues, scheduleKeys } from './recurring-model';
 import type { RecurringTemplate } from '#lib/api/recurring.ts';
 
 const template: RecurringTemplate = {
@@ -29,5 +30,50 @@ describe('recurring shared editor boundary',()=>{
  it('sends explicit nulls when changing frequency and clearing limits',()=>{
   const patch=templatePatch({frequency:'weekly',day_of_month:null,by_weekday:2,ends_on:null,max_occurrences:null},templateValues(template,'2026-08-31'),{...template,ends_on:'2027-01-01',max_occurrences:6});
   expect(patch).toMatchObject({frequency:'weekly',day_of_month:null,by_weekday:2,ends_on:null,max_occurrences:null});
+ });
+});
+
+describe('blocked occurrence reason (#76)',()=>{
+ it('names each archived tag in one localized list',()=>{
+  const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'},{id:1,name:'Travel'}]},'en');
+  expect(reason).toContain('archived tags Holiday and Travel');
+  expect(reason).toContain('retry this occurrence');
+  expect(blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'}]},'en')).toContain('archived tag Holiday.');
+ });
+ it('explains a legacy archived-tag block without naming a tag',()=>{
+  const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:[]},'en');
+  expect(reason).toContain('an archived tag');
+  expect(reason).not.toMatch(/Holiday|Travel/);
+ });
+ // PR 121 review: Russian selects the `one` form at 21, so a singular
+ // sentence told the owner to restore "the tag" while naming 21 of them.
+ it('words the Russian reason so it reads for any number of tags',()=>{
+  const previous=getLocale;
+  overwriteGetLocale(()=>'ru');
+  try{
+   for(const count of [1,2,21]){
+    const tags=Array.from({length:count},(_,i)=>({id:i+1,name:`Метка${i+1}`}));
+    const reason=blockedReason({template_archived:false,block_reason:'archived_tag',blocked_tags:tags},'ru')!;
+    expect(reason,String(count)).toContain('Метка1');
+    expect(reason,String(count)).toContain(`Метка${count}`);
+    expect(reason,String(count)).toContain('каждую указанную метку');
+    expect(reason,String(count)).not.toMatch(/уберите её|указана архивная метка/);
+   }
+  }finally{overwriteGetLocale(previous);}
+ });
+ // PR 121 review: an archived template cannot be edited or retried, so its
+ // blocked occurrence points to Skip; the recorded cause stays named (#76).
+ it('keeps the recorded cause and points an archived template to Skip',()=>{
+  const named=blockedReason({template_archived:true,block_reason:'archived_tag',blocked_tags:[{id:2,name:'Holiday'},{id:1,name:'Travel'}]},'en');
+  expect(named).toContain('the archived tags Holiday and Travel.');
+  expect(named).toContain('Skip this occurrence');
+  expect(named).not.toContain('retry this occurrence');
+  expect(blockedReason({template_archived:true,block_reason:'archived_tag',blocked_tags:[]},'en')).toMatch(/named an archived tag\. This template is archived/);
+  const uncoded=blockedReason({template_archived:true,block_reason:null,blocked_tags:[]},'en');
+  expect(uncoded).toMatch(/^This template is archived/);
+  expect(uncoded).toContain('Skip this occurrence');
+ });
+ it('leaves blocks without a code to the generic help',()=>{
+  expect(blockedReason({template_archived:false,block_reason:null,blocked_tags:[]},'en')).toBeUndefined();
  });
 });

@@ -29540,7 +29540,18 @@ export interface components {
             payee_name: string;
             /** @description Diagnostic detail for a blocked attempt; do not treat as a localized UI message. */
             error_summary: string;
+            /**
+             * @description Stable code for why a blocked attempt was refused, for the client to translate; null when the attempt is not blocked or its reason has no code. archived_tag means the template names a tag that is archived: restore the tag or remove it from the template, then retry (#76).
+             * @enum {string|null}
+             */
+            block_reason: "archived_tag" | null;
+            /** @description The tags an archived_tag block refused, named as they are now and ordered by name. Empty for any other row, and for a block recorded before the tags were stored, whose tags are unknown. */
+            blocked_tags: components["schemas"]["RecurringBlockedTag"][];
             amounts: components["schemas"]["RecurringAmount"][];
+        };
+        RecurringBlockedTag: {
+            id: number;
+            name: string;
         };
         RecurringDueResponse: {
             items: components["schemas"]["RecurringDueItem"][];

@@ -585,8 +585,23 @@ type CreateRecurringOccurrenceParams struct {
 	Status         string
 	TransactionID  *int64
 	ErrorSummary   string
+	// BlockReason is a stable code for a blocked occurrence the review screen
+	// can explain ("" when it has none). BlockedTagIDs are the tags an
+	// archived-tag block refused (#76).
+	BlockReason    string
+	BlockedTagIDs  []int64
 	SkipReason     string
 	MaterializedAt string
+}
+
+// RecurringBlockArchivedTag is the block reason for an occurrence that would
+// assign an archived tag.
+const RecurringBlockArchivedTag = "archived_tag"
+
+// RecurringBlockedTag is a tag an archived-tag block refused, named as it is now.
+type RecurringBlockedTag struct {
+	ID   int64  `json:"id"` // decoded from the due read's json_group_array
+	Name string `json:"name"`
 }
 
 // CreateRecurringOccurrence records one occurrence. A conflict on

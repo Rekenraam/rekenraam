@@ -383,7 +383,12 @@ The refresh cancels that key's in-flight reads before invalidating: a read
 that started before the write answers with the old state, and if it lands
 after the invalidation it marks the cache fresh again (`refreshImportRules`;
 PR 118 review, round 2). The shell's other refreshed keys still lack this
-([#119](https://github.com/Rekenraam/rekenraam/issues/119)). Named checks:
-`import-rules.test.ts`, and in `import-rule-repair.spec.ts` *a cached Rules
-view shows a tag and category archived on their own pages* and *an older
-Rules response cannot undo the refresh after an archive*.
+([#119](https://github.com/Rekenraam/rekenraam/issues/119)). Recurring Due
+names the archived tags that blocked an occurrence and missed tag renames the
+same way (PR 121 review); it uses `changesRecurringDueTags` and
+`refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
+`import-rules.test.ts`, `recurring.test.ts`, in `import-rule-repair.spec.ts`
+*a cached Rules view shows a tag and category archived on their own pages* and
+*an older Rules response cannot undo the refresh after an archive*, and in
+`recurring.spec.ts` *an archived-tag reason wraps a maximum-length name on a
+phone and follows a rename*.

@@ -1,6 +1,6 @@
 import { addDays, parseISO } from 'date-fns';
 import { m } from '#lib/paraglide/messages.js';
-import type { RecurringTemplate, RecurringTemplatePatch } from '#lib/api/recurring.ts';
+import type { RecurringDueResponse, RecurringTemplate, RecurringTemplatePatch } from '#lib/api/recurring.ts';
 import type { TransactionRequest } from '#lib/api/transactions.ts';
 
 export const scheduleKeys = ['frequency', 'interval_count', 'by_weekday', 'day_of_month', 'last_day_of_month', 'month_of_year', 'starts_on', 'ends_on', 'max_occurrences'] as const;
@@ -49,4 +49,26 @@ export function scheduleLabel(template: RecurringTemplate, locale: string): stri
     case 'monthly': return m.recurring_monthly_label({ count, day });
     case 'yearly': return m.recurring_yearly_label({ count, day, month: new Intl.NumberFormat(locale).format(template.month_of_year ?? 1) });
   }
+}
+
+type BlockExplanation = Pick<RecurringDueResponse['items'][number], 'block_reason' | 'blocked_tags' | 'template_archived'>;
+
+/**
+ * The translated reason for a blocked occurrence, or undefined when the
+ * server classified nothing the screen can add to the generic help. The cause
+ * names the archived tags the attempt recorded (#76); a block recorded before
+ * the tags were stored names no tag, and the screen must not guess one. The
+ * remedy follows: an archived template cannot be changed or retried, so it
+ * points to Skip instead of to repairing the template (PR 121 review).
+ */
+export function blockedReason(item: BlockExplanation, locale: string): string | undefined {
+  const count = item.blocked_tags.length;
+  const tagged = item.block_reason === 'archived_tag';
+  const cause = !tagged ? undefined : count
+    ? m.recurring_blocked_archived_tag({ count, tags: new Intl.ListFormat(locale, { type: 'conjunction' }).format(item.blocked_tags.map(tag => tag.name)) })
+    : m.recurring_blocked_archived_tag_unknown();
+  const remedy = item.template_archived ? m.recurring_blocked_archived_template()
+    : !tagged ? undefined
+    : count ? m.recurring_blocked_archived_tag_fix({ count }) : m.recurring_blocked_archived_tag_unknown_fix();
+  return [cause, remedy].filter(Boolean).join(' ') || undefined;
 }

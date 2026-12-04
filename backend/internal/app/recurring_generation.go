@@ -163,6 +163,12 @@ func (s *RecurringService) materializeOccurrenceAttempt(ctx context.Context, inp
 			return false, err
 		}
 		occurrence.ErrorSummary = err.Error()
+		// A template's tags reference existing tags of its book, so a tag
+		// refusal here is an archived tag the owner can restore or remove.
+		var tagErr TransactionTagError
+		if errors.As(err, &tagErr) {
+			occurrence.BlockReason, occurrence.BlockedTagIDs = db.RecurringBlockArchivedTag, tagErr.TagIDs
+		}
 		draft = nil
 	}
 	audit := db.AuditEventParams{

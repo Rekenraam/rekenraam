@@ -513,3 +513,96 @@ func TestRecurringTemplateKeepsArchivedTagUntilRemoved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.Generated)
 }
+
+// TestArchivedTagBlockNamesEachOffendingTag pins #76: an occurrence blocked by
+// archived tags stores a stable reason and the tags that attempt refused, the
+// due read names them, a retry that is still blocked replaces them with its
+// own, and the retry that succeeds or a skip clears both.
+func TestArchivedTagBlockNamesEachOffendingTag(t *testing.T) {
+	t.Parallel()
+	f, s, input := recurringFixture(t)
+	ctx := context.Background()
+	tags := NewTagService(db.NewTagRepository(f.database))
+	newTag := func(name string) Tag {
+		tag, err := tags.CreateTag(ctx, CreateTagInput{OwnerUserID: input.OwnerUserID, OriginType: "browser_api", Operation: "tag.create", Name: name, Kind: "flag"})
+		require.NoError(t, err)
+		return tag
+	}
+	setStatus := func(tag Tag, archive bool) {
+		lifecycle := TagLifecycleInput{OwnerUserID: input.OwnerUserID, OriginType: "browser_api", TagID: tag.ID}
+		var err error
+		if archive {
+			_, err = tags.ArchiveTag(ctx, lifecycle)
+		} else {
+			_, err = tags.RestoreTag(ctx, lifecycle)
+		}
+		require.NoError(t, err)
+	}
+	travel, kept, hobby := newTag("Travel"), newTag("Kept"), newTag("Hobby")
+	input.Patch.TagIDs = &[]int64{travel.ID, kept.ID, hobby.ID}
+	template, err := s.CreateTemplate(ctx, input)
+	require.NoError(t, err)
+	input.Patch.TagIDs = &[]int64{hobby.ID}
+	input.Patch.Name = new("Club fee")
+	skipped, err := s.CreateTemplate(ctx, input)
+	require.NoError(t, err)
+	setStatus(travel, true)
+	setStatus(hobby, true)
+
+	blockedItem := func(templateID int64) RecurringDueItem {
+		t.Helper()
+		page, err := s.Due(ctx, input.OwnerUserID, "", 50)
+		require.NoError(t, err)
+		for _, item := range page.Items {
+			if item.TemplateID == templateID {
+				return item
+			}
+		}
+		require.FailNow(t, "no due item for template")
+		return RecurringDueItem{}
+	}
+	blockedTagRows := func() int {
+		var count int
+		require.NoError(t, f.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM recurring_occurrence_blocked_tags`).Scan(&count))
+		return count
+	}
+
+	result, err := s.GenerateDue(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID})
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Blocked)
+	item := blockedItem(template.ID)
+	assert.Equal(t, "blocked", item.Status)
+	assert.Equal(t, db.RecurringBlockArchivedTag, item.BlockReason)
+	assert.Equal(t, []db.RecurringBlockedTag{{ID: hobby.ID, Name: "Hobby"}, {ID: travel.ID, Name: "Travel"}}, item.BlockedTags,
+		"each archived tag is named, the active one is not")
+
+	// Restoring one tag and retrying names only the tag that still blocks.
+	setStatus(travel, false)
+	review := ReviewRecurringInput{OwnerUserID: input.OwnerUserID, TemplateID: template.ID, OccurrenceDate: item.OccurrenceDate}
+	result, err = s.RetryOccurrence(ctx, review)
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Blocked)
+	item = blockedItem(template.ID)
+	assert.Equal(t, db.RecurringBlockArchivedTag, item.BlockReason)
+	assert.Equal(t, []db.RecurringBlockedTag{{ID: hobby.ID, Name: "Hobby"}}, item.BlockedTags)
+
+	// Removing the last archived tag lets the same occurrence generate one draft.
+	_, err = s.UpdateTemplate(ctx, WriteRecurringTemplateInput{OwnerUserID: input.OwnerUserID, TemplateID: template.ID,
+		Patch: RecurringTemplatePatch{TagIDs: &[]int64{travel.ID, kept.ID}}})
+	require.NoError(t, err)
+	result, err = s.RetryOccurrence(ctx, review)
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Generated)
+	item = blockedItem(template.ID)
+	assert.Equal(t, "generated", item.Status)
+	assert.Empty(t, item.BlockReason)
+	assert.Empty(t, item.BlockedTags)
+	var drafts int
+	require.NoError(t, f.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM recurring_occurrences WHERE template_id = ? AND transaction_id IS NOT NULL`, template.ID).Scan(&drafts))
+	assert.Equal(t, 1, drafts)
+	assert.Equal(t, 1, blockedTagRows(), "only the other template's block still names a tag")
+
+	other := blockedItem(skipped.ID)
+	require.NoError(t, s.SkipOccurrence(ctx, ReviewRecurringInput{OwnerUserID: input.OwnerUserID, TemplateID: skipped.ID, OccurrenceDate: other.OccurrenceDate, Reason: "Not this month"}))
+	assert.Zero(t, blockedTagRows(), "a skip clears the block's tags")
+}
