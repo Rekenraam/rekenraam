@@ -145,7 +145,7 @@ test('reorder mode moves a posting past the day edge to the next day after confi
   });
 
   await page.goto(`/app/ledger/accounts/${savings.id}/register`);
-  await page.getByRole('button', { name: 'Reorder' }).click();
+  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: description });
   // The only entry of its day: the arrows offer the adjacent days instead.
   const nextDay = row.getByRole('button', { name: 'Move to the next day' });
