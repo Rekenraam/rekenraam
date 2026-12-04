@@ -134,7 +134,7 @@ type HomeBudgetCategory struct {
 	Amount     BudgetCategoryAmount
 }
 
-// HomeAccountsSummary lists the largest open accounts until pins exist (#442).
+// HomeAccountsSummary lists the largest open accounts until pins exist ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
 // An account's balance includes the accounts under it, so a brokerage carries
 // its holdings; nested accounts are not listed again. The balances come from
 // the briefing's fold, so they share the headline's snapshot.

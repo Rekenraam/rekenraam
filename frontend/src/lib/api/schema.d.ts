@@ -30926,7 +30926,7 @@ export interface components {
             builtin_key: string | null;
             amount: components["schemas"]["BudgetCategoryAmount"];
         };
-        /** @description The largest open accounts by value in the default currency, until pinned accounts exist (#442). A balance includes the accounts under it. Balances are the posted account balances at as_of from the same ledger read as the headlines. */
+        /** @description The largest open accounts by value in the default currency, until pinned accounts exist ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). A balance includes the accounts under it. Balances are the posted account balances at as_of from the same ledger read as the headlines. */
         HomeAccountsSummary: {
             /** Format: date */
             as_of: string;

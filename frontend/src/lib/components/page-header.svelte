@@ -5,7 +5,7 @@
   import { m } from '#lib/paraglide/messages.js';
 
   // The page header (#459): a breadcrumb on detail pages, the title (or, in
-  // `heading`, the object switcher of #442), a scope line where the page has
+  // `heading`, the object switcher of [#19](https://github.com/Rekenraam/rekenraam/issues/19)), a scope line where the page has
   // one, and the page's main action on the right, so the action is a button a
   // phone can tap rather than a keyboard shortcut.
   let {

@@ -1,7 +1,7 @@
 import type { SearchResult, SearchScope } from './search-model.ts';
 
 // The one mounted search that owns the shortcuts (the header's, or Home's
-// command bar) registers here, so other UI such as #442's object switcher can
+// command bar) registers here, so other UI such as the object switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)) can
 // open that same search with a scope chip and its own selection handler
 // instead of mounting a second index, fetcher or result list.
 

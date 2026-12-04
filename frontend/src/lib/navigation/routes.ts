@@ -214,7 +214,7 @@ export type Crumb = { label: string; href: string };
 
 /**
  * A detail page's breadcrumb: the tab it belongs to (*Accounts › Checking*).
- * The object hierarchy (*Categories › Housing › Energy*) extends it in #442.
+ * The object hierarchy (*Categories › Housing › Energy*) extends it in [#19](https://github.com/Rekenraam/rekenraam/issues/19).
  */
 export function breadcrumbs(entry: RouteEntry | undefined): Crumb[] {
   const parent = entry?.parent ? routes.find((route) => route.route === entry.parent) : undefined;
