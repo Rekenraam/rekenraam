@@ -191,7 +191,7 @@
             </div>
             <ul class="my-3 space-y-1 text-sm tabular-nums">{#each item.amounts as a (a.commodity_id)}<li>{a.commodity_code}: {m.recurring_debit_credit({ debit: amount(a.debit_value,a.quantity_scale), credit: amount(a.credit_value,a.quantity_scale) })}</li>{/each}</ul>
             {#if item.status === 'blocked'}
-              <p class="text-sm text-warning">{blockedReason(item, locale) ?? m.recurring_blocked_help()}</p>
+              <p class="text-sm wrap-anywhere text-warning">{blockedReason(item, locale) ?? m.recurring_blocked_help()}</p>
               <details class="my-2 text-sm"><summary class="cursor-pointer">{m.recurring_error_detail()}</summary><p class="break-words">{item.error_summary}</p></details>
             {/if}
             <div class="flex flex-wrap gap-2">
