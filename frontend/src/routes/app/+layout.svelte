@@ -15,6 +15,7 @@
   import { tagDirectoryQueryKey, tagsQueryKey } from '#lib/api/tags.ts';
   import { payeeDirectoryQueryKey, payeesQueryKey } from '#lib/api/payees.ts';
   import { changesImportRuleTargets, refreshImportRules } from '#lib/api/import-rules.ts';
+  import { changesRecurringDueTags, refreshRecurringDue } from '#lib/api/recurring.ts';
   import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
@@ -123,6 +124,9 @@
           }
           if (changesImportRuleTargets(path)) {
             await refreshImportRules(queryClient);
+          }
+          if (changesRecurringDueTags(path)) {
+            await refreshRecurringDue(queryClient);
           }
           // Awaited, so the caller sees the response only after a disabled
           // category has left every cached picker (#664 review).

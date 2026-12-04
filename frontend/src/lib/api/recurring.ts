@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/svelte-query';
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
 
@@ -93,6 +94,24 @@ export type RecurringDueResponse = components['schemas']['RecurringDueResponse']
 export type RecurringOccurrencesResponse = components['schemas']['RecurringOccurrencesResponse'];
 export type RecurringGenerationResponse = components['schemas']['RecurringGenerationResponse'];
 export const recurringDueQueryKey = ['api', 'recurring', 'due'] as const;
+
+/**
+ * Due rows name the tags that blocked them (#76). A tag rename on the Tags
+ * page must reach a cached Due view, as with import rules (bug class 95).
+ */
+export function changesRecurringDueTags(path: string): boolean {
+  return path.startsWith('/api/v1/tags/');
+}
+
+/**
+ * Refreshes Due after a tag write. A read in flight saw the old name and
+ * would mark the rows fresh if it landed after the invalidation, so it is
+ * cancelled first.
+ */
+export async function refreshRecurringDue(queryClient: QueryClient): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: recurringDueQueryKey });
+  void queryClient.invalidateQueries({ queryKey: recurringDueQueryKey });
+}
 
 export function recurringDueInfiniteQueryOptions(limit = 50) {
   return {

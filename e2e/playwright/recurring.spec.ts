@@ -329,3 +329,59 @@ test('an archived-tag block names the tag, and the repaired template retries the
  expect(all,'one draft for the retried occurrence').toHaveLength(1);
  }finally{await archive(page,template.id);}
 });
+
+// PR 121 review: a maximum-length unbroken tag name widened a phone screen to
+// 1,716 px, and a tag renamed on the Tags page kept its old name in a Due view
+// still cached as fresh. Returning with the clock fixed at the moment Due
+// loaded keeps that cache fresh however long the journey took, so only the
+// shell's refresh can update the row.
+test('an archived-tag reason wraps a maximum-length name on a phone and follows a rename',async({page})=>{
+ await page.setViewportSize({width:320,height:768});
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const stamp=Date.now();
+ const name=`Long tag block ${stamp}`;
+ const account=await createCashAccount(page,csrfToken,name,currencyID);
+ const longName=`Unbroken${stamp}`.padEnd(120,'x');
+ const tag=await apiJSON<{id:number;name:string}>(page,'POST','/api/v1/tags',csrfToken,{name:longName},[201]);
+ const template=await seedDue(page,name,account.id,currencyID,false);
+ try{
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,csrfToken,{tag_ids:[tag.id]});
+ await apiJSON(page,'POST',`/api/v1/tags/${tag.id}/archive`,await csrfTokenFor(page));
+ await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,await csrfTokenFor(page),{enabled:true});
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+
+ await page.goto('/app/planning/recurring');
+ const card=page.getByRole('article',{name,exact:true});
+ await expect(card).toContainText(`the template named the archived tag ${longName}.`);
+ const widths=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));
+ expect(widths.scroll,'no horizontal page scroll').toBeLessThanOrEqual(widths.client);
+
+ const dueLoadedAt=await page.evaluate(()=>Date.now());
+ await page.setViewportSize({width:1280,height:800});
+ const sections=page.getByRole('navigation',{name:'Sections',exact:true});
+ await sections.getByRole('link',{name:'Ledger',exact:true}).click();
+ await page.getByRole('navigation',{name:'Ledger pages',exact:true}).getByRole('link',{name:'Categories'}).click();
+ await page.getByRole('navigation',{name:'Category views'}).getByRole('link',{name:'Tags'}).click();
+ const main=page.getByRole('main');
+ const status=main.getByRole('combobox',{name:'Status'});
+ await status.selectOption('all');
+ await expect(status).toHaveValue('all');
+ await main.getByRole('searchbox',{name:'Search tags'}).fill(`Unbroken${stamp}`);
+ const dialog=page.getByRole('dialog');
+ await main.getByRole('button',{name:`Restore ${longName}`}).click();
+ await dialog.getByRole('button',{name:'Restore',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await main.getByRole('button',{name:`Rename ${longName}`}).click();
+ const renamed=`Renamed ${stamp}`;
+ await dialog.getByRole('textbox',{name:'Tag name'}).fill(renamed);
+ await dialog.getByRole('button',{name:'Save name'}).click();
+ await expect(dialog).toHaveCount(0);
+
+ // Back to the moment Due loaded: its cache is fresh, so without the
+ // shell's refresh the row would keep the old name.
+ await page.clock.setFixedTime(dueLoadedAt);
+ await sections.getByRole('link',{name:'Planning',exact:true}).click();
+ await page.getByRole('navigation',{name:'Planning pages',exact:true}).getByRole('link',{name:'Recurring'}).click();
+ await expect(card).toContainText(`the template named the archived tag ${renamed}.`);
+ }finally{await archive(page,template.id);}
+});
