@@ -58,6 +58,7 @@
   let {
     title,
     breadcrumbs = [],
+    heading,
     header,
     list,
     create = { kind: 'entry' },
@@ -65,6 +66,8 @@
   }: {
     title?: string;
     breadcrumbs?: Crumb[];
+    /** Replaces the title inside the page's h1, such as an object switcher (#19). */
+    heading?: Snippet;
     /** Leading content of the toolbar row, such as a back link and title. */
     header?: Snippet;
     list: Snippet<[TransactionWorkspaceActions, string | undefined]>;
@@ -265,7 +268,7 @@
 <p role="status" class={investmentSaved ? 'mb-3 text-sm text-foreground' : 'sr-only'}>{investmentSaved ? investmentSaved === 'write-off' ? m.investments_write_off_success() : m.transactions_entry_saved() : ''}</p>
 
 {#if title}
-  <PageHeader {title} {breadcrumbs} actions={create.kind === 'none' ? undefined : createAction} />
+  <PageHeader {title} {breadcrumbs} {heading} actions={create.kind === 'none' ? undefined : createAction} />
 {/if}
 
 <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">

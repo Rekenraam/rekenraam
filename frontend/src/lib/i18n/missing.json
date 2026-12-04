@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 282,
-    "fr": 282,
-    "de": 282
+    "es": 283,
+    "fr": 283,
+    "de": 283
   },
   "keys": {
     "es": [
@@ -259,6 +259,7 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_switch_account",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",
@@ -543,6 +544,7 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_switch_account",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",
@@ -827,6 +829,7 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_switch_account",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",

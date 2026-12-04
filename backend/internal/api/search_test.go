@@ -79,3 +79,43 @@ func TestSearchCatalogEmptyArrayAndSystemExclusionAreReadOnly(t *testing.T) {
 	require.NoError(t, database.QueryRow("SELECT count(*) FROM audit_events").Scan(&after))
 	assert.Equal(t, before, after)
 }
+
+func TestSearchCatalogCarriesTheAccountInstitution(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, currencyID := setupAccountAPITest(t, handler)
+	bank := createInstitutionForSession(t, handler, cookie, csrf, `{"name":"Switcher Bank","kind":"bank","country_code":"NL"}`)
+	stateless := createInstitutionForSession(t, handler, cookie, csrf, `{"name":"Countryless Bank","kind":"bank"}`)
+	account := func(name string, institution int64) int64 {
+		body := `{"name":"` + name + `","account_class":"asset","account_kind":"checking","default_commodity_id":` + strconvFormatInt(currencyID) + `,"allows_postings":true`
+		if institution > 0 {
+			body += `,"institution_id":` + strconvFormatInt(institution)
+		}
+		return createAccountForSession(t, handler, cookie, csrf, body+`}`).ID
+	}
+	banked, countryless, unassigned := account("Banked", bank.ID), account("Countryless", stateless.ID), account("Unassigned", 0)
+	payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Institution-free payee"}`)
+
+	res := doInvestmentRequest(t, handler, cookie, "", http.MethodGet, "/api/v1/search/catalog", nil, http.StatusOK)
+	var raw struct {
+		Items []map[string]any `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &raw))
+	byKey := map[string]map[string]any{}
+	for _, item := range raw.Items {
+		byKey[item["kind"].(string)+":"+strconvFormatInt(int64(item["id"].(float64)))] = item
+	}
+	institution := func(key string) []any {
+		item, ok := byKey[key]
+		require.True(t, ok, "missing %s", key)
+		// Always present, null when absent: the contract marks them required.
+		for _, field := range []string{"institution_id", "institution_name", "institution_country_code"} {
+			require.Contains(t, item, field, key)
+		}
+		return []any{item["institution_id"], item["institution_name"], item["institution_country_code"]}
+	}
+	assert.Equal(t, []any{float64(bank.ID), "Switcher Bank", "NL"}, institution("account:"+strconvFormatInt(banked)))
+	assert.Equal(t, []any{float64(stateless.ID), "Countryless Bank", nil}, institution("account:"+strconvFormatInt(countryless)))
+	assert.Equal(t, []any{nil, nil, nil}, institution("account:"+strconvFormatInt(unassigned)))
+	assert.Equal(t, []any{nil, nil, nil}, institution("payee:"+strconvFormatInt(payee.ID)))
+}

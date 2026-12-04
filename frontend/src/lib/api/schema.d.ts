@@ -30233,6 +30233,15 @@ export interface components {
             /** @enum {string} */
             status: "active" | "closed" | "archived";
             account_kind: string;
+            /**
+             * Format: int64
+             * @description The account's current institution, which groups the account switcher (#19). Null for other kinds and for accounts without one.
+             */
+            institution_id: number | null;
+            /** @description The institution's current name, archived institutions included. */
+            institution_name: string | null;
+            /** @description The institution's ISO 3166-1 alpha-2 country code; localize it in the frontend. Null when the institution records none. */
+            institution_country_code: string | null;
         };
         SearchCatalogResponse: {
             items: components["schemas"]["SearchCatalogItem"][];

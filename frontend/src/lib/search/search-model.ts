@@ -12,7 +12,12 @@ export type SearchResult = {
   href?: string;
   command?: 'add-transaction' | 'add-transfer' | 'hide-amounts' | 'theme';
   inactive?: boolean;
+  /** The object's own ID, so a switcher can reopen its page for it (#19). */
+  objectId?: number;
+  /** Its subgroup when listed alone, such as an account's institution (#19). */
+  section?: SearchSection;
 };
+export type SearchSection = { key: string; label: string; detail?: string; last?: boolean };
 
 export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
@@ -49,6 +54,34 @@ export function searchResults(
   }).sort((a, b) => searchGroups.indexOf(a.group) - searchGroups.indexOf(b.group)
     || (term ? rank(b) - rank(a) || (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0)
     || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Orders one kind's results by their sections (by label, `last` ones after),
+ * keeping the search order inside each, so a scoped list can show them as
+ * consecutive groups before any limit is applied (#19).
+ */
+export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult[] {
+  const position = new Map(items.map((item, index) => [item.id, index]));
+  return [...items].sort((a, b) => {
+    if (!a.section || !b.section) return (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
+    return Number(!!a.section.last) - Number(!!b.section.last)
+      || a.section.label.localeCompare(b.section.label, locale)
+      || a.section.key.localeCompare(b.section.key)
+      || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
+  });
+}
+
+/** Splits section-ordered results into their consecutive sections. */
+export function searchSections(items: SearchResult[]): { section: SearchSection; items: SearchResult[] }[] {
+  const sections: { section: SearchSection; items: SearchResult[] }[] = [];
+  for (const item of items) {
+    if (!item.section) continue;
+    const last = sections.at(-1);
+    if (last?.section.key === item.section.key) last.items.push(item);
+    else sections.push({ section: item.section, items: [item] });
+  }
+  return sections;
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

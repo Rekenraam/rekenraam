@@ -226,7 +226,10 @@ Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/i
 5. **Object navigation ([#19](https://github.com/Rekenraam/rekenraam/issues/19)):** the switcher as scoped search, pinned
    accounts and breadcrumbs, after #448. Review D11 (decided 2026-11-28,
    #449) sets six pins for everyday accounts, brokerages in their own group,
-   and a switcher search that covers institution and country.
+   and a switcher search that covers institution and country. The account
+   switcher on registers, grouped and searchable by institution and country,
+   was delivered first (2026-12-04); balances, pins, *Recent*, breadcrumbs and
+   the other object kinds follow.
 6. **Personalization (#438):** delivered.
 7. **Search depth ([#16](https://github.com/Rekenraam/rekenraam/issues/16)):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.

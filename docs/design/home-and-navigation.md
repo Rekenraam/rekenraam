@@ -1305,6 +1305,18 @@ on.
   dropped and shown in the scope line. Removing the chip makes it the global
   search, whose results open an object's default page. The global search's
   empty state offers the same chips. Reconcile uses it to pick the account.
+  Delivered first for accounts on registers ([#19](https://github.com/Rekenraam/rekenraam/issues/19), 2026-12-04):
+  `ObjectSwitcher` (`#lib/search/object-switcher.svelte`) opens the shared
+  search with `openSearch({ scope: 'account', onSelect })`. Search shows a
+  scoped kind's results in their sections (an account's institution, labelled
+  with its localized country, no institution last; `sectionOrder` and
+  `searchSections` in `search-model.ts`) in drawing order, so the limit and the
+  arrow keys follow the groups. The catalog carries each account's institution
+  ID, name and country code, which the account's search keywords include. A
+  register keeps `status`, `after_date` and `before_date` and drops the rest
+  (`switchedRegisterHref`); no register filter is account-specific, so its
+  scope line names nothing dropped yet. Balances, categories, instruments and
+  Reconcile follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the
