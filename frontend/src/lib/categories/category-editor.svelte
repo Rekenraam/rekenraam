@@ -10,6 +10,8 @@
     type UpdateCategoryRequest
   } from '#lib/api/categories.ts';
   import { m } from '#lib/paraglide/messages.js';
+  import { getLocale } from '#lib/paraglide/runtime.js';
+  import { nameCollator } from '#lib/i18n/name-order.ts';
   import { deriveRecordCode } from '#lib/record-code.ts';
   import CategoryIcon from './category-icon.svelte';
   import {
@@ -59,6 +61,7 @@
   let formError = $state<unknown>(undefined);
   let codeEdited = $state(false);
 
+  const names = $derived(nameCollator(getLocale()));
   const parentOptions = $derived.by<CategoryResponse[]>(() => {
     return categories
       .filter(
@@ -70,7 +73,7 @@
           candidate.id !== categoryID
       )
       .toSorted((left: CategoryResponse, right: CategoryResponse) =>
-        categoryDisplayName(left).localeCompare(categoryDisplayName(right), undefined, { sensitivity: 'base', numeric: true })
+        names.compare(categoryDisplayName(left), categoryDisplayName(right))
       );
   });
 

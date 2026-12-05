@@ -1,6 +1,7 @@
 import type { SearchCatalogItem } from '#lib/api/search.ts';
 import { accountLabelFromParts, accountStatusLabel } from '#lib/accounts/account-labels.ts';
 import { builtinCategoryLabel, categoryTypeLabel, categoryTypeRank, type CategoryType } from '#lib/categories/category-labels.ts';
+import { nameCollator } from '#lib/i18n/name-order.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
@@ -27,7 +28,8 @@ type CategoryPlace = { section: SearchSection; order?: number; depth?: number; p
 // Order and depth follow the categories shown, so an active child of a
 // hidden (archived) parent is listed at the top level, as on that page. A
 // parent of another type, or one missing from the catalog, makes a top
-// level. `path` holds every ancestor's title, hidden ones included, outermost
+// level. Siblings sort with the Categories page's name collator, numbers by
+// value. `path` holds every ancestor's title, hidden ones included, outermost
 // first, so search still finds a category by its full path.
 function categoryTree(
   categories: SearchCatalogItem[], titleOf: (item: SearchCatalogItem) => string, locale: string, includeInactive: boolean
@@ -56,22 +58,21 @@ function categoryTree(
     const key = parent !== undefined && shownIDs.has(parent) ? parent : undefined;
     children.set(key, [...(children.get(key) ?? []), item]);
   }
+  const collator = nameCollator(locale);
+  const sortedByTitle = (items: SearchCatalogItem[]) =>
+    items.toSorted((a, b) => collator.compare(titleOf(a), titleOf(b)) || a.id - b.id);
   let order = 0;
   const visit = (item: SearchCatalogItem, depth: number) => {
     const place = places.get(item.id)!;
     if (place.order !== undefined) return;
     place.order = order++;
     place.depth = depth;
-    for (const child of sortedByTitle(children.get(item.id) ?? [], titleOf, locale)) visit(child, depth + 1);
+    for (const child of sortedByTitle(children.get(item.id) ?? [])) visit(child, depth + 1);
   };
-  for (const root of sortedByTitle(children.get(undefined) ?? [], titleOf, locale)) visit(root, 0);
+  for (const root of sortedByTitle(children.get(undefined) ?? [])) visit(root, 0);
   // A cycle has no top level; list what it left out at the top level.
-  for (const item of sortedByTitle(shown, titleOf, locale)) visit(item, 0);
+  for (const item of sortedByTitle(shown)) visit(item, 0);
   return places;
-}
-
-function sortedByTitle(items: SearchCatalogItem[], titleOf: (item: SearchCatalogItem) => string, locale: string): SearchCatalogItem[] {
-  return [...items].sort((a, b) => titleOf(a).localeCompare(titleOf(b), locale) || a.id - b.id);
 }
 
 function objectTitle(item: SearchCatalogItem): string {

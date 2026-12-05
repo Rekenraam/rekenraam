@@ -1,4 +1,5 @@
 import MiniSearch from 'minisearch';
+import { nameCollator } from '#lib/i18n/name-order.ts';
 
 export const searchGroups = ['page', 'account', 'category', 'instrument', 'payee', 'command'] as const;
 export type SearchGroup = typeof searchGroups[number];
@@ -45,6 +46,7 @@ export function searchResults(
   scope: SearchScope = 'all', includeInactive = false, locale = 'en'
 ): SearchResult[] {
   const term = normalizeSearch(query);
+  const names = nameCollator(locale);
   const scores = new Map(term ? index.search(term).map(item => [item.id, item.score]) : []);
   const rank = (item: SearchResult) => {
     const title = normalizeSearch(item.title);
@@ -58,7 +60,7 @@ export function searchResults(
     return scores.has(item.id) || normalizeSearch(`${item.title} ${item.detail ?? ''} ${item.keywords ?? ''}`).includes(term);
   }).sort((a, b) => searchGroups.indexOf(a.group) - searchGroups.indexOf(b.group)
     || (term ? rank(b) - rank(a) || (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0)
-    || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id));
+    || names.compare(a.title, b.title) || a.id.localeCompare(b.id));
 }
 
 /**
@@ -69,11 +71,12 @@ export function searchResults(
  */
 export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult[] {
   const position = new Map(items.map((item, index) => [item.id, index]));
+  const names = nameCollator(locale);
   return [...items].sort((a, b) => {
     if (!a.section || !b.section) return (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
     return Number(!!a.section.last) - Number(!!b.section.last)
       || (a.section.rank ?? 0) - (b.section.rank ?? 0)
-      || a.section.label.localeCompare(b.section.label, locale)
+      || names.compare(a.section.label, b.section.label)
       || a.section.key.localeCompare(b.section.key)
       || (a.order ?? 0) - (b.order ?? 0)
       || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);

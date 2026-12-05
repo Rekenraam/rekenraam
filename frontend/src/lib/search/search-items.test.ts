@@ -69,6 +69,16 @@ describe('account switcher sections ([#19](https://github.com/Rekenraam/rekenraa
     expect(searchItems(catalog, false, 'nl').find(item => item.id === 'account:1')?.section?.detail).toBe('Duitsland');
     expect(items.find(item => item.id === 'payee:7')?.section).toBeUndefined();
   });
+
+  // Review round 2 (PR #126): numbers by value, as the Accounts page sorts.
+  it('orders numbered institutions and accounts by value', () => {
+    const numbered = [account(11, 'Pot 10', [2, 'Bank 10', null]), account(12, 'Pot 2', [2, 'Bank 10', null]),
+      account(13, 'Pot 1', [1, 'Bank 9', null])];
+    const listed = searchItems(numbered, false, 'en');
+    expect(searchSections(sectionOrder(searchResults(listed, createSearchIndex(listed), '', 'account', false, 'en'), 'en'))
+      .map(part => [part.section.label, part.items.map(item => item.title)]))
+      .toEqual([['Bank 9', ['Pot 1']], ['Bank 10', ['Pot 2', 'Pot 10']]]);
+  });
 });
 
 describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
@@ -130,5 +140,15 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
       { ...category(72, 'Power', 'expense', 70), status: 'archived' as const }];
     const details = searchItems(namesakes, false, 'en', true).filter(item => item.title === 'Power').map(item => item.detail);
     expect(details).toEqual(['Home · c71', `Home · c72 · ${m.account_status_archived()}`]);
+  });
+
+  const uncoded = (id: number, name: string, parent: number | null = null) => ({ ...category(id, name, 'expense', parent), code: '' });
+
+  // Review round 2 (PR #126): siblings sort as the Categories page sorts them.
+  it('orders numbered siblings by value, as the Categories page does', () => {
+    const numbered = [uncoded(100, 'Utilities 10'), uncoded(101, 'Utilities 2'), uncoded(102, 'utilities 3')];
+    const listed = searchItems(numbered, false, 'en');
+    expect(searchSections(sectionOrder(searchResults(listed, createSearchIndex(listed), '', 'category', false, 'en'), 'en'))
+      .flatMap(part => part.items.map(item => item.title))).toEqual(['Utilities 2', 'utilities 3', 'Utilities 10']);
   });
 });

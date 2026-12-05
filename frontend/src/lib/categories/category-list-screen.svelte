@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getLocale } from '#lib/paraglide/runtime.js';
+  import { nameCollator } from '#lib/i18n/name-order.ts';
   import { createQuery } from '@tanstack/svelte-query';
   import Archive from '@lucide/svelte/icons/archive';
   import PenLine from '@lucide/svelte/icons/pen-line';
@@ -58,7 +59,7 @@
   const categoriesQuery = createQuery(() => categoriesQueryOptions({ includeArchived: true }));
   const sessionQuery = createQuery(() => authSessionQueryOptions());
   const setupQuery = createQuery(() => setupStatusQueryOptions());
-  const collator = $derived(new Intl.Collator(getLocale(), { sensitivity: 'base', numeric: true }));
+  const collator = $derived(nameCollator(getLocale()));
 
   let query = $state('');
   let typeFilter = $state<TypeFilter>('all');
