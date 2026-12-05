@@ -44,7 +44,9 @@
   {/if}
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div class="min-w-0 flex-1 basis-48">
-      <h1 class="truncate text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+      <!-- A heading snippet truncates its own label: clipping the h1 would
+           clip a switcher button's focus outline. -->
+      <h1 class="{heading ? '' : 'truncate'} text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
         {#if heading}{@render heading()}{:else}{title}{/if}
       </h1>
       {#if scope}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applePlatform, createSearchIndex, searchResults, normalizeSearch, searchShortcut, searchShortcutHint, type SearchResult } from './search-model.ts';
+import { applePlatform, createSearchIndex, searchResults, normalizeSearch, searchShortcut, searchShortcutHint, shownResults, type SearchResult } from './search-model.ts';
 
 const items: SearchResult[] = [
   { id: 'a2', group: 'account', title: 'Café savings' },
@@ -66,5 +66,39 @@ describe('shared search ranking and grouping', () => {
     expect(searchResults(items, index, 'Add transacton').map(item => item.id)).toEqual(['cmd']);
     expect(searchResults(items, index, 'Add transaction').map(item => item.id)).toEqual(['cmd']);
     expect(searchResults(items, index, '" OR *')).toEqual([]);
+  });
+});
+
+describe('shown results with sections ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
+  const bank = { key: 'institution:1', label: 'Alpha Bank' };
+  const none = { key: 'institution:none', label: 'No institution', last: true };
+  const accounts: SearchResult[] = [
+    { id: 'plain', group: 'account', title: 'Rainy Reserve', section: none },
+    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: `n${n}`, group: 'account' as const, title: `Rainy Reserve ${n}`, section: bank }))
+  ];
+  const accountIndex = createSearchIndex(accounts);
+
+  it('keeps an exact name shown and active when its section is drawn last', () => {
+    const matches = searchResults(accounts, accountIndex, 'Rainy Reserve', 'account');
+    const { items, best } = shownResults(matches, 6, { sectioned: true, typed: true });
+    expect(items).toHaveLength(6);
+    expect(items.map(item => item.id)).toContain('plain');
+    // Drawn in its section, after Alpha Bank's, yet Enter takes it.
+    expect(items.at(-1)?.id).toBe('plain');
+    expect(best?.id).toBe('plain');
+  });
+
+  it('browses whole sections in order, active from the top', () => {
+    const matches = searchResults(accounts, accountIndex, '', 'account');
+    const { items, best } = shownResults(matches, 6, { sectioned: true, typed: false });
+    expect(items.map(item => item.id)).toEqual(['n1', 'n2', 'n3', 'n4', 'n5', 'n6']);
+    expect(best?.id).toBe('n1');
+  });
+
+  it('leaves unsectioned lists in ranked order, limited per group', () => {
+    const matches = searchResults(items, index, 'café', 'all');
+    const { items: shown, best } = shownResults(matches, 1, { sectioned: false, typed: true });
+    expect(shown.map(item => item.group)).toEqual(['page', 'account', 'category']);
+    expect(best).toBe(shown[0]);
   });
 });

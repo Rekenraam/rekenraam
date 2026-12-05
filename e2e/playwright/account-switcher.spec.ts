@@ -3,7 +3,7 @@ import { expectNoAccessibilityViolations } from './support/a11y';
 import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
 
-// #19: a register's account name opens the shared search scoped to accounts,
+// [#19](https://github.com/Rekenraam/rekenraam/issues/19): a register's account name opens the shared search scoped to accounts,
 // grouped by institution and country. A pick reopens the register for the
 // chosen account, keeping the lifecycle and date range; removing the chip
 // gives ordinary search, whose results open an account's default page.
@@ -92,4 +92,62 @@ test('removing the Accounts chip gives ordinary search, whose account result ope
   await page.keyboard.press('Escape');
   await expect(searchDialog(page)).toHaveCount(0);
   await expect(switcher(page)).toBeFocused();
+});
+
+test('a typed exact name stays listed and takes Enter, though its section is drawn last', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const name = `Rainy ${suffix}`;
+  const bank = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/institutions', csrfToken,
+    { name: `Alpha ${suffix}`, kind: 'bank', country_code: 'NL' });
+  // Six longer names at a bank fill the list ahead of the unassigned exact one.
+  for (let n = 1; n <= 6; n += 1) {
+    await apiJSON(page, 'POST', '/api/v1/accounts', csrfToken, {
+      name: `${name} ${n}`, account_class: 'asset', account_kind: 'checking',
+      default_commodity_id: currencyID, allows_postings: true, institution_id: bank.id
+    });
+  }
+  const exact = await createCashAccount(page, csrfToken, name, currencyID);
+  const from = await createCashAccount(page, csrfToken, `Rainy from ${suffix}`, currencyID);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/app/ledger/accounts/${from.id}/register`);
+  await switcher(page).click();
+  await combobox(page).fill(name);
+  const option = searchDialog(page).getByRole('option', { name, exact: true });
+  await expect(option).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === `/app/ledger/accounts/${exact.id}/register`);
+});
+
+test('the switcher starts with an empty query, and its long name keeps a whole focus outline at 320px', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const account = await createCashAccount(page, csrfToken, `A rather long everyday current account name ${suffix}`, currencyID);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/app/ledger/accounts/${account.id}/register`);
+  await expect(switcher(page)).toBeVisible();
+
+  // An earlier search's query belongs to that search, not to the switcher.
+  await page.keyboard.press('Control+k');
+  await combobox(page).fill(`unrelated ${suffix}`);
+  await page.keyboard.press('Escape');
+  await expect(searchDialog(page)).toHaveCount(0);
+  await switcher(page).click();
+  await expect(combobox(page)).toHaveValue('');
+  await expect(searchDialog(page).getByRole('option').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The label truncates; nothing between the button and the header clips
+  // the outline drawn outside it.
+  await expect(switcher(page)).toBeFocused();
+  const clipped = await switcher(page).evaluate(button => {
+    const label = button.querySelector('span')!;
+    const clippers: string[] = [];
+    for (let node = button.parentElement; node && node.tagName !== 'HEADER'; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') clippers.push(node.tagName);
+    }
+    return { truncated: label.scrollWidth > label.clientWidth, clippers, pageScroll: document.documentElement.scrollWidth > window.innerWidth };
+  });
+  expect(clipped).toEqual({ truncated: true, clippers: [], pageScroll: false });
 });

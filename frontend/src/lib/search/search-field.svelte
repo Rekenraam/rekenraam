@@ -19,7 +19,7 @@
   import { searchItems } from './search-items.ts';
   import { registerSearchOwner, type SearchRequest } from './search-launcher.ts';
   import { SearchRequestState } from './search-request.svelte.ts';
-  import { applePlatform, createSearchIndex, searchGroups, searchResults, searchSections, searchShortcut, searchShortcutHint, sectionOrder, type SearchResult, type SearchScope } from './search-model.ts';
+  import { applePlatform, createSearchIndex, normalizeSearch, searchGroups, searchResults, searchSections, searchShortcut, searchShortcutHint, shownResults, type SearchResult, type SearchScope } from './search-model.ts';
 
   // The owner mounts one global search. The header renders it as a *Search
   // Ctrl K* button opening a centred dialog (#490); Home uses variant="home"
@@ -68,16 +68,17 @@
   const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale()));
   const index = $derived(createSearchIndex(items));
   const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
-  // Listed alone, one kind shows its sections (accounts by institution, #19)
-  // in the order they are drawn, so the limit and arrow keys follow them.
+  // Listed alone, one kind shows its sections (accounts by institution,
+  // [#19](https://github.com/Rekenraam/rekenraam/issues/19)); the arrow keys
+  // follow them as drawn, while a typed query's best match stays the default.
   const sectioned = $derived(session.scope !== 'all');
-  const ordered = $derived(sectioned ? sectionOrder(matches, getLocale()) : matches);
+  const shown = $derived(shownResults(matches, limit, { sectioned, typed: normalizeSearch(query) !== '', locale: getLocale() }));
   const groups = $derived(searchGroups.map(group => {
-    const shown = ordered.filter(item => item.group === group).slice(0, limit);
-    return { group, items: shown, sections: sectioned ? searchSections(shown) : [] };
+    const items = shown.items.filter(item => item.group === group);
+    return { group, items, sections: sectioned ? searchSections(items) : [] };
   }));
-  const visible = $derived(groups.flatMap(group => group.items));
-  const active = $derived(visible.find(item => item.id === activeID) ?? visible[0]);
+  const visible = $derived(shown.items);
+  const active = $derived(visible.find(item => item.id === activeID) ?? shown.best);
   const loading = $derived(catalog.isPending || catalog.isFetching || catalog.hasNextPage);
 
   // Follow every catalog cursor. Until complete, never call zero matches 'no results'.
@@ -137,9 +138,12 @@
     if (!open && !blocked()) session.dispose();
     void focusSearch();
   }
+  // A request starts fresh: an earlier search's query and Show closed would
+  // hide or widen the requested list. Chips inside it keep the query.
   function request(next: SearchRequest): boolean {
     if (blocked() && !open) return false;
     session.start(next);
+    query = ''; inactive = false;
     resetSelection();
     void focusSearch();
     return true;

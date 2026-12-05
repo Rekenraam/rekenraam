@@ -12,9 +12,9 @@ export type SearchResult = {
   href?: string;
   command?: 'add-transaction' | 'add-transfer' | 'hide-amounts' | 'theme';
   inactive?: boolean;
-  /** The object's own ID, so a switcher can reopen its page for it (#19). */
+  /** The object's own ID, so a switcher can reopen its page for it ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
   objectId?: number;
-  /** Its subgroup when listed alone, such as an account's institution (#19). */
+  /** Its subgroup when listed alone, such as an account's institution ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
   section?: SearchSection;
 };
 export type SearchSection = { key: string; label: string; detail?: string; last?: boolean };
@@ -59,7 +59,7 @@ export function searchResults(
 /**
  * Orders one kind's results by their sections (by label, `last` ones after),
  * keeping the search order inside each, so a scoped list can show them as
- * consecutive groups before any limit is applied (#19).
+ * consecutive groups before any limit is applied ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
  */
 export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult[] {
   const position = new Map(items.map((item, index) => [item.id, index]));
@@ -70,6 +70,28 @@ export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult
       || a.section.key.localeCompare(b.section.key)
       || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
   });
+}
+
+/**
+ * The results a list shows, in drawing order, and the one Enter takes before
+ * the arrow keys move. Each group shows at most `limit`. Sectioned groups
+ * (one kind listed alone) are drawn by section: browsing takes the first
+ * sections in order, while a typed query keeps its `limit` best matches and
+ * only then groups them, with the best one active, so a section's place can
+ * never push an exact name out of the list or away from Enter.
+ */
+export function shownResults(
+  matches: SearchResult[], limit: number,
+  options: { sectioned: boolean; typed: boolean; locale?: string }
+): { items: SearchResult[]; best?: SearchResult } {
+  const { sectioned, typed, locale = 'en' } = options;
+  const items = searchGroups.flatMap(group => {
+    const all = matches.filter(item => item.group === group);
+    if (!sectioned) return all.slice(0, limit);
+    return typed ? sectionOrder(all.slice(0, limit), locale) : sectionOrder(all, locale).slice(0, limit);
+  });
+  const shown = new Set(items.map(item => item.id));
+  return { items, best: typed ? matches.find(item => shown.has(item.id)) : items[0] };
 }
 
 /** Splits section-ordered results into their consecutive sections. */
