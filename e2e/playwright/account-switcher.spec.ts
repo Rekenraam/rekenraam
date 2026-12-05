@@ -94,7 +94,10 @@ test('removing the Accounts chip gives ordinary search, whose account result ope
   await expect(switcher(page)).toBeFocused();
 });
 
-test('a typed exact name is drawn first, in view, and takes Enter on a small phone', async ({ page }) => {
+// A small phone (full-screen dialog) and a short landscape screen (the
+// centred dialog, taller content than the screen).
+for (const viewport of [{ width: 320, height: 568, name: 'a small phone' }, { width: 844, height: 390, name: 'a short landscape screen' }]) {
+test(`a typed exact name is drawn first, in view, and takes Enter on ${viewport.name}`, async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const name = `Rainy ${suffix}`;
@@ -110,7 +113,7 @@ test('a typed exact name is drawn first, in view, and takes Enter on a small pho
   }
   const exact = await createCashAccount(page, csrfToken, name, currencyID);
   const from = await createCashAccount(page, csrfToken, `Rainy from ${suffix}`, currencyID);
-  await page.setViewportSize({ width: 320, height: 568 });
+  await page.setViewportSize(viewport);
   await page.goto(`/app/ledger/accounts/${from.id}/register`);
   await switcher(page).click();
   await combobox(page).fill(name);
@@ -121,16 +124,23 @@ test('a typed exact name is drawn first, in view, and takes Enter on a small pho
   await expect(option).toBeInViewport({ ratio: 1 });
 
   // Wrapping to the last option scrolls the list; an edit then resets the
-  // selection to the first option and scrolls back to it.
+  // selection to the first option and scrolls back to it. Only the list
+  // scrolls: the dialog stays put and the field stays wholly in view.
   const selected = dialog.locator('[role="option"][aria-selected="true"]');
+  const fieldInView = async () => {
+    await expect(combobox(page)).toBeInViewport({ ratio: 1 });
+    await expect(dialog).toHaveJSProperty('scrollTop', 0);
+  };
   await page.keyboard.press('ArrowUp');
   await expect(selected).toHaveId((await dialog.getByRole('option').last().getAttribute('id'))!);
   await expect(selected).toBeInViewport({ ratio: 1 });
   await expect(option).not.toBeInViewport({ ratio: 1 });
+  await fieldInView();
   await page.keyboard.press('Backspace');
   await expect(selected).toHaveId((await dialog.getByRole('option').first().getAttribute('id'))!);
   await expect(selected).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByRole('listbox')).toHaveJSProperty('scrollTop', 0);
+  await fieldInView();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.type(suffix.at(-1)!);
   await expect(option).toHaveAttribute('aria-selected', 'true');
@@ -138,6 +148,7 @@ test('a typed exact name is drawn first, in view, and takes Enter on a small pho
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(url => url.pathname === `/app/ledger/accounts/${exact.id}/register`);
 });
+}
 
 test('the switcher keeps its own query and Show closed, and its long name keeps a whole focus outline at 320px', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);

@@ -221,8 +221,10 @@
       event.preventDefault(); open = true;
       const position = visible.findIndex(item => item.id === active?.id);
       activeID = visible[(position + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length]?.id;
+      // In a dialog the list scrolls itself (keepInView, above), never the
+      // dialog around the field. Home's inline popup may need the page to.
       await tick();
-      document.getElementById(`${uid}-${activeID}`)?.scrollIntoView({ block: 'nearest' });
+      if (!modal) document.getElementById(`${uid}-${activeID}`)?.scrollIntoView({ block: 'nearest' });
     }
   }
 </script>
@@ -268,7 +270,7 @@
   </div>
   {#if catalog.isError}<p role="alert" class="px-3 text-sm text-danger">{getAPIClientErrorMessage(catalog.error)}</p>{/if}
   {#if navigationError}<p role="alert" class="px-3 text-sm text-danger">{m.search_navigation_error()}</p>{/if}
-  <div bind:this={list} id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] overflow-y-auto p-1">
+  <div bind:this={list} id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] min-h-24 overflow-y-auto p-1">
     {#each groups as group (group.group)}
       {#if group.sections.length}
         <!-- A listbox's groups do not nest: listed alone, a kind's sections
@@ -323,7 +325,7 @@
     </button>
     {#if open}
       {#if phone}
-        <ModalDialog label={m.search_label()} onCancel={() => close(false)} class="m-0! h-dvh max-h-dvh! w-full! max-w-none! rounded-none!">
+        <ModalDialog label={m.search_label()} onCancel={() => close(false)} class="m-0! h-dvh max-h-dvh! w-full! max-w-none! rounded-none! open:flex open:flex-col">
           <div class="flex items-center gap-2 border-b border-border p-3">
             <div class="min-w-0 flex-1">{@render field()}</div>
             <button type="button" aria-label={m.search_close()} onclick={() => close(false)} class="flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted hover:bg-control-hover"><X size={18} aria-hidden="true" /></button>
@@ -332,9 +334,14 @@
         </ModalDialog>
       {:else}
         <!-- Centred across, at a fixed height from the top so the field does
-             not move while results load (#490). -->
+             not move while results load (#490). Both dialogs are columns, so
+             on a short screen the results list shrinks to the room left and
+             is the only part that scrolls: the field stays in view
+             ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). The
+             list keeps room for a heading and one option; below that the
+             dialog's foot may need scrolling, but nothing scrolls it for us. -->
         <ModalDialog label={m.search_label()} onCancel={() => close(false)} closeOnBackdrop
-          class="mt-[12dvh]! mb-auto! max-h-[calc(88dvh-1rem)]! max-w-[45rem]">
+          class="mt-[12dvh]! mb-auto! max-h-[calc(88dvh-1rem)]! max-w-[45rem] open:flex open:flex-col">
           <div class="border-b border-border p-3">{@render field()}</div>
           {@render results()}
         </ModalDialog>
