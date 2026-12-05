@@ -1315,7 +1315,9 @@ on.
   best matches first and draws each section where its best match ranks, so the
   best match is listed first and Enter takes it. The arrow keys follow the
   drawn order, and the active option stays in the list's view whatever moves
-  it (an arrow key, or an edit resetting it to the first). A request opens
+  it (an arrow key, or an edit resetting it to the first). The search dialog
+  is a column whose results list takes the room left, so on a short screen
+  only the list scrolls and the field stays in view. A request opens
   with an empty query and *Include closed and archived* off, and ordinary
   search gets its own query, setting and scope chip back when the request
   ends. The catalog carries each account's institution
