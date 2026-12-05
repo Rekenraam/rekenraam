@@ -405,10 +405,16 @@ also its accessible name, must identify one object. Show what tells objects
 apart where it helps (code, status, an archived ancestor's status), then
 number whatever still reads the same (`numberNamesakes` in
 `#lib/search/search-items.ts`). Check namesakes in the same state, not only
-an active one beside an archived one. The same review found the switcher
+an active one beside an archived one. Compare the whole option as it is read,
+title then detail, with spacing, case, accents and invisible characters set
+aside: round 3 found *Home insurance* with one space and with two, and *Fees*
+coded *invoice* beside an uncoded *Fees invoice*, each pair reading as one
+name while the raw fields differed. The same review found the switcher
 sorting *Utilities 10* before *Utilities 2* while the Categories page did
 not: a list that mirrors a page sorts names with the page's collator
 (`nameCollator` in `#lib/i18n/name-order.ts`). Named checks in
 `search-items.test.ts`: *marks an archived ancestor in the path*, *numbers
-same-kind options that still read the same, and only those*, *orders numbered
+same-kind options that still read the same, and only those*, *numbers options
+whose whole text reads the same*, *numbers an option that reads like another
+one already numbered*, *orders numbered
 siblings by value* and *orders numbered institutions and accounts by value*.
