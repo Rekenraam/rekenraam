@@ -1314,9 +1314,11 @@ on.
   institution last, and the limit takes the first. A typed query takes its six
   best matches first and draws each section where its best match ranks, so the
   best match is listed first and Enter takes it. The arrow keys follow the
-  drawn order. A request opens with an empty query and *Include closed and
-  archived* off, and ordinary search gets its own query and setting back when
-  the request ends. The catalog carries each account's institution
+  drawn order, and the active option stays in the list's view whatever moves
+  it (an arrow key, or an edit resetting it to the first). A request opens
+  with an empty query and *Include closed and archived* off, and ordinary
+  search gets its own query, setting and scope chip back when the request
+  ends. The catalog carries each account's institution
   ID, name and country code, which the account's search keywords include. A
   register keeps `status`, `after_date` and `before_date` and drops the rest
   (`switchedRegisterHref`); no register filter is account-specific, so its
