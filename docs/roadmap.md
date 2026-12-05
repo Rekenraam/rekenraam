@@ -228,8 +228,9 @@ Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/i
    #449) sets six pins for everyday accounts, brokerages in their own group,
    and a switcher search that covers institution and country. The account
    switcher on registers, grouped and searchable by institution and country,
-   was delivered first (2026-12-04); balances, pins, *Recent*, breadcrumbs and
-   the other object kinds follow.
+   was delivered first (2026-12-04), then the category switcher as a tree with
+   hierarchy breadcrumbs (2026-12-05); balances, pins, *Recent*, the brokerage
+   breadcrumbs, instruments and Reconcile follow.
 6. **Personalization (#438):** delivered.
 7. **Search depth ([#16](https://github.com/Rekenraam/rekenraam/issues/16)):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.
