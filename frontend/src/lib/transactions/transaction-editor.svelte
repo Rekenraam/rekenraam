@@ -91,9 +91,9 @@
   type JournalEntryPostingRequest = NonNullable<
     NonNullable<TransactionRequest['journal_entries']>[number]['postings']
   >[number];
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { accountDisplayName, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
-  import { categoryDisplayName } from '#lib/categories/category-labels.ts';
+  import { categoryDisplayName, categoryOptionLabel } from '#lib/categories/category-labels.ts';
   import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
   import {
     commodityImbalance,
@@ -1613,6 +1613,13 @@
     return category ? categoryDisplayName(category) : accountDisplayName(account);
   }
 
+  // An account or category offered among `list`, told apart from its
+  // namesakes there (bug class 97); a system account keeps its role's name.
+  function postingOptionLabel(account: AccountResponse, list: readonly AccountResponse[]): string {
+    if (account.system_role) return systemRoleLabel(account.system_role);
+    return accountOptionLabel(account, list, accountsQuery.data?.accounts);
+  }
+
   // Commodity from a specific account (for split legs).
   function commodityForAccount(accIDStr: string): string {
     if (!accIDStr) return '';
@@ -2021,10 +2028,10 @@
           >
             <option value="">—</option>
             {#if accountProblem && contextAccount}
-              <option value={contextAccount.id} disabled>{accountDisplayName(contextAccount)}</option>
+              <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
             {/if}
             {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingAccountLabel(a)}</option>
+              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
             {/each}
           </select>
         </label>
@@ -2049,7 +2056,7 @@
           >
             <option value="">—</option>
             {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingAccountLabel(a)}</option>
+              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
             {/each}
           </select>
         </label>
@@ -2214,10 +2221,10 @@
         >
           <option value="">—</option>
           {#if accountProblem && contextAccount}
-            <option value={contextAccount.id} disabled>{accountDisplayName(contextAccount)}</option>
+            <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
           {/if}
           {#each assetLiabilityAccounts as a (a.id)}
-            <option value={a.id}>{postingAccountLabel(a)}</option>
+            <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
           {/each}
         </select>
       </label>
@@ -2324,7 +2331,7 @@
                       role="option"
                       aria-selected={index === categoryActive}
                     >
-                      <span class="min-w-0 truncate text-foreground">{categoryDisplayName(cat)}</span>
+                      <span class="min-w-0 truncate text-foreground">{categoryOptionLabel(cat, filteredCategories, categoriesQuery.data?.categories)}</span>
                       <span class="ml-auto shrink-0 text-xs text-muted">{cat.category_type === 'income' ? '↑' : '↓'}</span>
                     </button>
                   </li>
@@ -2396,7 +2403,7 @@
                   <option value={leg.accountID}>{heldAccountLabel(heldChoice)}</option>
                 {/if}
                 {#each allPostingAccounts as a (a.id)}
-                  <option value={String(a.id)}>{postingAccountLabel(a)}</option>
+                  <option value={String(a.id)}>{postingOptionLabel(a, allPostingAccounts)}</option>
                 {/each}
               </select>
             </label>

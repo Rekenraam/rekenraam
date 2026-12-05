@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { accountDisplayName, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -292,7 +292,7 @@
         <select id="internal-transfer-destination" bind:value={destinationAccountID} required onchange={discardPreview}
           class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
           <option value="">{m.investments_form_select_account()}</option>
-          {#each destinationAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+          {#each destinationAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, destinationAccounts)}</option>{/each}
         </select>
       </div>
       {#if pooled}

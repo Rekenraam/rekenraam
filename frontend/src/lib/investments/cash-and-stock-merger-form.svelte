@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
@@ -453,10 +453,10 @@
           class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
           <option value="">{m.investments_merger_select_cash_account()}</option>
       {#if cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
-        <option value={cashAccountID} disabled>{accountLabelByID(cashAccountsQuery.data?.accounts, cashAccountID) ?? cashAccountID}</option>
+        <option value={cashAccountID} disabled>{accountOptionLabelByID(cashAccountsQuery.data?.accounts, cashAccountID, cashAccounts) ?? cashAccountID}</option>
       {/if}
           {#each cashAccounts as account (account.id)}
-            <option value={String(account.id)}>{accountDisplayName(account)}</option>
+            <option value={String(account.id)}>{accountOptionLabel(account, cashAccounts)}</option>
           {/each}
         </select>
     <EntryAccountStatus pending={cashAccountsQuery.isFetching} error={cashAccountsQuery.error}

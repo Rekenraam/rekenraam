@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountOptionLabel, institutionOptionLabel } from '#lib/accounts/account-labels.ts';
   import { untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Save from '@lucide/svelte/icons/save';
@@ -443,7 +444,7 @@
       <select bind:value={parentAccountID} class={inputClass} disabled={structureLocked}>
         <option value="">{m.accounts_field_no_parent()}</option>
         {#each parentOptions as parent (parent.id)}
-          <option value={String(parent.id)}>{accountDisplayName(parent)}</option>
+          <option value={String(parent.id)}>{accountOptionLabel(parent, parentOptions)}</option>
         {/each}
       </select>
     </label>
@@ -453,7 +454,7 @@
       <select bind:value={institutionID} class={inputClass} disabled={institutionLocked}>
         <option value="">{m.accounts_field_no_institution()}</option>
         {#each activeInstitutions as institution (institution.id)}
-          <option value={String(institution.id)}>{institution.name}</option>
+          <option value={String(institution.id)}>{institutionOptionLabel(institution, activeInstitutions)}</option>
         {/each}
       </select>
       {#if institutionInheritanceHint}

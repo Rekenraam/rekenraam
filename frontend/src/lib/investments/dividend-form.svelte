@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountDisplayName, accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
@@ -656,10 +656,10 @@
       >
         <option value="">{m.investments_form_select_account()}</option>
       {#if holdingAccountID && !holdingAccounts.some((account) => String(account.id) === holdingAccountID)}
-        <option value={holdingAccountID} disabled>{accountLabelByID(accountsQuery.data?.accounts, holdingAccountID) ?? holdingAccountID}</option>
+        <option value={holdingAccountID} disabled>{accountOptionLabelByID(accountsQuery.data?.accounts, holdingAccountID, holdingAccounts) ?? holdingAccountID}</option>
       {/if}
         {#each holdingAccounts as acc (acc.id)}
-          <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+          <option value={String(acc.id)}>{accountOptionLabel(acc, holdingAccounts)}</option>
         {/each}
       </select>
     {#if accountsQuery.data && holdingAccountID && !holdingAccounts.some((account) => String(account.id) === holdingAccountID)}
@@ -693,10 +693,10 @@
     >
       <option value="">{m.investments_form_select_account()}</option>
       {#if cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
-        <option value={cashAccountID} disabled>{accountLabelByID(accountsQuery.data?.accounts, cashAccountID) ?? cashAccountID}</option>
+        <option value={cashAccountID} disabled>{accountOptionLabelByID(accountsQuery.data?.accounts, cashAccountID, cashAccounts) ?? cashAccountID}</option>
       {/if}
       {#each cashAccounts as acc (acc.id)}
-        <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+        <option value={String(acc.id)}>{accountOptionLabel(acc, cashAccounts)}</option>
       {/each}
     </select>
     <p class="mt-1 text-xs text-muted">{cashAccountID ? m.investments_activity_settlement_hint() : m.investments_activity_settlement_choice()}</p>
@@ -763,7 +763,7 @@
           <option value={incomeAccountID}>{unavailableLabel(incomeAccountID)}</option>
         {/if}
         {#each incomeAccounts as acc (acc.id)}
-          <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+          <option value={String(acc.id)}>{accountOptionLabel(acc, incomeAccounts)}</option>
         {/each}
       </select>
       {#if incomeUnavailable}
@@ -780,7 +780,7 @@
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.investments_form_select_account()}</option>
         {#if withholdingUnavailable}<option value={withholdingAccountID}>{unavailableLabel(withholdingAccountID)}</option>{/if}
-        {#each withholdingAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+        {#each withholdingAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, withholdingAccounts)}</option>{/each}
       </select>
       {#if withholdingUnavailable}
         <p id="div-withholding-unavailable" class="mt-1 text-xs text-danger">{m.investments_form_account_unavailable_hint()}</p>
@@ -831,7 +831,7 @@
               <option value={withholdingAccountID}>{unavailableLabel(withholdingAccountID)}</option>
             {/if}
             {#each withholdingAccounts as acc (acc.id)}
-              <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+              <option value={String(acc.id)}>{accountOptionLabel(acc, withholdingAccounts)}</option>
             {/each}
           </select>
           {#if withholdingUnavailable}

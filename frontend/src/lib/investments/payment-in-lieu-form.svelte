@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -225,7 +225,7 @@
         {#if accountsQuery.data && holdingAccountID && !holdingAccounts.some(account => String(account.id) === holdingAccountID)}
           <option value={holdingAccountID}>#{holdingAccountID}</option>
         {/if}
-        {#each holdingAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+        {#each holdingAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, holdingAccounts)}</option>{/each}
       </select>
     </div>
     <div>
@@ -262,9 +262,9 @@
     <select onchange={chooseSettlement} id="pil-cash" bind:value={cashAccountID} required class={inputClass}>
       <option value="">{m.investments_form_select_account()}</option>
       {#if cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
-        <option value={cashAccountID} disabled>{accountLabelByID(accountsQuery.data?.accounts, cashAccountID) ?? cashAccountID}</option>
+        <option value={cashAccountID} disabled>{accountOptionLabelByID(accountsQuery.data?.accounts, cashAccountID, cashAccounts) ?? cashAccountID}</option>
       {/if}
-      {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+      {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, cashAccounts)}</option>{/each}
     </select>
     <p class="mt-1 text-xs text-muted">{cashAccountID ? m.investments_activity_settlement_hint() : m.investments_activity_settlement_choice()}</p>
     {#if accountsQuery.data && cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
@@ -284,7 +284,7 @@
     <label for="pil-expense" class="mb-1 block text-sm font-medium text-foreground">{m.investments_payment_in_lieu_expense_account()}</label>
     <select id="pil-expense" bind:value={expenseAccountID} required class={inputClass}>
       <option value="">{m.investments_form_select_account()}</option>
-      {#each expenseAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+      {#each expenseAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, expenseAccounts)}</option>{/each}
     </select>
   </div>
 
@@ -306,7 +306,7 @@
         <label for="pil-recovery-account" class="mb-1 block text-sm font-medium text-foreground">{m.investments_payment_in_lieu_recovery_account()}</label>
         <select id="pil-recovery-account" bind:value={recoveryAccountID} class={inputClass}>
           <option value="">{m.investments_form_select_account()}</option>
-          {#each recoveryAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+          {#each recoveryAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, recoveryAccounts)}</option>{/each}
         </select>
       </div>
     </div>
