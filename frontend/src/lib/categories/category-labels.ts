@@ -1,5 +1,6 @@
 import type { CategoryResponse } from '#lib/api/categories.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { optionLabelIn } from '#lib/components/option-labels.ts';
 
 export type CategoryType = CategoryResponse['category_type'];
 export type CategoryStatus = CategoryResponse['status'];
@@ -191,4 +192,36 @@ export function builtinCategoryLabel(key: string): string {
     default:
       return key;
   }
+}
+
+const categoryOptionLabels = new WeakMap<readonly CategoryResponse[], Map<number, string>>();
+
+/**
+ * A category's label in a list of categories: its name, and when another
+ * option reads the same, its parent path, type, code and status, then its
+ * number (bug class 97). `list` is what the list offers; `catalog`, when the
+ * list leaves out ancestors, is where the path is looked up. One list is
+ * always labelled with one catalog, so labels are kept per list.
+ */
+export function categoryOptionLabel(
+  category: CategoryResponse,
+  list: readonly CategoryResponse[] | undefined,
+  catalog?: readonly CategoryResponse[]
+): string {
+  return optionLabelIn(categoryOptionLabels, options => {
+    const byID = new Map([...(catalog ?? []), ...options].map(option => [option.id, option]));
+    return item => {
+      const title = categoryDisplayName(item);
+      const code = item.builtin_key ? undefined : item.code?.trim();
+      return {
+        id: item.id, title,
+        details: [
+          categoryAncestors(item, byID).map(categoryDisplayName).join(' › '),
+          categoryTypeLabel(item.category_type),
+          code === title ? undefined : code,
+          item.status === 'active' ? undefined : categoryStatusLabel(item.status)
+        ]
+      };
+    };
+  }, category, list);
 }

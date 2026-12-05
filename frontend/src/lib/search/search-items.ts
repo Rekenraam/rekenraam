@@ -5,7 +5,8 @@ import { nameCollator } from '#lib/i18n/name-order.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
-import { normalizeSearch, type SearchResult, type SearchSection } from './search-model.ts';
+import { optionReading } from '#lib/components/option-labels.ts';
+import type { SearchResult, SearchSection } from './search-model.ts';
 
 // An account's institution groups the account switcher and makes the account
 // findable by the institution's name and country ([#19](https://github.com/Rekenraam/rekenraam/issues/19), review D11).
@@ -89,12 +90,11 @@ function objectTitle(item: SearchCatalogItem): string {
 // option is read as its title then its detail, so the whole text is compared,
 // with spacing, case, accents and invisible format characters (a zero-width
 // space, removed before trimming, review round 4) set aside as a listener
-// hears them: *Fees* coded *invoice* reads as an uncoded *Fees invoice*
-// (round 3). A number can itself echo another title (*Fees #120*), so the
+// hears them (`optionReading`, which every option list shares): *Fees* coded
+// *invoice* reads as an uncoded *Fees invoice* (round 3). A number can itself echo another title (*Fees #120*), so the
 // check repeats until no unnumbered option reads like another.
 function numberNamesakes(objects: SearchResult[]) {
-  const reading = (item: SearchResult) =>
-    `${item.group}\u0000${normalizeSearch(`${item.title} ${item.detail ?? ''}`.replace(/\p{Cf}/gu, '')).replace(/\s+/gu, ' ')}`;
+  const reading = (item: SearchResult) => `${item.group}\u0000${optionReading(`${item.title} ${item.detail ?? ''}`)}`;
   const numbered = new Set<SearchResult>();
   for (let changed = true; changed;) {
     changed = false;

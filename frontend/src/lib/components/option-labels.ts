@@ -1,0 +1,83 @@
+import { m } from '#lib/paraglide/messages.js';
+
+/**
+ * An option as a listener hears it: invisible format characters (a
+ * zero-width space) removed before trimming, accents, case and runs of
+ * spacing set aside. Two options with one reading are told apart by nothing
+ * a reader can see (bug class 97).
+ */
+export function optionReading(text: string): string {
+  return text.replace(/\p{Cf}/gu, '').normalize('NFD').replace(/\p{M}/gu, '')
+    .toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+/** An object offered in a list: its usual name and what can tell it apart. */
+export type OptionIdentity = {
+  id: number;
+  title: string;
+  /** Shown only when the title alone reads like another option's, in this order. */
+  details?: readonly (string | undefined)[];
+};
+
+/**
+ * One label per option that identifies one object (bug class 97). An option
+ * keeps its plain title unless another option reads the same; then it shows
+ * its details, and an option that still reads like another ends with its
+ * number. A number can itself echo another label, so the check repeats.
+ */
+export function distinctOptionLabels(options: readonly OptionIdentity[]): Map<number, string> {
+  const parts = new Map<number, string[]>(options.map(option => [option.id, []]));
+  const label = (option: OptionIdentity) => {
+    const shown = parts.get(option.id)!;
+    return shown.length ? `${option.title} (${shown.join(' · ')})` : option.title;
+  };
+  const groups = () => {
+    const byReading = new Map<string, OptionIdentity[]>();
+    for (const option of options) {
+      const reading = optionReading(label(option));
+      byReading.set(reading, [...(byReading.get(reading) ?? []), option]);
+    }
+    return [...byReading.values()].filter(group => group.length > 1);
+  };
+  const collisions = () => groups().flat();
+  // A detail every namesake shares (all of them expenses) tells none apart.
+  for (const group of groups()) {
+    const shown = group.map(option => (option.details ?? []).filter((detail): detail is string => Boolean(detail?.trim())));
+    const shared = (detail: string) => shown.every(details => details.some(other => optionReading(other) === optionReading(detail)));
+    group.forEach((option, index) => parts.get(option.id)!.push(...shown[index].filter(detail => !shared(detail))));
+  }
+  const numbered = new Set<number>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const option of collisions().filter(option => !numbered.has(option.id))) {
+      parts.get(option.id)!.push(m.search_object_number({ id: option.id }));
+      numbered.add(option.id);
+      changed = true;
+    }
+  }
+  return new Map(options.map(option => [option.id, label(option)]));
+}
+
+/**
+ * The distinct label of `item` among `list`, the options its list shows.
+ * Labels are worked out once per list (a list is a query's or a derived
+ * array, kept while it is unchanged), so a select may call this per option.
+ */
+export function optionLabelIn<T extends { id: number }>(
+  cache: WeakMap<readonly T[], Map<number, string>>,
+  identify: (list: readonly T[]) => (item: T) => OptionIdentity,
+  item: T,
+  list: readonly T[] | undefined
+): string {
+  const known = list && cache.get(list)?.get(item.id);
+  if (known !== undefined) return known;
+  // An item its list does not hold (a held or unavailable current value) is
+  // told apart from the list's options too.
+  const options = list?.some(candidate => candidate.id === item.id) ? list : [...(list ?? []), item];
+  let labels = cache.get(options);
+  if (!labels) {
+    labels = distinctOptionLabels(options.map(identify(options)));
+    cache.set(options, labels);
+  }
+  return labels.get(item.id)!;
+}

@@ -2,7 +2,8 @@ import type { AccountResponse } from '#lib/api/accounts.ts';
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import type { CurrencyResponse } from '#lib/api/currencies.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { builtinCategoryLabel } from '#lib/categories/category-labels.ts';
+import { builtinCategoryLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
+import { optionLabelIn } from '#lib/components/option-labels.ts';
 
 export type AccountClass = AccountResponse['account_class'];
 export type ManagedAccountClass = Exclude<AccountClass, 'income' | 'expense'>;
@@ -288,4 +289,77 @@ export function institutionCountryLabel(institution: InstitutionResponse, countr
   }
 
   return countryNames.of(institution.country_code) ?? institution.country_code;
+}
+
+/** What an account option's label needs: its label source, plus what the read has of class, status and parent. */
+export type AccountOptionSource = AccountLabelSource & {
+  account_class?: AccountResponse['account_class'];
+  status?: AccountStatus;
+  parent_account_id?: number;
+};
+
+const accountOptionLabels = new WeakMap<readonly AccountOptionSource[], Map<number, string>>();
+
+/**
+ * An account's label in a list of accounts: its name, and when another
+ * option reads the same, its parent, category type, code and status, then
+ * its number (bug class 97). Every account `<option>` names its account
+ * through this (`option-label-owner.test.ts`). `list` is what that select
+ * offers; `catalog`, when the list leaves out parents (a category that takes
+ * no postings), is where parents are looked up. One list is always labelled
+ * with one catalog, so labels are kept per list.
+ */
+export function accountOptionLabel(
+  account: AccountOptionSource,
+  list: readonly AccountOptionSource[] | undefined,
+  catalog?: readonly AccountOptionSource[]
+): string {
+  return optionLabelIn(accountOptionLabels, options => {
+    const byID = new Map([...(catalog ?? []), ...options].map(option => [option.id, option]));
+    return item => {
+      const title = accountDisplayName(item);
+      const category = item.metadata?.['category'];
+      const builtin = category && typeof category === 'object' && (category as Record<string, unknown>)['builtin_key'];
+      const code = builtin ? undefined : item.code?.trim();
+      const parent = item.parent_account_id ? byID.get(item.parent_account_id) : undefined;
+      const type = item.account_class === 'income' || item.account_class === 'expense' ? categoryTypeLabel(item.account_class) : undefined;
+      return {
+        id: item.id, title,
+        details: [
+          parent ? accountDisplayName(parent) : undefined,
+          type,
+          code === title ? undefined : code,
+          item.status && item.status !== 'active' ? accountStatusLabel(item.status) : undefined
+        ]
+      };
+    };
+  }, account, list);
+}
+
+/**
+ * The option label of the account with this ID, held in `accounts`, among
+ * `list`: a current value its select no longer offers (closed, or of another
+ * kind) is still told apart from the options beside it.
+ */
+export function accountOptionLabelByID(
+  accounts: readonly AccountOptionSource[] | undefined,
+  id: number | string | null | undefined,
+  list: readonly AccountOptionSource[] | undefined
+): string | undefined {
+  if (id === null || id === undefined || id === '') return undefined;
+  const account = accounts?.find((candidate) => String(candidate.id) === String(id));
+  return account ? accountOptionLabel(account, list) : undefined;
+}
+
+const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<number, string>>();
+
+/**
+ * An institution's label in a list of institutions: its name, and when
+ * another reads the same, its country and kind, then its number (bug class
+ * 97; institution names need not be unique).
+ */
+export function institutionOptionLabel(institution: InstitutionResponse, list: readonly InstitutionResponse[]): string {
+  return optionLabelIn(institutionOptionLabels, () => item => ({
+    id: item.id, title: item.name, details: [item.country_code, institutionKindLabel(item.kind)]
+  }), institution, list);
 }
