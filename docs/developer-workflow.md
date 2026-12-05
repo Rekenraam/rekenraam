@@ -1294,6 +1294,11 @@ Workflow conventions:
 - Go vulnerability scanning runs in `.github/workflows/govulncheck.yml` with
   `govulncheck ./...` from `backend/` on a weekly schedule, manually via
   `workflow_dispatch`, and on backend-affecting pushes to main and pull requests.
+- `.github/workflows/cleanup-pr-caches.yml` deletes a pull request's caches
+  (`refs/pull/N/merge` and its head branch) when it closes, merged or not. Only
+  that pull request can restore them; left alone they occupy the 10 GB
+  repository cache quota for up to 7 days and evict `main`'s Go workload caches.
+  CI artifacts (coverage profile, Playwright reports, timings) are kept 7 days.
 - The large-book export and self-check measurement runs in
   `.github/workflows/large-book.yml` weekly and via `workflow_dispatch`, never
   on push: `./scripts/measure-large-book.sh` (see Large-book measurement).
@@ -1409,8 +1414,10 @@ source (`unavailable-<run>-<attempt>`): an exact miss that still restores by
 prefix, never a failed job. One writer per
 workload (including one per E2E suite), branch-scoped caches and the existing
 per-ref workflow cancellation avoid competing job writers. Storage is bounded
-by GitHub's configured repository cache quota and inactivity eviction; this
-change grants no cache-deletion permission and does not retain a cache per run.
+by GitHub's configured repository cache quota and inactivity eviction, and
+`.github/workflows/cleanup-pr-caches.yml` deletes a pull request's caches when
+it closes (see GitHub Actions). `ci.yml` itself grants no cache-deletion
+permission and does not retain a cache per run.
 Monitor cache sizes/evictions when evaluating whether the workload copies fit
 the repository quota. See [GitHub's cache reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
 and [parallel-build guidance](https://github.com/actions/setup-go/blob/main/docs/advanced-usage.md#parallel-builds).
