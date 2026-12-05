@@ -418,3 +418,27 @@ same-kind options that still read the same, and only those*, *numbers options
 whose whole text reads the same*, *numbers an option that reads like another
 one already numbered*, *orders numbered
 siblings by value* and *orders numbered institutions and accounts by value*.
+
+The class sweep after PR 126 found 82 more option sites labelling each account or
+category by its name alone: every account `<select>` in transaction entry,
+reconciliation, imports, investment forms and the transaction filter, the
+entry form's category list, the category and account parent selects, Home's
+account pickers and checkboxes, the report filters and import rule targets.
+Account names need not be unique, and a category's only among its siblings,
+so each could show two identical choices. An account or category in a list is
+named by `accountOptionLabel`, `categoryOptionLabel` or Home's
+`layoutAccountOptionLabel`, and an institution by `institutionOptionLabel`
+(the account editor's institution select was one more), given the list it
+sits in (and, when the list
+leaves out parents, the catalog). They keep a plain name until another option
+reads the same, then add the parent, category type, code and status that tell
+the options apart, leave out what every namesake shares, and number the rest
+(`distinctOptionLabels` in `#lib/components/option-labels.ts`; it and the
+switcher share `optionReading`). A current value the list no longer offers
+is labelled against that list too (`accountOptionLabelByID`). Named checks:
+`option-labels.test.ts`, the guard `option-label-owner.test.ts` (an
+`<option>`, `role="option"`, checkbox or radio labelled by a single-object
+account or category label fails it), and `option-namesakes.spec.ts`. The guard
+cannot see option builders (`{ id, label: … }` arrays) or other object kinds;
+grep `label: *(accountDisplayName|categoryDisplayName|\w+\.name)` when adding
+one.

@@ -157,6 +157,13 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   account then shows `cash:USD` or a blank option instead of "Cash USD", and a
   built-in key placed before the name hides a renamed starter category.
   `account-label-owner.test.ts` fails on a new copy (#597 sweep).
+- **A choice in a list names one object.** An account, category or
+  institution offered in an `<option>`, listbox option, checkbox or radio is
+  labelled by `accountOptionLabel`, `categoryOptionLabel` or
+  `institutionOptionLabel` with the list it sits in (and the catalog when that
+  list leaves out parents), never by the single-object label: names repeat,
+  and two identical choices make the pick a guess.
+  `option-label-owner.test.ts` fails on a new copy (bug class 97).
 - Regenerate outside dev/check/build with
   `pnpm --dir frontend run paraglide:compile`.
 
