@@ -392,3 +392,29 @@ same way (PR 121 review); it uses `changesRecurringDueTags` and
 *an older Rules response cannot undo the refresh after an archive*, and in
 `recurring.spec.ts` *an archived-tag reason wraps a maximum-length name on a
 phone and follows a rename*.
+
+## 97. Two choices in one list that read the same
+
+The category switcher (PR 126,
+[#19](https://github.com/Rekenraam/rekenraam/issues/19)) showed each option
+as its name and parent path. Review found identical options three times: an
+active and an archived namesake (round 1), two archived uncoded siblings with
+one name, and same-named children of two same-named parents, one archived
+(round 2). Picking one was a guess. An option list's visible text, which is
+also its accessible name, must identify one object. Show what tells objects
+apart where it helps (code, status, an archived ancestor's status), then
+number whatever still reads the same (`numberNamesakes` in
+`#lib/search/search-items.ts`). Check namesakes in the same state, not only
+an active one beside an archived one. Compare the whole option as it is read,
+title then detail, with spacing, case, accents and invisible characters set
+aside: round 3 found *Home insurance* with one space and with two, and *Fees*
+coded *invoice* beside an uncoded *Fees invoice*, each pair reading as one
+name while the raw fields differed. The same review found the switcher
+sorting *Utilities 10* before *Utilities 2* while the Categories page did
+not: a list that mirrors a page sorts names with the page's collator
+(`nameCollator` in `#lib/i18n/name-order.ts`). Named checks in
+`search-items.test.ts`: *marks an archived ancestor in the path*, *numbers
+same-kind options that still read the same, and only those*, *numbers options
+whose whole text reads the same*, *numbers an option that reads like another
+one already numbered*, *orders numbered
+siblings by value* and *orders numbered institutions and accounts by value*.

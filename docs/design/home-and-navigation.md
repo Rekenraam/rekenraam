@@ -1324,8 +1324,29 @@ on.
   ID, name and country code, which the account's search keywords include. A
   register keeps `status`, `after_date` and `before_date` and drops the rest
   (`switchedRegisterHref`); no register filter is account-specific, so its
-  scope line names nothing dropped yet. Balances, categories, instruments and
-  Reconcile follow.
+  scope line names nothing dropped yet. Categories followed (2026-12-05): the
+  catalog carries each category's `parent_category_id`, and scoped results
+  are a tree under their type, income first (a section `rank`), each after
+  its parent with siblings by name (an item `order`), indented by `depth`
+  while browsing. Order and depth follow the categories shown, so an active
+  child of an archived parent is top level until *Include closed and
+  archived* shows the parent. A nested category's detail leads with its full
+  parent path, hidden ancestors included, which search matches, so a typed
+  parent name finds its subtree; ranked matches drop the indent and rely on
+  that path. A parent of another type, a missing one or a cycle starts a top
+  level, as on the Categories page. Every object's detail keeps its code and
+  ends with *Closed* or *Archived* when inactive, so it is never told from an
+  active namesake by code alone. An archived ancestor is marked in the path
+  (*Home (Archived) › Water*), and objects of one kind that still read the
+  same end their detail with their number. *Read the same* compares the whole
+  option, title then detail, with spacing, case, accents and invisible
+  characters set aside. Siblings, institutions and
+  accounts sort as their pages do, numbers by value (*Utilities 2* before
+  *Utilities 10*). Breadcrumb items wrap inside the column, so
+  a long owner-given ancestor name never widens a phone page. A category
+  page keeps `status`, `q`, `after_date` and `before_date`
+  (`switchedCategoryHref`), and its breadcrumbs name its ancestors
+  (`categoryAncestors`). Balances, instruments and Reconcile follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the

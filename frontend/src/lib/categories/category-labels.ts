@@ -56,6 +56,26 @@ export function categoryParentLabel(
   return parent ? categoryDisplayName(parent) : m.categories_parent_unknown();
 }
 
+/**
+ * A category's ancestors, outermost first, as the Categories tree draws them:
+ * the chain stops at a parent of another type, a missing one or a cycle
+ * ([#19](https://github.com/Rekenraam/rekenraam/issues/19) breadcrumbs).
+ */
+export function categoryAncestors(
+  category: CategoryResponse,
+  categoriesByID: ReadonlyMap<number, CategoryResponse>
+): CategoryResponse[] {
+  const ancestors: CategoryResponse[] = [];
+  const seen = new Set<number>([category.id]);
+  let parent = category.parent_category_id ? categoriesByID.get(category.parent_category_id) : undefined;
+  while (parent && parent.category_type === category.category_type && !seen.has(parent.id)) {
+    seen.add(parent.id);
+    ancestors.unshift(parent);
+    parent = parent.parent_category_id ? categoriesByID.get(parent.parent_category_id) : undefined;
+  }
+  return ancestors;
+}
+
 export function builtinCategoryLabel(key: string): string {
   switch (key) {
     case 'expense.housing':

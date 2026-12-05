@@ -97,3 +97,15 @@ findings decide both. Assert run status, counts and samples in a book the test
 owns (`support/owned-book.ts`); assert a transaction's attribution through its
 own diagnostic. `investments-payment-in-lieu.spec.ts` saturates an owned book
 with 21 unrelated records to keep that evidence.
+
+## 96. Numeric fixture suffixes under fuzzy search
+
+The category switcher journey named its categories `Switch housing <suffix>`
+with a millisecond timestamp suffix and counted the options a typed name found
+(PR 126 review). Shared search is fuzzy, allowing about one edit per five
+characters, so a desktop run's suffix one digit away from the phone run's in the
+same worker book matched it: six options where four were expected. When a spec
+counts or orders fuzzy search results, give its fixtures a word that stays apart
+under that tolerance, such as ten random letters, never a timestamp. Assert
+within an exact group name where you can. Named check: `category-switcher.spec.ts`
+under `--repeat-each=5 --workers=1`.

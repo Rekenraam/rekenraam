@@ -22,6 +22,8 @@ type searchCatalogItemResponse struct {
 	InstitutionID          *int64  `json:"institution_id"`
 	InstitutionName        *string `json:"institution_name"`
 	InstitutionCountryCode *string `json:"institution_country_code"`
+	// A category's parent category, null for top-level categories and other kinds.
+	ParentCategoryID *int64 `json:"parent_category_id"`
 }
 type searchCatalogResponse struct {
 	Items      []searchCatalogItemResponse `json:"items"`
@@ -54,6 +56,9 @@ func searchCatalog(logger *slog.Logger, auth *app.AuthService, service *app.Sear
 				InstitutionName: optionalNullString(item.InstitutionName), InstitutionCountryCode: optionalNullString(item.InstitutionCountryCode)}
 			if item.InstitutionID.Valid {
 				response.InstitutionID = &item.InstitutionID.Int64
+			}
+			if item.ParentCategoryID.Valid {
+				response.ParentCategoryID = &item.ParentCategoryID.Int64
 			}
 			items = append(items, response)
 		}

@@ -30242,6 +30242,11 @@ export interface components {
             institution_name: string | null;
             /** @description The institution's ISO 3166-1 alpha-2 country code; localize it in the frontend. Null when the institution records none. */
             institution_country_code: string | null;
+            /**
+             * Format: int64
+             * @description A category's parent category, which draws the category switcher as a tree ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Null for top-level categories and other kinds, including accounts with a parent account.
+             */
+            parent_category_id: number | null;
         };
         SearchCatalogResponse: {
             items: components["schemas"]["SearchCatalogItem"][];
