@@ -1,4 +1,5 @@
 import MiniSearch from 'minisearch';
+import { nameCollator } from '#lib/i18n/name-order.ts';
 
 export const searchGroups = ['page', 'account', 'category', 'instrument', 'payee', 'command'] as const;
 export type SearchGroup = typeof searchGroups[number];
@@ -16,8 +17,13 @@ export type SearchResult = {
   objectId?: number;
   /** Its subgroup when listed alone, such as an account's institution ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
   section?: SearchSection;
+  /** Its place when browsing its section, such as a category's tree order ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
+  order?: number;
+  /** Its depth in that tree, drawn as an indent while browsing. */
+  depth?: number;
 };
-export type SearchSection = { key: string; label: string; detail?: string; last?: boolean };
+/** `rank` orders sections before their labels; `last` ones come after all others. */
+export type SearchSection = { key: string; label: string; detail?: string; last?: boolean; rank?: number };
 
 export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
@@ -40,6 +46,7 @@ export function searchResults(
   scope: SearchScope = 'all', includeInactive = false, locale = 'en'
 ): SearchResult[] {
   const term = normalizeSearch(query);
+  const names = nameCollator(locale);
   const scores = new Map(term ? index.search(term).map(item => [item.id, item.score]) : []);
   const rank = (item: SearchResult) => {
     const title = normalizeSearch(item.title);
@@ -53,21 +60,25 @@ export function searchResults(
     return scores.has(item.id) || normalizeSearch(`${item.title} ${item.detail ?? ''} ${item.keywords ?? ''}`).includes(term);
   }).sort((a, b) => searchGroups.indexOf(a.group) - searchGroups.indexOf(b.group)
     || (term ? rank(b) - rank(a) || (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0)
-    || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id));
+    || names.compare(a.title, b.title) || a.id.localeCompare(b.id));
 }
 
 /**
- * Orders one kind's results by their sections (by label, `last` ones after),
- * keeping the search order inside each, so a scoped list can show them as
- * consecutive groups before any limit is applied ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
+ * Orders one kind's results by their sections (by rank, then label, `last`
+ * ones after), keeping each item's `order` or else the search order inside
+ * each, so a scoped list can show them as consecutive groups before any limit
+ * is applied ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
  */
 export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult[] {
   const position = new Map(items.map((item, index) => [item.id, index]));
+  const names = nameCollator(locale);
   return [...items].sort((a, b) => {
     if (!a.section || !b.section) return (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
     return Number(!!a.section.last) - Number(!!b.section.last)
-      || a.section.label.localeCompare(b.section.label, locale)
+      || (a.section.rank ?? 0) - (b.section.rank ?? 0)
+      || names.compare(a.section.label, b.section.label)
       || a.section.key.localeCompare(b.section.key)
+      || (a.order ?? 0) - (b.order ?? 0)
       || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
   });
 }

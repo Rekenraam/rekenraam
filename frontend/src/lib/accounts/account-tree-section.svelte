@@ -3,6 +3,7 @@
   import { noDependents, type ChildDependents } from './dependents.ts';
   import type { LedgerOverview, LedgerAccount } from '#lib/api/ledger.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
+  import { nameCollator } from '#lib/i18n/name-order.ts';
   import Archive from '@lucide/svelte/icons/archive';
   import BuildingComplex from '@lucide/svelte/icons/building-complex';
   import PenLine from '@lucide/svelte/icons/pen-line';
@@ -83,7 +84,7 @@
     actionPendingKey: string;
   } = $props();
 
-  const collator = $derived(new Intl.Collator(getLocale(), { sensitivity: 'base', numeric: true }));
+  const collator = $derived(nameCollator(getLocale()));
   const accountTreeRoots = $derived.by(() => buildInstitutionRoots(accounts, institutions));
   const visibleAccountChildCounts = $derived.by(() => countAccountChildren(accounts));
 

@@ -25,6 +25,9 @@ type SearchCatalogItem struct {
 	InstitutionID          sql.NullInt64
 	InstitutionName        sql.NullString
 	InstitutionCountryCode sql.NullString
+	// A category's parent category, which draws the category switcher as a
+	// tree ([#19](https://github.com/Rekenraam/rekenraam/issues/19)); NULL for top-level categories and other kinds.
+	ParentCategoryID sql.NullInt64
 }
 
 type SearchRepository struct{ database *sql.DB }
@@ -41,23 +44,24 @@ func (r *SearchRepository) Catalog(ctx context.Context, bookID int64, afterKind 
  COALESCE(json_extract(av.metadata_json, '$.category.builtin_key'),'') AS builtin_key,
  `+accountMetadataTextSQL("av", "starter_key")+` AS starter_key, `+accountMetadataTextSQL("av", "currency_code")+` AS currency_code,
  av.status, av.account_kind,
- av.institution_id, iv.name AS institution_name, NULLIF(iv.country_code,'') AS institution_country_code
+ av.institution_id, iv.name AS institution_name, NULLIF(iv.country_code,'') AS institution_country_code,
+ CASE WHEN `+categoryAccountPredicate("av")+` THEN av.parent_account_id END AS parent_category_id
  FROM accounts a JOIN `+CurrentReferenceVersions(ctx, "account")+` av ON av.account_id=a.id
  LEFT JOIN institutions i ON i.id=av.institution_id AND i.book_id=a.book_id
  LEFT JOIN `+CurrentReferenceVersions(ctx, "institution")+` iv ON iv.institution_id=i.id
  WHERE a.book_id=? AND a.system_role IS NULL AND av.account_kind NOT IN ('security_holding','fund_holding')
  UNION ALL
  SELECT 'instrument', ii.commodity_id, iiv.display_name,
- COALESCE(iiv.symbol,'') || ' ' || c.code, '', NULL, NULL, iiv.status, '', NULL, NULL, NULL
+ COALESCE(iiv.symbol,'') || ' ' || c.code, '', NULL, NULL, iiv.status, '', NULL, NULL, NULL, NULL
  FROM investment_instruments ii JOIN commodities c ON c.id=ii.commodity_id
  JOIN `+CurrentReferenceVersions(ctx, "investment_instrument")+` iiv ON iiv.instrument_id=ii.id
  WHERE ii.book_id=?
  UNION ALL
- SELECT 'payee', p.id, pv.name, '', '', NULL, NULL, pv.status, '', NULL, NULL, NULL
+ SELECT 'payee', p.id, pv.name, '', '', NULL, NULL, pv.status, '', NULL, NULL, NULL, NULL
  FROM payees p JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id=p.id
  WHERE p.book_id=?
  ) SELECT kind,id,name,code,builtin_key,starter_key,currency_code,status,account_kind,
- institution_id,institution_name,institution_country_code FROM catalog
+ institution_id,institution_name,institution_country_code,parent_category_id FROM catalog
  WHERE kind > ? OR (kind = ? AND id > ?) ORDER BY kind,id LIMIT ?`, bookID, bookID, bookID, afterKind, afterKind, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read search catalog: %w", err)
@@ -67,7 +71,7 @@ func (r *SearchRepository) Catalog(ctx context.Context, bookID int64, afterKind 
 	for rows.Next() {
 		var item SearchCatalogItem
 		if err := rows.Scan(&item.Kind, &item.ID, &item.Name, &item.Code, &item.BuiltinKey, &item.StarterKey, &item.CurrencyCode, &item.Status, &item.AccountKind,
-			&item.InstitutionID, &item.InstitutionName, &item.InstitutionCountryCode); err != nil {
+			&item.InstitutionID, &item.InstitutionName, &item.InstitutionCountryCode, &item.ParentCategoryID); err != nil {
 			return nil, fmt.Errorf("scan search catalog: %w", err)
 		}
 		items = append(items, item)

@@ -73,14 +73,19 @@
     notifyOnChangeProps: 'all'
   }));
   const objects = $derived(catalog.data?.pages.flatMap(page => page.items) ?? []);
-  const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale()));
+  const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale(), inactive));
   const index = $derived(createSearchIndex(items));
   const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
-  // Listed alone, one kind shows its sections (accounts by institution,
+  // Listed alone, one kind shows its sections (accounts by institution, categories by type,
   // [#19](https://github.com/Rekenraam/rekenraam/issues/19)); the arrow keys
   // follow them as drawn, and a typed query's best match is drawn first.
   const sectioned = $derived(session.scope !== 'all');
-  const visible = $derived(shownResults(matches, limit, { sectioned, typed: normalizeSearch(query) !== '', locale: getLocale() }));
+  const typed = $derived(normalizeSearch(query) !== '');
+  const visible = $derived(shownResults(matches, limit, { sectioned, typed, locale: getLocale() }));
+  // Browsing a tree (categories) indents each item by its depth; ranked
+  // matches are out of tree order and rely on their parent path instead.
+  const indents = ['px-3', 'ps-7 pe-3', 'ps-11 pe-3', 'ps-15 pe-3'];
+  const indent = (item: SearchResult) => indents[sectioned && !typed ? Math.min(item.depth ?? 0, indents.length - 1) : 0];
   const groups = $derived(searchGroups.map(group => {
     const items = visible.filter(item => item.group === group);
     return { group, items, sections: sectioned ? searchSections(items) : [] };
@@ -248,7 +253,7 @@
 {#snippet option(item: SearchResult)}
   <button type="button" role="option" id={`${uid}-${item.id}`} aria-selected={active?.id === item.id}
     tabindex="-1" onpointerdown={event => event.preventDefault()} onclick={() => { void choose(item); }}
-    class="flex min-h-11 w-full cursor-pointer flex-col text-left justify-center rounded-(--radius-control) px-3 py-2 text-sm text-foreground hover:bg-control-hover aria-selected:bg-surface-strong">
+    class="flex min-h-11 w-full cursor-pointer flex-col text-left justify-center rounded-(--radius-control) {indent(item)} py-2 text-sm text-foreground hover:bg-control-hover aria-selected:bg-surface-strong">
     <span class="wrap-anywhere">{item.title}</span>
     {#if item.detail}<span class="wrap-anywhere text-xs text-muted">{item.detail}</span>{/if}
   </button>
@@ -274,7 +279,7 @@
     {#each groups as group (group.group)}
       {#if group.sections.length}
         <!-- A listbox's groups do not nest: listed alone, a kind's sections
-             (an account's institution and country) are the groups. -->
+             (an account's institution, a category's type) are the groups. -->
         {#each group.sections as part (part.section.key)}
           {@const heading = `${uid}-section-${part.section.key}`}
           <div role="group" aria-labelledby={heading}>
