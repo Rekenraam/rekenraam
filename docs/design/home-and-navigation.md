@@ -1309,9 +1309,14 @@ on.
   `ObjectSwitcher` (`#lib/search/object-switcher.svelte`) opens the shared
   search with `openSearch({ scope: 'account', onSelect })`. Search shows a
   scoped kind's results in their sections (an account's institution, labelled
-  with its localized country, no institution last; `sectionOrder` and
-  `searchSections` in `search-model.ts`) in drawing order, so the limit and the
-  arrow keys follow the groups. The catalog carries each account's institution
+  with its localized country; `shownResults` and `searchSections` in
+  `search-model.ts`). Browsing lists whole sections alphabetically, no
+  institution last, and the limit takes the first. A typed query takes its six
+  best matches first and draws each section where its best match ranks, so the
+  best match is listed first and Enter takes it. The arrow keys follow the
+  drawn order. A request opens with an empty query and *Include closed and
+  archived* off, and ordinary search gets its own query and setting back when
+  the request ends. The catalog carries each account's institution
   ID, name and country code, which the account's search keywords include. A
   register keeps `status`, `after_date` and `before_date` and drops the rest
   (`switchedRegisterHref`); no register filter is account-specific, so its
