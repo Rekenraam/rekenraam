@@ -6,7 +6,7 @@ import { searchItems } from './search-items.ts';
 import { createSearchIndex, searchResults, searchSections, sectionOrder } from './search-model.ts';
 
 const base: SearchCatalogItem = { kind: 'account', id: 9, name: '', code: 'cash:USD', builtin_key: '', starter_key: 'cash', currency_code: 'USD',
-  status: 'active', account_kind: 'cash', institution_id: null, institution_name: null, institution_country_code: null };
+  status: 'active', account_kind: 'cash', institution_id: null, institution_name: null, institution_country_code: null, parent_category_id: null };
 
 function title(item: SearchCatalogItem): string | undefined {
   return searchItems([item], false).find((result) => result.id === `${item.kind}:${item.id}`)?.title;
@@ -68,5 +68,46 @@ describe('account switcher sections ([#19](https://github.com/Rekenraam/rekenraa
   it('localizes the country and leaves other kinds without a section', () => {
     expect(searchItems(catalog, false, 'nl').find(item => item.id === 'account:1')?.section?.detail).toBe('Duitsland');
     expect(items.find(item => item.id === 'payee:7')?.section).toBeUndefined();
+  });
+});
+
+describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
+  const category = (id: number, name: string, type: 'income' | 'expense', parent: number | null = null): SearchCatalogItem => ({
+    ...base, kind: 'category', id, name, code: `c${id}`, starter_key: null, currency_code: null, account_kind: type, parent_category_id: parent
+  });
+  const catalog: SearchCatalogItem[] = [
+    category(20, 'Housing', 'expense'),
+    category(22, 'Rent', 'expense', 20),
+    category(21, 'Energy', 'expense', 20),
+    category(23, 'Gas', 'expense', 21),
+    category(30, 'Food', 'expense'),
+    { ...category(31, 'Old food', 'expense', 30), status: 'archived' as const },
+    category(11, 'Salary', 'income'),
+    // A parent of another type, a missing parent and a cycle each give a top level.
+    category(12, 'Bonus', 'income', 20),
+    category(40, 'Orphan', 'expense', 999),
+    category(51, 'Cycle b', 'expense', 50),
+    category(50, 'Cycle a', 'expense', 51)
+  ];
+  const items = searchItems(catalog, false, 'en');
+  const index = createSearchIndex(items);
+  const scoped = (query: string, inactive = false) =>
+    searchSections(sectionOrder(searchResults(items, index, query, 'category', inactive, 'en'), 'en'))
+      .map(part => [part.section.label, part.items.map(item => [item.title, item.depth, item.detail])]);
+
+  it('lists categories as a tree under their type, income first', () => {
+    expect(scoped('')).toEqual([
+      [m.category_type_income(), [['Bonus', 0, 'c12'], ['Salary', 0, 'c11']]],
+      [m.category_type_expense(), [
+        ['Food', 0, 'c30'], ['Housing', 0, 'c20'], ['Energy', 1, 'Housing'], ['Gas', 2, 'Housing › Energy'],
+        ['Rent', 1, 'Housing'], ['Orphan', 0, 'c40'], ['Cycle a', 0, 'c50'], ['Cycle b', 1, 'Cycle a']
+      ]]
+    ]);
+  });
+
+  it('finds a nested category by its parent path and lists archived ones only when asked', () => {
+    expect(scoped('housing energy')).toEqual([[m.category_type_expense(), [['Energy', 1, 'Housing'], ['Gas', 2, 'Housing › Energy']]]]);
+    expect(scoped('food')).toEqual([[m.category_type_expense(), [['Food', 0, 'c30']]]]);
+    expect(scoped('food', true)).toEqual([[m.category_type_expense(), [['Food', 0, 'c30'], ['Old food', 1, 'Food']]]]);
   });
 });

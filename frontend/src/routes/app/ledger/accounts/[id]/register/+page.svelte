@@ -17,7 +17,7 @@
   import { holdingAccountPrefill } from '#lib/investments/investment-prefill.ts';
   import ObjectSwitcher from '#lib/search/object-switcher.svelte';
   import type { SearchResult } from '#lib/search/search-model.ts';
-  import { switchedRegisterHref } from '#lib/accounts/account-switcher.ts';
+  import { switchedRegisterHref } from '#lib/navigation/switched-page.ts';
 
   const accountID = $derived(Number(page.params.id));
   const queryClient = useQueryClient();
