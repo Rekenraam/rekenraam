@@ -1132,6 +1132,8 @@
   "search_editor_open": "Sluit de open editor om te zoeken",
   "search_switch_account": "Andere rekening openen",
   "search_switch_category": "Andere categorie openen",
+  "search_path_inactive": "{name} ({status})",
+  "search_object_number": "#{id}",
   "attention_review": "Controleren",
   "attention_count": "Te controleren items: {count}",
   "attention_failed": "{count} bekende items · een controle is mislukt",

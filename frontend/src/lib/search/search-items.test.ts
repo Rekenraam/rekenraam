@@ -131,8 +131,9 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
       return searchSections(sectionOrder(searchResults(listed, createSearchIndex(listed), '', 'category', inactive, 'en'), 'en'))
         .map(part => part.items.map(item => [item.title, item.depth, item.detail]));
     };
-    expect(tree(false)).toEqual([[['Utilities', 0, 'c60'], ['Water', 0, 'Archived home · c62']]]);
-    expect(tree(true)).toEqual([[['Archived home', 0, `c61 · ${m.account_status_archived()}`], ['Water', 1, 'Archived home · c62'], ['Utilities', 0, 'c60']]]);
+    const path = m.search_path_inactive({ name: 'Archived home', status: m.account_status_archived() });
+    expect(tree(false)).toEqual([[['Utilities', 0, 'c60'], ['Water', 0, `${path} · c62`]]]);
+    expect(tree(true)).toEqual([[['Archived home', 0, `c61 · ${m.account_status_archived()}`], ['Water', 1, `${path} · c62`], ['Utilities', 0, 'c60']]]);
   });
 
   it('tells an archived category from an active namesake by its status and code', () => {
@@ -142,7 +143,28 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     expect(details).toEqual(['Home · c71', `Home · c72 · ${m.account_status_archived()}`]);
   });
 
+  // Review round 2 (PR #126): no two options read the same.
   const uncoded = (id: number, name: string, parent: number | null = null) => ({ ...category(id, name, 'expense', parent), code: '' });
+  const archived = m.account_status_archived();
+
+  it('marks an archived ancestor in the path, so same-named children of same-named parents differ', () => {
+    const twins = [uncoded(80, 'Home'), uncoded(81, 'Water', 80), { ...uncoded(82, 'Home'), status: 'archived' as const }, uncoded(83, 'Water', 82)];
+    const details = searchItems(twins, false, 'en').filter(item => item.title === 'Water').map(item => item.detail);
+    expect(details).toEqual(['Home', m.search_path_inactive({ name: 'Home', status: archived })]);
+  });
+
+  it('numbers same-kind options that still read the same, and only those', () => {
+    const spares = [uncoded(90, 'Home'), { ...uncoded(91, 'Spare', 90), status: 'archived' as const },
+      { ...uncoded(92, 'Spare', 90), status: 'archived' as const }, uncoded(93, 'Water', 90), { ...base, kind: 'payee' as const, id: 91, name: 'Spare', code: '' }];
+    const details = searchItems(spares, false, 'en', true).filter(item => item.objectId !== undefined).map(item => [item.id, item.detail]);
+    expect(details).toEqual([
+      ['category:90', undefined],
+      ['category:91', `Home · ${archived} · ${m.search_object_number({ id: 91 })}`],
+      ['category:92', `Home · ${archived} · ${m.search_object_number({ id: 92 })}`],
+      ['category:93', 'Home'],
+      ['payee:91', undefined]
+    ]);
+  });
 
   // Review round 2 (PR #126): siblings sort as the Categories page sorts them.
   it('orders numbered siblings by value, as the Categories page does', () => {

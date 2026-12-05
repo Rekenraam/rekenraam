@@ -30,7 +30,9 @@ type CategoryPlace = { section: SearchSection; order?: number; depth?: number; p
 // parent of another type, or one missing from the catalog, makes a top
 // level. Siblings sort with the Categories page's name collator, numbers by
 // value. `path` holds every ancestor's title, hidden ones included, outermost
-// first, so search still finds a category by its full path.
+// first, so search still finds a category by its full path; an archived
+// ancestor is marked, so *Home › Water* and *Home (Archived) › Water* differ
+// (review round 2).
 function categoryTree(
   categories: SearchCatalogItem[], titleOf: (item: SearchCatalogItem) => string, locale: string, includeInactive: boolean
 ): Map<number, CategoryPlace> {
@@ -46,7 +48,8 @@ function categoryTree(
     const seen = new Set([item.id]);
     for (let parent = parentOf(item); parent && !seen.has(parent.id); parent = parentOf(parent)) {
       seen.add(parent.id);
-      path.unshift(titleOf(parent));
+      const title = titleOf(parent);
+      path.unshift(parent.status === 'active' ? title : m.search_path_inactive({ name: title, status: accountStatusLabel(parent.status) }));
     }
     places.set(item.id, { section: { key: `category-type:${type}`, label: categoryTypeLabel(type), rank: categoryTypeRank(type) }, path });
   }
@@ -81,6 +84,19 @@ function objectTitle(item: SearchCatalogItem): string {
     : item.name.trim() || (item.builtin_key ? builtinCategoryLabel(item.builtin_key) : item.code.trim()) || `#${item.id}`;
 }
 
+// Objects of one kind that still read the same, title and detail (two archived
+// uncoded siblings named *Spare*), each end their detail with their number, so
+// the pick is never a guess (review round 2, PR #126).
+function numberNamesakes(objects: SearchResult[]) {
+  const reading = (item: SearchResult) => `${item.group}\u0000${item.title}\u0000${item.detail ?? ''}`;
+  const counts = new Map<string, number>();
+  for (const item of objects) counts.set(reading(item), (counts.get(reading(item)) ?? 0) + 1);
+  for (const item of objects) {
+    if (counts.get(reading(item))! < 2) continue;
+    item.detail = [item.detail, m.search_object_number({ id: item.objectId! })].filter(Boolean).join(' · ');
+  }
+}
+
 /** `includeInactive` lays out trees for closed and archived objects shown too. */
 export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, locale = 'en', includeInactive = false): SearchResult[] {
   const countries = new Intl.DisplayNames([locale], { type: 'region' });
@@ -108,6 +124,7 @@ export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, local
         : item.kind === 'payee' ? payeeTransactionsHref(item.id) : `/app/investments/instruments/${item.id}`
     } satisfies SearchResult;
   });
+  numberNamesakes(objects);
   const commands: SearchResult[] = [
     { id: 'command:add', group: 'command', title: m.transactions_form_create_title(), keywords: m.transactions_entry_search_keywords(), command: 'add-transaction' },
     { id: 'command:transfer', group: 'command', title: m.home_shortcut_transfer(), command: 'add-transfer' },
