@@ -1328,10 +1328,16 @@ on.
   catalog carries each category's `parent_category_id`, and scoped results
   are a tree under their type, income first (a section `rank`), each after
   its parent with siblings by name (an item `order`), indented by `depth`
-  while browsing. A nested category's detail is its parent path, which
-  search matches, so a typed parent name finds its subtree; ranked matches
-  drop the indent and rely on that path. A parent of another type, a missing
-  one or a cycle starts a top level, as on the Categories page. A category
+  while browsing. Order and depth follow the categories shown, so an active
+  child of an archived parent is top level until *Include closed and
+  archived* shows the parent. A nested category's detail leads with its full
+  parent path, hidden ancestors included, which search matches, so a typed
+  parent name finds its subtree; ranked matches drop the indent and rely on
+  that path. A parent of another type, a missing one or a cycle starts a top
+  level, as on the Categories page. Every object's detail keeps its code and
+  ends with *Closed* or *Archived* when inactive, so it is never told from an
+  active namesake by code alone. Breadcrumb items wrap inside the column, so
+  a long owner-given ancestor name never widens a phone page. A category
   page keeps `status`, `q`, `after_date` and `before_date`
   (`switchedCategoryHref`), and its breadcrumbs name its ancestors
   (`categoryAncestors`). Balances, instruments and Reconcile follow.
