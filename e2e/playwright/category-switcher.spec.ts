@@ -15,7 +15,7 @@ const switcher = (page: Page) => page.getByRole('heading', { level: 1 }).getByRo
 // Search is fuzzy (about one edit per five characters), so two numeric
 // suffixes one digit apart match each other and the desktop and phone cases,
 // which share a worker's book, would find each other's categories. Ten random
-// letters stay apart under that tolerance (review round 1, PR #126).
+// letters stay apart under that tolerance (review round 1, PR 126).
 function fuzzyDistinctWord(): string {
   return Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
 }
@@ -80,7 +80,7 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
 }
 
 
-// Review round 1 (PR #126): an owner-named ancestor without spaces must wrap
+// Review round 1 (PR 126): an owner-named ancestor without spaces must wrap
 // inside the page column, never widen a 320px page.
 test('a long unbroken ancestor name wraps in the breadcrumbs on a small phone', async ({ page }) => {
   const { csrfToken } = await readyForLedger(page);

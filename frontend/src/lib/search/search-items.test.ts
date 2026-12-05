@@ -70,7 +70,7 @@ describe('account switcher sections ([#19](https://github.com/Rekenraam/rekenraa
     expect(items.find(item => item.id === 'payee:7')?.section).toBeUndefined();
   });
 
-  // Review round 2 (PR #126): numbers by value, as the Accounts page sorts.
+  // Review round 2 (PR 126): numbers by value, as the Accounts page sorts.
   it('orders numbered institutions and accounts by value', () => {
     const numbered = [account(11, 'Pot 10', [2, 'Bank 10', null]), account(12, 'Pot 2', [2, 'Bank 10', null]),
       account(13, 'Pot 1', [1, 'Bank 9', null])];
@@ -122,7 +122,7 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     expect(scoped('food', true)).toEqual([[m.category_type_expense(), [['Food', 0, 'c30'], ['Old food', 1, `Food · c31 · ${m.account_status_archived()}`]]]]);
   });
 
-  // Review round 1 (PR #126): order and indent follow the categories shown.
+  // Review round 1 (PR 126): order and indent follow the categories shown.
   it('lists an active child of a hidden parent at the top level, keeping its path', () => {
     const restored = [category(60, 'Utilities', 'expense'), { ...category(61, 'Archived home', 'expense'), status: 'archived' as const },
       category(62, 'Water', 'expense', 61)];
@@ -143,7 +143,7 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     expect(details).toEqual(['Home · c71', `Home · c72 · ${m.account_status_archived()}`]);
   });
 
-  // Review round 2 (PR #126): no two options read the same.
+  // Review round 2 (PR 126): no two options read the same.
   const uncoded = (id: number, name: string, parent: number | null = null) => ({ ...category(id, name, 'expense', parent), code: '' });
   const archived = m.account_status_archived();
 
@@ -166,7 +166,7 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     ]);
   });
 
-  // Review round 2 (PR #126): siblings sort as the Categories page sorts them.
+  // Review round 2 (PR 126): siblings sort as the Categories page sorts them.
   it('orders numbered siblings by value, as the Categories page does', () => {
     const numbered = [uncoded(100, 'Utilities 10'), uncoded(101, 'Utilities 2'), uncoded(102, 'utilities 3')];
     const listed = searchItems(numbered, false, 'en');

@@ -1338,7 +1338,7 @@ on.
   ends with *Closed* or *Archived* when inactive, so it is never told from an
   active namesake by code alone. An archived ancestor is marked in the path
   (*Home (Archived) › Water*), and objects of one kind that still read the
-  same end their detail with their number (*#91*). Siblings, institutions and
+  same end their detail with their number. Siblings, institutions and
   accounts sort as their pages do, numbers by value (*Utilities 2* before
   *Utilities 10*). Breadcrumb items wrap inside the column, so
   a long owner-given ancestor name never widens a phone page. A category

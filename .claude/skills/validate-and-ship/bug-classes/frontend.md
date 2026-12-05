@@ -395,7 +395,7 @@ phone and follows a rename*.
 
 ## 97. Two choices in one list that read the same
 
-The category switcher (PR #126,
+The category switcher (PR 126,
 [#19](https://github.com/Rekenraam/rekenraam/issues/19)) showed each option
 as its name and parent path. Review found identical options three times: an
 active and an archived namesake (round 1), two archived uncoded siblings with

@@ -86,7 +86,7 @@ function objectTitle(item: SearchCatalogItem): string {
 
 // Objects of one kind that still read the same, title and detail (two archived
 // uncoded siblings named *Spare*), each end their detail with their number, so
-// the pick is never a guess (review round 2, PR #126).
+// the pick is never a guess (review round 2, PR 126).
 function numberNamesakes(objects: SearchResult[]) {
   const reading = (item: SearchResult) => `${item.group}\u0000${item.title}\u0000${item.detail ?? ''}`;
   const counts = new Map<string, number>();

@@ -34,7 +34,8 @@
     <nav aria-label={m.nav_breadcrumb()} class="mb-1">
       <ol class="flex flex-wrap items-center gap-1 text-sm text-muted">
         {#each breadcrumbs as crumb, index (crumb.href)}
-          <!-- Owner-named crumbs (a category's ancestors, #19) may hold no
+          <!-- Owner-named crumbs (a category's ancestors,
+               [#19](https://github.com/Rekenraam/rekenraam/issues/19)) may hold no
                spaces: each wraps inside the column, never widening the page. -->
           <li class="flex min-w-0 max-w-full items-center gap-1">
             {#if index > 0}<ChevronRight size={14} aria-hidden="true" class="shrink-0" />{/if}

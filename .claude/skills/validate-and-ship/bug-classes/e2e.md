@@ -102,7 +102,7 @@ with 21 unrelated records to keep that evidence.
 
 The category switcher journey named its categories `Switch housing <suffix>`
 with a millisecond timestamp suffix and counted the options a typed name found
-(PR #126 review). Shared search is fuzzy, allowing about one edit per five
+(PR 126 review). Shared search is fuzzy, allowing about one edit per five
 characters, so a desktop run's suffix one digit away from the phone run's in the
 same worker book matched it: six options where four were expected. When a spec
 counts or orders fuzzy search results, give its fixtures a word that stays apart
