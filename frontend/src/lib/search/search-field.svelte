@@ -46,9 +46,16 @@
   let apple = $state(false);
   const hint = $derived(searchShortcutHint(apple, m.keyboard_key_ctrl()));
   // The shown scope and an openSearch request's scope chip and selection.
-  const session = new SearchRequestState(() => scope, () => onSelect);
+  const session = new SearchRequestState(() => scope, () => onSelect, () => {
+    if (!ordinary) return;
+    query = ordinary.query; inactive = ordinary.inactive;
+    ordinary = undefined;
+  });
   let query = $state('');
   let inactive = $state(false);
+  // Ordinary search's query and Show closed, set aside while a request has
+  // its own and given back when it ends.
+  let ordinary: { query: string; inactive: boolean } | undefined;
   let limit = $state(6);
   let activeID = $state<string>();
   let input: HTMLInputElement | undefined;
@@ -70,15 +77,14 @@
   const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
   // Listed alone, one kind shows its sections (accounts by institution,
   // [#19](https://github.com/Rekenraam/rekenraam/issues/19)); the arrow keys
-  // follow them as drawn, while a typed query's best match stays the default.
+  // follow them as drawn, and a typed query's best match is drawn first.
   const sectioned = $derived(session.scope !== 'all');
-  const shown = $derived(shownResults(matches, limit, { sectioned, typed: normalizeSearch(query) !== '', locale: getLocale() }));
+  const visible = $derived(shownResults(matches, limit, { sectioned, typed: normalizeSearch(query) !== '', locale: getLocale() }));
   const groups = $derived(searchGroups.map(group => {
-    const items = shown.items.filter(item => item.group === group);
+    const items = visible.filter(item => item.group === group);
     return { group, items, sections: sectioned ? searchSections(items) : [] };
   }));
-  const visible = $derived(shown.items);
-  const active = $derived(visible.find(item => item.id === activeID) ?? shown.best);
+  const active = $derived(visible.find(item => item.id === activeID) ?? visible[0]);
   const loading = $derived(catalog.isPending || catalog.isFetching || catalog.hasNextPage);
 
   // Follow every catalog cursor. Until complete, never call zero matches 'no results'.
@@ -139,9 +145,11 @@
     void focusSearch();
   }
   // A request starts fresh: an earlier search's query and Show closed would
-  // hide or widen the requested list. Chips inside it keep the query.
+  // hide or widen the requested list. Chips inside it keep the query; when it
+  // ends, ordinary search gets its own back.
   function request(next: SearchRequest): boolean {
     if (blocked() && !open) return false;
+    ordinary ??= { query, inactive };
     session.start(next);
     query = ''; inactive = false;
     resetSelection();

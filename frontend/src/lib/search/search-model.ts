@@ -73,25 +73,33 @@ export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult
 }
 
 /**
- * The results a list shows, in drawing order, and the one Enter takes before
- * the arrow keys move. Each group shows at most `limit`. Sectioned groups
- * (one kind listed alone) are drawn by section: browsing takes the first
- * sections in order, while a typed query keeps its `limit` best matches and
- * only then groups them, with the best one active, so a section's place can
- * never push an exact name out of the list or away from Enter.
+ * The results a list shows, in drawing order; the first is the one Enter
+ * takes before the arrow keys move. Each group shows at most `limit`.
+ * Sectioned groups (one kind listed alone) are drawn by section: browsing
+ * lists whole sections in their order ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), while a typed query
+ * keeps its `limit` best matches and draws each section where its best match
+ * ranks, so the best match is listed, first and in view.
  */
 export function shownResults(
   matches: SearchResult[], limit: number,
   options: { sectioned: boolean; typed: boolean; locale?: string }
-): { items: SearchResult[]; best?: SearchResult } {
+): SearchResult[] {
   const { sectioned, typed, locale = 'en' } = options;
-  const items = searchGroups.flatMap(group => {
+  return searchGroups.flatMap(group => {
     const all = matches.filter(item => item.group === group);
     if (!sectioned) return all.slice(0, limit);
-    return typed ? sectionOrder(all.slice(0, limit), locale) : sectionOrder(all, locale).slice(0, limit);
+    return typed ? bestSectionsFirst(all.slice(0, limit)) : sectionOrder(all, locale).slice(0, limit);
   });
-  const shown = new Set(items.map(item => item.id));
-  return { items, best: typed ? matches.find(item => shown.has(item.id)) : items[0] };
+}
+
+// Ranked results regrouped by section, each section placed at its best member.
+function bestSectionsFirst(items: SearchResult[]): SearchResult[] {
+  const key = (item: SearchResult) => item.section?.key ?? item.id;
+  const first = new Map<string, number>();
+  items.forEach((item, index) => { if (!first.has(key(item))) first.set(key(item), index); });
+  return items.map((item, index) => ({ item, index }))
+    .sort((a, b) => first.get(key(a.item))! - first.get(key(b.item))! || a.index - b.index)
+    .map(entry => entry.item);
 }
 
 /** Splits section-ordered results into their consecutive sections. */

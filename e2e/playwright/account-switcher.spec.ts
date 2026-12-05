@@ -94,38 +94,43 @@ test('removing the Accounts chip gives ordinary search, whose account result ope
   await expect(switcher(page)).toBeFocused();
 });
 
-test('a typed exact name stays listed and takes Enter, though its section is drawn last', async ({ page }) => {
+test('a typed exact name is drawn first, in view, and takes Enter on a small phone', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const name = `Rainy ${suffix}`;
-  const bank = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/institutions', csrfToken,
-    { name: `Alpha ${suffix}`, kind: 'bank', country_code: 'NL' });
-  // Six longer names at a bank fill the list ahead of the unassigned exact one.
+  const banks = await Promise.all(['Alpha', 'Beta'].map(label => apiJSON<{ id: number }>(page, 'POST', '/api/v1/institutions',
+    csrfToken, { name: `${label} ${suffix}`, kind: 'bank', country_code: 'NL' })));
+  // Six longer names at two banks, whose groups sort ahead of the unassigned
+  // exact one; browsing order alone would draw it last, below the fold.
   for (let n = 1; n <= 6; n += 1) {
     await apiJSON(page, 'POST', '/api/v1/accounts', csrfToken, {
       name: `${name} ${n}`, account_class: 'asset', account_kind: 'checking',
-      default_commodity_id: currencyID, allows_postings: true, institution_id: bank.id
+      default_commodity_id: currencyID, allows_postings: true, institution_id: banks[n % 2]!.id
     });
   }
   const exact = await createCashAccount(page, csrfToken, name, currencyID);
   const from = await createCashAccount(page, csrfToken, `Rainy from ${suffix}`, currencyID);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(`/app/ledger/accounts/${from.id}/register`);
   await switcher(page).click();
   await combobox(page).fill(name);
-  const option = searchDialog(page).getByRole('option', { name, exact: true });
+  const dialog = searchDialog(page);
+  const option = dialog.getByRole('option', { name, exact: true });
   await expect(option).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('option').first()).toHaveAccessibleName(name);
+  await expect(option).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(url => url.pathname === `/app/ledger/accounts/${exact.id}/register`);
 });
 
-test('the switcher starts with an empty query, and its long name keeps a whole focus outline at 320px', async ({ page }) => {
+test('the switcher keeps its own query and Show closed, and its long name keeps a whole focus outline at 320px', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const account = await createCashAccount(page, csrfToken, `A rather long everyday current account name ${suffix}`, currencyID);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(`/app/ledger/accounts/${account.id}/register`);
   await expect(switcher(page)).toBeVisible();
+  const showClosed = () => searchDialog(page).getByRole('checkbox', { name: 'Include closed and archived' });
 
   // An earlier search's query belongs to that search, not to the switcher.
   await page.keyboard.press('Control+k');
@@ -134,12 +139,24 @@ test('the switcher starts with an empty query, and its long name keeps a whole f
   await expect(searchDialog(page)).toHaveCount(0);
   await switcher(page).click();
   await expect(combobox(page)).toHaveValue('');
+  await expect(showClosed()).not.toBeChecked();
   await expect(searchDialog(page).getByRole('option').first()).toBeVisible();
+
+  // Nor do the switcher's query and Show closed outlive it: ordinary search
+  // gets its own back.
+  await showClosed().check();
+  await combobox(page).fill(`switcher ${suffix}`);
+  await page.keyboard.press('Escape');
+  await expect(switcher(page)).toBeFocused();
+  await page.keyboard.press('Control+k');
+  await expect(combobox(page)).toHaveValue(`unrelated ${suffix}`);
+  await expect(showClosed()).not.toBeChecked();
+  await expect(searchDialog(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
   // The label truncates; nothing between the button and the header clips
   // the outline drawn outside it.
-  await expect(switcher(page)).toBeFocused();
+  await switcher(page).focus();
   const clipped = await switcher(page).evaluate(button => {
     const label = button.querySelector('span')!;
     const clippers: string[] = [];

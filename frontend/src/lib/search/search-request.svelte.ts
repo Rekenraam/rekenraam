@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import type { SearchRequest } from './search-launcher.ts';
 import type { SearchResult, SearchScope } from './search-model.ts';
 
@@ -18,15 +19,28 @@ export class SearchRequestState {
   // Which interaction is current; a pending selection compares against it.
   private interaction = 0;
 
-  constructor(private readonly base: () => SearchScope, private readonly fallback: () => Select | undefined) {
+  /**
+   * `ended` runs when a request ends however it ends (a pick, dismissal, reset
+   * or leaving the page), so the owner can give ordinary search back the
+   * state it had before the request ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
+   */
+  constructor(
+    private readonly base: () => SearchScope,
+    private readonly fallback: () => Select | undefined,
+    private readonly ended: () => void = () => {}
+  ) {
     this.scope = base();
   }
 
   /** Back to the mounted scope with no request (mount, prop change, leaving a page). */
   reset() {
+    // Untracked: the owner's effect resets on a scope prop change, and must
+    // not rerun (ending the request) whenever a request starts.
+    const ending = untrack(() => this.request !== undefined);
     this.interaction += 1;
     this.request = undefined;
     this.scope = this.base();
+    if (ending) this.ended();
   }
 
   /** An openSearch request: a new interaction with its scope and handler. */
