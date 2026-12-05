@@ -166,6 +166,27 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     ]);
   });
 
+  // Review round 3 (PR 126): what counts is the whole option as it is read,
+  // title then detail, spacing, case, accents and invisible characters aside.
+  it('numbers options whose whole text reads the same', () => {
+    const number = (id: number) => m.search_object_number({ id });
+    const readAlike = [uncoded(110, 'Home insurance'), uncoded(111, 'Home  insurance'), { ...uncoded(112, 'Fees'), code: 'invoice' },
+      uncoded(113, 'Fees invoice'), uncoded(114, 'Café'), uncoded(115, 'cafe'), uncoded(116, 'Rent'), uncoded(117, 'Water'), uncoded(118, 'Wa\u200Bter')];
+    expect(searchItems(readAlike, false, 'en').filter(item => item.objectId !== undefined).map(item => [item.id, item.detail])).toEqual([
+      ['category:110', number(110)], ['category:111', number(111)], ['category:112', `invoice · ${number(112)}`],
+      ['category:113', number(113)], ['category:114', number(114)], ['category:115', number(115)], ['category:116', undefined],
+      ['category:117', number(117)], ['category:118', number(118)]
+    ]);
+  });
+
+  it('numbers an option that reads like another one already numbered', () => {
+    const number = (id: number) => m.search_object_number({ id });
+    const echoes = [uncoded(120, 'Fees'), uncoded(121, 'Fees'), uncoded(122, `Fees ${number(120)}`)];
+    expect(searchItems(echoes, false, 'en').filter(item => item.objectId !== undefined).map(item => [item.title, item.detail])).toEqual([
+      ['Fees', number(120)], ['Fees', number(121)], [`Fees ${number(120)}`, number(122)]
+    ]);
+  });
+
   // Review round 2 (PR 126): siblings sort as the Categories page sorts them.
   it('orders numbered siblings by value, as the Categories page does', () => {
     const numbered = [uncoded(100, 'Utilities 10'), uncoded(101, 'Utilities 2'), uncoded(102, 'utilities 3')];

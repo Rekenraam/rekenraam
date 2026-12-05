@@ -5,7 +5,7 @@ import { nameCollator } from '#lib/i18n/name-order.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
-import type { SearchResult, SearchSection } from './search-model.ts';
+import { normalizeSearch, type SearchResult, type SearchSection } from './search-model.ts';
 
 // An account's institution groups the account switcher and makes the account
 // findable by the institution's name and country ([#19](https://github.com/Rekenraam/rekenraam/issues/19), review D11).
@@ -84,16 +84,27 @@ function objectTitle(item: SearchCatalogItem): string {
     : item.name.trim() || (item.builtin_key ? builtinCategoryLabel(item.builtin_key) : item.code.trim()) || `#${item.id}`;
 }
 
-// Objects of one kind that still read the same, title and detail (two archived
-// uncoded siblings named *Spare*), each end their detail with their number, so
-// the pick is never a guess (review round 2, PR 126).
+// Objects of one kind that still read the same each end their detail with
+// their number, so the pick is never a guess (review round 2, PR 126). An
+// option is read as its title then its detail, so the whole text is compared,
+// with spacing, case, accents and invisible format characters (a zero-width
+// space) set aside as a listener hears them: *Fees* coded *invoice* reads as
+// an uncoded *Fees invoice* (round 3). A number can itself echo another title
+// (*Fees #120*), so the check repeats until no unnumbered option reads like
+// another.
 function numberNamesakes(objects: SearchResult[]) {
-  const reading = (item: SearchResult) => `${item.group}\u0000${item.title}\u0000${item.detail ?? ''}`;
-  const counts = new Map<string, number>();
-  for (const item of objects) counts.set(reading(item), (counts.get(reading(item)) ?? 0) + 1);
-  for (const item of objects) {
-    if (counts.get(reading(item))! < 2) continue;
-    item.detail = [item.detail, m.search_object_number({ id: item.objectId! })].filter(Boolean).join(' · ');
+  const reading = (item: SearchResult) =>
+    `${item.group}\u0000${normalizeSearch(`${item.title} ${item.detail ?? ''}`).replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ')}`;
+  const numbered = new Set<SearchResult>();
+  for (let changed = true; changed;) {
+    changed = false;
+    const counts = new Map<string, number>();
+    for (const item of objects) counts.set(reading(item), (counts.get(reading(item)) ?? 0) + 1);
+    for (const item of objects.filter(item => !numbered.has(item) && counts.get(reading(item))! > 1)) {
+      item.detail = [item.detail, m.search_object_number({ id: item.objectId! })].filter(Boolean).join(' · ');
+      numbered.add(item);
+      changed = true;
+    }
   }
 }
 
