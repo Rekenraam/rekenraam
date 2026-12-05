@@ -48,7 +48,7 @@ var homeCashAccountKinds = map[string]bool{
 
 // homeHoldingAccountKinds are per-instrument accounts under a brokerage. They
 // stay in the ledger and in net worth, but an owner does not count them as
-// accounts of their own (#442).
+// accounts of their own ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
 var homeHoldingAccountKinds = map[string]bool{
 	"security_holding": true,
 	"fund_holding":     true,

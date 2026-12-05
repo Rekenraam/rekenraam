@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { m } from '#lib/paraglide/messages.js';
@@ -14,6 +15,9 @@
   import { accountEntryKind } from '#lib/transactions/entry-account.ts';
   import { investmentInstrumentsQueryOptions } from '#lib/api/investments.ts';
   import { holdingAccountPrefill } from '#lib/investments/investment-prefill.ts';
+  import ObjectSwitcher from '#lib/search/object-switcher.svelte';
+  import type { SearchResult } from '#lib/search/search-model.ts';
+  import { switchedRegisterHref } from '#lib/accounts/account-switcher.ts';
 
   const accountID = $derived(Number(page.params.id));
   const queryClient = useQueryClient();
@@ -60,6 +64,14 @@
   });
   // The h1 names the account once it has loaded; until then, the page.
   const accountName = $derived(account ? accountDisplayName(account) : m.accounts_title());
+  // The name switches to another account's register ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Categories and
+  // system accounts are not in the account scope, so they keep a plain title.
+  const switchable = $derived(!!account && !account.is_system && !isCategoryAccount(account));
+  async function switchAccount(item: SearchResult) {
+    if (item.objectId === undefined) return;
+    // The register writes its filters shallowly (#326).
+    await goto(switchedRegisterHref(page.shallow?.url ?? page.url, item.objectId));
+  }
   const instrumentsQuery = createQuery(() => ({
     ...investmentInstrumentsQueryOptions(),
     enabled: !!account && accountEntryKind(account) === 'investments'
@@ -85,7 +97,11 @@
   });
 </script>
 
-<TransactionWorkspace title={accountName} breadcrumbs={pageBreadcrumbs} {create}>
+{#snippet switcher()}
+  <ObjectSwitcher label={accountName} scope="account" description={m.search_switch_account()} onSelect={switchAccount} />
+{/snippet}
+
+<TransactionWorkspace title={accountName} heading={switchable ? switcher : undefined} breadcrumbs={pageBreadcrumbs} {create}>
   {#snippet list(actions, csrfToken)}
     {#if loadError}<p role="alert" class="mb-4 text-sm text-warning">{m.accounts_error_copy()}</p>{/if}
     {#if summary && summaryQuery.data}

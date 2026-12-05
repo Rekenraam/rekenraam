@@ -19,7 +19,8 @@
   import { searchItems } from './search-items.ts';
   import { registerSearchOwner, type SearchRequest } from './search-launcher.ts';
   import { SearchRequestState } from './search-request.svelte.ts';
-  import { applePlatform, createSearchIndex, searchGroups, searchResults, searchShortcut, searchShortcutHint, type SearchResult, type SearchScope } from './search-model.ts';
+  import { keepInView } from './keep-in-view.ts';
+  import { applePlatform, createSearchIndex, normalizeSearch, searchGroups, searchResults, searchSections, searchShortcut, searchShortcutHint, shownResults, type SearchResult, type SearchScope } from './search-model.ts';
 
   // The owner mounts one global search. The header renders it as a *Search
   // Ctrl K* button opening a centred dialog (#490); Home uses variant="home"
@@ -46,9 +47,16 @@
   let apple = $state(false);
   const hint = $derived(searchShortcutHint(apple, m.keyboard_key_ctrl()));
   // The shown scope and an openSearch request's scope chip and selection.
-  const session = new SearchRequestState(() => scope, () => onSelect);
+  const session = new SearchRequestState(() => scope, () => onSelect, () => {
+    if (!ordinary) return;
+    query = ordinary.query; inactive = ordinary.inactive; session.setScope(ordinary.scope);
+    ordinary = undefined;
+  });
   let query = $state('');
   let inactive = $state(false);
+  // Ordinary search's query, Show closed and scope chip, set aside while a
+  // request has its own and given back when it ends.
+  let ordinary: { query: string; inactive: boolean; scope: SearchScope } | undefined;
   let limit = $state(6);
   let activeID = $state<string>();
   let input: HTMLInputElement | undefined;
@@ -65,12 +73,29 @@
     notifyOnChangeProps: 'all'
   }));
   const objects = $derived(catalog.data?.pages.flatMap(page => page.items) ?? []);
-  const items = $derived(searchItems(objects, amountPrivacy.hidden));
+  const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale()));
   const index = $derived(createSearchIndex(items));
   const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
-  const groups = $derived(searchGroups.map(group => ({ group, items: matches.filter(item => item.group === group).slice(0, limit) })));
-  const visible = $derived(groups.flatMap(group => group.items));
+  // Listed alone, one kind shows its sections (accounts by institution,
+  // [#19](https://github.com/Rekenraam/rekenraam/issues/19)); the arrow keys
+  // follow them as drawn, and a typed query's best match is drawn first.
+  const sectioned = $derived(session.scope !== 'all');
+  const visible = $derived(shownResults(matches, limit, { sectioned, typed: normalizeSearch(query) !== '', locale: getLocale() }));
+  const groups = $derived(searchGroups.map(group => {
+    const items = visible.filter(item => item.group === group);
+    return { group, items, sections: sectioned ? searchSections(items) : [] };
+  }));
   const active = $derived(visible.find(item => item.id === activeID) ?? visible[0]);
+  // Whatever moves the active option (the arrow keys, an edited query or
+  // chip resetting it to the first) keeps it in the list's view, so Enter
+  // never takes an option scrolled out of sight. Only the list scrolls here.
+  let list = $state<HTMLElement>();
+  $effect(() => {
+    // Read `visible` too: an edit can redraw the list around the same option.
+    const option = open && active && visible.length ? document.getElementById(`${uid}-${active.id}`) : null;
+    // The first option shows its group's heading with it.
+    if (list && option) { if (active === visible[0]) list.scrollTop = 0; else keepInView(list, option); }
+  });
   const loading = $derived(catalog.isPending || catalog.isFetching || catalog.hasNextPage);
 
   // Follow every catalog cursor. Until complete, never call zero matches 'no results'.
@@ -130,9 +155,14 @@
     if (!open && !blocked()) session.dispose();
     void focusSearch();
   }
+  // A request starts fresh: an earlier search's query and Show closed would
+  // hide or widen the requested list. Chips inside it keep the query; when it
+  // ends, ordinary search gets its own back.
   function request(next: SearchRequest): boolean {
     if (blocked() && !open) return false;
+    ordinary ??= { query, inactive, scope: session.scope };
     session.start(next);
+    query = ''; inactive = false;
     resetSelection();
     void focusSearch();
     return true;
@@ -191,8 +221,10 @@
       event.preventDefault(); open = true;
       const position = visible.findIndex(item => item.id === active?.id);
       activeID = visible[(position + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length]?.id;
+      // In a dialog the list scrolls itself (keepInView, above), never the
+      // dialog around the field. Home's inline popup may need the page to.
       await tick();
-      document.getElementById(`${uid}-${activeID}`)?.scrollIntoView({ block: 'nearest' });
+      if (!modal) document.getElementById(`${uid}-${activeID}`)?.scrollIntoView({ block: 'nearest' });
     }
   }
 </script>
@@ -213,6 +245,15 @@
   </div>
 {/snippet}
 
+{#snippet option(item: SearchResult)}
+  <button type="button" role="option" id={`${uid}-${item.id}`} aria-selected={active?.id === item.id}
+    tabindex="-1" onpointerdown={event => event.preventDefault()} onclick={() => { void choose(item); }}
+    class="flex min-h-11 w-full cursor-pointer flex-col text-left justify-center rounded-(--radius-control) px-3 py-2 text-sm text-foreground hover:bg-control-hover aria-selected:bg-surface-strong">
+    <span class="wrap-anywhere">{item.title}</span>
+    {#if item.detail}<span class="wrap-anywhere text-xs text-muted">{item.detail}</span>{/if}
+  </button>
+{/snippet}
+
 {#snippet results()}
   <div class="flex flex-wrap gap-1 border-b border-border p-2" aria-label={m.search_scope_label()}>
     {#each ['all', 'account', 'category', 'instrument', 'payee'] as choice}
@@ -229,19 +270,25 @@
   </div>
   {#if catalog.isError}<p role="alert" class="px-3 text-sm text-danger">{getAPIClientErrorMessage(catalog.error)}</p>{/if}
   {#if navigationError}<p role="alert" class="px-3 text-sm text-danger">{m.search_navigation_error()}</p>{/if}
-  <div id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] overflow-y-auto p-1">
+  <div bind:this={list} id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] min-h-24 overflow-y-auto p-1">
     {#each groups as group (group.group)}
-      {#if group.items.length}
+      {#if group.sections.length}
+        <!-- A listbox's groups do not nest: listed alone, a kind's sections
+             (an account's institution and country) are the groups. -->
+        {#each group.sections as part (part.section.key)}
+          {@const heading = `${uid}-section-${part.section.key}`}
+          <div role="group" aria-labelledby={heading}>
+            <div id={heading} class="flex flex-wrap items-baseline gap-x-2 px-3 pt-3 pb-1 text-xs">
+              <span class="font-semibold text-foreground wrap-anywhere">{part.section.label}</span>
+              {#if part.section.detail}<span class="text-muted">{part.section.detail}</span>{/if}
+            </div>
+            {#each part.items as item (item.id)}{@render option(item)}{/each}
+          </div>
+        {/each}
+      {:else if group.items.length}
         <div role="group" aria-labelledby={`${uid}-group-${group.group}`}>
           <div id={`${uid}-group-${group.group}`} class="px-3 pt-3 pb-1 text-xs font-semibold text-muted">{label(group.group)}</div>
-          {#each group.items as item (item.id)}
-            <button type="button" role="option" id={`${uid}-${item.id}`} aria-selected={active?.id === item.id}
-              tabindex="-1" onpointerdown={event => event.preventDefault()} onclick={() => { void choose(item); }}
-              class="flex min-h-11 w-full cursor-pointer flex-col text-left justify-center rounded-(--radius-control) px-3 py-2 text-sm text-foreground hover:bg-control-hover aria-selected:bg-surface-strong">
-              <span class="wrap-anywhere">{item.title}</span>
-              {#if item.detail}<span class="wrap-anywhere text-xs text-muted">{item.detail}</span>{/if}
-            </button>
-          {/each}
+          {#each group.items as item (item.id)}{@render option(item)}{/each}
         </div>
       {/if}
     {/each}
@@ -278,7 +325,7 @@
     </button>
     {#if open}
       {#if phone}
-        <ModalDialog label={m.search_label()} onCancel={() => close(false)} class="m-0! h-dvh max-h-dvh! w-full! max-w-none! rounded-none!">
+        <ModalDialog label={m.search_label()} onCancel={() => close(false)} class="m-0! h-dvh max-h-dvh! w-full! max-w-none! rounded-none! open:flex open:flex-col">
           <div class="flex items-center gap-2 border-b border-border p-3">
             <div class="min-w-0 flex-1">{@render field()}</div>
             <button type="button" aria-label={m.search_close()} onclick={() => close(false)} class="flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted hover:bg-control-hover"><X size={18} aria-hidden="true" /></button>
@@ -287,9 +334,14 @@
         </ModalDialog>
       {:else}
         <!-- Centred across, at a fixed height from the top so the field does
-             not move while results load (#490). -->
+             not move while results load (#490). Both dialogs are columns, so
+             on a short screen the results list shrinks to the room left and
+             is the only part that scrolls: the field stays in view
+             ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). The
+             list keeps room for a heading and one option; below that the
+             dialog's foot may need scrolling, but nothing scrolls it for us. -->
         <ModalDialog label={m.search_label()} onCancel={() => close(false)} closeOnBackdrop
-          class="mt-[12dvh]! mb-auto! max-h-[calc(88dvh-1rem)]! max-w-[45rem]">
+          class="mt-[12dvh]! mb-auto! max-h-[calc(88dvh-1rem)]! max-w-[45rem] open:flex open:flex-col">
           <div class="border-b border-border p-3">{@render field()}</div>
           {@render results()}
         </ModalDialog>

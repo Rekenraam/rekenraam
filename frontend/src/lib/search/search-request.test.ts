@@ -149,3 +149,30 @@ describe('search request ownership (#490)', () => {
     expect(state.scope).toBe('category');
   });
 });
+
+describe('request end ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
+  it('reports the end of a request once, however it ends, and never for ordinary search', async () => {
+    const ended = vi.fn();
+    const state = new SearchRequestState(() => 'all', () => undefined, ended);
+    state.dispose();
+    state.reset();
+    expect(ended).not.toHaveBeenCalled();
+
+    // Dismissal.
+    state.start({ scope: 'account', onSelect: vi.fn() });
+    state.dispose();
+    expect(ended).toHaveBeenCalledTimes(1);
+
+    // A successful pick, with the chip still on the request's scope.
+    state.start({ scope: 'account', onSelect: vi.fn() });
+    expect(await choose(state, account, { defaults: [], reopened: 0 })).toBe(true);
+    expect(ended).toHaveBeenCalledTimes(2);
+
+    // A failed pick keeps the request open: no end yet. Leaving the page ends it.
+    state.start({ scope: 'account', onSelect: () => { throw new Error('offline'); } });
+    expect(await choose(state, account, { defaults: [], reopened: 0 })).toBe(false);
+    expect(ended).toHaveBeenCalledTimes(2);
+    state.reset();
+    expect(ended).toHaveBeenCalledTimes(3);
+  });
+});

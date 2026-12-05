@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applePlatform, createSearchIndex, searchResults, normalizeSearch, searchShortcut, searchShortcutHint, type SearchResult } from './search-model.ts';
+import { applePlatform, createSearchIndex, searchResults, normalizeSearch, searchShortcut, searchShortcutHint, shownResults, type SearchResult } from './search-model.ts';
 
 const items: SearchResult[] = [
   { id: 'a2', group: 'account', title: 'Café savings' },
@@ -66,5 +66,48 @@ describe('shared search ranking and grouping', () => {
     expect(searchResults(items, index, 'Add transacton').map(item => item.id)).toEqual(['cmd']);
     expect(searchResults(items, index, 'Add transaction').map(item => item.id)).toEqual(['cmd']);
     expect(searchResults(items, index, '" OR *')).toEqual([]);
+  });
+});
+
+describe('shown results with sections ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
+  const alpha = { key: 'institution:1', label: 'Alpha Bank' };
+  const beta = { key: 'institution:2', label: 'Beta Bank' };
+  const none = { key: 'institution:none', label: 'No institution', last: true };
+  const accounts: SearchResult[] = [
+    { id: 'plain', group: 'account', title: 'Rainy Reserve', section: none },
+    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: `n${n}`, group: 'account' as const, title: `Rainy Reserve ${n}`, section: n % 2 ? alpha : beta }))
+  ];
+  const accountIndex = createSearchIndex(accounts);
+  const ids = (shown: SearchResult[]) => shown.map(item => item.id);
+
+  it('draws a typed exact name first, its section ahead of the alphabetical ones', () => {
+    const matches = searchResults(accounts, accountIndex, 'Rainy Reserve', 'account');
+    expect(ids(shownResults(matches, 6, { sectioned: true, typed: true })))
+      .toEqual(['plain', 'n1', 'n3', 'n5', 'n2', 'n4']);
+  });
+
+  it('places each typed section at its best match, keeping rank inside it', () => {
+    const ranked: SearchResult[] = [
+      { id: 'b1', group: 'account', title: 'b1', section: beta },
+      { id: 'a1', group: 'account', title: 'a1', section: alpha },
+      { id: 'b2', group: 'account', title: 'b2', section: beta },
+      { id: 'n', group: 'account', title: 'n', section: none }
+    ];
+    expect(ids(shownResults(ranked, 6, { sectioned: true, typed: true }))).toEqual(['b1', 'b2', 'a1', 'n']);
+    // The limit applies to the ranking first: a fourth-best match never shows.
+    expect(ids(shownResults(ranked, 3, { sectioned: true, typed: true }))).toEqual(['b1', 'b2', 'a1']);
+  });
+
+  it('browses whole sections in alphabetical order, no institution last', () => {
+    const matches = searchResults(accounts, accountIndex, '', 'account');
+    expect(ids(shownResults(matches, 6, { sectioned: true, typed: false })))
+      .toEqual(['n1', 'n3', 'n5', 'n2', 'n4', 'n6']);
+    expect(ids(shownResults(matches, 10, { sectioned: true, typed: false })).at(-1)).toBe('plain');
+  });
+
+  it('leaves unsectioned lists in ranked order, limited per group', () => {
+    const matches = searchResults(items, index, 'café', 'all');
+    expect(shownResults(matches, 1, { sectioned: false, typed: true }).map(item => item.group))
+      .toEqual(['page', 'account', 'category']);
   });
 });

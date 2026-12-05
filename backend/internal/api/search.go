@@ -18,6 +18,10 @@ type searchCatalogItemResponse struct {
 	CurrencyCode *string `json:"currency_code"`
 	Status       string  `json:"status"`
 	AccountKind  string  `json:"account_kind"`
+	// The account's institution, null for other kinds and unassigned accounts.
+	InstitutionID          *int64  `json:"institution_id"`
+	InstitutionName        *string `json:"institution_name"`
+	InstitutionCountryCode *string `json:"institution_country_code"`
 }
 type searchCatalogResponse struct {
 	Items      []searchCatalogItemResponse `json:"items"`
@@ -45,8 +49,13 @@ func searchCatalog(logger *slog.Logger, auth *app.AuthService, service *app.Sear
 		}
 		items := make([]searchCatalogItemResponse, 0, len(result.Items))
 		for _, item := range result.Items {
-			items = append(items, searchCatalogItemResponse{Kind: item.Kind, ID: item.ID, Name: item.Name, Code: item.Code, BuiltinKey: item.BuiltinKey,
-				StarterKey: optionalNullString(item.StarterKey), CurrencyCode: optionalNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind})
+			response := searchCatalogItemResponse{Kind: item.Kind, ID: item.ID, Name: item.Name, Code: item.Code, BuiltinKey: item.BuiltinKey,
+				StarterKey: optionalNullString(item.StarterKey), CurrencyCode: optionalNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind,
+				InstitutionName: optionalNullString(item.InstitutionName), InstitutionCountryCode: optionalNullString(item.InstitutionCountryCode)}
+			if item.InstitutionID.Valid {
+				response.InstitutionID = &item.InstitutionID.Int64
+			}
+			items = append(items, response)
 		}
 		writeJSON(w, http.StatusOK, searchCatalogResponse{Items: items, NextCursor: result.NextCursor})
 	}

@@ -12,7 +12,12 @@ export type SearchResult = {
   href?: string;
   command?: 'add-transaction' | 'add-transfer' | 'hide-amounts' | 'theme';
   inactive?: boolean;
+  /** The object's own ID, so a switcher can reopen its page for it ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
+  objectId?: number;
+  /** Its subgroup when listed alone, such as an account's institution ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
+  section?: SearchSection;
 };
+export type SearchSection = { key: string; label: string; detail?: string; last?: boolean };
 
 export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
@@ -49,6 +54,64 @@ export function searchResults(
   }).sort((a, b) => searchGroups.indexOf(a.group) - searchGroups.indexOf(b.group)
     || (term ? rank(b) - rank(a) || (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0)
     || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Orders one kind's results by their sections (by label, `last` ones after),
+ * keeping the search order inside each, so a scoped list can show them as
+ * consecutive groups before any limit is applied ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
+ */
+export function sectionOrder(items: SearchResult[], locale = 'en'): SearchResult[] {
+  const position = new Map(items.map((item, index) => [item.id, index]));
+  return [...items].sort((a, b) => {
+    if (!a.section || !b.section) return (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
+    return Number(!!a.section.last) - Number(!!b.section.last)
+      || a.section.label.localeCompare(b.section.label, locale)
+      || a.section.key.localeCompare(b.section.key)
+      || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0);
+  });
+}
+
+/**
+ * The results a list shows, in drawing order; the first is the one Enter
+ * takes before the arrow keys move. Each group shows at most `limit`.
+ * Sectioned groups (one kind listed alone) are drawn by section: browsing
+ * lists whole sections in their order ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), while a typed query
+ * keeps its `limit` best matches and draws each section where its best match
+ * ranks, so the best match is listed, first and in view.
+ */
+export function shownResults(
+  matches: SearchResult[], limit: number,
+  options: { sectioned: boolean; typed: boolean; locale?: string }
+): SearchResult[] {
+  const { sectioned, typed, locale = 'en' } = options;
+  return searchGroups.flatMap(group => {
+    const all = matches.filter(item => item.group === group);
+    if (!sectioned) return all.slice(0, limit);
+    return typed ? bestSectionsFirst(all.slice(0, limit)) : sectionOrder(all, locale).slice(0, limit);
+  });
+}
+
+// Ranked results regrouped by section, each section placed at its best member.
+function bestSectionsFirst(items: SearchResult[]): SearchResult[] {
+  const key = (item: SearchResult) => item.section?.key ?? item.id;
+  const first = new Map<string, number>();
+  items.forEach((item, index) => { if (!first.has(key(item))) first.set(key(item), index); });
+  return items.map((item, index) => ({ item, index }))
+    .sort((a, b) => first.get(key(a.item))! - first.get(key(b.item))! || a.index - b.index)
+    .map(entry => entry.item);
+}
+
+/** Splits section-ordered results into their consecutive sections. */
+export function searchSections(items: SearchResult[]): { section: SearchSection; items: SearchResult[] }[] {
+  const sections: { section: SearchSection; items: SearchResult[] }[] = [];
+  for (const item of items) {
+    if (!item.section) continue;
+    const last = sections.at(-1);
+    if (last?.section.key === item.section.key) last.items.push(item);
+    else sections.push({ section: item.section, items: [item] });
+  }
+  return sections;
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

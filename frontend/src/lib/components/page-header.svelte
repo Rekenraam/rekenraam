@@ -5,7 +5,7 @@
   import { m } from '#lib/paraglide/messages.js';
 
   // The page header (#459): a breadcrumb on detail pages, the title (or, in
-  // `heading`, the object switcher of #442), a scope line where the page has
+  // `heading`, the object switcher of [#19](https://github.com/Rekenraam/rekenraam/issues/19)), a scope line where the page has
   // one, and the page's main action on the right, so the action is a button a
   // phone can tap rather than a keyboard shortcut.
   let {
@@ -44,7 +44,9 @@
   {/if}
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div class="min-w-0 flex-1 basis-48">
-      <h1 class="truncate text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+      <!-- A heading snippet truncates its own label: clipping the h1 would
+           clip a switcher button's focus outline. -->
+      <h1 class="{heading ? '' : 'truncate'} text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
         {#if heading}{@render heading()}{:else}{title}{/if}
       </h1>
       {#if scope}

@@ -1305,6 +1305,27 @@ on.
   dropped and shown in the scope line. Removing the chip makes it the global
   search, whose results open an object's default page. The global search's
   empty state offers the same chips. Reconcile uses it to pick the account.
+  Delivered first for accounts on registers ([#19](https://github.com/Rekenraam/rekenraam/issues/19), 2026-12-04):
+  `ObjectSwitcher` (`#lib/search/object-switcher.svelte`) opens the shared
+  search with `openSearch({ scope: 'account', onSelect })`. Search shows a
+  scoped kind's results in their sections (an account's institution, labelled
+  with its localized country; `shownResults` and `searchSections` in
+  `search-model.ts`). Browsing lists whole sections alphabetically, no
+  institution last, and the limit takes the first. A typed query takes its six
+  best matches first and draws each section where its best match ranks, so the
+  best match is listed first and Enter takes it. The arrow keys follow the
+  drawn order, and the active option stays in the list's view whatever moves
+  it (an arrow key, or an edit resetting it to the first). The search dialog
+  is a column whose results list takes the room left, so on a short screen
+  only the list scrolls and the field stays in view. A request opens
+  with an empty query and *Include closed and archived* off, and ordinary
+  search gets its own query, setting and scope chip back when the request
+  ends. The catalog carries each account's institution
+  ID, name and country code, which the account's search keywords include. A
+  register keeps `status`, `after_date` and `before_date` and drops the rest
+  (`switchedRegisterHref`); no register filter is account-specific, so its
+  scope line names nothing dropped yet. Balances, categories, instruments and
+  Reconcile follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the

@@ -1,6 +1,6 @@
 SearchCatalogItem:
   type: object
-  required: [kind, id, name, code, builtin_key, starter_key, currency_code, status, account_kind]
+  required: [kind, id, name, code, builtin_key, starter_key, currency_code, status, account_kind, institution_id, institution_name, institution_country_code]
   properties:
     kind:
       type: string
@@ -27,6 +27,16 @@ SearchCatalogItem:
       enum: [active, closed, archived]
     account_kind:
       type: string
+    institution_id:
+      type: [integer, 'null']
+      format: int64
+      description: The account's current institution, which groups the account switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Null for other kinds and for accounts without one.
+    institution_name:
+      type: [string, 'null']
+      description: The institution's current name, archived institutions included.
+    institution_country_code:
+      type: [string, 'null']
+      description: The institution's ISO 3166-1 alpha-2 country code; localize it in the frontend. Null when the institution records none.
 SearchCatalogResponse:
   type: object
   required: [items]

@@ -56,7 +56,7 @@ test('reordering on the main list applies in every account both entries share', 
   await expect(row(page, `Salary ${s.suffix}`)).toBeVisible();
   // Off by default: no arrows until the mode starts.
   await expect(page.getByRole('button', { name: 'Move earlier in the day' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Reorder' }).click();
+  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
   await expect(page.getByText('The order changes on every screen that shows both entries.')).toBeVisible();
   // The newest is on top; the coffee cannot move earlier than the start of the day.
   await expect(row(page, `Coffee ${s.suffix}`).getByRole('button', { name: 'Move earlier in the day' })).toBeDisabled();
@@ -73,7 +73,7 @@ test('only in this account reorders one register and leaves the other', async ({
   const second = await s.create(`Transfer two ${s.suffix}`, [s.posting(s.checking.id, '-2000'), s.posting(s.savings.id, '2000')], 'transfer');
 
   await page.goto(`/app/ledger/accounts/${s.savings.id}/register`);
-  await page.getByRole('button', { name: 'Reorder' }).click();
+  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
   await page.getByLabel('Only in this account').check();
   await expect(page.getByText('Other screens keep their order.')).toBeVisible();
   await row(page, `Transfer two ${s.suffix}`).getByRole('button', { name: 'Move earlier in the day' }).click();
@@ -88,7 +88,7 @@ test('reordering in a category applies in the account both entries share', async
   const milk = await s.create(`Milk ${s.suffix}`, [s.posting(s.checking.id, '-120'), s.posting(s.category.id, '120')]);
 
   await page.goto(`/app/ledger/categories/${s.category.id}`);
-  await page.getByRole('button', { name: 'Reorder' }).click();
+  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
   const later = row(page, `Bread ${s.suffix}`).getByRole('button', { name: 'Move later in the day' });
   await expect(later).toBeVisible();
   await expect(page.getByLabel('Only in this account')).toHaveCount(0);
@@ -121,7 +121,7 @@ test('each posting of a split is its own register row and moves alone', async ({
   for (const amount of ['1.01', '2.02', '4.04']) await expect(rows.filter({ hasText: amount })).toHaveCount(1);
   expect(await lineOrder()).toEqual(['-101', '-202', '-404']);
 
-  await page.getByRole('button', { name: 'Reorder' }).click();
+  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
   // The oldest posting is the bottom row; moving it later swaps only it.
   const earliest = rows.filter({ hasText: '1.01' }).getByRole('button', { name: 'Move later in the day' });
   await earliest.click();
