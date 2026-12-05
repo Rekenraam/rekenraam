@@ -171,11 +171,13 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
   it('numbers options whose whole text reads the same', () => {
     const number = (id: number) => m.search_object_number({ id });
     const readAlike = [uncoded(110, 'Home insurance'), uncoded(111, 'Home  insurance'), { ...uncoded(112, 'Fees'), code: 'invoice' },
-      uncoded(113, 'Fees invoice'), uncoded(114, 'Café'), uncoded(115, 'cafe'), uncoded(116, 'Rent'), uncoded(117, 'Water'), uncoded(118, 'Wa\u200Bter')];
+      uncoded(113, 'Fees invoice'), uncoded(114, 'Café'), uncoded(115, 'cafe'), uncoded(116, 'Rent'), uncoded(117, 'Water'), uncoded(118, 'Wa\u200Bter'),
+      uncoded(130, 'Utilities'), uncoded(131, 'Utilities \u200B'), uncoded(132, '\u200B Utilities')];
     expect(searchItems(readAlike, false, 'en').filter(item => item.objectId !== undefined).map(item => [item.id, item.detail])).toEqual([
       ['category:110', number(110)], ['category:111', number(111)], ['category:112', `invoice · ${number(112)}`],
       ['category:113', number(113)], ['category:114', number(114)], ['category:115', number(115)], ['category:116', undefined],
-      ['category:117', number(117)], ['category:118', number(118)]
+      ['category:117', number(117)], ['category:118', number(118)],
+      ['category:130', number(130)], ['category:131', number(131)], ['category:132', number(132)]
     ]);
   });
 

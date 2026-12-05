@@ -88,13 +88,13 @@ function objectTitle(item: SearchCatalogItem): string {
 // their number, so the pick is never a guess (review round 2, PR 126). An
 // option is read as its title then its detail, so the whole text is compared,
 // with spacing, case, accents and invisible format characters (a zero-width
-// space) set aside as a listener hears them: *Fees* coded *invoice* reads as
-// an uncoded *Fees invoice* (round 3). A number can itself echo another title
-// (*Fees #120*), so the check repeats until no unnumbered option reads like
-// another.
+// space, removed before trimming, review round 4) set aside as a listener
+// hears them: *Fees* coded *invoice* reads as an uncoded *Fees invoice*
+// (round 3). A number can itself echo another title (*Fees #120*), so the
+// check repeats until no unnumbered option reads like another.
 function numberNamesakes(objects: SearchResult[]) {
   const reading = (item: SearchResult) =>
-    `${item.group}\u0000${normalizeSearch(`${item.title} ${item.detail ?? ''}`).replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ')}`;
+    `${item.group}\u0000${normalizeSearch(`${item.title} ${item.detail ?? ''}`.replace(/\p{Cf}/gu, '')).replace(/\s+/gu, ' ')}`;
   const numbered = new Set<SearchResult>();
   for (let changed = true; changed;) {
     changed = false;
