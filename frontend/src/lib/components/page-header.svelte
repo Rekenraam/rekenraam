@@ -34,9 +34,11 @@
     <nav aria-label={m.nav_breadcrumb()} class="mb-1">
       <ol class="flex flex-wrap items-center gap-1 text-sm text-muted">
         {#each breadcrumbs as crumb, index (crumb.href)}
-          <li class="flex items-center gap-1">
-            {#if index > 0}<ChevronRight size={14} aria-hidden="true" />{/if}
-            <a href={crumb.href} class="inline-flex min-h-6 items-center font-semibold underline-offset-2 transition hover:text-foreground hover:underline">{crumb.label}</a>
+          <!-- Owner-named crumbs (a category's ancestors, #19) may hold no
+               spaces: each wraps inside the column, never widening the page. -->
+          <li class="flex min-w-0 max-w-full items-center gap-1">
+            {#if index > 0}<ChevronRight size={14} aria-hidden="true" class="shrink-0" />{/if}
+            <a href={crumb.href} class="inline-flex min-h-6 min-w-0 items-center font-semibold wrap-anywhere underline-offset-2 transition hover:text-foreground hover:underline">{crumb.label}</a>
           </li>
         {/each}
       </ol>
