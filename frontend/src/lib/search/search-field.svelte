@@ -19,6 +19,7 @@
   import { searchItems } from './search-items.ts';
   import { registerSearchOwner, type SearchRequest } from './search-launcher.ts';
   import { SearchRequestState } from './search-request.svelte.ts';
+  import { keepInView } from './keep-in-view.ts';
   import { applePlatform, createSearchIndex, normalizeSearch, searchGroups, searchResults, searchSections, searchShortcut, searchShortcutHint, shownResults, type SearchResult, type SearchScope } from './search-model.ts';
 
   // The owner mounts one global search. The header renders it as a *Search
@@ -48,14 +49,14 @@
   // The shown scope and an openSearch request's scope chip and selection.
   const session = new SearchRequestState(() => scope, () => onSelect, () => {
     if (!ordinary) return;
-    query = ordinary.query; inactive = ordinary.inactive;
+    query = ordinary.query; inactive = ordinary.inactive; session.setScope(ordinary.scope);
     ordinary = undefined;
   });
   let query = $state('');
   let inactive = $state(false);
-  // Ordinary search's query and Show closed, set aside while a request has
-  // its own and given back when it ends.
-  let ordinary: { query: string; inactive: boolean } | undefined;
+  // Ordinary search's query, Show closed and scope chip, set aside while a
+  // request has its own and given back when it ends.
+  let ordinary: { query: string; inactive: boolean; scope: SearchScope } | undefined;
   let limit = $state(6);
   let activeID = $state<string>();
   let input: HTMLInputElement | undefined;
@@ -85,6 +86,16 @@
     return { group, items, sections: sectioned ? searchSections(items) : [] };
   }));
   const active = $derived(visible.find(item => item.id === activeID) ?? visible[0]);
+  // Whatever moves the active option (the arrow keys, an edited query or
+  // chip resetting it to the first) keeps it in the list's view, so Enter
+  // never takes an option scrolled out of sight. Only the list scrolls here.
+  let list = $state<HTMLElement>();
+  $effect(() => {
+    // Read `visible` too: an edit can redraw the list around the same option.
+    const option = open && active && visible.length ? document.getElementById(`${uid}-${active.id}`) : null;
+    // The first option shows its group's heading with it.
+    if (list && option) { if (active === visible[0]) list.scrollTop = 0; else keepInView(list, option); }
+  });
   const loading = $derived(catalog.isPending || catalog.isFetching || catalog.hasNextPage);
 
   // Follow every catalog cursor. Until complete, never call zero matches 'no results'.
@@ -149,7 +160,7 @@
   // ends, ordinary search gets its own back.
   function request(next: SearchRequest): boolean {
     if (blocked() && !open) return false;
-    ordinary ??= { query, inactive };
+    ordinary ??= { query, inactive, scope: session.scope };
     session.start(next);
     query = ''; inactive = false;
     resetSelection();
@@ -257,7 +268,7 @@
   </div>
   {#if catalog.isError}<p role="alert" class="px-3 text-sm text-danger">{getAPIClientErrorMessage(catalog.error)}</p>{/if}
   {#if navigationError}<p role="alert" class="px-3 text-sm text-danger">{m.search_navigation_error()}</p>{/if}
-  <div id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] overflow-y-auto p-1">
+  <div bind:this={list} id={listID} role="listbox" tabindex="-1" aria-label={m.search_results()} class="max-h-[55dvh] overflow-y-auto p-1">
     {#each groups as group (group.group)}
       {#if group.sections.length}
         <!-- A listbox's groups do not nest: listed alone, a kind's sections

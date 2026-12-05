@@ -119,6 +119,22 @@ test('a typed exact name is drawn first, in view, and takes Enter on a small pho
   await expect(option).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByRole('option').first()).toHaveAccessibleName(name);
   await expect(option).toBeInViewport({ ratio: 1 });
+
+  // Wrapping to the last option scrolls the list; an edit then resets the
+  // selection to the first option and scrolls back to it.
+  const selected = dialog.locator('[role="option"][aria-selected="true"]');
+  await page.keyboard.press('ArrowUp');
+  await expect(selected).toHaveId((await dialog.getByRole('option').last().getAttribute('id'))!);
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await expect(option).not.toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Backspace');
+  await expect(selected).toHaveId((await dialog.getByRole('option').first().getAttribute('id'))!);
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('listbox')).toHaveJSProperty('scrollTop', 0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type(suffix.at(-1)!);
+  await expect(option).toHaveAttribute('aria-selected', 'true');
+  await expect(option).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(url => url.pathname === `/app/ledger/accounts/${exact.id}/register`);
 });
@@ -134,6 +150,7 @@ test('the switcher keeps its own query and Show closed, and its long name keeps 
 
   // An earlier search's query belongs to that search, not to the switcher.
   await page.keyboard.press('Control+k');
+  await searchDialog(page).getByRole('button', { name: 'Payees', exact: true }).click();
   await combobox(page).fill(`unrelated ${suffix}`);
   await page.keyboard.press('Escape');
   await expect(searchDialog(page)).toHaveCount(0);
@@ -151,7 +168,8 @@ test('the switcher keeps its own query and Show closed, and its long name keeps 
   await page.keyboard.press('Control+k');
   await expect(combobox(page)).toHaveValue(`unrelated ${suffix}`);
   await expect(showClosed()).not.toBeChecked();
-  await expect(searchDialog(page).getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Under its own chip: the query means what it meant before.
+  await expect(searchDialog(page).getByRole('button', { name: 'Payees', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
   // The label truncates; nothing between the button and the header clips
