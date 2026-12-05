@@ -66,7 +66,7 @@
   }: {
     title?: string;
     breadcrumbs?: Crumb[];
-    /** Replaces the title inside the page's h1, such as an object switcher (#19). */
+    /** Replaces the title inside the page's h1, such as an object switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). */
     heading?: Snippet;
     /** Leading content of the toolbar row, such as a back link and title. */
     header?: Snippet;

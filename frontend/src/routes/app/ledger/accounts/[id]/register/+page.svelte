@@ -64,7 +64,7 @@
   });
   // The h1 names the account once it has loaded; until then, the page.
   const accountName = $derived(account ? accountDisplayName(account) : m.accounts_title());
-  // The name switches to another account's register (#19). Categories and
+  // The name switches to another account's register ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Categories and
   // system accounts are not in the account scope, so they keep a plain title.
   const switchable = $derived(!!account && !account.is_system && !isCategoryAccount(account));
   async function switchAccount(item: SearchResult) {

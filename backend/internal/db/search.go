@@ -20,7 +20,7 @@ type SearchCatalogItem struct {
 	Status       string
 	AccountKind  string
 	// The account's institution, for the account switcher's grouping and
-	// its institution and country search (#19); NULL for other kinds and
+	// its institution and country search ([#19](https://github.com/Rekenraam/rekenraam/issues/19)); NULL for other kinds and
 	// for accounts without one.
 	InstitutionID          sql.NullInt64
 	InstitutionName        sql.NullString

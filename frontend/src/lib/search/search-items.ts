@@ -7,7 +7,7 @@ import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters
 import type { SearchResult, SearchSection } from './search-model.ts';
 
 // An account's institution groups the account switcher and makes the account
-// findable by the institution's name and country (#19, review D11).
+// findable by the institution's name and country ([#19](https://github.com/Rekenraam/rekenraam/issues/19), review D11).
 function institutionSection(item: SearchCatalogItem, countries: Intl.DisplayNames): { section: SearchSection; keywords: string } {
   if (!item.institution_id) {
     return { section: { key: 'institution:none', label: m.accounts_group_no_institution(), last: true }, keywords: '' };

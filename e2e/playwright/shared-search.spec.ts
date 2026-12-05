@@ -105,7 +105,7 @@ test('shared search navigates pages and reference objects with keyboard and scop
   await page.getByRole('button', { name: 'Accounts', exact: true }).click();
   await search(page).fill('Ref');
   await expect(page.getByRole('group', { name: 'Pages', exact: true })).toHaveCount(0);
-  // Scoped to accounts, results are grouped by institution instead (#19).
+  // Scoped to accounts, results are grouped by institution instead ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
   const results = page.getByRole('listbox', { name: 'Search results', exact: true });
   await expect(results.getByRole('group').first().getByRole('option').first()).toBeVisible();
   await expect(page.getByRole('group', { name: 'Accounts', exact: true })).toHaveCount(0);

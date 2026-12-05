@@ -3,7 +3,7 @@ import { parseTransactionFilters, writeTransactionFilters } from '#lib/transacti
 
 /**
  * The register of another account, keeping what applies to every register:
- * its lifecycle and date range (#19). Anything else on the URL belongs to the
+ * its lifecycle and date range ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Anything else on the URL belongs to the
  * account being left, such as a create request, and is dropped. Pass the
  * shallow URL, where the register writes its filters.
  */

@@ -5,7 +5,7 @@
   import { openSearch } from './search-launcher.ts';
   import type { SearchResult, SearchScope } from './search-model.ts';
 
-  // The object switcher (#19, design "Objects"): a detail page's name is a
+  // The object switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19), design "Objects"): a detail page's name is a
   // button opening the shared search with the object's kind as its scope
   // chip. A pick in that scope runs `onSelect`, which reopens the current
   // page for the chosen object; removing the chip makes it ordinary search.

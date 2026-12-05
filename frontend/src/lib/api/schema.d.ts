@@ -30235,7 +30235,7 @@ export interface components {
             account_kind: string;
             /**
              * Format: int64
-             * @description The account's current institution, which groups the account switcher (#19). Null for other kinds and for accounts without one.
+             * @description The account's current institution, which groups the account switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Null for other kinds and for accounts without one.
              */
             institution_id: number | null;
             /** @description The institution's current name, archived institutions included. */

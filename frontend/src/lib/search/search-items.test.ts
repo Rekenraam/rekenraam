@@ -26,7 +26,7 @@ describe('search catalog titles', () => {
   });
 });
 
-describe('account switcher sections (#19)', () => {
+describe('account switcher sections ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
   const account = (id: number, name: string, institution?: [number, string, string | null]): SearchCatalogItem => ({
     ...base, id, name, code: '', starter_key: null, currency_code: null,
     institution_id: institution?.[0] ?? null, institution_name: institution?.[1] ?? null, institution_country_code: institution?.[2] ?? null
