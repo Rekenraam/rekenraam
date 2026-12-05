@@ -119,3 +119,33 @@ func TestSearchCatalogCarriesTheAccountInstitution(t *testing.T) {
 	assert.Equal(t, []any{nil, nil, nil}, institution("account:"+strconvFormatInt(unassigned)))
 	assert.Equal(t, []any{nil, nil, nil}, institution("payee:"+strconvFormatInt(payee.ID)))
 }
+
+func TestSearchCatalogCarriesTheCategoryParent(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, currencyID := setupAccountAPITest(t, handler)
+	housing := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Switcher housing","category_type":"expense","allows_postings":false}`)
+	energy := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Switcher energy","category_type":"expense","parent_category_id":`+strconvFormatInt(housing.ID)+`}`)
+	// An account's parent is not a category tree: only categories carry one.
+	brokerage := createAccountForSession(t, handler, cookie, csrf, `{"name":"Switcher brokerage","account_class":"asset","account_kind":"brokerage","allows_postings":false}`)
+	cash := createAccountForSession(t, handler, cookie, csrf, `{"name":"Switcher brokerage cash","account_class":"asset","account_kind":"brokerage_cash",
+		"parent_account_id":`+strconvFormatInt(brokerage.ID)+`,"default_commodity_id":`+strconvFormatInt(currencyID)+`}`)
+	payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Parentless payee"}`)
+
+	res := doInvestmentRequest(t, handler, cookie, "", http.MethodGet, "/api/v1/search/catalog", nil, http.StatusOK)
+	var raw struct {
+		Items []map[string]any `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &raw))
+	parent := map[string]any{}
+	for _, item := range raw.Items {
+		key := item["kind"].(string) + ":" + strconvFormatInt(int64(item["id"].(float64)))
+		// Always present, null when absent: the contract marks it required.
+		require.Contains(t, item, "parent_category_id", key)
+		parent[key] = item["parent_category_id"]
+	}
+	assert.Equal(t, float64(housing.ID), parent["category:"+strconvFormatInt(energy.ID)])
+	assert.Nil(t, parent["category:"+strconvFormatInt(housing.ID)])
+	assert.Nil(t, parent["account:"+strconvFormatInt(cash.ID)])
+	assert.Nil(t, parent["payee:"+strconvFormatInt(payee.ID)])
+}
