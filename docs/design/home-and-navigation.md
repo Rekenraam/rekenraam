@@ -1336,7 +1336,11 @@ on.
   that path. A parent of another type, a missing one or a cycle starts a top
   level, as on the Categories page. Every object's detail keeps its code and
   ends with *Closed* or *Archived* when inactive, so it is never told from an
-  active namesake by code alone. Breadcrumb items wrap inside the column, so
+  active namesake by code alone. An archived ancestor is marked in the path
+  (*Home (Archived) › Water*), and objects of one kind that still read the
+  same end their detail with their number (*#91*). Siblings, institutions and
+  accounts sort as their pages do, numbers by value (*Utilities 2* before
+  *Utilities 10*). Breadcrumb items wrap inside the column, so
   a long owner-given ancestor name never widens a phone page. A category
   page keeps `status`, `q`, `after_date` and `before_date`
   (`switchedCategoryHref`), and its breadcrumbs name its ancestors
