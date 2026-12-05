@@ -1,5 +1,5 @@
 import type { SearchCatalogItem } from '#lib/api/search.ts';
-import { accountLabelFromParts } from '#lib/accounts/account-labels.ts';
+import { accountLabelFromParts, accountStatusLabel } from '#lib/accounts/account-labels.ts';
 import { builtinCategoryLabel, categoryTypeLabel, categoryTypeRank, type CategoryType } from '#lib/categories/category-labels.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -20,36 +20,53 @@ function institutionSection(item: SearchCatalogItem, countries: Intl.DisplayName
   };
 }
 
-type CategoryPlace = { section: SearchSection; order: number; depth: number; path: string[] };
+type CategoryPlace = { section: SearchSection; order?: number; depth?: number; path: string[] };
 
 // Categories are listed as a tree under their type, income first, as the
 // Categories page lists them ([#19](https://github.com/Rekenraam/rekenraam/issues/19)): each one after its parent, siblings by name.
-// A parent of another type, or one missing from the catalog, makes a top
-// level. `path` holds the ancestors' titles, outermost first.
-function categoryTree(categories: SearchCatalogItem[], titleOf: (item: SearchCatalogItem) => string, locale: string): Map<number, CategoryPlace> {
+// Order and depth follow the categories shown, so an active child of a
+// hidden (archived) parent is listed at the top level, as on that page. A
+// parent of another type, or one missing from the catalog, makes a top
+// level. `path` holds every ancestor's title, hidden ones included, outermost
+// first, so search still finds a category by its full path.
+function categoryTree(
+  categories: SearchCatalogItem[], titleOf: (item: SearchCatalogItem) => string, locale: string, includeInactive: boolean
+): Map<number, CategoryPlace> {
   const byID = new Map(categories.map(item => [item.id, item]));
   const parentOf = (item: SearchCatalogItem) => {
     const parent = item.parent_category_id ? byID.get(item.parent_category_id) : undefined;
     return parent && parent.account_kind === item.account_kind ? parent : undefined;
   };
-  const children = new Map<number | undefined, SearchCatalogItem[]>();
-  for (const item of categories) {
-    const parent = parentOf(item)?.id;
-    children.set(parent, [...(children.get(parent) ?? []), item]);
-  }
   const places = new Map<number, CategoryPlace>();
-  const visit = (item: SearchCatalogItem, path: string[]) => {
-    if (places.has(item.id)) return;
+  for (const item of categories) {
     const type = item.account_kind as CategoryType;
-    places.set(item.id, {
-      section: { key: `category-type:${type}`, label: categoryTypeLabel(type), rank: categoryTypeRank(type) },
-      order: places.size, depth: path.length, path
-    });
-    for (const child of sortedByTitle(children.get(item.id) ?? [], titleOf, locale)) visit(child, [...path, titleOf(item)]);
+    const path: string[] = [];
+    const seen = new Set([item.id]);
+    for (let parent = parentOf(item); parent && !seen.has(parent.id); parent = parentOf(parent)) {
+      seen.add(parent.id);
+      path.unshift(titleOf(parent));
+    }
+    places.set(item.id, { section: { key: `category-type:${type}`, label: categoryTypeLabel(type), rank: categoryTypeRank(type) }, path });
+  }
+  const shown = categories.filter(item => includeInactive || item.status === 'active');
+  const shownIDs = new Set(shown.map(item => item.id));
+  const children = new Map<number | undefined, SearchCatalogItem[]>();
+  for (const item of shown) {
+    const parent = parentOf(item)?.id;
+    const key = parent !== undefined && shownIDs.has(parent) ? parent : undefined;
+    children.set(key, [...(children.get(key) ?? []), item]);
+  }
+  let order = 0;
+  const visit = (item: SearchCatalogItem, depth: number) => {
+    const place = places.get(item.id)!;
+    if (place.order !== undefined) return;
+    place.order = order++;
+    place.depth = depth;
+    for (const child of sortedByTitle(children.get(item.id) ?? [], titleOf, locale)) visit(child, depth + 1);
   };
-  for (const root of sortedByTitle(children.get(undefined) ?? [], titleOf, locale)) visit(root, []);
+  for (const root of sortedByTitle(children.get(undefined) ?? [], titleOf, locale)) visit(root, 0);
   // A cycle has no top level; list what it left out at the top level.
-  for (const item of sortedByTitle(categories, titleOf, locale)) visit(item, []);
+  for (const item of sortedByTitle(shown, titleOf, locale)) visit(item, 0);
   return places;
 }
 
@@ -63,24 +80,28 @@ function objectTitle(item: SearchCatalogItem): string {
     : item.name.trim() || (item.builtin_key ? builtinCategoryLabel(item.builtin_key) : item.code.trim()) || `#${item.id}`;
 }
 
-export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, locale = 'en'): SearchResult[] {
+/** `includeInactive` lays out trees for closed and archived objects shown too. */
+export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, locale = 'en', includeInactive = false): SearchResult[] {
   const countries = new Intl.DisplayNames([locale], { type: 'region' });
   const pages: SearchResult[] = routes.filter(route => !route.legacy && !route.route.includes('[')).map(route => {
     const section = sectionFor(route.section)?.title() ?? (route.section === 'settings' ? m.settings_title() : '');
     return { id: `page:${route.route}`, group: 'page', title: route.titleKey === 'nav_overview' ? section : route.title(),
       detail: section, href: route.route, keywords: routeSearchKeywords(route).join(' ') };
   });
-  const tree = categoryTree(catalog.filter(item => item.kind === 'category'), objectTitle, locale);
+  const tree = categoryTree(catalog.filter(item => item.kind === 'category'), objectTitle, locale, includeInactive);
   const objects: SearchResult[] = catalog.map(item => {
     const institution = item.kind === 'account' ? institutionSection(item, countries) : undefined;
     const place = item.kind === 'category' ? tree.get(item.id) : undefined;
-    // A nested category's detail is its parent path, which search matches too.
+    // A nested category's detail leads with its parent path, which search
+    // matches too; a closed or archived object's ends with its status, so it
+    // is never told from an active namesake by its code alone.
     const code = item.kind === 'category' && item.builtin_key ? undefined : item.code.trim();
+    const status = item.status === 'active' ? undefined : accountStatusLabel(item.status);
     return {
       id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id, section: institution?.section ?? place?.section,
       order: place?.order, depth: place?.depth, title: objectTitle(item),
       keywords: `${item.code} ${item.account_kind} ${institution?.keywords ?? ''}`.trim(),
-      detail: place?.path.length ? place.path.join(' › ') : code, inactive: item.status !== 'active',
+      detail: [place?.path.join(' › '), code, status].filter(Boolean).join(' · ') || undefined, inactive: item.status !== 'active',
       href: item.kind === 'account' ? `/app/ledger/accounts/${item.id}/register`
         : item.kind === 'category' ? `/app/ledger/categories/${item.id}`
         : item.kind === 'payee' ? payeeTransactionsHref(item.id) : `/app/investments/instruments/${item.id}`

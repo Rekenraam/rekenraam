@@ -73,7 +73,7 @@
     notifyOnChangeProps: 'all'
   }));
   const objects = $derived(catalog.data?.pages.flatMap(page => page.items) ?? []);
-  const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale()));
+  const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale(), inactive));
   const index = $derived(createSearchIndex(items));
   const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
   // Listed alone, one kind shows its sections (accounts by institution, categories by type,

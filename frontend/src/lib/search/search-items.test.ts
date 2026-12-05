@@ -89,25 +89,46 @@ describe('category switcher tree ([#19](https://github.com/Rekenraam/rekenraam/i
     category(51, 'Cycle b', 'expense', 50),
     category(50, 'Cycle a', 'expense', 51)
   ];
-  const items = searchItems(catalog, false, 'en');
-  const index = createSearchIndex(items);
-  const scoped = (query: string, inactive = false) =>
-    searchSections(sectionOrder(searchResults(items, index, query, 'category', inactive, 'en'), 'en'))
+  // Search lays out the tree for what *Include closed and archived* shows.
+  const scoped = (query: string, inactive = false) => {
+    const items = searchItems(catalog, false, 'en', inactive);
+    return searchSections(sectionOrder(searchResults(items, createSearchIndex(items), query, 'category', inactive, 'en'), 'en'))
       .map(part => [part.section.label, part.items.map(item => [item.title, item.depth, item.detail])]);
+  };
 
   it('lists categories as a tree under their type, income first', () => {
     expect(scoped('')).toEqual([
       [m.category_type_income(), [['Bonus', 0, 'c12'], ['Salary', 0, 'c11']]],
       [m.category_type_expense(), [
-        ['Food', 0, 'c30'], ['Housing', 0, 'c20'], ['Energy', 1, 'Housing'], ['Gas', 2, 'Housing › Energy'],
-        ['Rent', 1, 'Housing'], ['Orphan', 0, 'c40'], ['Cycle a', 0, 'c50'], ['Cycle b', 1, 'Cycle a']
+        ['Food', 0, 'c30'], ['Housing', 0, 'c20'], ['Energy', 1, 'Housing · c21'], ['Gas', 2, 'Housing › Energy · c23'],
+        ['Rent', 1, 'Housing · c22'], ['Orphan', 0, 'c40'], ['Cycle a', 0, 'Cycle b · c50'], ['Cycle b', 1, 'Cycle a · c51']
       ]]
     ]);
   });
 
   it('finds a nested category by its parent path and lists archived ones only when asked', () => {
-    expect(scoped('housing energy')).toEqual([[m.category_type_expense(), [['Energy', 1, 'Housing'], ['Gas', 2, 'Housing › Energy']]]]);
+    expect(scoped('housing energy')).toEqual([[m.category_type_expense(), [['Energy', 1, 'Housing · c21'], ['Gas', 2, 'Housing › Energy · c23']]]]);
     expect(scoped('food')).toEqual([[m.category_type_expense(), [['Food', 0, 'c30']]]]);
-    expect(scoped('food', true)).toEqual([[m.category_type_expense(), [['Food', 0, 'c30'], ['Old food', 1, 'Food']]]]);
+    expect(scoped('food', true)).toEqual([[m.category_type_expense(), [['Food', 0, 'c30'], ['Old food', 1, `Food · c31 · ${m.account_status_archived()}`]]]]);
+  });
+
+  // Review round 1 (PR #126): order and indent follow the categories shown.
+  it('lists an active child of a hidden parent at the top level, keeping its path', () => {
+    const restored = [category(60, 'Utilities', 'expense'), { ...category(61, 'Archived home', 'expense'), status: 'archived' as const },
+      category(62, 'Water', 'expense', 61)];
+    const tree = (inactive: boolean) => {
+      const listed = searchItems(restored, false, 'en', inactive);
+      return searchSections(sectionOrder(searchResults(listed, createSearchIndex(listed), '', 'category', inactive, 'en'), 'en'))
+        .map(part => part.items.map(item => [item.title, item.depth, item.detail]));
+    };
+    expect(tree(false)).toEqual([[['Utilities', 0, 'c60'], ['Water', 0, 'Archived home · c62']]]);
+    expect(tree(true)).toEqual([[['Archived home', 0, `c61 · ${m.account_status_archived()}`], ['Water', 1, 'Archived home · c62'], ['Utilities', 0, 'c60']]]);
+  });
+
+  it('tells an archived category from an active namesake by its status and code', () => {
+    const namesakes = [category(70, 'Home', 'expense'), category(71, 'Power', 'expense', 70),
+      { ...category(72, 'Power', 'expense', 70), status: 'archived' as const }];
+    const details = searchItems(namesakes, false, 'en', true).filter(item => item.title === 'Power').map(item => item.detail);
+    expect(details).toEqual(['Home · c71', `Home · c72 · ${m.account_status_archived()}`]);
   });
 });

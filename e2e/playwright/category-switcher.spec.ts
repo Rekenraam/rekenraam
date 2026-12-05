@@ -12,9 +12,17 @@ const searchDialog = (page: Page) => page.getByRole('dialog', { name: 'Search', 
 const combobox = (page: Page) => page.getByRole('combobox', { name: 'Search', exact: true });
 const switcher = (page: Page) => page.getByRole('heading', { level: 1 }).getByRole('button');
 
+// Search is fuzzy (about one edit per five characters), so two numeric
+// suffixes one digit apart match each other and the desktop and phone cases,
+// which share a worker's book, would find each other's categories. Ten random
+// letters stay apart under that tolerance (review round 1, PR #126).
+function fuzzyDistinctWord(): string {
+  return Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+}
+
 async function seed(page: Page) {
   const { csrfToken } = await readyForLedger(page);
-  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const suffix = fuzzyDistinctWord();
   const create = (name: string, parent?: number) => apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, {
     name: `${name} ${suffix}`, category_type: 'expense', allows_postings: parent !== undefined,
     ...(parent ? { parent_category_id: parent } : {})
@@ -71,3 +79,20 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
   });
 }
 
+
+// Review round 1 (PR #126): an owner-named ancestor without spaces must wrap
+// inside the page column, never widen a 320px page.
+test('a long unbroken ancestor name wraps in the breadcrumbs on a small phone', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const long = `Housing${fuzzyDistinctWord()}${'x'.repeat(140)}`;
+  const parent = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken,
+    { name: long, category_type: 'expense', allows_postings: false });
+  const child = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken,
+    { name: `Child ${fuzzyDistinctWord()}`, category_type: 'expense', parent_category_id: parent.id });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/app/ledger/categories/${child.id}`);
+  const crumb = page.getByRole('navigation', { name: 'Breadcrumb', exact: true }).getByRole('link', { name: long, exact: true });
+  await expect(crumb).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect((await crumb.boundingBox())!.width).toBeLessThanOrEqual(320);
+});
