@@ -119,6 +119,15 @@ describe('account option labels', () => {
       .toBe(`Savings (archived) (${number(3)}) (${number(3)})`);
   });
 
+  it('tells a system account apart by the role name it shows', () => {
+    const clearing = account(1, 'transfer_clearing', { code: 'transfer_clearing', system_role: 'transfer_clearing' });
+    const cash = account(2, m.account_system_role_transfer_clearing());
+    const list = [clearing, cash];
+    const transfer = m.account_system_role_transfer_clearing();
+    expect(list.map(item => accountOptionLabel(item, list))).toEqual([`${transfer} (${number(1)})`, `${transfer} (${number(2)})`]);
+    expect(accountOptionLabel(clearing, [clearing])).toBe(m.account_system_role_transfer_clearing());
+  });
+
   it('names the bank of same-named accounts where the picker has institutions', () => {
     const institutions = [{ id: 10, name: 'North Bank' }, { id: 11, name: 'South Bank' }];
     const list = [account(1, 'Checking', { institution_id: 10 }), account(2, 'Checking', { institution_id: 11 })];

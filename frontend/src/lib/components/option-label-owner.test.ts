@@ -14,7 +14,8 @@ import { describe, expect, it } from 'vitest';
  * Flagged, per line: a native `<option>` whose text is a single-object
  * account or category label (`accountDisplayName`, `categoryDisplayName`,
  * `accountLabelWithStatus`, `accountLabelByID`, `layoutAccountLabel`, the
- * transaction editor's `postingAccountLabel` and `heldAccountLabel`) or a
+ * transaction editor's `postingAccountLabel` and `heldAccountLabel`, a system
+ * account's `systemRoleLabel`) or a
  * bare `.name` of an account- or category-like value; and the same label
  * drawn within a few lines after `role="option"` or a checkbox or radio
  * input, which offer a choice from a list the same way; a file-local alias of
@@ -28,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 const src = fileURLToPath(new URL('../..', import.meta.url));
 
-const singleLabels = ['accountDisplayName', 'categoryDisplayName', 'accountLabelWithStatus', 'accountLabelByID', 'layoutAccountLabel', 'postingAccountLabel', 'heldAccountLabel'];
+const singleLabels = ['accountDisplayName', 'categoryDisplayName', 'accountLabelWithStatus', 'accountLabelByID', 'layoutAccountLabel', 'postingAccountLabel', 'heldAccountLabel', 'systemRoleLabel'];
 const labelCall = (names: readonly string[]) => new RegExp(`(?:\\{|\\?|:)\\s*(?:${names.join('|')})\\(`);
 const aliasDefinition = new RegExp(`(?:const|let)\\s+(\\w+)\\s*=\\s*\\([^)]*\\)[^=\\n]*=>\\s*(?:${singleLabels.join('|')})\\(`, 'g');
 const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${singleLabels.join('|')})\\(`);

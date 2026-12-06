@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
+import { test as ownedBookTest } from './support/owned-book';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
@@ -95,4 +96,23 @@ test('report filters show same-named categories apart without scrolling sideways
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expectNoAccessibilityViolations(page, 'report filter namesakes phone');
+});
+
+// A system account is shown by its role's name: an owner's account named like
+// that (*Transfer*) must not make two split choices read the same. A book of
+// its own, so no other test meets an account named Transfer.
+ownedBookTest('a split never offers an account that reads like a system account', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const transfer = await createCashAccount(page, csrfToken, 'Transfer', currencyID);
+  await page.goto('/app/planning/recurring');
+  await page.getByRole('button', { name: 'New template', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Recurring review' });
+  await dialog.getByRole('button', { name: 'Use split entry', exact: true }).click();
+  const line = dialog.getByRole('combobox', { name: 'Account', exact: true }).first();
+  const options = line.locator('option', { hasText: /^\s*Transfer\b/ });
+  await expect(options).toHaveCount(2);
+  const texts = (await options.allTextContents()).map((text) => text.trim().toLowerCase());
+  expect(new Set(texts).size).toBe(2);
+  await expect(line.locator(`option[value="${transfer.id}"]`)).toHaveText(`Transfer (#${transfer.id})`);
+  expect(texts.some((text) => text.includes('transfer_clearing'))).toBe(false);
 });

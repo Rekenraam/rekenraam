@@ -291,12 +291,31 @@ export function institutionCountryLabel(institution: InstitutionResponse, countr
   return countryNames.of(institution.country_code) ?? institution.country_code;
 }
 
+/** A system account's name in the owner's language, by its role. */
+export function systemRoleLabel(role: string): string {
+  switch (role) {
+    case 'import_imbalance': return m.account_system_role_import_imbalance();
+    case 'retained_earnings': return m.account_system_role_retained_earnings();
+    case 'unassigned_income': return m.account_system_role_unassigned_income();
+    case 'unassigned_expense': return m.account_system_role_unassigned_expense();
+    case 'commodity_trading': return m.account_system_role_commodity_trading();
+    case 'external_investment_transfer_equity': return m.account_system_role_external_investment_transfer_equity();
+    case 'transfer_clearing':
+      return m.account_system_role_transfer_clearing();
+    case 'opening_balance':
+      return m.account_system_role_opening_balance();
+    default:
+      return role;
+  }
+}
+
 /** What an account option's label needs: its label source, plus what the read has of class, status and parent. */
 export type AccountOptionSource = AccountLabelSource & {
   account_class?: AccountResponse['account_class'];
   status?: AccountStatus;
   parent_account_id?: number;
   institution_id?: number;
+  system_role?: string | null;
 };
 
 const accountOptionLabels = new WeakMap<readonly AccountOptionSource[], Map<number, string>>();
@@ -322,10 +341,13 @@ export function accountOptionLabel(
     const byID = new Map([...(catalog ?? []), ...options].map(option => [option.id, option]));
     const institutionByID = new Map((institutions ?? []).map(institution => [institution.id, institution]));
     return item => {
-      const title = accountDisplayName(item);
+      // A system account is shown by its role's name, so that is what must
+      // differ from an owner's account named like it (*Transfer*).
+      const title = item.system_role ? systemRoleLabel(item.system_role) : accountDisplayName(item);
       const category = item.metadata?.['category'];
       const builtin = category && typeof category === 'object' && (category as Record<string, unknown>)['builtin_key'];
-      const code = builtin ? undefined : item.code?.trim();
+      // A built-in or system account's code is internal, never shown.
+      const code = builtin || item.system_role ? undefined : item.code?.trim();
       const parent = item.parent_account_id ? byID.get(item.parent_account_id) : undefined;
       const type = item.account_class === 'income' || item.account_class === 'expense' ? categoryTypeLabel(item.account_class) : undefined;
       return {
@@ -376,7 +398,7 @@ export function accountsAmong<T extends { id: number }>(accounts: readonly T[] |
  * beside *Brokerage* holding *US · Equity*), each such label ends with its
  * account's number (bug class 97). Two items in one account that still read
  * the same differ only by same-named instruments, tracked in
- * [#69](https://github.com/Rekenraam/rekenraam/issues/69).
+ * [#129](https://github.com/Rekenraam/rekenraam/issues/129).
  */
 export function positionOptionLabels<T>(
   items: readonly T[],

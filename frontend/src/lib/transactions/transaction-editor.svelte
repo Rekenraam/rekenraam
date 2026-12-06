@@ -1619,9 +1619,8 @@
   const postingOptionTexts = $derived(allPostingAccounts.map((account: AccountResponse) => postingOptionLabel(account, allPostingAccounts)));
 
   // An account or category offered among `list`, told apart from its
-  // namesakes there (bug class 97); a system account keeps its role's name.
+  // namesakes there, a system account by its role's name (bug class 97).
   function postingOptionLabel(account: AccountResponse, list: readonly AccountResponse[]): string {
-    if (account.system_role) return systemRoleLabel(account.system_role);
     return accountOptionLabel(account, list, accountsQuery.data?.accounts);
   }
 
