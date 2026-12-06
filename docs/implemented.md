@@ -1268,9 +1268,9 @@ separate release gates.
   blocked on owner release disposition. The [bundled native SQLite review
   (#354)](reviews/native-sqlite-advisory-audit-2026-10-20.md) authenticates the
   source, classifies the advisory inventory and verifies real parser/restore
-  boundaries. #355 is fixed; #356 retains two reproduced upstream correctness
-  defects pending a released driver, with no affected application consumer
-  reproduced. Owner deployment acceptance ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) and release
+  boundaries. #355 is fixed; #356's two reproduced upstream correctness
+  defects are fixed by the admitted go-sqlite3 v1.14.53 / SQLite 3.54.1
+  driver (closed 2026-11-11). Owner deployment acceptance ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) and release
   preparation ([#8](https://github.com/Rekenraam/rekenraam/issues/8),
   [#9](https://github.com/Rekenraam/rekenraam/issues/9)) remain open; no release-readiness claim is made.
 - Backend-composed read models (no per-row frontend fan-out) per AGENTS.md.
