@@ -1,33 +1,41 @@
 name: Clean up PR caches
 
-# A pull request's caches (refs/pull/N/merge, plus refs/heads/<branch> when a
-# workflow was dispatched on the branch) can be restored only by that pull
-# request and branch. Once the pull request closes they just occupy the
-# repository's 10 GB cache quota, pushing out the default branch's caches,
-# until GitHub evicts them after 7 days without use. Delete them as soon as it
-# closes, merged or not.
+# A pull request's caches are saved under refs/pull/N/merge, and only that pull
+# request can restore them. Once it closes they just occupy the repository's
+# 10 GB cache quota, pushing out the default branch's caches, until GitHub
+# evicts them after 7 days without use. Delete them as soon as it closes,
+# merged or not. Caches saved by a workflow dispatched on a branch
+# (refs/heads/<branch>) follow the branch instead: they go when it is deleted,
+# since the branch can outlive the pull request and serve further dispatches.
 #
 # pull_request_target, not pull_request: it runs this file from the default
 # branch, so it also runs for a pull request closed with merge conflicts (which
 # pull_request skips) or whose merge ref predates this workflow, and its token
-# can write for forks and Dependabot. That is safe here because the job checks
-# out nothing and passes event fields to its scripts only through env.
+# can write for forks (whose merge-ref caches are stored here) and Dependabot.
+# That is safe here because the job checks out nothing and passes event fields
+# to its scripts only through env.
 on:
   pull_request_target:
     types: [closed]
+  delete:
 
 permissions:
   actions: write
 
 jobs:
   delete-caches:
-    name: Delete the closed pull request's caches
+    name: Delete the closed pull request's or deleted branch's caches
+    if: github.event_name == 'pull_request_target' || github.event.ref_type == 'branch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       # Merging waits only for the required checks, so a job such as E2E Smoke
       # can still be running and would save its cache after the deletion below.
-      - name: Stop the pull request's running workflows
+      # Wait instead of cancelling, so its result and failure artifacts survive.
+      # Runs are matched by head SHA; another pull request with the same head
+      # commit only makes this wait longer.
+      - name: Wait for the pull request's running workflows
+        if: github.event_name == 'pull_request_target'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -37,35 +45,23 @@ jobs:
             gh api "repos/$GH_REPO/actions/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
               --jq '.workflow_runs[] | select(.status != "completed") | .id'
           }
-          for id in $(active); do
-            gh run cancel "$id" || echo "::warning::Could not cancel run $id"
-          done
-          # Wait up to 3 minutes for cancelled runs to finish their current step.
-          for _ in $(seq 36); do
+          # Up to 30 minutes, longer than a full CI run.
+          for _ in $(seq 60); do
             remaining=$(active)
             if [ -z "$remaining" ]; then exit 0; fi
-            sleep 5
+            sleep 30
           done
-          echo "::warning::Runs still active for $HEAD_SHA:" $remaining
+          echo "::warning::Deleting caches while runs are still active for $HEAD_SHA:" $remaining
       - name: Delete caches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_REF: refs/pull/${{ github.event.pull_request.number }}/merge
-          BRANCH_REF: refs/heads/${{ github.event.pull_request.head.ref }}
-          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
-          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          CACHE_REF: ${{ github.event_name == 'delete' && format('refs/heads/{0}', github.event.ref) || format('refs/pull/{0}/merge', github.event.pull_request.number) }}
         run: |
-          # A fork pull request's merge-ref caches are stored here too.
-          refs=("$PR_REF")
-          # Its branch caches live in the fork, and a branch here with the same
-          # name is not its branch. Never touch the default branch's caches.
-          if [ "$SAME_REPO" = true ] && [ "$BRANCH_REF" != "$DEFAULT_REF" ]; then refs+=("$BRANCH_REF"); fi
-          for ref in "${refs[@]}"; do
-            ids=$(gh cache list --ref "$ref" --limit 100 --json id --jq '.[].id')
-            count=0
-            for id in $ids; do
-              if gh cache delete "$id"; then count=$((count + 1)); else echo "::warning::Could not delete cache $id on $ref"; fi
-            done
-            echo "$ref: deleted $count cache(s)"
+          ids=$(gh cache list --ref "$CACHE_REF" --limit 100 --json id --jq '.[].id')
+          count=0
+          for id in $ids; do
+            # A branch Dependabot deletes itself runs with a read-only token: warn, don't fail.
+            if gh cache delete "$id"; then count=$((count + 1)); else echo "::warning::Could not delete cache $id on $CACHE_REF"; fi
           done
+          echo "$CACHE_REF: deleted $count cache(s)"

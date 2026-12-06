@@ -1295,14 +1295,16 @@ Workflow conventions:
   `govulncheck ./...` from `backend/` on a weekly schedule, manually via
   `workflow_dispatch`, and on backend-affecting pushes to main and pull requests.
 - `.github/workflows/cleanup-pr-caches.yml` deletes a pull request's caches
-  (`refs/pull/N/merge`, and its head branch unless the branch is in a fork or
-  is the default branch) when it closes, merged or not. Only that pull request
+  (`refs/pull/N/merge`) when it closes, merged or not. Only that pull request
   can restore them; left alone they occupy the 10 GB repository cache quota for
-  up to 7 days and evict `main`'s Go workload caches. It first cancels the pull
-  request's still-running workflow runs (merging waits only for the required
-  checks), so no job saves a cache after the deletion. It uses
-  `pull_request_target` so it runs from `main`, including for pull requests
-  closed with merge conflicts, and checks out no code.
+  up to 7 days and evict `main`'s Go workload caches. Merging waits only for
+  the required checks, so it first waits up to 30 minutes for the pull
+  request's still-running runs to finish, never cancelling them, so that no
+  job saves a cache after the deletion. Caches of a workflow dispatched on a
+  branch (`refs/heads/<branch>`) are deleted when the branch is deleted, not
+  when a pull request closes. It uses `pull_request_target` so it runs from
+  `main`, including for pull requests closed with merge conflicts, and checks
+  out no code.
   CI artifacts (coverage profile, Playwright reports, timings) are kept 7 days;
   release candidates and their failure evidence 14 days.
 - The large-book export and self-check measurement runs in
@@ -1422,7 +1424,7 @@ workload (including one per E2E suite), branch-scoped caches and the existing
 per-ref workflow cancellation avoid competing job writers. Storage is bounded
 by GitHub's configured repository cache quota and inactivity eviction, and
 `.github/workflows/cleanup-pr-caches.yml` deletes a pull request's caches when
-it closes (see GitHub Actions). `ci.yml` itself grants no cache-deletion
+it closes and a branch's when it is deleted (see GitHub Actions). `ci.yml` itself grants no cache-deletion
 permission and does not retain a cache per run.
 Monitor cache sizes/evictions when evaluating whether the workload copies fit
 the repository quota. See [GitHub's cache reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
