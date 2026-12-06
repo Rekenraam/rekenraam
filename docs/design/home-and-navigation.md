@@ -1346,7 +1346,14 @@ on.
   a long owner-given ancestor name never widens a phone page. A category
   page keeps `status`, `q`, `after_date` and `before_date`
   (`switchedCategoryHref`), and its breadcrumbs name its ancestors
-  (`categoryAncestors`). Balances, instruments and Reconcile follow.
+  (`categoryAncestors`). Instruments followed (2026-12-06): the catalog
+  carries `held`, true while any of an instrument's positions (long or short,
+  in any account) is open, a fact and never a quantity. Scoped results are
+  two sections, *Held* then *Not held*, each by name. The instrument page
+  gained the page header it lacked: the switcher as its title (*Name
+  (SYMBOL)*) and the *Instruments* tab as its breadcrumb, in place of the
+  Back link and `h2`. It keeps `status`, `q`, `after_date` and `before_date`
+  (`switchedInstrumentHref`). Balances and Reconcile follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the
