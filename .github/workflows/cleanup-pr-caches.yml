@@ -1,0 +1,79 @@
+name: Clean up PR caches
+
+# A pull request's caches are saved under refs/pull/N/merge, and only that pull
+# request can restore them. Once it closes they just occupy the repository's
+# 10 GB cache quota, pushing out the default branch's caches, until GitHub
+# evicts them after 7 days without use. Delete them as soon as it closes,
+# merged or not. Caches saved by a workflow dispatched on a branch
+# (refs/heads/<branch>) follow the branch instead: they go when it is deleted,
+# since the branch can outlive the pull request and serve further dispatches.
+#
+# pull_request_target, not pull_request: it runs this file from the default
+# branch, so it also runs for a pull request closed with merge conflicts (which
+# pull_request skips) or whose merge ref predates this workflow, and its token
+# can write for forks (whose merge-ref caches are stored here) and Dependabot.
+# That is safe here because the job checks out nothing and passes event fields
+# to its scripts only through env.
+on:
+  pull_request_target:
+    types: [closed]
+  delete:
+
+permissions:
+  actions: write
+
+jobs:
+  delete-caches:
+    name: Delete the closed pull request's or deleted branch's caches
+    if: github.event_name == 'pull_request_target' || github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # Merging waits only for the required checks, so a job such as E2E Smoke
+      # can still be running and would save its cache after the deletion below.
+      # Wait instead of cancelling, so its result and failure artifacts survive.
+      # The wait is bounded, so this is best effort: a run still active at the
+      # deadline, or a job re-run after the pull request closed, can leave a
+      # cache that stays until GitHub evicts it.
+      # Runs are matched by head SHA; another pull request with the same head
+      # commit only makes this wait longer.
+      - name: Wait for the pull request's running workflows
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          active() {
+            gh api "repos/$GH_REPO/actions/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
+              --jq '.workflow_runs[] | select(.status != "completed") | .id'
+          }
+          # Up to 30 minutes, longer than a full CI run. A failed query counts
+          # as runs still active and is retried on the next poll.
+          for _ in $(seq 60); do
+            if remaining=$(active); then
+              if [ -z "$remaining" ]; then exit 0; fi
+            else
+              remaining="unknown (the runs query failed)"
+            fi
+            sleep 30
+          done
+          # Best effort: a cache such a run saves later stays until GitHub evicts it.
+          echo "::warning::Deleting caches while runs may still be active for $HEAD_SHA: ${remaining//$'\n'/ }"
+      - name: Delete caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CACHE_REF: ${{ github.event_name == 'delete' && format('refs/heads/{0}', github.event.ref) || format('refs/pull/{0}/merge', github.event.pull_request.number) }}
+        run: |
+          for attempt in 1 2 3; do
+            if ids=$(gh cache list --ref "$CACHE_REF" --limit 100 --json id --jq '.[].id'); then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::Could not list caches on $CACHE_REF"; exit 1; fi
+            sleep 10
+          done
+          count=0
+          for id in $ids; do
+            # A branch Dependabot deletes itself runs with a read-only token: warn, don't fail.
+            if gh cache delete "$id"; then count=$((count + 1)); else echo "::warning::Could not delete cache $id on $CACHE_REF"; fi
+          done
+          echo "$CACHE_REF: deleted $count cache(s)"
