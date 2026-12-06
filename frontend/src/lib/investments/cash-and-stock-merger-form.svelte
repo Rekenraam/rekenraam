@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, accountsAmong } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
@@ -176,7 +176,7 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
-  const holdingAccounts = $derived(accountsAmong(accounts, holdings.map((holding) => holding.accountID)));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID, (holding) => [instrumentLabel(holding.commodityID)]));
   // A corrected merger's holding stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id,
@@ -388,7 +388,7 @@
         {#if holdingKey && !holdings.some((item) => item.key === holdingKey)}<option value={holdingKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
           {#each holdings as holding (holding.key)}
             <option value={holding.key}>
-              {accountOptionLabelByID(accounts, holding.accountID, holdingAccounts) ?? m.search_object_number({ id: holding.accountID })} · {instrumentLabel(holding.commodityID)}
+              {holdingLabels.get(holding)}
             </option>
           {/each}
         </select>

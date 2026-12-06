@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountResponse } from '#lib/api/accounts.ts';
 import type { CategoryResponse } from '#lib/api/categories.ts';
-import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatusLabel, institutionOptionLabel } from '#lib/accounts/account-labels.ts';
+import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatusLabel, institutionOptionLabel, positionOptionLabels } from '#lib/accounts/account-labels.ts';
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -99,6 +99,18 @@ describe('account option labels', () => {
     expect(held.map(item => item.id)).toEqual([1, 2, 4]);
     expect(positions.map(position => accountOptionLabelByID(accounts, position.account_id, held)))
       .toEqual([`Shares (${number(1)})`, `Shares (${number(2)})`, 'Pension', 'Pension']);
+  });
+
+  it('tells holdings apart by their whole label, not only the account part', () => {
+    const accounts = [account(1, 'Brokerage · US'), account(2, 'Brokerage'), account(3, 'Pension')];
+    const holdings = [
+      { account_id: 1, instrument: 'Equity' }, { account_id: 2, instrument: 'US · Equity' },
+      { account_id: 3, instrument: 'Equity' }, { account_id: 3, instrument: 'Bonds' }
+    ];
+    const labels = positionOptionLabels(holdings, accounts, holding => holding.account_id, holding => [holding.instrument]);
+    expect(holdings.map(holding => labels.get(holding))).toEqual([
+      `Brokerage · US · Equity (${number(1)})`, `Brokerage · US · Equity (${number(2)})`, 'Pension · Equity', 'Pension · Bonds'
+    ]);
   });
 
   it('numbers a fixed label until it reads like none shown beside it', () => {

@@ -3,7 +3,7 @@ import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import type { CurrencyResponse } from '#lib/api/currencies.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { builtinCategoryLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
-import { optionLabelIn } from '#lib/components/option-labels.ts';
+import { optionLabelIn, optionReading } from '#lib/components/option-labels.ts';
 
 export type AccountClass = AccountResponse['account_class'];
 export type ManagedAccountClass = Exclude<AccountClass, 'income' | 'expense'>;
@@ -366,6 +366,42 @@ export function accountOptionLabelByID(
 export function accountsAmong<T extends { id: number }>(accounts: readonly T[] | undefined, ids: Iterable<number>): T[] {
   const wanted = new Set(ids);
   return (accounts ?? []).filter(account => wanted.has(account.id));
+}
+
+/**
+ * Labels for options that each name an account and what it holds there
+ * (account · instrument · cost currency), keyed by item. The account part is
+ * told apart among the accounts the items offer; when a whole label still
+ * reads like another (an account named *Brokerage · US* holding *Equity*
+ * beside *Brokerage* holding *US · Equity*), each such label ends with its
+ * account's number (bug class 97). Two items in one account that still read
+ * the same differ only by same-named instruments, tracked in
+ * [#69](https://github.com/Rekenraam/rekenraam/issues/69).
+ */
+export function positionOptionLabels<T>(
+  items: readonly T[],
+  accounts: readonly AccountOptionSource[] | undefined,
+  accountID: (item: T) => number,
+  rest: (item: T) => readonly string[]
+): Map<T, string> {
+  const offered = accountsAmong(accounts, items.map(accountID));
+  const labels = new Map(items.map(item => {
+    const id = accountID(item);
+    return [item, [accountOptionLabelByID(accounts, id, offered) ?? m.search_object_number({ id }), ...rest(item)].join(' · ')] as const;
+  }));
+  const numbered = new Set<T>();
+  for (let changed = true; changed;) {
+    changed = false;
+    const readings = new Map<string, number>();
+    for (const label of labels.values()) readings.set(optionReading(label), (readings.get(optionReading(label)) ?? 0) + 1);
+    for (const [item, label] of labels) {
+      if (numbered.has(item) || readings.get(optionReading(label))! < 2) continue;
+      labels.set(item, `${label} (${m.search_object_number({ id: accountID(item) })})`);
+      numbered.add(item);
+      changed = true;
+    }
+  }
+  return labels;
 }
 
 const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<number, string>>();
