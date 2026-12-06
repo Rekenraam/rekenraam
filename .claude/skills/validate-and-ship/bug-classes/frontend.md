@@ -457,7 +457,11 @@ phone) and the report filters, whose truncated labels widened the page past
 a phone screen. A held value whose numbered label still reads like a shown
 option gets its number again (`apartFrom`), and so does the editor's archived
 split-line account when an active account is named exactly like its status
-label, so the guard now has no allow-list entries. Named checks: `option-labels.test.ts`,
+label, so the guard now has no allow-list entries. A system account is
+labelled by its role's name (`systemRoleLabel`), the text its option shows,
+so an owner's account named *Transfer* differs from transfer clearing; its
+internal code is never a detail. Same-named instruments are
+[#129](https://github.com/Rekenraam/rekenraam/issues/129). Named checks: `option-labels.test.ts`,
 `receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
 `<option>` element, or a `role="option"`, checkbox or radio labelled by a
 single-object account or category label, after `{`, `?` or `:`, or by a local
