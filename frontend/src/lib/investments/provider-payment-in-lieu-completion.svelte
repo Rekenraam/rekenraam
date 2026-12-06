@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountLabelByID, accountOptionLabel } from '#lib/accounts/account-labels.ts';
+  import { accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
   import { untrack } from 'svelte';
   import { commitReview, type CommitReviewState } from '#lib/investments/commit-review.ts';
   import { createQuery } from '@tanstack/svelte-query';
@@ -56,7 +56,7 @@
   let reconciliation = $state.raw<CommitReviewState<EventSuggestionCompletion> | null>(null);
 
   const accounts = $derived(accountsQuery.data?.accounts ?? []);
-  const accountName = (id: number) => accountLabelByID(accounts, id) ?? `#${id}`;
+  const holdingAccounts = $derived(accounts.filter((account: AccountResponse) => initial.holdingAccountIDs.includes(account.id)));
   const cashAccounts = $derived(accounts.filter((a: AccountResponse) =>
     ['asset', 'liability'].includes(a.account_class) && a.status === 'active' && a.allows_postings && !a.system_role &&
     !isSubledgerManagedAccountKind(a.account_kind)));
@@ -168,7 +168,7 @@
         <label for="{idPrefix}-holding" class="mb-1 block text-sm font-medium text-foreground">{m.investments_payment_in_lieu_holding()}</label>
         <select id="{idPrefix}-holding" bind:value={holdingAccountID} required class={fieldClass}>
           <option value="">{m.investments_form_select_account()}</option>
-          {#each initial.holdingAccountIDs as id (id)}<option value={String(id)}>{accountName(id)}</option>{/each}
+          {#each initial.holdingAccountIDs as id (id)}<option value={String(id)}>{accountOptionLabelByID(accounts, id, holdingAccounts) ?? m.search_object_number({ id })}</option>{/each}
         </select>
       </div>
     {/if}
