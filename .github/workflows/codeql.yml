@@ -64,9 +64,10 @@ jobs:
 
       # The same native SQLite environment as every supported Go command
       # (cgo, -tags=fts5,netgo,osusergo), so the analysed build matches the
-      # shipped one. No first-party file is behind those tags today; they change
-      # only how go-sqlite3 is compiled. Production packages only, as in
-      # default setup.
+      # shipped one. The first-party file set is the same without them today
+      # (388 files); they select go-sqlite3's FTS5 source and the pure-Go
+      # variants of the standard library's net (netgo) and os/user (osusergo).
+      # Production packages only, as in default setup.
       - if: matrix.language == 'go'
         name: Build backend
         working-directory: backend

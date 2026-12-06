@@ -1335,9 +1335,14 @@ Workflow conventions:
   with no error or warning: `backend/` was fully extracted (388 of 390
   non-test files at `8e2403ba`; the two `//go:build !unix` files are excluded
   on Linux under either setup). Default setup already used the Go version
-  from `backend/go.mod`; it built without the SQLite build tags, but no
-  first-party file is behind them, so that changed only how go-sqlite3 was
-  compiled. Those standalone programs are not analysed under either setup.
+  from `backend/go.mod`. It built without the shipped build tags, which
+  leaves the first-party file set unchanged (the same 388 files with and
+  without them); the tags select go-sqlite3's FTS5 source and the pure-Go
+  variants of the standard library's `net` (`netgo`) and `os/user`
+  (`osusergo`), so the build CodeQL traces matches the shipped one. CodeQL
+  extracts only type information for the standard library and dependencies,
+  not their bodies.
+  Those standalone programs are not analysed under either setup.
 
   From 2026-08-23 to 2026-09-10 this was also an *advanced* setup — a committed
   `.github/workflows/codeql.yml` running `actions/setup-go` with
