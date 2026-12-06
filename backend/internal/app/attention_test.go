@@ -254,10 +254,10 @@ func TestAttentionStatusListsRefreshableSourcesAndDefaultBackupPolicy(t *testing
 	status := NewAttentionService(reader, pricing, attentionTestReconciliation{}).Read(context.Background(), 1).Status
 	require.NoError(t, status.Err)
 	assert.Equal(t, "Europe/Amsterdam", status.TimeZone)
-	assert.Equal(t, AttentionBackupStatus{AttentionRun: AttentionRun{LastSuccessAt: "2026-06-01T01:15:00Z", LatestStatus: "completed"}, Enabled: true, RetentionCount: 14}, status.Backups, "a book with no saved policy reports the default")
+	assert.Equal(t, AttentionBackupStatus{LastSuccessAt: "2026-06-01T01:15:00Z", LatestStatus: "completed", Enabled: true, RetentionCount: 14}, status.Backups, "a book with no saved policy reports the default")
 	assert.Equal(t, "2026-06-02T08:00:00Z", status.SelfCheck.LastFailureAt)
 	require.Len(t, status.MarketSources, 2, "an event-only provider refreshes no prices or rates")
-	assert.Equal(t, AttentionMarketSourceStatus{AttentionRun: AttentionRun{LastSuccessAt: "2026-06-01T16:00:00Z"}, ID: 1, Name: "ECB", FXRates: true}, status.MarketSources[0])
+	assert.Equal(t, AttentionMarketSourceStatus{LastSuccessAt: "2026-06-01T16:00:00Z", ID: 1, Name: "ECB", FXRates: true}, status.MarketSources[0])
 	assert.True(t, status.MarketSources[1].Prices, "the provider key, not the code, names the provider")
 	assert.True(t, status.MarketSources[1].Running)
 	require.Len(t, status.Connections, 1)

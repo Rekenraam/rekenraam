@@ -101,6 +101,11 @@
   <ObjectSwitcher label={accountName} scope="account" description={m.search_switch_account()} onSelect={switchAccount} />
 {/snippet}
 
+<!-- Keyed: the switcher and history move between registers on this same
+     page, and a transaction opened beside one account's list, with its
+     correction and reversal actions or a pending load, is not the next's
+     ([#19](https://github.com/Rekenraam/rekenraam/issues/19), PR 131 review). -->
+{#key accountID}
 <TransactionWorkspace title={accountName} heading={switchable ? switcher : undefined} breadcrumbs={pageBreadcrumbs} {create}>
   {#snippet list(actions, csrfToken)}
     {#if loadError}<p role="alert" class="mb-4 text-sm text-warning">{m.accounts_error_copy()}</p>{/if}
@@ -118,11 +123,12 @@
     {/if}
     {#if managed && account}
       <div class="mb-4">
-        <!-- Keyed: moving between registers reuses this page, and one
-             account's open state, pending action or error is not another's. -->
-        {#key account.id}<AccountLifecycleActions {account} {csrfToken} {afterDelete} />{/key}
+        <!-- One account's open state, pending action or error is not
+             another's: the keyed workspace around it remounts it. -->
+        <AccountLifecycleActions {account} {csrfToken} {afterDelete} />
       </div>
     {/if}
     <AccountRegister {accountID} {csrfToken} {actions} onRowClick={(entry) => actions.showTransaction(entry.transaction_id)} />
   {/snippet}
 </TransactionWorkspace>
+{/key}

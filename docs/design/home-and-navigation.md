@@ -335,7 +335,9 @@ opening by the button, a shortcut or another request
 (`search-request.svelte.ts`). Ctrl/⌘ K from an ordinary field still opens
 search, but neither the shortcuts, the button nor `openSearch` open it over a
 dialog or an open editor, modal or beside the page: choosing a result
-navigates away, and an edit or correction has no discard check on navigation.
+navigates away from the form. (An edit or correction had no discard check on
+navigation then; since PR 131's review it asks before unsaved changes are
+lost, as New transaction does, and the hold stays.)
 The transaction editor holds search closed while mounted (`editorHold`,
 `#lib/components/editor-hold.svelte.ts`); the header button is then
 `aria-disabled` and its title says to close the editor.
@@ -1346,7 +1348,19 @@ on.
   a long owner-given ancestor name never widens a phone page. A category
   page keeps `status`, `q`, `after_date` and `before_date`
   (`switchedCategoryHref`), and its breadcrumbs name its ancestors
-  (`categoryAncestors`). Balances, instruments and Reconcile follow.
+  (`categoryAncestors`). Instruments followed (2026-12-06): the catalog
+  carries `held`, true while any of an instrument's positions (long or short,
+  in any account) is open, a fact and never a quantity. Browsing, scoped
+  results are two sections, *Held* then *Not held*, each by name; a typed
+  query draws them where their best match ranks, as accounts and categories
+  do, so Enter takes an exact name before a held partial match (PR 131
+  review). Each object page remounts its transaction workspace when the
+  switcher (or history) changes the object, so a transaction opened beside
+  one object's list never stays open beside the next. The instrument page
+  gained the page header it lacked: the switcher as its title (*Name
+  (SYMBOL)*) and the *Instruments* tab as its breadcrumb, in place of the
+  Back link and `h2`. It keeps `status`, `q`, `after_date` and `before_date`
+  (`switchedInstrumentHref`). Balances and Reconcile follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the

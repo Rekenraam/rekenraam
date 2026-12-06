@@ -165,8 +165,7 @@ func (s *RecurringService) materializeOccurrenceAttempt(ctx context.Context, inp
 		occurrence.ErrorSummary = err.Error()
 		// A template's tags reference existing tags of its book, so a tag
 		// refusal here is an archived tag the owner can restore or remove.
-		var tagErr TransactionTagError
-		if errors.As(err, &tagErr) {
+		if tagErr, ok := errors.AsType[TransactionTagError](err); ok {
 			occurrence.BlockReason, occurrence.BlockedTagIDs = db.RecurringBlockArchivedTag, tagErr.TagIDs
 		}
 		draft = nil
