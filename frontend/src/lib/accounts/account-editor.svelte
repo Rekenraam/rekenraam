@@ -444,7 +444,7 @@
       <select bind:value={parentAccountID} class={inputClass} disabled={structureLocked}>
         <option value="">{m.accounts_field_no_parent()}</option>
         {#each parentOptions as parent (parent.id)}
-          <option value={String(parent.id)}>{accountOptionLabel(parent, parentOptions)}</option>
+          <option value={String(parent.id)}>{accountOptionLabel(parent, parentOptions, undefined, institutions)}</option>
         {/each}
       </select>
     </label>

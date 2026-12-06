@@ -296,26 +296,31 @@ export type AccountOptionSource = AccountLabelSource & {
   account_class?: AccountResponse['account_class'];
   status?: AccountStatus;
   parent_account_id?: number;
+  institution_id?: number;
 };
 
 const accountOptionLabels = new WeakMap<readonly AccountOptionSource[], Map<number, string>>();
 
 /**
  * An account's label in a list of accounts: its name, and when another
- * option reads the same, its parent, category type, code and status, then
+ * option reads the same, its parent, institution, category type, code and status, then
  * its number (bug class 97). Every account `<option>` names its account
  * through this (`option-label-owner.test.ts`). `list` is what that select
  * offers; `catalog`, when the list leaves out parents (a category that takes
- * no postings), is where parents are looked up. One list is always labelled
- * with one catalog, so labels are kept per list.
+ * no postings), is where parents are looked up. `institutions`, where the
+ * picker has them, name an account's bank before its code. One list is
+ * always labelled with one catalog and one set of institutions, so labels
+ * are kept per list.
  */
 export function accountOptionLabel(
   account: AccountOptionSource,
   list: readonly AccountOptionSource[] | undefined,
-  catalog?: readonly AccountOptionSource[]
+  catalog?: readonly AccountOptionSource[],
+  institutions?: readonly Pick<InstitutionResponse, 'id' | 'name'>[]
 ): string {
   return optionLabelIn(accountOptionLabels, options => {
     const byID = new Map([...(catalog ?? []), ...options].map(option => [option.id, option]));
+    const institutionByID = new Map((institutions ?? []).map(institution => [institution.id, institution]));
     return item => {
       const title = accountDisplayName(item);
       const category = item.metadata?.['category'];
@@ -327,6 +332,7 @@ export function accountOptionLabel(
         id: item.id, title,
         details: [
           parent ? accountDisplayName(parent) : undefined,
+          item.institution_id ? institutionByID.get(item.institution_id)?.name.trim() : undefined,
           type,
           code === title ? undefined : code,
           item.status && item.status !== 'active' ? accountStatusLabel(item.status) : undefined

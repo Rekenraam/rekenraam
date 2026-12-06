@@ -84,6 +84,12 @@ describe('account option labels', () => {
     expect(accountOptionLabel(account(4, 'Cash', { code: 'OLD' }), list)).toBe('Cash (OLD)');
   });
 
+  it('names the bank of same-named accounts where the picker has institutions', () => {
+    const institutions = [{ id: 10, name: 'North Bank' }, { id: 11, name: 'South Bank' }];
+    const list = [account(1, 'Checking', { institution_id: 10 }), account(2, 'Checking', { institution_id: 11 })];
+    expect(list.map(item => accountOptionLabel(item, list, undefined, institutions))).toEqual(['Checking (North Bank)', 'Checking (South Bank)']);
+  });
+
   it('names the unnamed starter cash account as Ledger does', () => {
     const starter = account(4, '', { code: 'cash:USD', metadata: { starter_key: 'cash', currency_code: 'USD' } });
     expect(accountOptionLabel(starter, [starter])).toBe(m.accounts_starter_cash_name({ currency: 'USD' }));
