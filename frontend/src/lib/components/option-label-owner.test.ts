@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 const src = fileURLToPath(new URL('../..', import.meta.url));
 
 const singleLabels = ['accountDisplayName', 'categoryDisplayName', 'accountLabelWithStatus', 'accountLabelByID', 'layoutAccountLabel', 'postingAccountLabel', 'heldAccountLabel'];
-const labelCall = (names: readonly string[]) => new RegExp(`\\{\\s*(?:${names.join('|')})\\(`);
+const labelCall = (names: readonly string[]) => new RegExp(`(?:\\{|\\?|:)\\s*(?:${names.join('|')})\\(`);
 const aliasDefinition = new RegExp(`(?:const|let)\\s+(\\w+)\\s*=\\s*\\([^)]*\\)[^=\\n]*=>\\s*(?:${singleLabels.join('|')})\\(`, 'g');
 const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${singleLabels.join('|')})\\(`);
 const bareName = /\{\s*(?:a|acc|\w*[aA]ccount|\w*[cC]ategory|cat|parent)\??\.name\s*\}/;
@@ -51,15 +51,22 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-export function singleObjectOptionLabels(text: string): { line: number; text: string }[] {
+/** Option text is markup, so a `.ts` file (`markup` false) is checked only for built options. */
+export function singleObjectOptionLabels(text: string, markup = true): { line: number; text: string }[] {
   const lines = text.split('\n');
   const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
   let listOptionUntil = -1;
+  let optionOpen = false;
   return lines.flatMap((line, index) => {
     if (builtOption.test(line)) return [{ line: index + 1, text: line.trim() }];
+    if (!markup) return [];
     if (/role="option"|type="(?:checkbox|radio)"/.test(line)) listOptionUntil = index + optionLookahead;
+    // An <option> whose text sits on the lines after its tag is still an option.
+    const opens = /<option\b/.test(line);
+    const inOption = opens || optionOpen || index <= listOptionUntil;
+    const lastOpen = line.lastIndexOf('<option'), lastClose = line.lastIndexOf('</option>');
+    if (opens || lastClose >= 0) optionOpen = lastOpen > lastClose;
     const labelled = singleLabel.test(line) || bareName.test(line);
-    const inOption = /<option\b/.test(line) || index <= listOptionUntil;
     return labelled && inOption ? [{ line: index + 1, text: line.trim() }] : [];
   });
 }
@@ -71,7 +78,7 @@ describe('account and category options are told apart', () => {
     const offenders: string[] = [];
     const used = new Set<string>();
     for (const file of files) {
-      for (const hit of singleObjectOptionLabels(readFileSync(path.join(src, file), 'utf8'))) {
+      for (const hit of singleObjectOptionLabels(readFileSync(path.join(src, file), 'utf8'), file.endsWith('.svelte'))) {
         const entry = allowed[file]?.find((candidate) => hit.text.includes(candidate.fragment));
         if (entry) used.add(`${file}::${entry.fragment}`);
         else offenders.push(`${file}:${hit.line}: ${hit.text}`);
@@ -93,7 +100,8 @@ describe('account and category options are told apart', () => {
       '<option value={account.id}>{layoutAccountLabel(account)}</option>',
       'role="option"\n  aria-selected={index === categoryActive}\n>\n  <span class="min-w-0 truncate">{categoryDisplayName(cat)}</span>',
       'const accountName = (id: number) => accountLabelByID(accounts, id) ?? `#${id}`;\n<option value={String(id)}>{accountName(id)}</option>',
-      '.map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))'
+      '.map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))',
+      '<option value={holding.key}>\n  {accountLabelByID(accounts, holding.accountID) ?? `#${holding.accountID}`} · {instrumentLabel(holding.commodityID)}\n</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -106,6 +114,7 @@ describe('account and category options are told apart', () => {
       '<option value={source.id}>{source.name}</option>',
       '<h2>{accountDisplayName(account)}</h2>',
       '<option value={commodity.id}>{commodity.code}</option>',
+      '<option value="">{m.pick()}</option>\n<p>{accountDisplayName(account)}</p>',
       'const accountName = (id: number) => accountLabelByID(accounts, id);\n<p>{accountName(id)}</p>',
       'm.categories_action_edit({ name: categoryDisplayName(category) })',
       '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))'
