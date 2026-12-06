@@ -32,6 +32,9 @@ jobs:
       # Merging waits only for the required checks, so a job such as E2E Smoke
       # can still be running and would save its cache after the deletion below.
       # Wait instead of cancelling, so its result and failure artifacts survive.
+      # The wait is bounded, so this is best effort: a run still active at the
+      # deadline, or a job re-run after the pull request closed, can leave a
+      # cache that stays until GitHub evicts it.
       # Runs are matched by head SHA; another pull request with the same head
       # commit only makes this wait longer.
       - name: Wait for the pull request's running workflows
@@ -45,20 +48,29 @@ jobs:
             gh api "repos/$GH_REPO/actions/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
               --jq '.workflow_runs[] | select(.status != "completed") | .id'
           }
-          # Up to 30 minutes, longer than a full CI run.
+          # Up to 30 minutes, longer than a full CI run. A failed query counts
+          # as runs still active and is retried on the next poll.
           for _ in $(seq 60); do
-            remaining=$(active)
-            if [ -z "$remaining" ]; then exit 0; fi
+            if remaining=$(active); then
+              if [ -z "$remaining" ]; then exit 0; fi
+            else
+              remaining="unknown (the runs query failed)"
+            fi
             sleep 30
           done
-          echo "::warning::Deleting caches while runs are still active for $HEAD_SHA:" $remaining
+          # Best effort: a cache such a run saves later stays until GitHub evicts it.
+          echo "::warning::Deleting caches while runs may still be active for $HEAD_SHA: ${remaining//$'\n'/ }"
       - name: Delete caches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           CACHE_REF: ${{ github.event_name == 'delete' && format('refs/heads/{0}', github.event.ref) || format('refs/pull/{0}/merge', github.event.pull_request.number) }}
         run: |
-          ids=$(gh cache list --ref "$CACHE_REF" --limit 100 --json id --jq '.[].id')
+          for attempt in 1 2 3; do
+            if ids=$(gh cache list --ref "$CACHE_REF" --limit 100 --json id --jq '.[].id'); then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::Could not list caches on $CACHE_REF"; exit 1; fi
+            sleep 10
+          done
           count=0
           for id in $ids; do
             # A branch Dependabot deletes itself runs with a read-only token: warn, don't fail.

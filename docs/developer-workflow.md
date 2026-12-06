@@ -1299,8 +1299,10 @@ Workflow conventions:
   can restore them; left alone they occupy the 10 GB repository cache quota for
   up to 7 days and evict `main`'s Go workload caches. Merging waits only for
   the required checks, so it first waits up to 30 minutes for the pull
-  request's still-running runs to finish, never cancelling them, so that no
-  job saves a cache after the deletion. Caches of a workflow dispatched on a
+  request's still-running runs to finish, never cancelling them, so that a job
+  still running at the merge does not save a cache after the deletion. This is
+  best effort: a run still active at the deadline, or a job re-run after the
+  pull request closed, can leave a cache until GitHub evicts it. Caches of a workflow dispatched on a
   branch (`refs/heads/<branch>`) are deleted when the branch is deleted, not
   when a pull request closes. It uses `pull_request_target` so it runs from
   `main`, including for pull requests closed with merge conflicts, and checks
