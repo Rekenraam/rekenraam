@@ -119,6 +119,44 @@ for (const locale of translationLocales) {
   });
 }
 
+// Turning off Allow postings follows the same rule
+// (https://github.com/Rekenraam/rekenraam/issues/86): with a later posting the
+// editor's save is refused and the form names the day and what to do. Owned
+// book for the same reason as above.
+ownedBookTest('[acceptance] turning off postings with a later posting names its date in the editor', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const name = `Postings off ${suffix}`;
+  const account = await createCashAccount(page, csrfToken, `Postings off wallet ${suffix}`, currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name, category_type: 'expense' });
+  const tomorrow = addDays(await ownerToday(page), 1);
+  await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: tomorrow, status: 'posted', description: `Booked ahead ${suffix}`,
+    journal_entries: [{ entry_date: tomorrow, postings: [
+      { account_id: account.id, commodity_id: currencyID, quantity_value: '-700', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '700', quantity_scale: 2 }
+    ] }]
+  });
+
+  await page.goto('/app/ledger/categories');
+  await page.getByRole('button', { name: `Edit ${name}` }).click();
+  await page.getByLabel('Allow postings').uncheck();
+  const answered = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/categories/${category.id}`) && response.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Save category' }).click();
+  const response = await answered;
+  expect(response.status()).toBe(409);
+  expect((await response.json()).error).toMatchObject({
+    code: 'REFERENCE_DATED_CONFLICT', conflict_rule: 'category_posting_not_allowed', conflict_date: tomorrow
+  });
+
+  const feedback = page.locator('#category-form-error');
+  await expect(feedback).toContainText('still uses this category');
+  await expect(feedback).toContainText('choose an effective date after them');
+  await expect(feedback).not.toContainText(tomorrow, { useInnerText: true });
+  expect((await apiJSON<{ allows_postings: boolean }>(page, 'GET', `/api/v1/categories/${category.id}`)).allows_postings).toBe(true);
+});
+
 // A picker loaded before the archive must not offer the category afterwards,
 // even while its refetch is still pending: the ledger accepts a posting dated
 // the disable day, so the cached list is the only thing that would let one
