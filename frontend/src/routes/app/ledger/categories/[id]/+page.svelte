@@ -51,8 +51,14 @@
   <ObjectSwitcher label={categoryName} scope="category" description={m.search_switch_category()} onSelect={switchCategory} />
 {/snippet}
 
+<!-- Keyed: the switcher and history move between categories on this same
+     page, and a transaction opened beside one category's list, with its
+     correction and reversal actions or a pending load, is not the next's
+     ([#19](https://github.com/Rekenraam/rekenraam/issues/19), PR 131 review). -->
+{#key categoryID}
 <TransactionWorkspace title={categoryName} heading={category ? switcher : undefined} breadcrumbs={pageBreadcrumbs} {create}>
   {#snippet list(actions, csrfToken)}
     <CategoryTransactions {categoryID} {csrfToken} {actions} onRowClick={actions.showDetail} />
   {/snippet}
 </TransactionWorkspace>
+{/key}

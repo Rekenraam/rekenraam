@@ -473,3 +473,19 @@ The guard cannot see builders spread over several lines or other object
 kinds; grep `(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)`
 when adding one, and read a picker's whole option markup, not the line with
 its tag.
+
+## 98. Per-object UI state kept when the same page shows another object
+
+The object switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)) reopens the same route for another account, category or
+instrument, and SvelteKit keeps the page mounted across a parameter change.
+The transaction workspace's open detail panel lived in that page, so a buy
+opened on one instrument stayed open, with *Reverse buy* and *Correct buy*,
+beside the next instrument's activity. Registers and category pages had done
+the same since their switchers shipped (PR 131 review). Back and forward
+between two objects of one kind do it too. State that belongs to one object
+(an open detail, a pending load, an action's error) is keyed on that object's
+ID, around the whole component that holds it, not on the one child someone
+noticed first: the register already keyed its lifecycle actions and still
+leaked the workspace. Unsaved entry is safe to drop this way because the
+editor asks before any pathname change. Named check:
+`switcher-open-detail.spec.ts` (register, category, instrument).

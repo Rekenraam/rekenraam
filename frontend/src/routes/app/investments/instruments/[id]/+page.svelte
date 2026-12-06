@@ -72,6 +72,11 @@
   <PageHeader title={instrumentName} breadcrumbs={pageBreadcrumbs} />
   <StatePanel title={m.investments_instrument_view_not_found_title()} copy={m.investments_instrument_view_not_found_copy()} />
 {:else}
+  <!-- Keyed: the switcher and history move between instruments on this same
+       page, and a transaction opened beside one instrument's list, with its
+       correction and reversal actions or a pending load, is not the next's
+       ([#19](https://github.com/Rekenraam/rekenraam/issues/19), PR 131 review). -->
+  {#key commodityID}
   <TransactionWorkspace title={instrumentName} heading={switcher} breadcrumbs={pageBreadcrumbs} {create}>
     {#snippet header()}
       {#if holdings.length > 0}
@@ -90,4 +95,5 @@
       <InstrumentActivity {commodityID} {csrfToken} {actions} />
     {/snippet}
   </TransactionWorkspace>
+  {/key}
 {/if}
