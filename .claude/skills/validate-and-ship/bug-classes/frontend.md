@@ -446,13 +446,18 @@ with `<option`, so an option whose text sat on the next line was invisible.
 That hid eight position and holding pickers (split, share exchange, spin-off,
 cash-and-stock merger, write-off, capital return, internal and external
 transfer), which label each position's account against the accounts the
-positions offer (`accountsAmong`). The review also found the corporate-action
+positions offer, and check the whole account · instrument · currency text,
+numbering the account where two still read the same (`positionOptionLabels`:
+an account named *Brokerage · US* holding *Equity* beside *Brokerage*
+holding *US · Equity*). The review also found the corporate-action
 destination builder (`receiving-holding.ts`), the provider payment-in-lieu
 holding picker (a local alias of `accountLabelByID`), the import split-link
 radios, transaction entry's chosen category (plain name, parent clipped on a
 phone) and the report filters, whose truncated labels widened the page past
 a phone screen. A held value whose numbered label still reads like a shown
-option gets its number again. Named checks: `option-labels.test.ts`,
+option gets its number again (`apartFrom`), and so does the editor's archived
+split-line account when an active account is named exactly like its status
+label, so the guard now has no allow-list entries. Named checks: `option-labels.test.ts`,
 `receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
 `<option>` element, or a `role="option"`, checkbox or radio labelled by a
 single-object account or category label, after `{`, `?` or `:`, or by a local
