@@ -37,11 +37,7 @@ const optionLookahead = 12;
 
 // file → line fragments that may match, each with its reason. A fragment
 // that no longer matches anything fails the test, so the list cannot rot.
-const allowed: Record<string, { fragment: string; reason: string }[]> = {
-  'lib/transactions/transaction-editor.svelte': [
-    { fragment: '{heldAccountLabel(heldChoice)}', reason: 'the line\'s own closed or archived account, always named with its status beside active-only choices ([#83](https://github.com/Rekenraam/rekenraam/issues/83))' }
-  ]
-};
+const allowed: Record<string, { fragment: string; reason: string }[]> = {};
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {

@@ -97,6 +97,16 @@ export function optionLabelIn<T extends { id: number }>(
   if (!taken.has(optionReading(label))) return label;
   const identities = expanded.map(identify(expanded));
   label = distinctOptionLabels(identities.map(identity => identity.id === item.id ? { ...identity, numbered: true } : identity)).get(item.id)!;
-  while (taken.has(optionReading(label))) label = `${label} (${m.search_object_number({ id: item.id })})`;
+  return apartFrom(label, item.id, labels.values());
+}
+
+/**
+ * `label` for object `id`, offered beside options whose labels are `shown`
+ * and cannot change: unchanged when it reads like none of them, else with the
+ * object's number added, again if need be, until it does (bug class 97).
+ */
+export function apartFrom(label: string, id: number, shown: Iterable<string>): string {
+  const taken = new Set([...shown].map(optionReading));
+  while (taken.has(optionReading(label))) label = `${label} (${m.search_object_number({ id })})`;
   return label;
 }

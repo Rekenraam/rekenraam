@@ -5,7 +5,7 @@ import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatu
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { distinctOptionLabels, optionReading } from './option-labels.ts';
+import { apartFrom, distinctOptionLabels, optionReading } from './option-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -99,6 +99,12 @@ describe('account option labels', () => {
     expect(held.map(item => item.id)).toEqual([1, 2, 4]);
     expect(positions.map(position => accountOptionLabelByID(accounts, position.account_id, held)))
       .toEqual([`Shares (${number(1)})`, `Shares (${number(2)})`, 'Pension', 'Pension']);
+  });
+
+  it('numbers a fixed label until it reads like none shown beside it', () => {
+    expect(apartFrom('Savings (archived)', 3, ['Checking'])).toBe('Savings (archived)');
+    expect(apartFrom('Savings (archived)', 3, ['Savings (Archived)', `Savings (archived) (${number(3)})`]))
+      .toBe(`Savings (archived) (${number(3)}) (${number(3)})`);
   });
 
   it('names the bank of same-named accounts where the picker has institutions', () => {

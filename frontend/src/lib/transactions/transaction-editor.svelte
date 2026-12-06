@@ -94,6 +94,7 @@
   import { accountDisplayName, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
   import { categoryDisplayName, categoryOptionLabel } from '#lib/categories/category-labels.ts';
+  import { apartFrom } from '#lib/components/option-labels.ts';
   import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
   import {
     commodityImbalance,
@@ -1613,6 +1614,10 @@
     return category ? categoryDisplayName(category) : accountDisplayName(account);
   }
 
+  // The split lines' option labels: a line's held closed or archived account
+  // keeps its status and is numbered if even that reads like one of them.
+  const postingOptionTexts = $derived(allPostingAccounts.map((account: AccountResponse) => postingOptionLabel(account, allPostingAccounts)));
+
   // An account or category offered among `list`, told apart from its
   // namesakes there (bug class 97); a system account keeps its role's name.
   function postingOptionLabel(account: AccountResponse, list: readonly AccountResponse[]): string {
@@ -2400,7 +2405,7 @@
                 <!-- The account or category this line already holds, closed or
                      archived since: its own option, offered on no other line (https://github.com/Rekenraam/rekenraam/issues/83). -->
                 {#if heldChoice}
-                  <option value={leg.accountID}>{heldAccountLabel(heldChoice)}</option>
+                  <option value={leg.accountID}>{apartFrom(heldAccountLabel(heldChoice), Number(leg.accountID), postingOptionTexts)}</option>
                 {/if}
                 {#each allPostingAccounts as a (a.id)}
                   <option value={String(a.id)}>{postingOptionLabel(a, allPostingAccounts)}</option>
