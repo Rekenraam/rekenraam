@@ -1318,8 +1318,8 @@ Workflow conventions:
   `workflow_dispatch`. `actions`, JS/TS and Python use `build-mode: none`. Go
   uses `build-mode: manual`: the workflow sources
   `scripts/native-sqlite-env.sh` in `backend/` and runs `go build ./...`, so
-  CodeQL extracts the shipped packages with the shipped build tags
-  (`fts5,netgo,osusergo`, cgo). Each analysis keeps default setup's
+  the analysed build uses the shipped build tags (`fts5,netgo,osusergo`, cgo).
+  Each analysis keeps default setup's
   `/language:<lang>` category, so alerts carry over between the two setups.
 
   Default setup was restored from 2026-09-10 to 2026-12-06 and replaced again
@@ -1328,10 +1328,16 @@ Workflow conventions:
   `//go:build ignore`, the module-less `package main` files under
   `docs/reviews/` and `docs/reviews/fixtures/`, and the `.go`-less
   `docs/reviews/fixtures/maintainability-deadcode-tools` module — cannot be
-  built as packages, so every scan reported "Go files were found but not
-  processed" and the Go configuration stayed red although `backend/` was
-  fully extracted. The autobuilder also ran without the SQLite build tags.
-  Those standalone programs are not analysed under either setup.
+  built as packages. The `language:go` configuration on the CodeQL tool status
+  page (Security → Code scanning → Tools → CodeQL) therefore showed the error
+  "Go files were found but not processed", which would mask a real Go
+  extraction failure. The analysis job itself passed and its results uploaded
+  with no error or warning: `backend/` was fully extracted (388 of 390
+  non-test files at `8e2403ba`; the two `//go:build !unix` files are excluded
+  on Linux under either setup). Default setup already used the Go version
+  from `backend/go.mod`; it built without the SQLite build tags, but no
+  first-party file is behind them, so that changed only how go-sqlite3 was
+  compiled. Those standalone programs are not analysed under either setup.
 
   From 2026-08-23 to 2026-09-10 this was also an *advanced* setup — a committed
   `.github/workflows/codeql.yml` running `actions/setup-go` with

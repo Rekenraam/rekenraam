@@ -3,8 +3,10 @@ name: CodeQL
 # Advanced setup replacing CodeQL default setup. Go is built by hand from
 # backend/ only: default setup's autobuilder also walks the standalone review
 # and diagnostic programs (scripts/*.go behind `//go:build ignore`, the
-# module-less `package main` files under docs/reviews/), cannot build them, and
-# reports "Go files were found but not processed" on every scan.
+# module-less `package main` files under docs/reviews/) and cannot build them.
+# The analysis job still passes and uploads, but the `language:go` configuration
+# on the CodeQL tool status page (Security -> Code scanning -> Tools -> CodeQL)
+# shows the error "Go files were found but not processed".
 # The other languages are interpreted and need no build.
 # Each category keeps default setup's `/language:<lang>` value, so existing
 # alerts carry over instead of closing and reopening.
@@ -61,8 +63,10 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
 
       # The same native SQLite environment as every supported Go command
-      # (cgo, -tags=fts5,netgo,osusergo), so files behind those tags are
-      # analysed as they ship. Production packages only, as in default setup.
+      # (cgo, -tags=fts5,netgo,osusergo), so the analysed build matches the
+      # shipped one. No first-party file is behind those tags today; they change
+      # only how go-sqlite3 is compiled. Production packages only, as in
+      # default setup.
       - if: matrix.language == 'go'
         name: Build backend
         working-directory: backend
