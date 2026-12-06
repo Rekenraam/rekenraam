@@ -1371,7 +1371,13 @@
     // Every field the owner enters, financial dates included (#521 review).
     // simpleCommodityID holds only a chosen currency; one taken from the
     // account is inferredCommodityID and stays out.
-    return JSON.stringify([transactionDate, payeeSearch, description, categoryID, amountStr, accountID, simpleCommodityID,
+    // The transaction type too, and in an edit or correction the direction
+    // the amount moves the account: changing either alone is a change
+    // (PR 131 review round 3). New transaction's direction follows its tab,
+    // which an untouched entry may switch freely.
+    // The payee is its link as well as its text: unlinking keeps the name.
+    return JSON.stringify([transactionKind, tabbed ? '' : direction,
+      transactionDate, payeeSearch, payeeID, payeeUnlinked, description, categoryID, amountStr, accountID, simpleCommodityID,
       accountPostedOn, noteMarkdown, externalRefHint, tagIDs, sentStr, receivedStr, feeStr, feePaidBy,
       feeAccountID, conversionSide, transferToID, transferToCommodityID, leavesOn, arrivesOn,
       splitLegs.map((leg) => [leg.accountID, leg.commodityID, leg.amountStr, leg.memo, leg.postedOn, leg.tagIDs ?? []])]);

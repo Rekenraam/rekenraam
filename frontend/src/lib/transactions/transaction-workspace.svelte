@@ -155,9 +155,13 @@
   // Transfer opens the Transfer tab from this page's account (#506).
   // The editor reads them once on open; the Investment tab's prefill follows
   // the page as its queries load.
+  // Through the open editor's discard check: New transaction never replaces
+  // an edit or correction with unsaved changes (PR 131 review round 3). An
+  // entry already open stays as it is, as with the N shortcut.
   function openCreate(chosen?: EntryDefaults) {
+    if (panel.type === 'create') return;
     investmentSaved = undefined;
-    panel = { type: 'create', chosen: Object.fromEntries(Object.entries(chosen ?? {}).filter(([, value]) => value !== undefined)) };
+    replacePanel({ type: 'create', chosen: Object.fromEntries(Object.entries(chosen ?? {}).filter(([, value]) => value !== undefined)) });
   }
   const pageDefaults = $derived(create.kind === 'entry' ? create.defaults : undefined);
 
@@ -317,10 +321,18 @@
               />
             {/key}
           {:else if panel.type === 'edit'}
-            <TransactionEditor bind:this={openEditor} mode="edit" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            <!-- Keyed, as the detail is: each opening is its own editor, so
+                 one transaction's discard or save never carries its state
+                 into the next (PR 131 review round 3). -->
+            {#key panel}
+              <TransactionEditor bind:this={openEditor} mode="edit" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            {/key}
           {:else if panel.type === 'correct'}
-            <TransactionEditor bind:this={openEditor} mode="correct" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            {#key panel}
+              <TransactionEditor bind:this={openEditor} mode="correct" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            {/key}
           {:else if panel.type === 'create'}
+            {#key panel}
             <TransactionEditor
               bind:this={openEditor}
               mode="create"
@@ -330,6 +342,7 @@
               onInvestmentSaved={(kind) => { panel = { type: 'none' }; investmentSaved = kind ?? 'activity'; }}
               onCancel={() => (panel = { type: 'none' })}
             />
+            {/key}
           {:else if panel.type === 'just-deleted'}
             {@const deleted = panel.transaction}
             <div class="space-y-3 py-2">

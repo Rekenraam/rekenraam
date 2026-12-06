@@ -490,8 +490,18 @@ leaked the workspace. A remount drops unsaved work too, so every editor it
 can drop asks before a pathname change: only New transaction did, and the
 review's second round found a changed edit or correction lost on Back
 without a word. Its baseline is what the form loaded, so an untouched one
-closes freely. A history test reaches the second object inside the app
+closes freely. Round three found three more ways around it: the New
+transaction button wrote the panel directly instead of through the guard;
+an edit discarded for another row's Edit left its `leaving` flag on the
+reused editor, so the next edit's Back went unasked (each opening is now
+keyed); and the dirty snapshot left out the transaction type, the edit
+form's direction and the payee link (*Unlink payee* keeps the name), so
+changing one alone was lost. Every way to replace a
+panel goes through `replacePanel`, each editor opening is its own instance,
+and the snapshot lists every control the form shows. A history test reaches the second object inside the app
 (the switcher, a link): two `page.goto` calls are two documents, and Back
 between them is a document load the guard never sees. Named check:
 `switcher-open-detail.spec.ts` (register, category, instrument; Back with an
-unsaved edit, correction and New transaction).
+unsaved edit, correction and New transaction) and
+`transaction-edit-discard.spec.ts` (New transaction over an edit, the next
+edit after a discard, type, direction or payee link alone).
