@@ -73,34 +73,12 @@ below continue alongside it and do not block it.
    `Rekenraam/rekenraam` must still prove the new signing identity
    ([ADR 0020](adrs/0020-release-signing-and-platform-targets.md)).
    [#8](https://github.com/Rekenraam/rekenraam/issues/8) retains the
-   owner-authorized public release cut. The
-   upstream driver prerequisite
-   [#356](https://github.com/sergeyfarin/rekenraam/issues/356) closed on
-   2026-11-11 with the owner's acceptance below and is no longer a release
-   gate. Its released candidate, go-sqlite3 v1.14.53 / SQLite 3.54.1,
-   has an
-   [admission review](reviews/sqlite-driver-admission-2026-11-10.md). The clean
-   uncached race pair fires ADR 0016's 270 s act threshold (two candidate runs
-   above 270 s; neither baseline run above it), and representative production
-   queries measured **16–63% slower**. The owner accepted both on 2026-11-11.
-   The follow-up builds the engine with `SQLITE_ENABLE_QPSG`, which removes
-   3.54.1's double compilation of joined lookups
-   ([QPSG review](reviews/sqlite-qpsg-2026-11-11.md): production paths 39–55%
-   faster, application race package 16–17% faster on one host). With QPSG, two
-   uncached full gates on the six-CPU threshold host measured the application
-   package at 192.4 / 212.8 s, so the act threshold no longer fires. On
-   2026-11-12 [ADR 0016](adrs/0016-native-backend-test-resources.md) recorded
-   three of the six successful `main` CI runs its investigate median needs
-   (median 220.8 s). On 2026-11-29 Backend Tests on `main` timed out in
-   `internal/app` on two-vCPU private-repository runners
-   ([#94](https://github.com/Rekenraam/rekenraam/issues/94)). Its matched pair
-   (ADR 0016 result note, 2026-11-29) showed no work regression and no
-   act-threshold breach on the six-CPU shape. The owner published the
-   repository, which restored the four-vCPU standard runner. The rollout
-   result (ADR 0016, 2026-12-02) records six consecutive green four-vCPU
-   `main` runs with an `internal/app` median of 190.1 s, below the 210 s
-   investigate line, so investigate method (b) does not fire; method (a) still
-   needs the ten-CPU reference host.
+   owner-authorized public release cut. The SQLite driver prerequisite is
+   complete: go-sqlite3 v1.14.53 / SQLite 3.54.1 is admitted and built with
+   `SQLITE_ENABLE_QPSG` (outcome in the [capability ledger](implemented.md)).
+   Its race-suite cost is tracked under item 2, and its one open follow-up,
+   the upstream FTS5 report, is
+   [#38](https://github.com/Rekenraam/rekenraam/issues/38).
    Release remains on hold; these gates do not block accepted
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.
@@ -131,12 +109,20 @@ below continue alongside it and do not block it.
      [local fix and regression evidence](reviews/dividend-entry-contrast-2026-10-29.md)
      are delivered with all existing accessibility coverage retained.
 
-   [#445's bounded query experiment](reviews/investment-read-preparation-2026-10-29.md)
-   meets its preparation target. Both fresh proposed full gates pass below
-   270 s (263.4 / 269.2 s), completing the measured action response. The slower
-   run has only 0.8 s to that threshold; investigate and the unmet 30% headroom
-   objective remain under ADR 0016 monitoring. No suite speedup or policy
-   change is claimed.
+   Backend race cost stays under
+   [ADR 0016](adrs/0016-native-backend-test-resources.md) monitoring. Its
+   latest results:
+
+   - **Act** does not fire: in the latest matched uncached `-p 2` full gates
+     (2026-11-29, threshold host pinned to six CPUs), every package in both
+     `main` runs stayed below 270 s.
+   - **Investigate, method (b)** does not fire: the latest six successful
+     `main` CI runs put `internal/app` at a median of 190.075 s, below 210 s.
+   - **Investigate, method (a)** is still pending: three interleaved uncached
+     `internal/app` runs on the ten-CPU reference host. Investigate fires if
+     either median exceeds 210 s, so it cannot be ruled out until this runs.
+
+   The 30% headroom objective also remains open.
 
 3. **Continue independent readiness work.**
    [#1](https://github.com/Rekenraam/rekenraam/issues/1) needs native
@@ -393,8 +379,7 @@ Accepted gate issues carry the
   reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
 - Record an explicit list of investment limits and resolve the retained
-  image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)). The driver prerequisite (#356) closed on
-  2026-11-11.
+  image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
 - Confirm the release includes the household freeze and checksum pins for
   every later migration.
 

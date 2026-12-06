@@ -231,6 +231,15 @@ resized to 10 vCPUs afterward; see the supplementary observation below).
 Investigate therefore remains open pending three more successful push-to-main
 runs.
 
+**Later result (2026-12-02).** Method (b) is now settled: ADR 0016's
+[#94](https://github.com/Rekenraam/rekenraam/issues/94) rollout result
+records six consecutive successful four-vCPU `main` runs with an
+`internal/app` median of **190.075 s**, below the 210 s line, so investigate
+method (b) does not fire. The three runs above are not part of that six;
+they ran before the 2026-11-30 history rewrite, on the archive repository.
+Method (a) still needs the ten-CPU reference host. See
+[ADR 0016](../adrs/0016-native-backend-test-resources.md).
+
 ### Supplementary 10-vCPU parallel-VM observation (2026-11-13)
 
 The local threshold host was resized from 6 to 10 vCPUs after the act
