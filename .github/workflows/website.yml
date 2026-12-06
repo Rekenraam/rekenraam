@@ -37,6 +37,7 @@ jobs:
           name: rekenraam-website
           path: website/build/
           include-hidden-files: true
+          retention-days: 7
       - name: Prepare Pages artifact
         if: ${{ inputs.publish }}
         uses: actions/upload-pages-artifact@v5

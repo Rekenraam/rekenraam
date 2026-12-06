@@ -73,6 +73,7 @@ jobs:
         with:
           name: backend-coverage-profile
           path: backend/coverage.out
+          retention-days: 7
       - name: Report and enforce the coverage floor
         run: ./scripts/check-coverage-floor.sh coverage-summary.txt
       - name: Save refreshed Go cache
