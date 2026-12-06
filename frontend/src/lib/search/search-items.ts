@@ -1,11 +1,12 @@
 import type { SearchCatalogItem } from '#lib/api/search.ts';
-import { accountLabelFromParts, accountStatusLabel } from '#lib/accounts/account-labels.ts';
+import { accountLabelFromParts, accountStatusLabel, ownerAccountCode } from '#lib/accounts/account-labels.ts';
 import { builtinCategoryLabel, categoryTypeLabel, categoryTypeRank, type CategoryType } from '#lib/categories/category-labels.ts';
 import { nameCollator } from '#lib/i18n/name-order.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { payeeTransactionsHref } from '#lib/transactions/transaction-url-filters.ts';
-import { normalizeSearch, type SearchResult, type SearchSection } from './search-model.ts';
+import { optionReading } from '#lib/components/option-labels.ts';
+import type { SearchResult, SearchSection } from './search-model.ts';
 
 // An account's institution groups the account switcher and makes the account
 // findable by the institution's name and country ([#19](https://github.com/Rekenraam/rekenraam/issues/19), review D11).
@@ -89,12 +90,11 @@ function objectTitle(item: SearchCatalogItem): string {
 // option is read as its title then its detail, so the whole text is compared,
 // with spacing, case, accents and invisible format characters (a zero-width
 // space, removed before trimming, review round 4) set aside as a listener
-// hears them: *Fees* coded *invoice* reads as an uncoded *Fees invoice*
-// (round 3). A number can itself echo another title (*Fees #120*), so the
+// hears them (`optionReading`, which every option list shares): *Fees* coded
+// *invoice* reads as an uncoded *Fees invoice* (round 3). A number can itself echo another title (*Fees #120*), so the
 // check repeats until no unnumbered option reads like another.
 function numberNamesakes(objects: SearchResult[]) {
-  const reading = (item: SearchResult) =>
-    `${item.group}\u0000${normalizeSearch(`${item.title} ${item.detail ?? ''}`.replace(/\p{Cf}/gu, '')).replace(/\s+/gu, ' ')}`;
+  const reading = (item: SearchResult) => `${item.group}\u0000${optionReading(`${item.title} ${item.detail ?? ''}`)}`;
   const numbered = new Set<SearchResult>();
   for (let changed = true; changed;) {
     changed = false;
@@ -122,8 +122,11 @@ export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, local
     const place = item.kind === 'category' ? tree.get(item.id) : undefined;
     // A nested category's detail leads with its parent path, which search
     // matches too; a closed or archived object's ends with its status, so it
-    // is never told from an active namesake by its code alone.
-    const code = item.kind === 'category' && item.builtin_key ? undefined : item.code.trim();
+    // is never told from an active namesake by its code alone. A starter
+    // account's generated code is never a detail, but search still finds it.
+    const code = item.kind === 'category' && item.builtin_key ? undefined
+      : item.kind === 'account' ? ownerAccountCode({ code: item.code, starterKey: item.starter_key, currencyCode: item.currency_code })
+      : item.code.trim();
     const status = item.status === 'active' ? undefined : accountStatusLabel(item.status);
     return {
       id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id, section: institution?.section ?? place?.section,

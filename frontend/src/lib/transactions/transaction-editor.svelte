@@ -91,9 +91,10 @@
   type JournalEntryPostingRequest = NonNullable<
     NonNullable<TransactionRequest['journal_entries']>[number]['postings']
   >[number];
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { accountDisplayName, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
-  import { categoryDisplayName } from '#lib/categories/category-labels.ts';
+  import { categoryDisplayName, categoryOptionLabel } from '#lib/categories/category-labels.ts';
+  import { apartFrom } from '#lib/components/option-labels.ts';
   import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
   import {
     commodityImbalance,
@@ -490,7 +491,7 @@
     const inactive = inactiveHeld(held, categoryID);
     if (inactive) return heldAccountLabel(inactive);
     const category = (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.id === categoryID);
-    if (category) return categoryDisplayName(category);
+    if (category) return categoryOptionLabel(category, incomeExpenseCategories, categoriesQuery.data?.categories);
     const posting = held.get(categoryID);
     if (posting) return heldAccountLabel(posting);
     return categoriesQuery.data ? String(categoryID) : '';
@@ -1613,6 +1614,16 @@
     return category ? categoryDisplayName(category) : accountDisplayName(account);
   }
 
+  // The split lines' option labels: a line's held closed or archived account
+  // keeps its status and is numbered if even that reads like one of them.
+  const postingOptionTexts = $derived(allPostingAccounts.map((account: AccountResponse) => postingOptionLabel(account, allPostingAccounts)));
+
+  // An account or category offered among `list`, told apart from its
+  // namesakes there, a system account by its role's name (bug class 97).
+  function postingOptionLabel(account: AccountResponse, list: readonly AccountResponse[]): string {
+    return accountOptionLabel(account, list, accountsQuery.data?.accounts);
+  }
+
   // Commodity from a specific account (for split legs).
   function commodityForAccount(accIDStr: string): string {
     if (!accIDStr) return '';
@@ -2021,10 +2032,10 @@
           >
             <option value="">—</option>
             {#if accountProblem && contextAccount}
-              <option value={contextAccount.id} disabled>{accountDisplayName(contextAccount)}</option>
+              <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
             {/if}
             {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingAccountLabel(a)}</option>
+              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
             {/each}
           </select>
         </label>
@@ -2049,7 +2060,7 @@
           >
             <option value="">—</option>
             {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingAccountLabel(a)}</option>
+              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
             {/each}
           </select>
         </label>
@@ -2214,10 +2225,10 @@
         >
           <option value="">—</option>
           {#if accountProblem && contextAccount}
-            <option value={contextAccount.id} disabled>{accountDisplayName(contextAccount)}</option>
+            <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
           {/if}
           {#each assetLiabilityAccounts as a (a.id)}
-            <option value={a.id}>{postingAccountLabel(a)}</option>
+            <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
           {/each}
         </select>
       </label>
@@ -2264,7 +2275,7 @@
         <span id={`${uid}-category-label`} class={labelClass}>{m.transactions_field_category()}</span>
         {#if categoryID !== undefined}
           <div class="mt-1.5 flex items-center gap-2">
-            <span class="flex-1 truncate rounded-[var(--radius-control)] border border-border bg-control px-3 py-2.5 text-sm text-foreground">
+            <span class="min-w-0 flex-1 break-words rounded-[var(--radius-control)] border border-border bg-control px-3 py-2.5 text-sm text-foreground">
               {categoryText}
             </span>
             <button
@@ -2324,7 +2335,7 @@
                       role="option"
                       aria-selected={index === categoryActive}
                     >
-                      <span class="min-w-0 truncate text-foreground">{categoryDisplayName(cat)}</span>
+                      <span class="min-w-0 break-words text-foreground">{categoryOptionLabel(cat, incomeExpenseCategories, categoriesQuery.data?.categories)}</span>
                       <span class="ml-auto shrink-0 text-xs text-muted">{cat.category_type === 'income' ? '↑' : '↓'}</span>
                     </button>
                   </li>
@@ -2393,10 +2404,10 @@
                 <!-- The account or category this line already holds, closed or
                      archived since: its own option, offered on no other line (https://github.com/Rekenraam/rekenraam/issues/83). -->
                 {#if heldChoice}
-                  <option value={leg.accountID}>{heldAccountLabel(heldChoice)}</option>
+                  <option value={leg.accountID}>{apartFrom(heldAccountLabel(heldChoice), Number(leg.accountID), postingOptionTexts)}</option>
                 {/if}
                 {#each allPostingAccounts as a (a.id)}
-                  <option value={String(a.id)}>{postingAccountLabel(a)}</option>
+                  <option value={String(a.id)}>{postingOptionLabel(a, allPostingAccounts)}</option>
                 {/each}
               </select>
             </label>

@@ -10,7 +10,7 @@
   import { widgetCatalog } from './explore.ts';
   import HomeLayoutFeedback from './home-layout-feedback.svelte';
   import HomeLayoutOrder from './home-layout-order.svelte';
-  import { focusHomeControl, layoutAccountLabel, moveHomeItem, wideWidgets } from './layout-model.ts';
+  import { focusHomeControl, layoutAccountOptionLabel, moveHomeItem, wideWidgets } from './layout-model.ts';
   import { useHomePersonalization, type CustomizeTarget } from './personalization.svelte.ts';
   import { homeShortcuts, shortcutCatalog, type ShortcutID } from './shortcuts.ts';
 
@@ -152,7 +152,7 @@
                   <select required bind:value={draft.account_id} class={fieldClass}>
                     <option value={undefined}>{m.home_layout_select_account()}</option>
                     {#each source.accounts as account (account.id)}
-                      <option value={account.id}>{layoutAccountLabel(account)}</option>
+                      <option value={account.id}>{layoutAccountOptionLabel(account, source.accounts)}</option>
                     {/each}
                   </select>
                 </label>
@@ -166,7 +166,7 @@
                   {#each source.accounts as account (account.id)}
                     <label class="flex min-h-11 items-center gap-2 text-sm">
                       <input type="checkbox" value={account.id} bind:group={groupAccounts} />
-                      <span class="wrap-anywhere">{layoutAccountLabel(account)}</span>
+                      <span class="wrap-anywhere">{layoutAccountOptionLabel(account, source.accounts)}</span>
                     </label>
                   {/each}
                 </fieldset>
@@ -222,7 +222,7 @@
                     <select bind:value={shortcutAccount} class={fieldClass}>
                       <option value={undefined}>{m.home_layout_select_account()}</option>
                       {#each source.accounts as account (account.id)}
-                        <option value={account.id}>{layoutAccountLabel(account)}</option>
+                        <option value={account.id}>{layoutAccountOptionLabel(account, source.accounts)}</option>
                       {/each}
                     </select>
                   </label>
@@ -298,7 +298,7 @@
                         const ids = options.account_ids ?? [];
                         draft.widget_options[id] = { ...options, account_ids: event.currentTarget.checked ? [...ids, account.id] : ids.filter(item => item !== account.id) };
                       }} />
-                    <span class="wrap-anywhere">{layoutAccountLabel(account)}</span>
+                    <span class="wrap-anywhere">{layoutAccountOptionLabel(account, source.accounts)}</span>
                   </label>
                 {/each}
               </fieldset>

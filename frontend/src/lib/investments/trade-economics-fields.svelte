@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { m } from '#lib/paraglide/messages.js';
   import type { AccountResponse } from '#lib/api/accounts.ts';
   import type { CurrencyResponse } from '#lib/api/currencies.ts';
@@ -22,6 +22,11 @@
   } = $props();
 
   const cashAccounts = $derived(accounts.filter((a) => a.status === 'active' && a.allows_postings && a.account_class === 'asset' && a.account_kind !== 'security_holding' && a.account_kind !== 'fund_holding'));
+  // A charge posts to an expense account, a rebate to an income account.
+  const postable = (accountClass: 'income' | 'expense') =>
+    accounts.filter((account) => account.status === 'active' && account.allows_postings && account.account_class === accountClass);
+  const chargeAccounts = $derived(postable('expense'));
+  const rebateAccounts = $derived(postable('income'));
 
   function removeCharge(index: number) {
     charges = charges.filter((_, current) => current !== index);
@@ -87,8 +92,8 @@
             <label class="block text-xs text-muted">{m.investments_trade_charge_account()}
               <select bind:value={charge.chargeAccountID} class="mt-1 w-full rounded-(--radius-control) border border-border bg-control px-2 py-2 text-sm text-foreground">
                 <option value="">{m.investments_form_select_account()}</option>
-                {#each accounts.filter((account) => account.status === 'active' && account.allows_postings && account.account_class === (charge.kind === 'rebate' ? 'income' : 'expense')) as account (account.id)}
-                  <option value={String(account.id)}>{accountDisplayName(account)}</option>
+                {#each charge.kind === 'rebate' ? rebateAccounts : chargeAccounts as account (account.id)}
+                  <option value={String(account.id)}>{accountOptionLabel(account, charge.kind === 'rebate' ? rebateAccounts : chargeAccounts)}</option>
                 {/each}
               </select>
             </label>
@@ -97,7 +102,7 @@
             <label class="block text-xs text-muted">{m.investments_trade_foreign_cash_account()}
               <select bind:value={charge.cashAccountID} class="mt-1 w-full rounded-(--radius-control) border border-border bg-control px-2 py-2 text-sm text-foreground">
                 <option value="">{m.investments_form_select_account()}</option>
-                {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+                {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, cashAccounts)}</option>{/each}
               </select>
             </label>
             <label class="block text-xs text-muted">{m.investments_trade_charge_paid_on()}

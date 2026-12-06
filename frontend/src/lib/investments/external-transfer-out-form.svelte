@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -109,6 +109,10 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' && coefficientSign(position.quantity_value) > 0 &&
     accounts.some((account) => account.id === position.account_id)));
+  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id, (position) => {
+    const instrument = (instrumentsQuery.data?.instruments ?? []).find((item) => item.commodity_id === position.commodity_id);
+    return [instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`, currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`];
+  }));
   const sourcePosition = $derived(positions.find((position) =>
     `${position.account_id}:${position.commodity_id}:${position.cost_commodity_id}` === sourceKey));
   const pooled = $derived(sourcePosition?.transfer_basis_allocation === 'average_cost_pool');
@@ -276,11 +280,8 @@
         <option value="">{m.investments_transfer_internal_select_source()}</option>
         {#if sourceKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === sourceKey)}<option value={sourceKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
         {#each positions as position (`${position.account_id}:${position.commodity_id}:${position.cost_commodity_id}`)}
-          {@const account = accounts.find((item) => item.id === position.account_id)}
-          {@const instrument = (instrumentsQuery.data?.instruments ?? []).find((item) => item.commodity_id === position.commodity_id)}
-          {@const currency = currenciesByID.get(position.cost_commodity_id)}
           <option value={`${position.account_id}:${position.commodity_id}:${position.cost_commodity_id}`}>
-            {account ? accountDisplayName(account) : `#${position.account_id}`} · {instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`} · {currency?.code ?? `#${position.cost_commodity_id}`}
+            {positionLabels.get(position)}
           </option>
         {/each}
       </select>

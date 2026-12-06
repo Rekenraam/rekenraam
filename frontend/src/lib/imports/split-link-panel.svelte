@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountOptionLabelByID, accountsAmong } from '#lib/accounts/account-labels.ts';
   import { createQuery } from '@tanstack/svelte-query';
   import { parseISO } from 'date-fns';
   import APIFormError from '#lib/components/api-form-error.svelte';
@@ -30,6 +30,8 @@
 
   const dateFormatter = $derived(new Intl.DateTimeFormat(getLocale(), { year: 'numeric', month: 'short', day: 'numeric' }));
   const candidates = $derived(candidatesQuery.data?.candidates ?? []);
+  // Each candidate's holding is told apart from the other candidates' (bug class 97).
+  const candidateAccounts = $derived(accountsAmong(accounts, candidates.map((candidate) => candidate.holding_account_id)));
 
   async function link(event: SubmitEvent) {
     event.preventDefault();
@@ -71,7 +73,7 @@
             {m.import_preview_split_link_option({
               date: dateFormatter.format(parseISO(candidate.effective_on)),
               ratio: `${candidate.ratio_numerator}:${candidate.ratio_denominator}`,
-              account: accountLabelByID(accounts, candidate.holding_account_id) ?? `#${candidate.holding_account_id}`
+              account: accountOptionLabelByID(accounts, candidate.holding_account_id, candidateAccounts) ?? m.search_object_number({ id: candidate.holding_account_id })
             })}
             {#if candidate.linked}<span class="block text-xs text-muted">{m.import_preview_split_link_already()}</span>{/if}
           </span>

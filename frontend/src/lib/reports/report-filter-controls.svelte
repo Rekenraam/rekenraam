@@ -6,9 +6,10 @@
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { currenciesQueryOptions } from '#lib/api/currencies.ts';
   import { investmentInstrumentsQueryOptions } from '#lib/api/investments.ts';
-  import { payeesQueryOptions } from '#lib/api/payees.ts';
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
-  import { categoryDisplayName } from '#lib/categories/category-labels.ts';
+  import { payeesQueryOptions, type PayeeResponse } from '#lib/api/payees.ts';
+  import { accountOptionLabel } from '#lib/accounts/account-labels.ts';
+  import { categoryOptionLabel } from '#lib/categories/category-labels.ts';
+  import { distinctOptionLabels } from '#lib/components/option-labels.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import ReportFilterSelect from './report-filter-select.svelte';
   import { commodityLabelMap } from './commodity-labels';
@@ -53,6 +54,14 @@
     enabled: dimensions.includes('payee')
   }));
 
+  // An archived payee may share its name with an active one (bug class 97).
+  function payeeOptionLabels(payees: readonly PayeeResponse[]): FilterOption[] {
+    const labels = distinctOptionLabels(payees.map((payee) => ({
+      id: payee.id, title: payee.name, details: [payee.status === 'archived' ? m.payees_archived_option() : undefined]
+    })));
+    return payees.map((payee) => ({ id: payee.id, label: labels.get(payee.id)! }));
+  }
+
   function sortOptions(options: FilterOption[]): FilterOption[] {
     return options.sort((a, b) => collator.compare(a.label, b.label));
   }
@@ -65,7 +74,7 @@
     sortOptions(
       (accountsQuery.data?.accounts ?? [])
         .filter((account) => !isSubledgerManagedAccountKind(account.account_kind) && (account.account_class === 'asset' || account.account_class === 'liability'))
-        .map((account) => ({ id: account.id, label: accountDisplayName(account) }))
+        .map((account, _, offered) => ({ id: account.id, label: accountOptionLabel(account, offered, accountsQuery.data?.accounts) }))
     )
   );
 
@@ -83,15 +92,15 @@
 
   const categoryOptions = $derived(
     sortOptions(
-      (categoriesQuery.data?.categories ?? []).map((category) => ({
+      (categoriesQuery.data?.categories ?? []).map((category, _, offered) => ({
         id: category.id,
-        label: categoryDisplayName(category)
+        label: categoryOptionLabel(category, offered)
       }))
     )
   );
 
   const payeeOptions = $derived(
-    sortOptions((payeesQuery.data?.payees ?? []).map((payee) => ({ id: payee.id, label: payee.name })))
+    sortOptions(payeeOptionLabels(payeesQuery.data?.payees ?? []))
   );
 
   const optionsByDimension = $derived<Record<ReportFilterDimension, FilterOption[]>>({

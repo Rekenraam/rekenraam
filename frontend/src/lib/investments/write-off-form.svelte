@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -99,6 +99,10 @@
   const currenciesByID = $derived(new Map((currenciesQuery.data?.currencies ?? []).map(currency => [currency.id, currency])));
   const holdings = $derived((holdingsQuery.data ?? []).filter(holding => holding.position_side === 'long' &&
     coefficientSign(holding.quantity_value) > 0 && accounts.some(account => account.id === holding.account_id)));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.account_id, (holding) => [
+    instruments.find((instrument) => instrument.commodity_id === holding.commodity_id)?.display_name ?? `#${holding.commodity_id}`,
+    currenciesByID.get(holding.cost_commodity_id)?.code ?? `#${holding.cost_commodity_id}`
+  ]));
   const holding = $derived(holdings.find(item => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey));
   const lots = $derived(holding?.lots ?? []);
   const instrument = $derived(instruments.find(item => item.commodity_id === holding?.commodity_id));
@@ -245,7 +249,7 @@
         {#if holdingKey && !holdings.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey)}<option value={holdingKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
             {#each holdings as item (`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`)}
               <option value={`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`}>
-                {accountLabelByID(accounts, item.account_id) ?? `#${item.account_id}`} · {instruments.find(inst => inst.commodity_id === item.commodity_id)?.display_name ?? `#${item.commodity_id}`} · {currenciesByID.get(item.cost_commodity_id)?.code}
+                {holdingLabels.get(item)}
               </option>
             {/each}
           </select>

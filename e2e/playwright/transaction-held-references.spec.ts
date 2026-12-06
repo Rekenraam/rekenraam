@@ -283,6 +283,41 @@ test('a cached catalog that still lists a retired category and account active do
   await expect(edit.getByRole('listbox', { name: 'Category', exact: true }).getByRole('option', { name: categoryName })).toHaveCount(0);
 });
 
+// Bug class 97: a line's archived account keeps its status, and an active
+// account the owner named exactly like that label does not make two choices
+// read the same; the held one is numbered instead.
+test('an archived split line never reads like an active account named the same', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const today = await ownerToday(page);
+  const madeOn = addDays(today, -3);
+  const opened = addDays(today, -30);
+  const wallet = await createCashAccount(page, csrfToken, `Echo wallet ${suffix}`, currencyID, opened);
+  const savings = await createCashAccount(page, csrfToken, `Echo savings ${suffix}`, currencyID, opened);
+  const spare = await createCashAccount(page, csrfToken, `Echo spare ${suffix}`, currencyID, opened);
+  const split = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: madeOn, status: 'posted', description: `Echo split ${suffix}`,
+    journal_entries: [{ entry_date: madeOn, postings: [
+      { account_id: wallet.id, quantity_value: '-1000' }, { account_id: spare.id, quantity_value: '600' },
+      { account_id: savings.id, quantity_value: '400' }
+    ].map((p) => ({ ...p, commodity_id: currencyID, quantity_scale: 2 })) }]
+  });
+  await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/close`, csrfToken, { closed_on: addDays(today, -1) });
+  await apiJSON(page, 'POST', `/api/v1/accounts/${savings.id}/archive`, csrfToken, {});
+  const echo = await createCashAccount(page, csrfToken, `Echo savings ${suffix} (archived)`, currencyID, opened);
+
+  const edit = await openEditor(page, split.id);
+  const line = edit.getByRole('combobox', { name: 'Account', exact: true }).nth(2);
+  await expect(line).toHaveValue(String(savings.id));
+  const options = line.locator('option', { hasText: `Echo savings ${suffix}` });
+  await expect(options).toHaveCount(2);
+  const texts = await options.allTextContents();
+  expect(texts.map((text) => text.trim())).toContain(`Echo savings ${suffix} (archived)`);
+  expect(new Set(texts.map((text) => text.trim().toLowerCase())).size).toBe(2);
+  await expect(shown(line)).toHaveText(`Echo savings ${suffix} (archived) (#${savings.id})`);
+  await expect(line.locator(`option[value="${echo.id}"]`)).toHaveText(`Echo savings ${suffix} (archived)`);
+});
+
 // The same cached catalog must not supply a retired Bank fees category as the
 // default for a new transfer fee. The fee category is book-wide, so the test
 // retires it in a book of its own.

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { categoryOptionLabel } from '#lib/categories/category-labels.ts';
   import Save from '@lucide/svelte/icons/save';
   import X from '@lucide/svelte/icons/x';
   import APIFormError from '#lib/components/api-form-error.svelte';
@@ -270,7 +271,7 @@
       <select bind:value={parentCategoryID} class={inputClass}>
         <option value="">{m.categories_field_no_parent()}</option>
         {#each parentOptions as parent (parent.id)}
-          <option value={String(parent.id)}>{categoryDisplayName(parent)}</option>
+          <option value={String(parent.id)}>{categoryOptionLabel(parent, parentOptions, categories)}</option>
         {/each}
       </select>
     </label>

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { categoryOptionLabel } from '#lib/categories/category-labels.ts';
   import { resolveAccountLabel } from '#lib/transactions/transaction-labels.ts';
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { maskFinancialText } from '#lib/money/format.ts';
   import { onDestroy, untrack } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
@@ -1235,6 +1236,11 @@
   let updatingCashAccountId = $state<number | null>(null);
   let cashAccountError = $state<unknown>(undefined);
 
+  // Accounts the preview offers as a row's account or transfer side; one
+  // list, so option labels are worked out once (bug class 97).
+  const cryptoHoldingAccounts = $derived(accounts.filter(a => a.account_kind === 'security_holding' && a.status === 'active' && cryptoCommodityIDs.has(a.default_commodity_id ?? 0)));
+  const cryptoCashAccounts = $derived(accounts.filter(a => a.account_class === 'asset' && a.status === 'active' && a.account_kind !== 'security_holding' && a.account_kind !== 'fund_holding'));
+  const ledgerAccounts = $derived(accounts.filter(account => !isSubledgerManagedAccountKind(account.account_kind)));
   const postableAccounts = $derived(
     accounts.filter((a) => a.allows_postings && a.status === 'active' && a.account_class === 'asset' && !a.is_system && !isSubledgerManagedAccountKind(a.account_kind))
   );
@@ -1566,7 +1572,7 @@
                     >
                       <option value="" disabled>{m.import_connections_cash_account_placeholder()}</option>
                       {#each postableAccounts as account (account.id)}
-                        <option value={account.id}>{accountDisplayName(account)}</option>
+                        <option value={account.id}>{accountOptionLabel(account, postableAccounts)}</option>
                       {/each}
                     </select>
                   </td>
@@ -1698,7 +1704,7 @@
               >
                 <option value="">{m.import_connections_add_cash_account_none()}</option>
                 {#each postableAccounts as account (account.id)}
-                  <option value={account.id}>{accountDisplayName(account)}</option>
+                  <option value={account.id}>{accountOptionLabel(account, postableAccounts)}</option>
                 {/each}
               </select>
               <p class="text-xs text-muted">{m.import_connections_add_cash_account_help()}</p>
@@ -1788,8 +1794,8 @@
             {#if cryptoInstrumentsQuery.isError}<APIFormError error={cryptoInstrumentsQuery.error} />{/if}
             {#if accountsQuery.isError}<APIFormError error={accountsQuery.error} />{/if}
             <div class="mb-4 grid gap-3 sm:grid-cols-2">
-              <label class="grid gap-1 text-sm">{m.investments_form_holding_account()}<select bind:value={cryptoHoldingId} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each accounts.filter(a => a.account_kind === 'security_holding' && a.status === 'active' && cryptoCommodityIDs.has(a.default_commodity_id ?? 0)) as account}<option value={account.id}>{accountDisplayName(account)}</option>{/each}</select></label>
-              <label class="grid gap-1 text-sm">{m.investments_form_cash_account()}<select bind:value={cryptoCashId} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each accounts.filter(a => a.account_class === 'asset' && a.status === 'active' && a.account_kind !== 'security_holding' && a.account_kind !== 'fund_holding') as account}<option value={account.id}>{accountDisplayName(account)}</option>{/each}</select></label>
+              <label class="grid gap-1 text-sm">{m.investments_form_holding_account()}<select bind:value={cryptoHoldingId} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each cryptoHoldingAccounts as account}<option value={account.id}>{accountOptionLabel(account, cryptoHoldingAccounts)}</option>{/each}</select></label>
+              <label class="grid gap-1 text-sm">{m.investments_form_cash_account()}<select bind:value={cryptoCashId} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each cryptoCashAccounts as account}<option value={account.id}>{accountOptionLabel(account, cryptoCashAccounts)}</option>{/each}</select></label>
             </div>
             <pre class="mb-4 overflow-x-auto rounded-(--radius-control) border border-border p-3 text-xs">date,side,quantity,amount,external_ref,memo</pre>
           {/if}
@@ -1950,8 +1956,8 @@
             bind:value={globalAccountId}
           >
             <option value={undefined}>{m.import_preview_account_placeholder()}</option>
-            {#each accounts.filter(account => !isSubledgerManagedAccountKind(account.account_kind)) as account}
-              <option value={account.id}>{accountDisplayName(account)}</option>
+            {#each ledgerAccounts as account}
+              <option value={account.id}>{accountOptionLabel(account, ledgerAccounts)}</option>
             {/each}
           </select>
         </div>
@@ -1983,7 +1989,7 @@
           >
             <option value={undefined}>{m.import_preview_category_placeholder()}</option>
             {#each categories as category}
-              <option value={category.id}>{category.name}</option>
+              <option value={category.id}>{categoryOptionLabel(category, categories)}</option>
             {/each}
           </select>
         </div>
@@ -1998,8 +2004,8 @@
             bind:value={globalTransferAccountId}
           >
             <option value={undefined}>{m.import_preview_transfer_account_placeholder()}</option>
-            {#each accounts.filter(account => !isSubledgerManagedAccountKind(account.account_kind)) as account}
-              <option value={account.id}>{accountDisplayName(account)}</option>
+            {#each ledgerAccounts as account}
+              <option value={account.id}>{accountOptionLabel(account, ledgerAccounts)}</option>
             {/each}
           </select>
         </div>
@@ -2141,8 +2147,8 @@
                         })}
                     >
                       <option value="">—</option>
-                      {#each accounts.filter(account => !isSubledgerManagedAccountKind(account.account_kind)) as account}
-                        <option value={account.id}>{accountDisplayName(account)}</option>
+                      {#each ledgerAccounts as account}
+                        <option value={account.id}>{accountOptionLabel(account, ledgerAccounts)}</option>
                       {/each}
                     </select>
                   {:else}
@@ -2182,8 +2188,8 @@
                           })}
                       >
                         <option value="">{norm.transfer_hint} →?</option>
-                        {#each accounts.filter(account => !isSubledgerManagedAccountKind(account.account_kind)) as account}
-                          <option value={account.id}>{accountDisplayName(account)}</option>
+                        {#each ledgerAccounts as account}
+                          <option value={account.id}>{accountOptionLabel(account, ledgerAccounts)}</option>
                         {/each}
                       </select>
                     {:else}
@@ -2198,7 +2204,7 @@
                       >
                         <option value="">—</option>
                         {#each categories as category}
-                          <option value={category.id}>{category.name}</option>
+                          <option value={category.id}>{categoryOptionLabel(category, categories)}</option>
                         {/each}
                       </select>
                     {/if}

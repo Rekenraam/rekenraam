@@ -1,4 +1,4 @@
-import { accountDisplayName, type AccountLabelSource } from '#lib/accounts/account-labels.ts';
+import { accountOptionLabel, type AccountOptionSource } from '#lib/accounts/account-labels.ts';
 // Where a corporate action's new units arrive (share exchange, spin-off,
 // cash-and-stock merger). A holding tied to one instrument cannot hold
 // another, so the candidates are the accounts that are untied or tied to the
@@ -9,8 +9,9 @@ import { accountDisplayName, type AccountLabelSource } from '#lib/accounts/accou
 // no longer a candidate stays chosen and is reported unavailable, so the form
 // names it and refuses to preview instead of selecting another account.
 
-export type ReceivingAccount = AccountLabelSource & { default_commodity_id?: number | null };
+export type ReceivingAccount = AccountOptionSource & { default_commodity_id?: number | null };
 
+/** `name` tells the option apart from the other candidates (bug class 97). */
 export type ReceivingOption = { id: number; name: string; source: boolean };
 
 export type ReceivingHolding = {
@@ -32,11 +33,13 @@ export function receivingHolding(
   const canHold = (account: ReceivingAccount) =>
     account.default_commodity_id == null || account.default_commodity_id === newCommodityID;
   const source = accounts.find((account) => account.id === sourceAccountID);
-  const options: ReceivingOption[] = !source || newCommodityID <= 0 ? [] : [
-    ...(canHold(source) ? [{ id: source.id, name: accountDisplayName(source), source: true }] : []),
+  const candidates: ReceivingAccount[] = !source || newCommodityID <= 0 ? [] : [
+    ...(canHold(source) ? [source] : []),
     ...accounts.filter((account) => account.id !== source.id && canHold(account))
-      .map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))
   ];
+  const options: ReceivingOption[] = candidates.map((account) => ({
+    id: account.id, name: accountOptionLabel(account, candidates, accounts), source: account.id === source?.id
+  }));
   const suggested = options.find((option) => option.source)
     ?? options.find((option) => accounts.find((account) => account.id === option.id)?.default_commodity_id === newCommodityID);
   const value = chosen ?? (suggested ? String(suggested.id) : '');
