@@ -1295,10 +1295,16 @@ Workflow conventions:
   `govulncheck ./...` from `backend/` on a weekly schedule, manually via
   `workflow_dispatch`, and on backend-affecting pushes to main and pull requests.
 - `.github/workflows/cleanup-pr-caches.yml` deletes a pull request's caches
-  (`refs/pull/N/merge` and its head branch) when it closes, merged or not. Only
-  that pull request can restore them; left alone they occupy the 10 GB
-  repository cache quota for up to 7 days and evict `main`'s Go workload caches.
-  CI artifacts (coverage profile, Playwright reports, timings) are kept 7 days.
+  (`refs/pull/N/merge`, and its head branch unless the branch is in a fork or
+  is the default branch) when it closes, merged or not. Only that pull request
+  can restore them; left alone they occupy the 10 GB repository cache quota for
+  up to 7 days and evict `main`'s Go workload caches. It first cancels the pull
+  request's still-running workflow runs (merging waits only for the required
+  checks), so no job saves a cache after the deletion. It uses
+  `pull_request_target` so it runs from `main`, including for pull requests
+  closed with merge conflicts, and checks out no code.
+  CI artifacts (coverage profile, Playwright reports, timings) are kept 7 days;
+  release candidates and their failure evidence 14 days.
 - The large-book export and self-check measurement runs in
   `.github/workflows/large-book.yml` weekly and via `workflow_dispatch`, never
   on push: `./scripts/measure-large-book.sh` (see Large-book measurement).
