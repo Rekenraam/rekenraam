@@ -440,16 +440,25 @@ is labelled against that list too (`accountOptionLabelByID`), and ends with
 its number when its label would still read like an option the select shows.
 A chosen value keeps the label it had as an option, and long labels wrap
 rather than cut off what tells them apart. The review of
-[PR #128](https://github.com/Rekenraam/rekenraam/pull/128) found three
-more: the corporate-action destination builder (`receiving-holding.ts`), the
-provider payment-in-lieu holding picker (a local alias of
-`accountLabelByID`) and transaction entry's chosen category, which showed its
-plain name and clipped the parent on a phone. Named checks:
-`option-labels.test.ts`, `receiving-holding.test.ts`, the guard
-`option-label-owner.test.ts` (an `<option>`, `role="option"`, checkbox or
-radio labelled by a single-object account or category label or a local alias
-of one, or an `{ id, name|label: … }` option built from one, fails it), and
-`option-namesakes.spec.ts`. The guard cannot see builders spread over several
-lines or other object kinds; grep
-`(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)` when
-adding one.
+[PR #128](https://github.com/Rekenraam/rekenraam/pull/128) found more, and
+why the first pass missed them: the sweep and its guard read only the line
+with `<option`, so an option whose text sat on the next line was invisible.
+That hid eight position and holding pickers (split, share exchange, spin-off,
+cash-and-stock merger, write-off, capital return, internal and external
+transfer), which label each position's account against the accounts the
+positions offer (`accountsAmong`). The review also found the corporate-action
+destination builder (`receiving-holding.ts`), the provider payment-in-lieu
+holding picker (a local alias of `accountLabelByID`), the import split-link
+radios, transaction entry's chosen category (plain name, parent clipped on a
+phone) and the report filters, whose truncated labels widened the page past
+a phone screen. A held value whose numbered label still reads like a shown
+option gets its number again. Named checks: `option-labels.test.ts`,
+`receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
+`<option>` element, or a `role="option"`, checkbox or radio labelled by a
+single-object account or category label, after `{`, `?` or `:`, or by a local
+alias of one, or an `{ id, name|label: … }` option built from one, fails it),
+and `option-namesakes.spec.ts` (entry and report filters, desktop and phone).
+The guard cannot see builders spread over several lines or other object
+kinds; grep `(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)`
+when adding one, and read a picker's whole option markup, not the line with
+its tag.
