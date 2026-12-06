@@ -76,6 +76,14 @@ describe('account option labels', () => {
     expect(accountOptionLabel(list[1], list)).toBe('Checking');
   });
 
+  it('never labels an unavailable value like an option its select shows', () => {
+    const list = [account(1, 'Cash', { code: 'BROKER' }), account(2, 'Savings')];
+    const unavailable = account(3, 'Cash');
+    const shown = [accountOptionLabel(unavailable, list), ...list.map(item => accountOptionLabel(item, list))];
+    expect(shown).toEqual([`Cash (${number(3)})`, 'Cash', 'Savings']);
+    expect(accountOptionLabel(account(4, 'Cash', { code: 'OLD' }), list)).toBe('Cash (OLD)');
+  });
+
   it('names the unnamed starter cash account as Ledger does', () => {
     const starter = account(4, '', { code: 'cash:USD', metadata: { starter_key: 'cash', currency_code: 'USD' } });
     expect(accountOptionLabel(starter, [starter])).toBe(m.accounts_starter_cash_name({ currency: 'USD' }));

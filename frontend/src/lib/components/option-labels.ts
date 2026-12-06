@@ -17,6 +17,8 @@ export type OptionIdentity = {
   title: string;
   /** Shown only when the title alone reads like another option's, in this order. */
   details?: readonly (string | undefined)[];
+  /** Always ends with its number: a held value whose label must differ from labels already shown. */
+  numbered?: boolean;
 };
 
 /**
@@ -47,6 +49,10 @@ export function distinctOptionLabels(options: readonly OptionIdentity[]): Map<nu
     group.forEach((option, index) => parts.get(option.id)!.push(...shown[index].filter(detail => !shared(detail))));
   }
   const numbered = new Set<number>();
+  for (const option of options.filter(option => option.numbered)) {
+    parts.get(option.id)!.push(m.search_object_number({ id: option.id }));
+    numbered.add(option.id);
+  }
   for (let changed = true; changed;) {
     changed = false;
     for (const option of collisions().filter(option => !numbered.has(option.id))) {
@@ -69,15 +75,24 @@ export function optionLabelIn<T extends { id: number }>(
   item: T,
   list: readonly T[] | undefined
 ): string {
-  const known = list && cache.get(list)?.get(item.id);
+  const labelsOf = (options: readonly T[]) => distinctOptionLabels(options.map(identify(options)));
+  const shown = list ?? [];
+  let labels = cache.get(shown);
+  if (!labels) {
+    labels = labelsOf(shown);
+    cache.set(shown, labels);
+  }
+  const known = labels.get(item.id);
   if (known !== undefined) return known;
   // An item its list does not hold (a held or unavailable current value) is
-  // told apart from the list's options too.
-  const options = list?.some(candidate => candidate.id === item.id) ? list : [...(list ?? []), item];
-  let labels = cache.get(options);
-  if (!labels) {
-    labels = distinctOptionLabels(options.map(identify(options)));
-    cache.set(options, labels);
-  }
-  return labels.get(item.id)!;
+  // rendered beside the list's own labels, which stay as they are. It is
+  // told apart from the list's options, and when its label still reads like
+  // one of theirs (an uncoded *Cash* beside the list's only *Cash*), it ends
+  // with its number.
+  const expanded = [...shown, item];
+  const label = labelsOf(expanded).get(item.id)!;
+  const taken = new Set([...labels.values()].map(optionReading));
+  if (!taken.has(optionReading(label))) return label;
+  const identities = expanded.map(identify(expanded));
+  return distinctOptionLabels(identities.map(identity => identity.id === item.id ? { ...identity, numbered: true } : identity)).get(item.id)!;
 }
