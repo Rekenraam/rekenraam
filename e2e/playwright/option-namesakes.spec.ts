@@ -8,9 +8,16 @@ import { createCashAccount, readyForLedger } from './support/ledger';
 // identifies one object. Account names need not be unique, and a category's
 // only among its siblings, so transaction entry once offered two identical
 // *Fees* categories and two identical *Wallet* accounts, and the pick was a
-// guess. Options that read the same now show what tells them apart.
+// guess. Options that read the same now show what tells them apart, and the
+// chosen category keeps it.
 
 const entryDialog = (page: Page) => page.getByRole('dialog', { name: 'New transaction', exact: true });
+
+// A valid name long enough that a phone cannot fit it with its parent on one line.
+const fees = 'Monthly account maintenance fees';
+
+// The whole text is on screen: wrapped, never cut off with an ellipsis.
+const fitsItsBox = (element: Element) => element.scrollWidth <= element.clientWidth;
 
 // Random letters, not a timestamp: a phone and a desktop run share a worker's
 // book, and these names must not read like another run's (bug class 96).
@@ -27,8 +34,8 @@ async function seed(page: Page) {
   });
   const bank = await category('Bank');
   const brokerage = await category('Brokerage');
-  await category('Fees', bank.id);
-  await category('Fees', brokerage.id);
+  await category(fees, bank.id);
+  await category(fees, brokerage.id);
   const wallets = [
     await createCashAccount(page, csrfToken, `Wallet ${word}`, currencyID),
     await createCashAccount(page, csrfToken, `Wallet ${word}`, currencyID)
@@ -55,11 +62,20 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
     await account.selectOption({ label: expected[1] });
     await expect(account).toHaveValue(String(wallets[1].id));
 
-    // Two Fees categories under different parents: each names its parent.
-    await entry.getByPlaceholder('Search categories').fill(`Fees ${word}`);
+    // Two same-named categories under different parents: each names its
+    // parent, in full on a phone too, and the chosen one keeps it.
+    await entry.getByPlaceholder('Search categories').fill(`${fees} ${word}`);
     const options = entry.getByRole('listbox', { name: 'Category', exact: true }).getByRole('option');
+    const labels = [`${fees} ${word} (Bank ${word})`, `${fees} ${word} (Brokerage ${word})`];
     await expect(options).toHaveCount(2);
-    await expect(options).toContainText([`Fees ${word} (Bank ${word})`, `Fees ${word} (Brokerage ${word})`]);
+    await expect(options).toContainText(labels);
+    for (const option of await options.all()) {
+      expect(await option.locator('span').first().evaluate(fitsItsBox)).toBe(true);
+    }
     await expectNoAccessibilityViolations(page, `entry namesakes ${viewport.name}`);
+    await options.filter({ hasText: labels[1] }).click();
+    const chosen = entry.getByText(labels[1], { exact: true });
+    await expect(chosen).toBeVisible();
+    expect(await chosen.evaluate(fitsItsBox)).toBe(true);
   });
 }

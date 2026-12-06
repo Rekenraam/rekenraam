@@ -490,7 +490,7 @@
     const inactive = inactiveHeld(held, categoryID);
     if (inactive) return heldAccountLabel(inactive);
     const category = (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.id === categoryID);
-    if (category) return categoryDisplayName(category);
+    if (category) return categoryOptionLabel(category, incomeExpenseCategories, categoriesQuery.data?.categories);
     const posting = held.get(categoryID);
     if (posting) return heldAccountLabel(posting);
     return categoriesQuery.data ? String(categoryID) : '';
@@ -2271,7 +2271,7 @@
         <span id={`${uid}-category-label`} class={labelClass}>{m.transactions_field_category()}</span>
         {#if categoryID !== undefined}
           <div class="mt-1.5 flex items-center gap-2">
-            <span class="flex-1 truncate rounded-[var(--radius-control)] border border-border bg-control px-3 py-2.5 text-sm text-foreground">
+            <span class="min-w-0 flex-1 break-words rounded-[var(--radius-control)] border border-border bg-control px-3 py-2.5 text-sm text-foreground">
               {categoryText}
             </span>
             <button
@@ -2331,7 +2331,7 @@
                       role="option"
                       aria-selected={index === categoryActive}
                     >
-                      <span class="min-w-0 truncate text-foreground">{categoryOptionLabel(cat, filteredCategories, categoriesQuery.data?.categories)}</span>
+                      <span class="min-w-0 break-words text-foreground">{categoryOptionLabel(cat, incomeExpenseCategories, categoriesQuery.data?.categories)}</span>
                       <span class="ml-auto shrink-0 text-xs text-muted">{cat.category_type === 'income' ? '↑' : '↓'}</span>
                     </button>
                   </li>
