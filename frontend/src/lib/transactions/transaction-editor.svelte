@@ -640,7 +640,14 @@
   );
 
   // ── Initialise from existing transaction (edit mode) ──────────────
+  // What the form opened with is the baseline its discard check compares
+  // against, in every mode (PR 131 review round 2): an edit or correction
+  // asks before its changes are lost, as New transaction does.
   $effect(() => {
+    loadFields();
+    workBaseline = untrack(entryWork);
+  });
+  function loadFields() {
     // Read from the source, never back from tagIDs: this effect writes it.
     const loadedTagIDs = transaction?.tag_ids ?? initialValues?.tag_ids ?? [];
     tagIDs = [...loadedTagIDs];
@@ -706,7 +713,6 @@
         { accountID: '', commodityID: '', amountStr: '', memo: '', postedOn: '' }
       ];
       formError = undefined;
-      workBaseline = untrack(entryWork);
       entry.copies.sharedBaseline = untrack(() => ({
         holdingAccountID: createDefaults?.investment?.holdingAccountID,
         commodityID: createDefaults?.investment?.commodityID
@@ -824,7 +830,7 @@
         postedOn
       }));
     }
-  });
+  }
 
   // ── CSS helpers ───────────────────────────────────────────────────
   const inputClass =
@@ -1371,8 +1377,10 @@
       splitLegs.map((leg) => [leg.accountID, leg.commodityID, leg.amountStr, leg.memo, leg.postedOn, leg.tagIDs ?? []])]);
   }
   let workBaseline: string | undefined;
+  // A recurring template has its own page and save flow, and no check yet.
   function hasUnsavedWork(): boolean {
-    return tabbed && (entryWork() !== workBaseline || entry.copies.hasUnsavedWork());
+    if (mode === 'template') return false;
+    return entryWork() !== workBaseline || (tabbed && entry.copies.hasUnsavedWork());
   }
   let discardOpen = $state(false);
   let afterDiscard: (() => void) | null = null;
@@ -1688,8 +1696,8 @@
   <ModalDialog role="alertdialog" labelledby={`${uid}-discard-title`} describedby={`${uid}-discard-body`}
     onCancel={keepEditing} class="max-w-md">
     <div class="space-y-2 px-4 py-3">
-      <h3 id={`${uid}-discard-title`} class="text-sm font-semibold text-foreground">{m.transactions_entry_discard_title()}</h3>
-      <p id={`${uid}-discard-body`} class="text-sm text-muted">{m.transactions_entry_discard_body()}</p>
+      <h3 id={`${uid}-discard-title`} class="text-sm font-semibold text-foreground">{tabbed ? m.transactions_entry_discard_title() : m.transactions_changes_discard_title()}</h3>
+      <p id={`${uid}-discard-body`} class="text-sm text-muted">{tabbed ? m.transactions_entry_discard_body() : m.transactions_changes_discard_body()}</p>
     </div>
     <div class="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">
       <button type="button" data-initial-focus onclick={keepEditing}
@@ -1698,7 +1706,7 @@
       </button>
       <button type="button" onclick={confirmDiscard}
         class="inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground transition hover:opacity-95">
-        {m.transactions_entry_discard_confirm()}
+        {tabbed ? m.transactions_entry_discard_confirm() : m.transactions_changes_discard_confirm()}
       </button>
     </div>
   </ModalDialog>

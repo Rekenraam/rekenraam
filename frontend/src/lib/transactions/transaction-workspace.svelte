@@ -85,12 +85,14 @@
     | { type: 'just-deleted'; transaction: TransactionResponse };
 
   let panel = $state<PanelState>({ type: 'none' });
-  // The open New transaction, so a dismissal or another row asks before its
-  // unsaved work is lost (#508).
-  let createEditor = $state<ReturnType<typeof TransactionEditor>>();
-  /** Shows `next` in the panel, through the entry's discard check when one is open. */
+  // The open New transaction, edit or correction, so a dismissal or another
+  // row asks before its unsaved work is lost (#508; edits and corrections
+  // since PR 131 review round 2).
+  let openEditor = $state<ReturnType<typeof TransactionEditor>>();
+  /** Shows `next` in the panel, through the editor's discard check when one is open. */
   function replacePanel(next: PanelState) {
-    if (panel.type === 'create' && createEditor) createEditor.requestLeave(() => { panel = next; });
+    const editing = panel.type === 'create' || panel.type === 'edit' || panel.type === 'correct';
+    if (editing && openEditor) openEditor.requestLeave(() => { panel = next; });
     else panel = next;
   }
   let investmentSaved = $state<InvestmentSaveKind>();
@@ -315,12 +317,12 @@
               />
             {/key}
           {:else if panel.type === 'edit'}
-            <TransactionEditor mode="edit" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            <TransactionEditor bind:this={openEditor} mode="edit" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
           {:else if panel.type === 'correct'}
-            <TransactionEditor mode="correct" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
+            <TransactionEditor bind:this={openEditor} mode="correct" transaction={panel.transaction} {csrfToken} onSaved={handleSaved} onCancel={handleCancel} />
           {:else if panel.type === 'create'}
             <TransactionEditor
-              bind:this={createEditor}
+              bind:this={openEditor}
               mode="create"
               {csrfToken}
               createDefaults={{ ...pageDefaults, ...panel.chosen }}

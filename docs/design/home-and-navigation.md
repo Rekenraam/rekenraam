@@ -335,7 +335,9 @@ opening by the button, a shortcut or another request
 (`search-request.svelte.ts`). Ctrl/⌘ K from an ordinary field still opens
 search, but neither the shortcuts, the button nor `openSearch` open it over a
 dialog or an open editor, modal or beside the page: choosing a result
-navigates away, and an edit or correction has no discard check on navigation.
+navigates away from the form. (An edit or correction had no discard check on
+navigation then; since PR 131's review it asks before unsaved changes are
+lost, as New transaction does, and the hold stays.)
 The transaction editor holds search closed while mounted (`editorHold`,
 `#lib/components/editor-hold.svelte.ts`); the header button is then
 `aria-disabled` and its title says to close the editor.

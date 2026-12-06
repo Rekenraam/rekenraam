@@ -3,8 +3,9 @@ import type { Attachment } from 'svelte/attachments';
 
 // Editors that are open beside the page rather than in a modal: the
 // transaction editor in a register's side panel, for instance. Global search
-// never opens over one (#490), because choosing a result navigates away and an
-// edit or correction has no discard check of its own on navigation.
+// never opens over one (#490), because choosing a result navigates away from
+// the form. Every editor asks before discarding unsaved changes (edits and
+// corrections since PR 131's review); search still does not compete with one.
 
 let held = $state(0);
 

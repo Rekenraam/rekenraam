@@ -486,6 +486,12 @@ between two objects of one kind do it too. State that belongs to one object
 (an open detail, a pending load, an action's error) is keyed on that object's
 ID, around the whole component that holds it, not on the one child someone
 noticed first: the register already keyed its lifecycle actions and still
-leaked the workspace. Unsaved entry is safe to drop this way because the
-editor asks before any pathname change. Named check:
-`switcher-open-detail.spec.ts` (register, category, instrument).
+leaked the workspace. A remount drops unsaved work too, so every editor it
+can drop asks before a pathname change: only New transaction did, and the
+review's second round found a changed edit or correction lost on Back
+without a word. Its baseline is what the form loaded, so an untouched one
+closes freely. A history test reaches the second object inside the app
+(the switcher, a link): two `page.goto` calls are two documents, and Back
+between them is a document load the guard never sees. Named check:
+`switcher-open-detail.spec.ts` (register, category, instrument; Back with an
+unsaved edit, correction and New transaction).

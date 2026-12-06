@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 289,
-    "fr": 289,
-    "de": 289
+    "es": 292,
+    "fr": 292,
+    "de": 292
   },
   "keys": {
     "es": [
@@ -278,6 +278,9 @@
       "settings_reconciliation_saved",
       "settings_reconciliation_saving",
       "settings_reconciliation_title",
+      "transactions_changes_discard_body",
+      "transactions_changes_discard_confirm",
+      "transactions_changes_discard_title",
       "transactions_entry_discard_body",
       "transactions_entry_discard_confirm",
       "transactions_entry_discard_keep",
@@ -569,6 +572,9 @@
       "settings_reconciliation_saved",
       "settings_reconciliation_saving",
       "settings_reconciliation_title",
+      "transactions_changes_discard_body",
+      "transactions_changes_discard_confirm",
+      "transactions_changes_discard_title",
       "transactions_entry_discard_body",
       "transactions_entry_discard_confirm",
       "transactions_entry_discard_keep",
@@ -860,6 +866,9 @@
       "settings_reconciliation_saved",
       "settings_reconciliation_saving",
       "settings_reconciliation_title",
+      "transactions_changes_discard_body",
+      "transactions_changes_discard_confirm",
+      "transactions_changes_discard_title",
       "transactions_entry_discard_body",
       "transactions_entry_discard_confirm",
       "transactions_entry_discard_keep",

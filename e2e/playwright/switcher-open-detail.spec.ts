@@ -94,3 +94,93 @@ test('switching instruments closes the buy opened on the instrument being left',
   await page.goto(`/app/investments/instruments/${from.commodity_id}`);
   await openThenSwitch(page, memo, toName, `/app/investments/instruments/${to.commodity_id}`);
 });
+
+// PR 131 review round 2: the keyed workspace drops the panel of the object
+// being left, so an edit or correction with unsaved changes must ask first,
+// as New transaction does, whether history or a link moves to another
+// object. An untouched one closes without asking.
+for (const [action, heading] of [['Edit', 'Edit transaction'], ['Create correction', 'Create correction']] as const) {
+  test(`Back to another register asks before an unsaved ${action === 'Edit' ? 'edit' : 'correction'} is lost`, async ({ page }) => {
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const suffix = word();
+    const from = await createCashAccount(page, csrfToken, `History from ${suffix}`, currencyID);
+    const to = await createCashAccount(page, csrfToken, `History to ${word()}`, currencyID);
+    const description = `History move ${suffix}`;
+    await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+      transaction_date: todayISO(), status: 'posted', description,
+      journal_entries: [{ entry_date: todayISO(), postings: [
+        { account_id: from.id, quantity_value: '-500', quantity_scale: 2, commodity_id: currencyID },
+        { account_id: to.id, quantity_value: '500', quantity_scale: 2, commodity_id: currencyID }
+      ] }]
+    });
+    const fromPath = `/app/ledger/accounts/${from.id}/register`;
+    const toPath = `/app/ledger/accounts/${to.id}/register`;
+    // Switch in the app, as the owner does: two page.goto calls would be two
+    // documents, and Back between them never reaches the app's guard.
+    await page.goto(fromPath);
+    await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+    await combobox(page).fill(to.name);
+    await expect(page.getByRole('dialog', { name: 'Search', exact: true }).getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === toPath);
+    const open = async () => {
+      await page.getByText(description, { exact: true }).first().click();
+      await detail(page).getByRole('button', { name: action, exact: true }).click();
+      await expect(detail(page).getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    };
+    const discard = page.getByRole('alertdialog', { name: 'Discard your changes?', exact: true });
+
+    // Untouched: Back leaves without asking.
+    await open();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(url => url.pathname === fromPath);
+    await expect(detail(page)).toHaveCount(0);
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(url => url.pathname === toPath);
+
+    // Changed: Back asks, and Keep editing stays with the change.
+    await open();
+    const field = detail(page).getByLabel('Description', { exact: true });
+    await field.fill(`${description} changed`);
+    await page.evaluate(() => history.back());
+    await expect(discard).toBeVisible();
+    await discard.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await expect(discard).toHaveCount(0);
+    await expect(page).toHaveURL(url => url.pathname === toPath);
+    await expect(field).toHaveValue(`${description} changed`);
+
+    // Discarding goes where Back was going.
+    await page.evaluate(() => history.back());
+    await discard.getByRole('button', { name: 'Discard changes', exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname === fromPath);
+    await expect(detail(page)).toHaveCount(0);
+  });
+}
+
+test('Back to another register asks before an unsaved New transaction is lost', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const from = await createCashAccount(page, csrfToken, `Entry from ${word()}`, currencyID);
+  const to = await createCashAccount(page, csrfToken, `Entry to ${word()}`, currencyID);
+  const fromPath = `/app/ledger/accounts/${from.id}/register`;
+  const toPath = `/app/ledger/accounts/${to.id}/register`;
+  await page.goto(fromPath);
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+  await combobox(page).fill(to.name);
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true }).getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === toPath);
+
+  await page.getByRole('button', { name: 'New transaction', exact: true }).click();
+  const entry = page.getByRole('region', { name: 'New transaction', exact: true });
+  await entry.getByLabel('Description', { exact: true }).fill('Unsaved entry');
+  await page.evaluate(() => history.back());
+  const discard = page.getByRole('alertdialog', { name: 'Discard this transaction?', exact: true });
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === toPath);
+  await expect(entry.getByLabel('Description', { exact: true })).toHaveValue('Unsaved entry');
+  await page.evaluate(() => history.back());
+  await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === fromPath);
+  await expect(detail(page)).toHaveCount(0);
+});
