@@ -189,3 +189,37 @@ func TestSearchCatalogMarksHeldInstruments(t *testing.T) {
 	// that paid for the shares.
 	assert.Equal(t, false, heldOf["account:"+strconvFormatInt(f.cashAccount.ID)])
 }
+
+// An instrument's code names its symbol and its commodity code once each: a
+// symbol that is the commodity code is not repeated (*HELD*, not *HELD HELD*),
+// and an instrument without a symbol has no leading space.
+func TestSearchCatalogNamesAnInstrumentSymbolOnce(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	same := createInstrumentForSession(t, handler, f, "SAME")
+	create := func(code, symbol string) investmentInstrumentResponse {
+		res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/instruments", investmentInstrumentRequest{
+			CommodityCode: code, InstrumentType: "etf", DisplayName: "Code " + code, Symbol: symbol, QuantityScale: 6, PriceScale: 4,
+			Identifiers: json.RawMessage(`{}`), Metadata: json.RawMessage(`{}`),
+		}, http.StatusCreated)
+		var response investmentInstrumentResponse
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&response))
+		return response
+	}
+	listed := create("VWRL.AS", "VWRL")
+	bare := create("NOSYMBOL", "")
+
+	res := doInvestmentRequest(t, handler, f.sessionCookie, "", http.MethodGet, "/api/v1/search/catalog", nil, http.StatusOK)
+	var result searchCatalogResponse
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &result))
+	code := map[int64]string{}
+	for _, item := range result.Items {
+		if item.Kind == "instrument" {
+			code[item.ID] = item.Code
+		}
+	}
+	assert.Equal(t, "SAME", code[same.CommodityID])
+	assert.Equal(t, "VWRL VWRL.AS", code[listed.CommodityID])
+	assert.Equal(t, "NOSYMBOL", code[bare.CommodityID])
+}

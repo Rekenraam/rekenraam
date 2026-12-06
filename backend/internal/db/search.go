@@ -58,7 +58,7 @@ func (r *SearchRepository) Catalog(ctx context.Context, bookID int64, afterKind 
  WHERE a.book_id=? AND a.system_role IS NULL AND av.account_kind NOT IN ('security_holding','fund_holding')
  UNION ALL
  SELECT 'instrument', ii.commodity_id, iiv.display_name,
- COALESCE(iiv.symbol,'') || ' ' || c.code, '', NULL, NULL, iiv.status, '', NULL, NULL, NULL, NULL,
+ CASE WHEN iiv.symbol IS NULL OR iiv.symbol = c.code THEN c.code ELSE iiv.symbol || ' ' || c.code END, '', NULL, NULL, iiv.status, '', NULL, NULL, NULL, NULL,
  ii.commodity_id IN (SELECT lot.commodity_id FROM current_investment_lots lot
   WHERE lot.book_id=? AND lot.status='open' AND lot.remaining_quantity_value <> '0')
  FROM investment_instruments ii JOIN commodities c ON c.id=ii.commodity_id
