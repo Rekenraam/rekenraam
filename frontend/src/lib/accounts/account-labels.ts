@@ -223,6 +223,18 @@ export function accountLabelFromParts(parts: {
   return parts.code?.trim() || m.accounts_unnamed_account({ id: parts.id });
 }
 
+/**
+ * An account's code unless it is the one the server gave a starter account
+ * (`cash:USD`): that code is generated, not the owner's, so like a built-in
+ * or system account's it is never shown as a detail (bug class 97). A code
+ * the owner chose for the starter account still shows.
+ */
+export function ownerAccountCode(parts: { code?: string | null; starterKey?: string | null; currencyCode?: string | null }): string | undefined {
+  const code = parts.code?.trim();
+  const currency = parts.currencyCode?.trim();
+  return parts.starterKey === 'cash' && currency && code === `cash:${currency}` ? undefined : code || undefined;
+}
+
 export function accountInstitutionLabel(
   account: AccountResponse,
   institutionsByID: ReadonlyMap<number, InstitutionResponse>
@@ -346,8 +358,10 @@ export function accountOptionLabel(
       const title = item.system_role ? systemRoleLabel(item.system_role) : accountDisplayName(item);
       const category = item.metadata?.['category'];
       const builtin = category && typeof category === 'object' && (category as Record<string, unknown>)['builtin_key'];
-      // A built-in or system account's code is internal, never shown.
-      const code = builtin || item.system_role ? undefined : item.code?.trim();
+      // A built-in, system or starter account's code is internal, never shown.
+      const text = (value: unknown) => (typeof value === 'string' ? value : null);
+      const code = builtin || item.system_role ? undefined
+        : ownerAccountCode({ code: item.code, starterKey: text(item.metadata?.['starter_key']), currencyCode: text(item.metadata?.['currency_code']) });
       const parent = item.parent_account_id ? byID.get(item.parent_account_id) : undefined;
       const type = item.account_class === 'income' || item.account_class === 'expense' ? categoryTypeLabel(item.account_class) : undefined;
       return {

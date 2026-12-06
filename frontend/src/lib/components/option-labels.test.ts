@@ -138,6 +138,16 @@ describe('account option labels', () => {
     const starter = account(4, '', { code: 'cash:USD', metadata: { starter_key: 'cash', currency_code: 'USD' } });
     expect(accountOptionLabel(starter, [starter])).toBe(m.accounts_starter_cash_name({ currency: 'USD' }));
   });
+
+  it('never tells the starter cash account apart by the code the server gave it', () => {
+    const cash = m.accounts_starter_cash_name({ currency: 'USD' });
+    const starter = account(4, '', { code: 'cash:USD', metadata: { starter_key: 'cash', currency_code: 'USD' } });
+    const owners = account(5, cash);
+    const list = [starter, owners];
+    expect(list.map(item => accountOptionLabel(item, list))).toEqual([`${cash} (${number(4)})`, `${cash} (${number(5)})`]);
+    const recoded = account(4, '', { code: 'wallet', metadata: { starter_key: 'cash', currency_code: 'USD' } });
+    expect(accountOptionLabel(recoded, [recoded, owners])).toBe(`${cash} (wallet)`);
+  });
 });
 
 const category = (id: number, name: string, extra: Partial<CategoryResponse> = {}): CategoryResponse => ({

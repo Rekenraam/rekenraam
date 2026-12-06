@@ -1,5 +1,5 @@
 import type { SearchCatalogItem } from '#lib/api/search.ts';
-import { accountLabelFromParts, accountStatusLabel } from '#lib/accounts/account-labels.ts';
+import { accountLabelFromParts, accountStatusLabel, ownerAccountCode } from '#lib/accounts/account-labels.ts';
 import { builtinCategoryLabel, categoryTypeLabel, categoryTypeRank, type CategoryType } from '#lib/categories/category-labels.ts';
 import { nameCollator } from '#lib/i18n/name-order.ts';
 import { routes, routeSearchKeywords, sectionFor } from '#lib/navigation/routes.ts';
@@ -122,8 +122,11 @@ export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, local
     const place = item.kind === 'category' ? tree.get(item.id) : undefined;
     // A nested category's detail leads with its parent path, which search
     // matches too; a closed or archived object's ends with its status, so it
-    // is never told from an active namesake by its code alone.
-    const code = item.kind === 'category' && item.builtin_key ? undefined : item.code.trim();
+    // is never told from an active namesake by its code alone. A starter
+    // account's generated code is never a detail, but search still finds it.
+    const code = item.kind === 'category' && item.builtin_key ? undefined
+      : item.kind === 'account' ? ownerAccountCode({ code: item.code, starterKey: item.starter_key, currencyCode: item.currency_code })
+      : item.code.trim();
     const status = item.status === 'active' ? undefined : accountStatusLabel(item.status);
     return {
       id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id, section: institution?.section ?? place?.section,
