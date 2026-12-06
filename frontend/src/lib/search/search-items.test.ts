@@ -13,6 +13,12 @@ function title(item: SearchCatalogItem): string | undefined {
 }
 
 describe('search catalog titles', () => {
+  it('never details the starter cash account by the code the server gave it, but still finds it by that code', () => {
+    const result = searchItems([base], false).find(item => item.id === 'account:9');
+    expect(result?.detail).toBeUndefined();
+    expect(result?.keywords).toContain('cash:USD');
+  });
+
   it('titles the unnamed starter cash account as Ledger does (#597 sweep)', () => {
     expect(title(base)).toBe(m.accounts_starter_cash_name({ currency: 'USD' }));
   });

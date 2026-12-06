@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -129,6 +129,10 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' &&
     coefficientSign(position.quantity_value) > 0 && holdingIDs.has(position.account_id)));
+  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id, (position) => {
+    const instrument = (instrumentsQuery.data?.instruments ?? []).find((candidate) => candidate.commodity_id === position.commodity_id);
+    return [instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`, currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`];
+  }));
   const selectedPosition = $derived(positions.find((item) =>
     `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey));
   // A historical receipt remains correctable after the holding has closed.
@@ -307,10 +311,8 @@
         <option value="">{m.investments_transfer_internal_select_source()}</option>
         {#if positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<option value={positionKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
         {#each positions as item (`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`)}
-          {@const account = accounts.find((candidate: AccountResponse) => candidate.id === item.account_id)}
-          {@const instrument = (instrumentsQuery.data?.instruments ?? []).find((candidate) => candidate.commodity_id === item.commodity_id)}
           <option value={`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`}>
-            {account ? accountDisplayName(account) : `#${item.account_id}`} · {instrument?.display_name ?? instrument?.commodity_code ?? `#${item.commodity_id}`} · {currenciesByID.get(item.cost_commodity_id)?.code ?? `#${item.cost_commodity_id}`}
+            {positionLabels.get(item)}
           </option>
         {/each}
       </select>
@@ -324,9 +326,9 @@
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.investments_form_select_account()}</option>
       {#if cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
-        <option value={cashAccountID} disabled>{accountLabelByID(cashAccountsQuery.data?.accounts, cashAccountID) ?? cashAccountID}</option>
+        <option value={cashAccountID} disabled>{accountOptionLabelByID(cashAccountsQuery.data?.accounts, cashAccountID, cashAccounts) ?? cashAccountID}</option>
       {/if}
-        {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountDisplayName(account)}</option>{/each}
+        {#each cashAccounts as account (account.id)}<option value={String(account.id)}>{accountOptionLabel(account, cashAccounts)}</option>{/each}
       </select>
     <EntryAccountStatus pending={cashAccountsQuery.isFetching} error={cashAccountsQuery.error}
       onRetry={() => cashAccountsQuery.refetch()} />

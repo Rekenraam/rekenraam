@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
   import { isSettlementAccount } from '#lib/investments/settlement-accounts.ts';
@@ -405,10 +405,10 @@
     >
       <option value="">{m.investments_form_select_account()}</option>
       {#if holdingAccountID && !holdingAccounts.some((account) => String(account.id) === holdingAccountID)}
-        <option value={holdingAccountID} disabled>{accountLabelByID(accountsQuery.data?.accounts, holdingAccountID) ?? holdingAccountID}</option>
+        <option value={holdingAccountID} disabled>{accountOptionLabelByID(accountsQuery.data?.accounts, holdingAccountID, holdingAccounts) ?? holdingAccountID}</option>
       {/if}
       {#each holdingAccounts as acc (acc.id)}
-        <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+        <option value={String(acc.id)}>{accountOptionLabel(acc, holdingAccounts)}</option>
       {/each}
     </select>
     {#if accountsQuery.data && holdingAccountID && !holdingAccounts.some((account) => String(account.id) === holdingAccountID)}
@@ -455,10 +455,10 @@
     >
       <option value="">{m.investments_form_select_account()}</option>
       {#if cashAccountID && !cashAccounts.some((account) => String(account.id) === cashAccountID)}
-        <option value={cashAccountID} disabled>{accountLabelByID(cashAccountsQuery.data?.accounts, cashAccountID) ?? cashAccountID}</option>
+        <option value={cashAccountID} disabled>{accountOptionLabelByID(cashAccountsQuery.data?.accounts, cashAccountID, cashAccounts) ?? cashAccountID}</option>
       {/if}
       {#each cashAccounts as acc (acc.id)}
-        <option value={String(acc.id)}>{accountDisplayName(acc)}</option>
+        <option value={String(acc.id)}>{accountOptionLabel(acc, cashAccounts)}</option>
       {/each}
     </select>
     <p class="mt-1 text-xs text-muted">{cashAccountID ? m.investments_activity_settlement_hint() : m.investments_activity_settlement_choice()}</p>

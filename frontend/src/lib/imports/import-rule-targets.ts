@@ -1,7 +1,7 @@
 import type { CategoryResponse } from '#lib/api/categories.ts';
 import type { ImportRule } from '#lib/api/import-rules.ts';
 import type { TagResponse } from '#lib/api/tags.ts';
-import { builtinCategoryLabel, categoryDisplayName } from '#lib/categories/category-labels.ts';
+import { builtinCategoryLabel, categoryOptionLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 // An import rule names its targets by ID, with each target's state, so the
@@ -74,7 +74,7 @@ export function targetLabel(target: { name: string; state: TargetState }): strin
 export function categoryChoices(catalog: readonly CategoryResponse[], held: RuleTarget | undefined): TargetChoice[] {
   const eligible = catalog
     .filter((category) => category.status === 'active' && category.allows_postings)
-    .map((category) => ({ id: category.id, label: categoryDisplayName(category), state: 'active' as const }));
+    .map((category, _, offered) => ({ id: category.id, label: categoryOptionLabel(category, offered, catalog), state: 'active' as const }));
   return withHeld(eligible, held ? [held] : []);
 }
 

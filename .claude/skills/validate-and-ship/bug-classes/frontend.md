@@ -418,3 +418,58 @@ same-kind options that still read the same, and only those*, *numbers options
 whose whole text reads the same*, *numbers an option that reads like another
 one already numbered*, *orders numbered
 siblings by value* and *orders numbered institutions and accounts by value*.
+
+The class sweep after PR 126 found 82 more option sites labelling each account or
+category by its name alone: every account `<select>` in transaction entry,
+reconciliation, imports, investment forms and the transaction filter, the
+entry form's category list, the category and account parent selects, Home's
+account pickers and checkboxes, the report filters and import rule targets.
+Account names need not be unique, and a category's only among its siblings,
+so each could show two identical choices. An account or category in a list is
+named by `accountOptionLabel`, `categoryOptionLabel` or Home's
+`layoutAccountOptionLabel`, and an institution by `institutionOptionLabel`
+(the account editor's institution select was one more), given the list it
+sits in (and, when the list
+leaves out parents, the catalog). They keep a plain name until another option
+reads the same, then add the parent, institution (where the picker has
+institutions), category type, code and status that tell the options apart,
+leave out what every namesake shares, and number the rest
+(`distinctOptionLabels` in `#lib/components/option-labels.ts`; it and the
+switcher share `optionReading`). A current value the list no longer offers
+is labelled against that list too (`accountOptionLabelByID`), and ends with
+its number when its label would still read like an option the select shows.
+A chosen value keeps the label it had as an option, and long labels wrap
+rather than cut off what tells them apart. The review of
+[PR #128](https://github.com/Rekenraam/rekenraam/pull/128) found more, and
+why the first pass missed them: the sweep and its guard read only the line
+with `<option`, so an option whose text sat on the next line was invisible.
+That hid eight position and holding pickers (split, share exchange, spin-off,
+cash-and-stock merger, write-off, capital return, internal and external
+transfer), which label each position's account against the accounts the
+positions offer, and check the whole account · instrument · currency text,
+numbering the account where two still read the same (`positionOptionLabels`:
+an account named *Brokerage · US* holding *Equity* beside *Brokerage*
+holding *US · Equity*). The review also found the corporate-action
+destination builder (`receiving-holding.ts`), the provider payment-in-lieu
+holding picker (a local alias of `accountLabelByID`), the import split-link
+radios, transaction entry's chosen category (plain name, parent clipped on a
+phone) and the report filters, whose truncated labels widened the page past
+a phone screen. A held value whose numbered label still reads like a shown
+option gets its number again (`apartFrom`), and so does the editor's archived
+split-line account when an active account is named exactly like its status
+label, so the guard now has no allow-list entries. A system account is
+labelled by its role's name (`systemRoleLabel`), the text its option shows,
+so an owner's account named *Transfer* differs from transfer clearing; its
+internal code is never a detail, nor is the code the server gave a starter
+account (`cash:USD`, `ownerAccountCode`) in account pickers, Home
+customization or search, which still finds it by that code. Same-named instruments are
+[#129](https://github.com/Rekenraam/rekenraam/issues/129). Named checks: `option-labels.test.ts`,
+`receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
+`<option>` element, or a `role="option"`, checkbox or radio labelled by a
+single-object account or category label, after `{`, `?` or `:`, or by a local
+alias of one, or an `{ id, name|label: … }` option built from one, fails it),
+and `option-namesakes.spec.ts` (entry and report filters, desktop and phone).
+The guard cannot see builders spread over several lines or other object
+kinds; grep `(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)`
+when adding one, and read a picker's whole option markup, not the line with
+its tag.

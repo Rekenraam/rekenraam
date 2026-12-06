@@ -2,7 +2,8 @@ import type { AccountResponse } from '#lib/api/accounts.ts';
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import type { CurrencyResponse } from '#lib/api/currencies.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { builtinCategoryLabel } from '#lib/categories/category-labels.ts';
+import { builtinCategoryLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
+import { optionLabelIn, optionReading } from '#lib/components/option-labels.ts';
 
 export type AccountClass = AccountResponse['account_class'];
 export type ManagedAccountClass = Exclude<AccountClass, 'income' | 'expense'>;
@@ -222,6 +223,18 @@ export function accountLabelFromParts(parts: {
   return parts.code?.trim() || m.accounts_unnamed_account({ id: parts.id });
 }
 
+/**
+ * An account's code unless it is the one the server gave a starter account
+ * (`cash:USD`): that code is generated, not the owner's, so like a built-in
+ * or system account's it is never shown as a detail (bug class 97). A code
+ * the owner chose for the starter account still shows.
+ */
+export function ownerAccountCode(parts: { code?: string | null; starterKey?: string | null; currencyCode?: string | null }): string | undefined {
+  const code = parts.code?.trim();
+  const currency = parts.currencyCode?.trim();
+  return parts.starterKey === 'cash' && currency && code === `cash:${currency}` ? undefined : code || undefined;
+}
+
 export function accountInstitutionLabel(
   account: AccountResponse,
   institutionsByID: ReadonlyMap<number, InstitutionResponse>
@@ -288,4 +301,154 @@ export function institutionCountryLabel(institution: InstitutionResponse, countr
   }
 
   return countryNames.of(institution.country_code) ?? institution.country_code;
+}
+
+/** A system account's name in the owner's language, by its role. */
+export function systemRoleLabel(role: string): string {
+  switch (role) {
+    case 'import_imbalance': return m.account_system_role_import_imbalance();
+    case 'retained_earnings': return m.account_system_role_retained_earnings();
+    case 'unassigned_income': return m.account_system_role_unassigned_income();
+    case 'unassigned_expense': return m.account_system_role_unassigned_expense();
+    case 'commodity_trading': return m.account_system_role_commodity_trading();
+    case 'external_investment_transfer_equity': return m.account_system_role_external_investment_transfer_equity();
+    case 'transfer_clearing':
+      return m.account_system_role_transfer_clearing();
+    case 'opening_balance':
+      return m.account_system_role_opening_balance();
+    default:
+      return role;
+  }
+}
+
+/** What an account option's label needs: its label source, plus what the read has of class, status and parent. */
+export type AccountOptionSource = AccountLabelSource & {
+  account_class?: AccountResponse['account_class'];
+  status?: AccountStatus;
+  parent_account_id?: number;
+  institution_id?: number;
+  system_role?: string | null;
+};
+
+const accountOptionLabels = new WeakMap<readonly AccountOptionSource[], Map<number, string>>();
+
+/**
+ * An account's label in a list of accounts: its name, and when another
+ * option reads the same, its parent, institution, category type, code and status, then
+ * its number (bug class 97). Every account `<option>` names its account
+ * through this (`option-label-owner.test.ts`). `list` is what that select
+ * offers; `catalog`, when the list leaves out parents (a category that takes
+ * no postings), is where parents are looked up. `institutions`, where the
+ * picker has them, name an account's bank before its code. One list is
+ * always labelled with one catalog and one set of institutions, so labels
+ * are kept per list.
+ */
+export function accountOptionLabel(
+  account: AccountOptionSource,
+  list: readonly AccountOptionSource[] | undefined,
+  catalog?: readonly AccountOptionSource[],
+  institutions?: readonly Pick<InstitutionResponse, 'id' | 'name'>[]
+): string {
+  return optionLabelIn(accountOptionLabels, options => {
+    const byID = new Map([...(catalog ?? []), ...options].map(option => [option.id, option]));
+    const institutionByID = new Map((institutions ?? []).map(institution => [institution.id, institution]));
+    return item => {
+      // A system account is shown by its role's name, so that is what must
+      // differ from an owner's account named like it (*Transfer*).
+      const title = item.system_role ? systemRoleLabel(item.system_role) : accountDisplayName(item);
+      const category = item.metadata?.['category'];
+      const builtin = category && typeof category === 'object' && (category as Record<string, unknown>)['builtin_key'];
+      // A built-in, system or starter account's code is internal, never shown.
+      const text = (value: unknown) => (typeof value === 'string' ? value : null);
+      const code = builtin || item.system_role ? undefined
+        : ownerAccountCode({ code: item.code, starterKey: text(item.metadata?.['starter_key']), currencyCode: text(item.metadata?.['currency_code']) });
+      const parent = item.parent_account_id ? byID.get(item.parent_account_id) : undefined;
+      const type = item.account_class === 'income' || item.account_class === 'expense' ? categoryTypeLabel(item.account_class) : undefined;
+      return {
+        id: item.id, title,
+        details: [
+          parent ? accountDisplayName(parent) : undefined,
+          item.institution_id ? institutionByID.get(item.institution_id)?.name.trim() : undefined,
+          type,
+          code === title ? undefined : code,
+          item.status && item.status !== 'active' ? accountStatusLabel(item.status) : undefined
+        ]
+      };
+    };
+  }, account, list);
+}
+
+/**
+ * The option label of the account with this ID, held in `accounts`, among
+ * `list`: a current value its select no longer offers (closed, or of another
+ * kind) is still told apart from the options beside it.
+ */
+export function accountOptionLabelByID(
+  accounts: readonly AccountOptionSource[] | undefined,
+  id: number | string | null | undefined,
+  list: readonly AccountOptionSource[] | undefined
+): string | undefined {
+  if (id === null || id === undefined || id === '') return undefined;
+  const account = accounts?.find((candidate) => String(candidate.id) === String(id));
+  return account ? accountOptionLabel(account, list) : undefined;
+}
+
+/**
+ * The accounts behind a list of positions or holdings, in catalog order: the
+ * list a position option's account is labelled against, so two holdings in
+ * same-named accounts read differently (bug class 97). Keep the result in a
+ * `$derived` so its labels are worked out once.
+ */
+export function accountsAmong<T extends { id: number }>(accounts: readonly T[] | undefined, ids: Iterable<number>): T[] {
+  const wanted = new Set(ids);
+  return (accounts ?? []).filter(account => wanted.has(account.id));
+}
+
+/**
+ * Labels for options that each name an account and what it holds there
+ * (account · instrument · cost currency), keyed by item. The account part is
+ * told apart among the accounts the items offer; when a whole label still
+ * reads like another (an account named *Brokerage · US* holding *Equity*
+ * beside *Brokerage* holding *US · Equity*), each such label ends with its
+ * account's number (bug class 97). Two items in one account that still read
+ * the same differ only by same-named instruments, tracked in
+ * [#129](https://github.com/Rekenraam/rekenraam/issues/129).
+ */
+export function positionOptionLabels<T>(
+  items: readonly T[],
+  accounts: readonly AccountOptionSource[] | undefined,
+  accountID: (item: T) => number,
+  rest: (item: T) => readonly string[]
+): Map<T, string> {
+  const offered = accountsAmong(accounts, items.map(accountID));
+  const labels = new Map(items.map(item => {
+    const id = accountID(item);
+    return [item, [accountOptionLabelByID(accounts, id, offered) ?? m.search_object_number({ id }), ...rest(item)].join(' · ')] as const;
+  }));
+  const numbered = new Set<T>();
+  for (let changed = true; changed;) {
+    changed = false;
+    const readings = new Map<string, number>();
+    for (const label of labels.values()) readings.set(optionReading(label), (readings.get(optionReading(label)) ?? 0) + 1);
+    for (const [item, label] of labels) {
+      if (numbered.has(item) || readings.get(optionReading(label))! < 2) continue;
+      labels.set(item, `${label} (${m.search_object_number({ id: accountID(item) })})`);
+      numbered.add(item);
+      changed = true;
+    }
+  }
+  return labels;
+}
+
+const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<number, string>>();
+
+/**
+ * An institution's label in a list of institutions: its name, and when
+ * another reads the same, its country and kind, then its number (bug class
+ * 97; institution names need not be unique).
+ */
+export function institutionOptionLabel(institution: InstitutionResponse, list: readonly InstitutionResponse[]): string {
+  return optionLabelIn(institutionOptionLabels, () => item => ({
+    id: item.id, title: item.name, details: [item.country_code, institutionKindLabel(item.kind)]
+  }), institution, list);
 }

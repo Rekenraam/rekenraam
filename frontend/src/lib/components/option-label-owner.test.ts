@@ -1,0 +1,122 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Every account or category offered in a list is named through
+ * `accountOptionLabel` or `categoryOptionLabel`, which tell same-named
+ * objects apart (bug class 97 sweep). Account names need not be unique, and a
+ * category's only among its siblings, so two *Savings* accounts or two
+ * *Fees* categories under different parents read the same in a list labelled
+ * by name alone, and picking one is a guess.
+ *
+ * Flagged, per line: a native `<option>` whose text is a single-object
+ * account or category label (`accountDisplayName`, `categoryDisplayName`,
+ * `accountLabelWithStatus`, `accountLabelByID`, `layoutAccountLabel`, the
+ * transaction editor's `postingAccountLabel` and `heldAccountLabel`, a system
+ * account's `systemRoleLabel`) or a
+ * bare `.name` of an account- or category-like value; and the same label
+ * drawn within a few lines after `role="option"` or a checkbox or radio
+ * input, which offer a choice from a list the same way; a file-local alias of
+ * one of those labels (`const accountName = (id) => accountLabelByID(…)`)
+ * counts as the label itself. Also flagged, in `.ts` and `.svelte` files: an
+ * option built as an object, `{ id, name: accountDisplayName(…) }`, whose
+ * name a select later shows (the corporate-action destination picker).
+ * Everything else needs an entry below with its reason. Lists of other objects (instruments, payees,
+ * institutions) are not covered: their names are their own rules.
+ */
+
+const src = fileURLToPath(new URL('../..', import.meta.url));
+
+const singleLabels = ['accountDisplayName', 'categoryDisplayName', 'accountLabelWithStatus', 'accountLabelByID', 'layoutAccountLabel', 'postingAccountLabel', 'heldAccountLabel', 'systemRoleLabel'];
+const labelCall = (names: readonly string[]) => new RegExp(`(?:\\{|\\?|:)\\s*(?:${names.join('|')})\\(`);
+const aliasDefinition = new RegExp(`(?:const|let)\\s+(\\w+)\\s*=\\s*\\([^)]*\\)[^=\\n]*=>\\s*(?:${singleLabels.join('|')})\\(`, 'g');
+const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${singleLabels.join('|')})\\(`);
+const bareName = /\{\s*(?:a|acc|\w*[aA]ccount|\w*[cC]ategory|cat|parent)\??\.name\s*\}/;
+const optionLookahead = 12;
+
+// file → line fragments that may match, each with its reason. A fragment
+// that no longer matches anything fails the test, so the list cannot rot.
+const allowed: Record<string, { fragment: string; reason: string }[]> = {};
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) return entry === 'paraglide' ? [] : sourceFiles(full);
+    return entry.endsWith('.svelte') || (entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.endsWith('.d.ts')) ? [full] : [];
+  });
+}
+
+/** Option text is markup, so a `.ts` file (`markup` false) is checked only for built options. */
+export function singleObjectOptionLabels(text: string, markup = true): { line: number; text: string }[] {
+  const lines = text.split('\n');
+  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
+  let listOptionUntil = -1;
+  let optionOpen = false;
+  return lines.flatMap((line, index) => {
+    if (builtOption.test(line)) return [{ line: index + 1, text: line.trim() }];
+    if (!markup) return [];
+    if (/role="option"|type="(?:checkbox|radio)"/.test(line)) listOptionUntil = index + optionLookahead;
+    // An <option> whose text sits on the lines after its tag is still an option.
+    const opens = /<option\b/.test(line);
+    const inOption = opens || optionOpen || index <= listOptionUntil;
+    const lastOpen = line.lastIndexOf('<option'), lastClose = line.lastIndexOf('</option>');
+    if (opens || lastClose >= 0) optionOpen = lastOpen > lastClose;
+    const labelled = singleLabel.test(line) || bareName.test(line);
+    return labelled && inOption ? [{ line: index + 1, text: line.trim() }] : [];
+  });
+}
+
+describe('account and category options are told apart', () => {
+  const files = sourceFiles(src).map((full) => path.relative(src, full).split(path.sep).join('/'));
+
+  it('finds no option labelled by its own name alone', () => {
+    const offenders: string[] = [];
+    const used = new Set<string>();
+    for (const file of files) {
+      for (const hit of singleObjectOptionLabels(readFileSync(path.join(src, file), 'utf8'), file.endsWith('.svelte'))) {
+        const entry = allowed[file]?.find((candidate) => hit.text.includes(candidate.fragment));
+        if (entry) used.add(`${file}::${entry.fragment}`);
+        else offenders.push(`${file}:${hit.line}: ${hit.text}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    const stale = Object.entries(allowed).flatMap(([file, entries]) =>
+      entries.filter((entry) => !used.has(`${file}::${entry.fragment}`)).map((entry) => `${file}: ${entry.fragment}`));
+    expect(stale).toEqual([]);
+  });
+
+  it('flags each spelling the sweep replaced', () => {
+    for (const text of [
+      '<option value={account.id}>{accountDisplayName(account)}</option>',
+      '{#each cash as account (account.id)}<option value={account.id}>{accountDisplayName(account)}</option>{/each}',
+      '<option value={a.id}>{postingAccountLabel(a)}</option>',
+      '<option value={String(parent.id)}>{categoryDisplayName(parent)}</option>',
+      '<option value={category.id}>{category.name}</option>',
+      '<option value={account.id}>{layoutAccountLabel(account)}</option>',
+      'role="option"\n  aria-selected={index === categoryActive}\n>\n  <span class="min-w-0 truncate">{categoryDisplayName(cat)}</span>',
+      'const accountName = (id: number) => accountLabelByID(accounts, id) ?? `#${id}`;\n<option value={String(id)}>{accountName(id)}</option>',
+      '.map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))',
+      '<option value={holding.key}>\n  {accountLabelByID(accounts, holding.accountID) ?? `#${holding.accountID}`} · {instrumentLabel(holding.commodityID)}\n</option>'
+    ]) {
+      expect(singleObjectOptionLabels(text), text).toHaveLength(1);
+    }
+  });
+
+  it('passes the owners and labels outside lists', () => {
+    for (const text of [
+      '<option value={account.id}>{accountOptionLabel(account, accounts)}</option>',
+      '<option value={String(parent.id)}>{categoryOptionLabel(parent, parentOptions)}</option>',
+      '<option value={source.id}>{source.name}</option>',
+      '<h2>{accountDisplayName(account)}</h2>',
+      '<option value={commodity.id}>{commodity.code}</option>',
+      '<option value="">{m.pick()}</option>\n<p>{accountDisplayName(account)}</p>',
+      'const accountName = (id: number) => accountLabelByID(accounts, id);\n<p>{accountName(id)}</p>',
+      'm.categories_action_edit({ name: categoryDisplayName(category) })',
+      '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))'
+    ]) {
+      expect(singleObjectOptionLabels(text), text).toEqual([]);
+    }
+  });
+});

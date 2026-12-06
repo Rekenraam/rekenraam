@@ -53,6 +53,15 @@ describe('receivingHolding', () => {
     expect(receivingHolding(named, 1, 20, null).options.map((option) => option.name)).toEqual(['Source', 'HOLD-7']);
   });
 
+  it('tells same-named candidates apart, so the chosen label picks one account', () => {
+    const shares = [
+      { id: 1, name: 'Old', default_commodity_id: 10 },
+      { id: 2, name: 'Shares', code: 'NORTH', default_commodity_id: null },
+      { id: 3, name: 'Shares', code: 'SOUTH', default_commodity_id: 20 }
+    ];
+    expect(receivingHolding(shares, 1, 20, null).options.map((option) => option.name)).toEqual(['Shares (NORTH)', 'Shares (SOUTH)']);
+  });
+
   it('has no options without a source or new instrument', () => {
     expect(receivingHolding(accounts, undefined, 20, null).options).toEqual([]);
     expect(receivingHolding(accounts, 1, 0, null).value).toBe('');

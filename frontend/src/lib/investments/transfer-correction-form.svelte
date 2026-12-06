@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import { accountDisplayName, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { autofocus } from '#lib/components/autofocus.ts';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { untrack } from 'svelte';
@@ -200,7 +200,7 @@
         <select id="transfer-correction-destination" bind:value={destinationAccountID} required
           class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
           {#each destinationAccounts as account (account.id)}
-            <option value={String(account.id)}>{accountDisplayName(account)}</option>
+            <option value={String(account.id)}>{accountOptionLabel(account, destinationAccounts)}</option>
           {/each}
         </select>
       </div>

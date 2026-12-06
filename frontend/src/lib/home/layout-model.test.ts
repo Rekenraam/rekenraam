@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { HomeLayout } from '#lib/api/home.ts';
+import type { HomeLayout, HomeLayoutAccount } from '#lib/api/home.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { home } from './home-fixture.ts';
-import { sameFigureScopes } from './layout-model.ts';
+import { layoutAccountOptionLabel, sameFigureScopes } from './layout-model.ts';
 
 function configuredLayout(): HomeLayout {
   const layout = home().personalization.layout;
@@ -39,5 +40,16 @@ describe('sameFigureScopes', () => {
     change(after);
     expect(sameFigureScopes(before, after)).toBe(false);
     expect(sameFigureScopes(after, before)).toBe(false);
+  });
+});
+
+describe('layoutAccountOptionLabel', () => {
+  it('never tells the starter cash account apart by the code the server gave it', () => {
+    const cash = m.accounts_starter_cash_name({ currency: 'USD' });
+    const starter: HomeLayoutAccount = { id: 4, name: '', code: 'cash:USD', starter_key: 'cash', currency_code: 'USD' };
+    const owners: HomeLayoutAccount = { id: 5, name: cash, code: '' };
+    const list = [starter, owners];
+    const number = (id: number) => m.search_object_number({ id });
+    expect(list.map(item => layoutAccountOptionLabel(item, list))).toEqual([`${cash} (${number(4)})`, `${cash} (${number(5)})`]);
   });
 });

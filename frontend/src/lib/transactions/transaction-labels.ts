@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import { m } from '#lib/paraglide/messages.js';
-import { accountLabelFromParts } from '#lib/accounts/account-labels.ts';
+import { accountLabelFromParts, systemRoleLabel } from '#lib/accounts/account-labels.ts';
 import { accountNormalCoefficient } from '#lib/money/amount.ts';
 import { formatQuantity } from '#lib/money/format.ts';
 
@@ -31,22 +31,9 @@ export function resolveAccountLabel(account: AccountLabelParts): string {
     builtinKey: account.account_builtin_key, starterKey: account.account_starter_key, currencyCode: account.account_currency_code });
 }
 
-export function systemRoleLabel(role: string): string {
-  switch (role) {
-    case 'import_imbalance': return m.account_system_role_import_imbalance();
-    case 'retained_earnings': return m.account_system_role_retained_earnings();
-    case 'unassigned_income': return m.account_system_role_unassigned_income();
-    case 'unassigned_expense': return m.account_system_role_unassigned_expense();
-    case 'commodity_trading': return m.account_system_role_commodity_trading();
-    case 'external_investment_transfer_equity': return m.account_system_role_external_investment_transfer_equity();
-    case 'transfer_clearing':
-      return m.account_system_role_transfer_clearing();
-    case 'opening_balance':
-      return m.account_system_role_opening_balance();
-    default:
-      return role;
-  }
-}
+// The system role's label lives with the account labels, whose option owner
+// tells a system account apart by it; re-exported for existing callers.
+export { systemRoleLabel };
 
 export function statusLabel(status: TransactionStatus): string {
   switch (status) {
