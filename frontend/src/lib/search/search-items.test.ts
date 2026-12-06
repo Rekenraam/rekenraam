@@ -3,7 +3,7 @@ import type { SearchCatalogItem } from '#lib/api/search.ts';
 import { builtinCategoryLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { searchItems } from './search-items.ts';
-import { createSearchIndex, searchResults, searchSections, sectionOrder } from './search-model.ts';
+import { createSearchIndex, normalizeSearch, searchResults, searchSections, sectionOrder, shownResults } from './search-model.ts';
 
 const base: SearchCatalogItem = { kind: 'account', id: 9, name: '', code: 'cash:USD', builtin_key: '', starter_key: 'cash', currency_code: 'USD',
   status: 'active', account_kind: 'cash', institution_id: null, institution_name: null, institution_country_code: null, parent_category_id: null, held: false };
@@ -216,27 +216,41 @@ describe('instrument switcher sections ([#19](https://github.com/Rekenraam/reken
     instrument(3, 'Beta Index', true),
     instrument(4, 'Gamma Bond', false),
     instrument(5, 'Delta Old', false, 'archived'),
+    // A held partial match for the exact name of a not-held one.
+    { ...instrument(7, 'Alpha Shares Plus', true), code: 'KPLQ USD' },
     // An account is never held, whatever its balance.
     { ...base, id: 6, name: 'Alpha Shares brokerage', starter_key: null, currency_code: null }
   ];
   const items = searchItems(catalog, false, 'en');
   const index = createSearchIndex(items);
+  // As the search dialog draws them: `shownResults` browses whole sections in
+  // their order and places a typed query's sections at their best match
+  // (PR 131 review).
   const scoped = (query: string, inactive = false) =>
-    searchSections(sectionOrder(searchResults(items, index, query, 'instrument', inactive, 'en'), 'en'))
+    searchSections(shownResults(searchResults(items, index, query, 'instrument', inactive, 'en'), 10,
+      { sectioned: true, typed: normalizeSearch(query) !== '', locale: 'en' }))
       .map(part => [part.section.label, part.items.map(item => item.objectId)]);
 
-  it('lists held instruments first, then the rest, each by name', () => {
+  it('browses held instruments first, then the rest, each by name', () => {
     expect(scoped('')).toEqual([
-      [m.search_instruments_held(), [3, 1]],
+      [m.search_instruments_held(), [7, 3, 1]],
       [m.search_instruments_not_held(), [2, 4]]
     ]);
   });
 
   it('lists an archived instrument under Not held only once Show closed is on', () => {
     expect(scoped('', true)).toEqual([
-      [m.search_instruments_held(), [3, 1]],
+      [m.search_instruments_held(), [7, 3, 1]],
       [m.search_instruments_not_held(), [2, 5, 4]]
     ]);
+  });
+
+  it('draws a typed query best match first, so Enter takes an exact not-held name over a held partial match', () => {
+    expect(scoped('Alpha Shares')).toEqual([
+      [m.search_instruments_not_held(), [2]],
+      [m.search_instruments_held(), [7]]
+    ]);
+    expect(scoped('Alpha Shares Plus')).toEqual([[m.search_instruments_held(), [7]]]);
   });
 
   it('keeps the sections for a typed query, matching the symbol too', () => {

@@ -5,7 +5,7 @@ import { todayISO } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
 
 // [#19](https://github.com/Rekenraam/rekenraam/issues/19): an instrument's name opens the shared search scoped to instruments,
-// held ones first. A pick reopens the instrument's page for the chosen one,
+// browsed held ones first. A pick reopens the instrument's page for the chosen one,
 // keeping its lifecycle, text search and date range. The breadcrumb leads
 // back to the Instruments tab.
 
@@ -44,7 +44,8 @@ async function seed(page: Page) {
   // Each symbol its own random word: symbols one letter apart match each other.
   const symbol = () => fuzzyDistinctWord().toUpperCase();
   const current = await create('Switch current', symbol(), true);
-  const held = await create('Switch held', symbol(), true);
+  // Held, and a partial match for the not-held instrument's exact name.
+  const held = await create('Switch watched plus', symbol(), true);
   const watched = await create('Switch watched', symbol(), false);
   return { word, current, held, watched };
 }
@@ -82,6 +83,14 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
     // The symbol finds it too.
     await combobox(page).fill(watched.symbol);
     await expect(dialog.getByRole('option')).toHaveCount(1);
+    // Held first is the browse order. A typed query draws its best match
+    // first, so Enter takes the exact name even when it is not held
+    // (PR 131 review).
+    await combobox(page).fill(watched.name);
+    await expect(dialog.getByRole('group')).toHaveCount(2);
+    await expect(dialog.getByRole('group').first()).toHaveAccessibleName('Not held');
+    await expect(dialog.getByRole('option').first()).toContainText(watched.name);
+    await expect(heldGroup.getByRole('option').filter({ hasText: held.name })).toHaveCount(1);
     await page.keyboard.press('Enter');
 
     await expect(dialog).toHaveCount(0);
