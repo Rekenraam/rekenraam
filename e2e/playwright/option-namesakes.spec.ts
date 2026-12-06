@@ -79,3 +79,20 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
     expect(await chosen.evaluate(fitsItsBox)).toBe(true);
   });
 }
+
+test('report filters show same-named categories apart without scrolling sideways on a phone', async ({ page }) => {
+  const { word } = await seed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/reports/spending');
+  const filter = page.locator('details', { has: page.locator('summary', { hasText: 'Categories' }) });
+  await filter.locator('summary').click();
+  await filter.getByPlaceholder('Search').fill(`${fees} ${word}`);
+  const choices = filter.locator('label', { has: page.locator('input[type="checkbox"]') });
+  await expect(choices).toHaveText([`${fees} ${word} (Bank ${word})`, `${fees} ${word} (Brokerage ${word})`]);
+  for (const choice of await choices.all()) {
+    const box = await choice.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoAccessibilityViolations(page, 'report filter namesakes phone');
+});

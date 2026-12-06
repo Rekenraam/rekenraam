@@ -42,8 +42,10 @@
 </script>
 
 <!-- self-start keeps a closed control at its natural height instead of
-     stretching it to match an expanded sibling in the same grid row. -->
-<details class="group self-start rounded-(--radius-control) border border-border bg-control">
+     stretching it to match an expanded sibling in the same grid row; min-w-0
+     lets a long option wrap inside it instead of widening the grid past a
+     phone screen. -->
+<details class="group min-w-0 self-start rounded-(--radius-control) border border-border bg-control">
   <summary
     class="flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-(--radius-control) px-3 text-sm font-medium text-foreground transition hover:bg-control-hover focus-visible:outline-none"
   >
@@ -91,14 +93,14 @@
       <fieldset class="mt-3 max-h-56 space-y-1 overflow-y-auto">
         <legend class="sr-only">{label}</legend>
         {#each visibleOptions as option (option.id)}
-          <label class="flex cursor-pointer items-center gap-2 rounded-(--radius-control) px-1.5 py-1 text-sm text-foreground transition hover:bg-control-hover">
+          <label class="flex cursor-pointer items-start gap-2 rounded-(--radius-control) px-1.5 py-1 text-sm text-foreground transition hover:bg-control-hover">
             <input
               type="checkbox"
-              class="size-4 accent-[var(--color-accent)]"
+              class="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
               checked={selected.includes(option.id)}
               onchange={() => onChange(toggleID(selected, option.id))}
             />
-            <span class="min-w-0 truncate">{option.label}</span>
+            <span class="min-w-0 break-words">{option.label}</span>
           </label>
         {/each}
         {#if visibleOptions.length === 0}
