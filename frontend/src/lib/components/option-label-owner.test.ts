@@ -17,14 +17,21 @@ import { describe, expect, it } from 'vitest';
  * transaction editor's `postingAccountLabel` and `heldAccountLabel`) or a
  * bare `.name` of an account- or category-like value; and the same label
  * drawn within a few lines after `role="option"` or a checkbox or radio
- * input, which offer a choice from a list the same way. Everything else needs an
- * entry below with its reason. Lists of other objects (instruments, payees,
+ * input, which offer a choice from a list the same way; a file-local alias of
+ * one of those labels (`const accountName = (id) => accountLabelByID(…)`)
+ * counts as the label itself. Also flagged, in `.ts` and `.svelte` files: an
+ * option built as an object, `{ id, name: accountDisplayName(…) }`, whose
+ * name a select later shows (the corporate-action destination picker).
+ * Everything else needs an entry below with its reason. Lists of other objects (instruments, payees,
  * institutions) are not covered: their names are their own rules.
  */
 
 const src = fileURLToPath(new URL('../..', import.meta.url));
 
-const singleLabel = /\{\s*(?:accountDisplayName|categoryDisplayName|accountLabelWithStatus|accountLabelByID|layoutAccountLabel|postingAccountLabel|heldAccountLabel)\(/;
+const singleLabels = ['accountDisplayName', 'categoryDisplayName', 'accountLabelWithStatus', 'accountLabelByID', 'layoutAccountLabel', 'postingAccountLabel', 'heldAccountLabel'];
+const labelCall = (names: readonly string[]) => new RegExp(`\\{\\s*(?:${names.join('|')})\\(`);
+const aliasDefinition = new RegExp(`(?:const|let)\\s+(\\w+)\\s*=\\s*\\([^)]*\\)[^=\\n]*=>\\s*(?:${singleLabels.join('|')})\\(`, 'g');
+const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${singleLabels.join('|')})\\(`);
 const bareName = /\{\s*(?:a|acc|\w*[aA]ccount|\w*[cC]ategory|cat|parent)\??\.name\s*\}/;
 const optionLookahead = 12;
 
@@ -40,14 +47,16 @@ function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
     if (statSync(full).isDirectory()) return entry === 'paraglide' ? [] : sourceFiles(full);
-    return entry.endsWith('.svelte') ? [full] : [];
+    return entry.endsWith('.svelte') || (entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.endsWith('.d.ts')) ? [full] : [];
   });
 }
 
 export function singleObjectOptionLabels(text: string): { line: number; text: string }[] {
   const lines = text.split('\n');
+  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
   let listOptionUntil = -1;
   return lines.flatMap((line, index) => {
+    if (builtOption.test(line)) return [{ line: index + 1, text: line.trim() }];
     if (/role="option"|type="(?:checkbox|radio)"/.test(line)) listOptionUntil = index + optionLookahead;
     const labelled = singleLabel.test(line) || bareName.test(line);
     const inOption = /<option\b/.test(line) || index <= listOptionUntil;
@@ -82,7 +91,9 @@ describe('account and category options are told apart', () => {
       '<option value={String(parent.id)}>{categoryDisplayName(parent)}</option>',
       '<option value={category.id}>{category.name}</option>',
       '<option value={account.id}>{layoutAccountLabel(account)}</option>',
-      'role="option"\n  aria-selected={index === categoryActive}\n>\n  <span class="min-w-0 truncate">{categoryDisplayName(cat)}</span>'
+      'role="option"\n  aria-selected={index === categoryActive}\n>\n  <span class="min-w-0 truncate">{categoryDisplayName(cat)}</span>',
+      'const accountName = (id: number) => accountLabelByID(accounts, id) ?? `#${id}`;\n<option value={String(id)}>{accountName(id)}</option>',
+      '.map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -94,7 +105,10 @@ describe('account and category options are told apart', () => {
       '<option value={String(parent.id)}>{categoryOptionLabel(parent, parentOptions)}</option>',
       '<option value={source.id}>{source.name}</option>',
       '<h2>{accountDisplayName(account)}</h2>',
-      '<option value={commodity.id}>{commodity.code}</option>'
+      '<option value={commodity.id}>{commodity.code}</option>',
+      'const accountName = (id: number) => accountLabelByID(accounts, id);\n<p>{accountName(id)}</p>',
+      'm.categories_action_edit({ name: categoryDisplayName(category) })',
+      '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }
