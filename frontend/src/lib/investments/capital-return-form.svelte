@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDisplayName, accountLabelByID, accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, accountsAmong } from '#lib/accounts/account-labels.ts';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -129,6 +129,7 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' &&
     coefficientSign(position.quantity_value) > 0 && holdingIDs.has(position.account_id)));
+  const positionAccounts = $derived(accountsAmong(accounts, positions.map((position) => position.account_id)));
   const selectedPosition = $derived(positions.find((item) =>
     `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey));
   // A historical receipt remains correctable after the holding has closed.
@@ -307,10 +308,9 @@
         <option value="">{m.investments_transfer_internal_select_source()}</option>
         {#if positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<option value={positionKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
         {#each positions as item (`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`)}
-          {@const account = accounts.find((candidate: AccountResponse) => candidate.id === item.account_id)}
           {@const instrument = (instrumentsQuery.data?.instruments ?? []).find((candidate) => candidate.commodity_id === item.commodity_id)}
           <option value={`${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}`}>
-            {account ? accountDisplayName(account) : `#${item.account_id}`} · {instrument?.display_name ?? instrument?.commodity_code ?? `#${item.commodity_id}`} · {currenciesByID.get(item.cost_commodity_id)?.code ?? `#${item.cost_commodity_id}`}
+            {accountOptionLabelByID(accounts, item.account_id, positionAccounts) ?? m.search_object_number({ id: item.account_id })} · {instrument?.display_name ?? instrument?.commodity_code ?? `#${item.commodity_id}`} · {currenciesByID.get(item.cost_commodity_id)?.code ?? `#${item.cost_commodity_id}`}
           </option>
         {/each}
       </select>

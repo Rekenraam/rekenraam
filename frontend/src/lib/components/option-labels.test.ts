@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountResponse } from '#lib/api/accounts.ts';
 import type { CategoryResponse } from '#lib/api/categories.ts';
-import { accountOptionLabel, accountStatusLabel, institutionOptionLabel } from '#lib/accounts/account-labels.ts';
+import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatusLabel, institutionOptionLabel } from '#lib/accounts/account-labels.ts';
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -90,6 +90,15 @@ describe('account option labels', () => {
     const shown = list.map(item => accountOptionLabel(item, list));
     expect(shown).toEqual(['Cash', `Cash (${number(3)})`]);
     expect(shown.map(optionReading)).not.toContain(optionReading(held));
+  });
+
+  it('tells holdings in same-named accounts apart among the positions offered', () => {
+    const accounts = [account(1, 'Shares'), account(2, 'Shares'), account(3, 'Shares'), account(4, 'Pension')];
+    const positions = [{ account_id: 1 }, { account_id: 2 }, { account_id: 4 }, { account_id: 4 }];
+    const held = accountsAmong(accounts, positions.map(position => position.account_id));
+    expect(held.map(item => item.id)).toEqual([1, 2, 4]);
+    expect(positions.map(position => accountOptionLabelByID(accounts, position.account_id, held)))
+      .toEqual([`Shares (${number(1)})`, `Shares (${number(2)})`, 'Pension', 'Pension']);
   });
 
   it('names the bank of same-named accounts where the picker has institutions', () => {

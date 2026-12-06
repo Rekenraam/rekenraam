@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountLabelByID } from '#lib/accounts/account-labels.ts';
+  import { accountLabelByID, accountOptionLabelByID, accountsAmong } from '#lib/accounts/account-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -135,6 +135,7 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
+  const holdingAccounts = $derived(accountsAmong(accounts, holdings.map((holding) => holding.accountID)));
   // A corrected exchange's old holding was emptied by it; it stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id }
@@ -284,7 +285,7 @@
         {#if holdingKey && !holdings.some((item) => item.key === holdingKey)}<option value={holdingKey} disabled>{m.investments_activity_position_unavailable_option()}</option>{/if}
         {#each holdings as holding (holding.key)}
           <option value={holding.key}>
-            {accountLabelByID(accounts, holding.accountID) ?? `#${holding.accountID}`} · {instrumentLabel(holding.commodityID)}
+            {accountOptionLabelByID(accounts, holding.accountID, holdingAccounts) ?? m.search_object_number({ id: holding.accountID })} · {instrumentLabel(holding.commodityID)}
           </option>
         {/each}
       </select>

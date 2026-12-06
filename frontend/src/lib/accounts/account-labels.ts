@@ -357,6 +357,17 @@ export function accountOptionLabelByID(
   return account ? accountOptionLabel(account, list) : undefined;
 }
 
+/**
+ * The accounts behind a list of positions or holdings, in catalog order: the
+ * list a position option's account is labelled against, so two holdings in
+ * same-named accounts read differently (bug class 97). Keep the result in a
+ * `$derived` so its labels are worked out once.
+ */
+export function accountsAmong<T extends { id: number }>(accounts: readonly T[] | undefined, ids: Iterable<number>): T[] {
+  const wanted = new Set(ids);
+  return (accounts ?? []).filter(account => wanted.has(account.id));
+}
+
 const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<number, string>>();
 
 /**
