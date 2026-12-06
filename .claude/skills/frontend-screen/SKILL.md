@@ -163,7 +163,8 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   `institutionOptionLabel` with the list it sits in (and the catalog when that
   list leaves out parents), never by the single-object label: names repeat,
   and two identical choices make the pick a guess. The chosen value keeps
-  that label, and long labels wrap instead of truncating.
+  that label, and long labels wrap instead of truncating. A code the app
+  generated (a built-in, system or starter account's) is never a detail.
   `option-label-owner.test.ts` fails on a new copy (bug class 97).
 - Regenerate outside dev/check/build with
   `pnpm --dir frontend run paraglide:compile`.

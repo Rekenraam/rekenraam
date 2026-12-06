@@ -460,7 +460,9 @@ split-line account when an active account is named exactly like its status
 label, so the guard now has no allow-list entries. A system account is
 labelled by its role's name (`systemRoleLabel`), the text its option shows,
 so an owner's account named *Transfer* differs from transfer clearing; its
-internal code is never a detail. Same-named instruments are
+internal code is never a detail, nor is the code the server gave a starter
+account (`cash:USD`, `ownerAccountCode`) in account pickers, Home
+customization or search, which still finds it by that code. Same-named instruments are
 [#129](https://github.com/Rekenraam/rekenraam/issues/129). Named checks: `option-labels.test.ts`,
 `receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
 `<option>` element, or a `role="option"`, checkbox or radio labelled by a
