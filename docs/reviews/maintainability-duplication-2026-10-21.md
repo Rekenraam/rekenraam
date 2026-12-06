@@ -28,7 +28,7 @@ extracted from Git objects, not ignored/generated files in the working tree.
 | [Frontend raw output](fixtures/maintainability-jscpd-2026-10-21.json) | All 57 reported pairs with source fragments and original line coordinates |
 | [Disposition catalog](fixtures/maintainability-clone-triage-2026-10-21.csv) | All 87 groups/pairs, their locations, decision and reason |
 | [Independent controls](fixtures/maintainability-clone-controls.mjs) and [result](fixtures/maintainability-clone-controls-2026-10-21.json) | Svelte compiler checks, source hashes and positive/negative scanner controls |
-| [Tool package](fixtures/maintainability-tools/package.json) and [lock](fixtures/maintainability-tools/pnpm-lock.yaml) | Isolated jscpd dependency graph; no project dependency change |
+| [Tool package](fixtures/maintainability-tools/package.json) and [lock](fixtures/maintainability-tools/pnpm-lock.yaml) | Isolated jscpd dependency graph; no project dependency change. On 2026-12-06 the lock's transitive `cross-spawn` moved from 7.0.6 to 7.1.2 for published advisories; jscpd and its tokenizer are unchanged |
 
 `G01`–`G30` and `F01`–`F57` are catalog row references, not work-item IDs.
 Go groups are connected components of identical reported `(file,start,end)`
