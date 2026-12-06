@@ -5,7 +5,7 @@ import { accountOptionLabel, accountStatusLabel, institutionOptionLabel } from '
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { distinctOptionLabels } from './option-labels.ts';
+import { distinctOptionLabels, optionReading } from './option-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -82,6 +82,14 @@ describe('account option labels', () => {
     const shown = [accountOptionLabel(unavailable, list), ...list.map(item => accountOptionLabel(item, list))];
     expect(shown).toEqual([`Cash (${number(3)})`, 'Cash', 'Savings']);
     expect(accountOptionLabel(account(4, 'Cash', { code: 'OLD' }), list)).toBe('Cash (OLD)');
+  });
+
+  it('keeps a held value apart even from an option named like its numbered label', () => {
+    const list = [account(1, 'Cash'), account(2, `Cash (${number(3)})`)];
+    const held = accountOptionLabel(account(3, 'Cash'), list);
+    const shown = list.map(item => accountOptionLabel(item, list));
+    expect(shown).toEqual(['Cash', `Cash (${number(3)})`]);
+    expect(shown.map(optionReading)).not.toContain(optionReading(held));
   });
 
   it('names the bank of same-named accounts where the picker has institutions', () => {

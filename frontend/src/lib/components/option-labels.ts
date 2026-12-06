@@ -88,11 +88,15 @@ export function optionLabelIn<T extends { id: number }>(
   // rendered beside the list's own labels, which stay as they are. It is
   // told apart from the list's options, and when its label still reads like
   // one of theirs (an uncoded *Cash* beside the list's only *Cash*), it ends
-  // with its number.
+  // with its number. The list's labels cannot change, so when even that reads
+  // like one of them (an option the owner named *Cash (#3)*), the number is
+  // added again until no shown label reads the same.
   const expanded = [...shown, item];
-  const label = labelsOf(expanded).get(item.id)!;
+  let label = labelsOf(expanded).get(item.id)!;
   const taken = new Set([...labels.values()].map(optionReading));
   if (!taken.has(optionReading(label))) return label;
   const identities = expanded.map(identify(expanded));
-  return distinctOptionLabels(identities.map(identity => identity.id === item.id ? { ...identity, numbered: true } : identity)).get(item.id)!;
+  label = distinctOptionLabels(identities.map(identity => identity.id === item.id ? { ...identity, numbered: true } : identity)).get(item.id)!;
+  while (taken.has(optionReading(label))) label = `${label} (${m.search_object_number({ id: item.id })})`;
+  return label;
 }
