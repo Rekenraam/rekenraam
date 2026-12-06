@@ -431,14 +431,25 @@ named by `accountOptionLabel`, `categoryOptionLabel` or Home's
 (the account editor's institution select was one more), given the list it
 sits in (and, when the list
 leaves out parents, the catalog). They keep a plain name until another option
-reads the same, then add the parent, category type, code and status that tell
-the options apart, leave out what every namesake shares, and number the rest
+reads the same, then add the parent, institution (where the picker has
+institutions), category type, code and status that tell the options apart,
+leave out what every namesake shares, and number the rest
 (`distinctOptionLabels` in `#lib/components/option-labels.ts`; it and the
 switcher share `optionReading`). A current value the list no longer offers
-is labelled against that list too (`accountOptionLabelByID`). Named checks:
-`option-labels.test.ts`, the guard `option-label-owner.test.ts` (an
-`<option>`, `role="option"`, checkbox or radio labelled by a single-object
-account or category label fails it), and `option-namesakes.spec.ts`. The guard
-cannot see option builders (`{ id, label: … }` arrays) or other object kinds;
-grep `label: *(accountDisplayName|categoryDisplayName|\w+\.name)` when adding
-one.
+is labelled against that list too (`accountOptionLabelByID`), and ends with
+its number when its label would still read like an option the select shows.
+A chosen value keeps the label it had as an option, and long labels wrap
+rather than cut off what tells them apart. The review of
+[PR #128](https://github.com/Rekenraam/rekenraam/pull/128) found three
+more: the corporate-action destination builder (`receiving-holding.ts`), the
+provider payment-in-lieu holding picker (a local alias of
+`accountLabelByID`) and transaction entry's chosen category, which showed its
+plain name and clipped the parent on a phone. Named checks:
+`option-labels.test.ts`, `receiving-holding.test.ts`, the guard
+`option-label-owner.test.ts` (an `<option>`, `role="option"`, checkbox or
+radio labelled by a single-object account or category label or a local alias
+of one, or an `{ id, name|label: … }` option built from one, fails it), and
+`option-namesakes.spec.ts`. The guard cannot see builders spread over several
+lines or other object kinds; grep
+`(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)` when
+adding one.
