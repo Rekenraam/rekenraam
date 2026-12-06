@@ -121,7 +121,7 @@ const definitions: readonly RouteDefinition[] = [
 
   { route: '/app/investments', attention: ['suggestions'], section: 'investments', titleKey: 'nav_overview', icon: 'chart-no-axes-combined', width: 'standard', tab: true, ownHeader: true },
   { route: '/app/investments/instruments', section: 'investments', titleKey: 'quotes_instruments', icon: 'shapes', width: 'standard', tab: true },
-  { route: '/app/investments/instruments/[id]', section: 'investments', titleKey: 'quotes_instruments', icon: 'shapes', width: 'standard', parent: '/app/investments/instruments' },
+  { route: '/app/investments/instruments/[id]', section: 'investments', titleKey: 'quotes_instruments', icon: 'shapes', width: 'standard', parent: '/app/investments/instruments', ownHeader: true },
   { route: '/app/investments/allocation', section: 'investments', titleKey: 'allocation_title', icon: 'chart-pie', width: 'standard', tab: true, ownHeader: true },
   { route: '/app/investments/returns', section: 'investments', titleKey: 'nav_returns', icon: 'trending-up', width: 'standard', tab: true, ownHeader: true },
   { route: '/app/investments/income', section: 'investments', titleKey: 'nav_income', icon: 'coins', width: 'standard', tab: true, ownHeader: true },

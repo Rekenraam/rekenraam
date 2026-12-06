@@ -149,3 +149,77 @@ func TestSearchCatalogCarriesTheCategoryParent(t *testing.T) {
 	assert.Nil(t, parent["account:"+strconvFormatInt(cash.ID)])
 	assert.Nil(t, parent["payee:"+strconvFormatInt(payee.ID)])
 }
+
+// The instrument switcher lists held instruments first ([#19](https://github.com/Rekenraam/rekenraam/issues/19)): an instrument
+// is held while any of its positions is open, and a position sold to zero, or
+// never bought, is not.
+func TestSearchCatalogMarksHeldInstruments(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	held := createInstrumentForSession(t, handler, f, "HELD")
+	sold := createInstrumentForSession(t, handler, f, "SOLD")
+	never := createInstrumentForSession(t, handler, f, "NEVER")
+	heldHolding := createHoldingAccountForSession(t, handler, f, held.ID)
+	soldHolding := createHoldingAccountForSession(t, handler, f, sold.ID)
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost,
+		"/api/v1/investments/buy", tradeRequestBody(f, heldHolding.ID, held.CommodityID, "5", 50000), http.StatusCreated)
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost,
+		"/api/v1/investments/buy", tradeRequestBody(f, soldHolding.ID, sold.CommodityID, "2", 20000), http.StatusCreated)
+	sale := tradeRequestBody(f, soldHolding.ID, sold.CommodityID, "2", 21000)
+	sale.TransactionDate = "2026-03-01"
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/sell", sale, http.StatusCreated)
+
+	res := doInvestmentRequest(t, handler, f.sessionCookie, "", http.MethodGet, "/api/v1/search/catalog", nil, http.StatusOK)
+	var raw struct {
+		Items []map[string]any `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &raw))
+	heldOf := map[string]any{}
+	for _, item := range raw.Items {
+		key := item["kind"].(string) + ":" + strconvFormatInt(int64(item["id"].(float64)))
+		// Always present: the contract marks it required.
+		require.Contains(t, item, "held", key)
+		heldOf[key] = item["held"]
+	}
+	assert.Equal(t, true, heldOf["instrument:"+strconvFormatInt(held.CommodityID)])
+	assert.Equal(t, false, heldOf["instrument:"+strconvFormatInt(sold.CommodityID)])
+	assert.Equal(t, false, heldOf["instrument:"+strconvFormatInt(never.CommodityID)])
+	// Only instruments are held; an account never is, even the cash account
+	// that paid for the shares.
+	assert.Equal(t, false, heldOf["account:"+strconvFormatInt(f.cashAccount.ID)])
+}
+
+// An instrument's code names its symbol and its commodity code once each: a
+// symbol that is the commodity code is not repeated (*HELD*, not *HELD HELD*),
+// and an instrument without a symbol has no leading space.
+func TestSearchCatalogNamesAnInstrumentSymbolOnce(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	same := createInstrumentForSession(t, handler, f, "SAME")
+	create := func(code, symbol string) investmentInstrumentResponse {
+		res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/instruments", investmentInstrumentRequest{
+			CommodityCode: code, InstrumentType: "etf", DisplayName: "Code " + code, Symbol: symbol, QuantityScale: 6, PriceScale: 4,
+			Identifiers: json.RawMessage(`{}`), Metadata: json.RawMessage(`{}`),
+		}, http.StatusCreated)
+		var response investmentInstrumentResponse
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&response))
+		return response
+	}
+	listed := create("VWRL.AS", "VWRL")
+	bare := create("NOSYMBOL", "")
+
+	res := doInvestmentRequest(t, handler, f.sessionCookie, "", http.MethodGet, "/api/v1/search/catalog", nil, http.StatusOK)
+	var result searchCatalogResponse
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &result))
+	code := map[int64]string{}
+	for _, item := range result.Items {
+		if item.Kind == "instrument" {
+			code[item.ID] = item.Code
+		}
+	}
+	assert.Equal(t, "SAME", code[same.CommodityID])
+	assert.Equal(t, "VWRL VWRL.AS", code[listed.CommodityID])
+	assert.Equal(t, "NOSYMBOL", code[bare.CommodityID])
+}

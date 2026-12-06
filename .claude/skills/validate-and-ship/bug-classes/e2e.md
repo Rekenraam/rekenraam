@@ -106,6 +106,10 @@ with a millisecond timestamp suffix and counted the options a typed name found
 characters, so a desktop run's suffix one digit away from the phone run's in the
 same worker book matched it: six options where four were expected. When a spec
 counts or orders fuzzy search results, give its fixtures a word that stays apart
-under that tolerance, such as ten random letters, never a timestamp. Assert
-within an exact group name where you can. Named check: `category-switcher.spec.ts`
-under `--repeat-each=5 --workers=1`.
+under that tolerance, such as ten random letters, never a timestamp. One
+shared word behind a one-letter prefix is the same trap: the instrument
+switcher's symbols `C<word>` and `W<word>` matched each other, as did the unit
+fixtures *ZETA* and *BETA* (PR for [#19](https://github.com/Rekenraam/rekenraam/issues/19)'s instrument slice), so each searched value gets
+its own random word. Assert within an exact group name where you can. Named
+checks: `category-switcher.spec.ts` and `instrument-switcher.spec.ts` under
+`--repeat-each=5 --workers=1`.

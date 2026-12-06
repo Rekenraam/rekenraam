@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 286,
-    "fr": 286,
-    "de": 286
+    "es": 289,
+    "fr": 289,
+    "de": 289
   },
   "keys": {
     "es": [
@@ -259,10 +259,13 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_instruments_held",
+      "search_instruments_not_held",
       "search_object_number",
       "search_path_inactive",
       "search_switch_account",
       "search_switch_category",
+      "search_switch_instrument",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",
@@ -547,10 +550,13 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_instruments_held",
+      "search_instruments_not_held",
       "search_object_number",
       "search_path_inactive",
       "search_switch_account",
       "search_switch_category",
+      "search_switch_instrument",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",
@@ -835,10 +841,13 @@
       "review_status_source_rates",
       "review_status_sources_empty",
       "search_editor_open",
+      "search_instruments_held",
+      "search_instruments_not_held",
       "search_object_number",
       "search_path_inactive",
       "search_switch_account",
       "search_switch_category",
+      "search_switch_instrument",
       "security_mfa_activated_codes_lost",
       "security_mfa_codes_maybe_replaced",
       "security_mfa_status_retry",
