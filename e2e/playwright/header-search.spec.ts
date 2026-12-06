@@ -148,8 +148,11 @@ test('search never opens over an open transaction editor, so an unsaved edit is 
   await expect(field).toHaveValue(`${description} edited`);
   await expect(page).toHaveURL(url => url.pathname === '/app/ledger/transactions');
 
-  // Closing the editor gives search back.
+  // Closing the editor gives search back. Its changes are discarded only on
+  // confirmation ([#19](https://github.com/Rekenraam/rekenraam/issues/19), PR 131 review).
   await panel.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+  await page.getByRole('alertdialog', { name: 'Discard your changes?', exact: true })
+    .getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Edit transaction' })).toHaveCount(0);
   await expect(button).not.toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Control+k');

@@ -23,3 +23,8 @@ export function switchedRegisterHref(current: Current, accountID: number): strin
 export function switchedCategoryHref(current: Current, categoryID: number): string {
   return switchedHref(`/app/ledger/categories/${categoryID}`, current, ['status', 'q', 'afterDate', 'beforeDate']);
 }
+
+/** Another instrument's activity, keeping its lifecycle, text search and date range. */
+export function switchedInstrumentHref(current: Current, commodityID: number): string {
+  return switchedHref(`/app/investments/instruments/${commodityID}`, current, ['status', 'q', 'afterDate', 'beforeDate']);
+}

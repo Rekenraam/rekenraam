@@ -24,6 +24,8 @@ type searchCatalogItemResponse struct {
 	InstitutionCountryCode *string `json:"institution_country_code"`
 	// A category's parent category, null for top-level categories and other kinds.
 	ParentCategoryID *int64 `json:"parent_category_id"`
+	// An instrument with an open position; false for other kinds.
+	Held bool `json:"held"`
 }
 type searchCatalogResponse struct {
 	Items      []searchCatalogItemResponse `json:"items"`
@@ -53,7 +55,7 @@ func searchCatalog(logger *slog.Logger, auth *app.AuthService, service *app.Sear
 		for _, item := range result.Items {
 			response := searchCatalogItemResponse{Kind: item.Kind, ID: item.ID, Name: item.Name, Code: item.Code, BuiltinKey: item.BuiltinKey,
 				StarterKey: optionalNullString(item.StarterKey), CurrencyCode: optionalNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind,
-				InstitutionName: optionalNullString(item.InstitutionName), InstitutionCountryCode: optionalNullString(item.InstitutionCountryCode)}
+				InstitutionName: optionalNullString(item.InstitutionName), InstitutionCountryCode: optionalNullString(item.InstitutionCountryCode), Held: item.Held}
 			if item.InstitutionID.Valid {
 				response.InstitutionID = &item.InstitutionID.Int64
 			}

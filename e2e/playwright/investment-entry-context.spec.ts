@@ -90,12 +90,13 @@ test('an instrument view lists its activity and pre-fills the instrument and its
   await expect(dialog.locator('#sell-holding-account')).toHaveValue(String(holding.id));
 });
 
-const contextLocales: Array<[string, string, string]> = [
-  ['en', 'New transaction', 'Back to investments'],
-  ['nl', 'Nieuwe transactie', 'Terug naar beleggingen'],
-  ['ru', 'Новая транзакция', 'Назад к инвестициям']
+// The instrument page's way back is its breadcrumb to the Instruments tab ([#19](https://github.com/Rekenraam/rekenraam/issues/19)).
+const contextLocales: Array<[string, string, string, string]> = [
+  ['en', 'New transaction', 'Breadcrumb', 'Instruments'],
+  ['nl', 'Nieuwe transactie', 'Kruimelpad', 'Instrumenten'],
+  ['ru', 'Новая транзакция', 'Навигационная цепочка', 'Инструменты']
 ];
-for (const [locale, menu, back] of contextLocales) {
+for (const [locale, menu, breadcrumb, back] of contextLocales) {
   test(`investment entry in context is translated in ${locale}`, async ({ page }) => {
     const { holding, instrument } = await setup(page);
     await page.evaluate((value) => localStorage.setItem('PARAGLIDE_LOCALE', value), locale);
@@ -103,7 +104,8 @@ for (const [locale, menu, back] of contextLocales) {
     await expect(page.getByRole('button', { name: menu, exact: true })).toBeVisible();
     await page.goto(`/app/investments/instruments/${instrument.commodity_id}`);
     await expect(page.getByRole('button', { name: menu, exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: back })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: breadcrumb, exact: true }).getByRole('link', { name: back, exact: true }))
+      .toHaveAttribute('href', '/app/investments/instruments');
   });
 }
 

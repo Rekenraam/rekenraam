@@ -30247,6 +30247,8 @@ export interface components {
              * @description A category's parent category, which draws the category switcher as a tree ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). Null for top-level categories and other kinds, including accounts with a parent account.
              */
             parent_category_id: number | null;
+            /** @description True for an instrument with an open position, long or short, in any account, which the instrument switcher lists first ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). A fact, never a quantity. False for other kinds. */
+            held: boolean;
         };
         SearchCatalogResponse: {
             items: components["schemas"]["SearchCatalogItem"][];

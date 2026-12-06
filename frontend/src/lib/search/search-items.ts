@@ -22,6 +22,14 @@ function institutionSection(item: SearchCatalogItem, countries: Intl.DisplayName
   };
 }
 
+// Instruments are listed held first ([#19](https://github.com/Rekenraam/rekenraam/issues/19)): those with an open position, then the
+// rest, each by name. Holding is a fact the catalog carries, never a quantity.
+function instrumentSection(item: SearchCatalogItem): SearchSection {
+  return item.held
+    ? { key: 'instrument:held', label: m.search_instruments_held(), rank: 0 }
+    : { key: 'instrument:not-held', label: m.search_instruments_not_held(), rank: 1 };
+}
+
 type CategoryPlace = { section: SearchSection; order?: number; depth?: number; path: string[] };
 
 // Categories are listed as a tree under their type, income first, as the
@@ -129,7 +137,8 @@ export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, local
       : item.code.trim();
     const status = item.status === 'active' ? undefined : accountStatusLabel(item.status);
     return {
-      id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id, section: institution?.section ?? place?.section,
+      id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id,
+      section: institution?.section ?? place?.section ?? (item.kind === 'instrument' ? instrumentSection(item) : undefined),
       order: place?.order, depth: place?.depth, title: objectTitle(item),
       keywords: `${item.code} ${item.account_kind} ${institution?.keywords ?? ''}`.trim(),
       detail: [place?.path.join(' › '), code, status].filter(Boolean).join(' · ') || undefined, inactive: item.status !== 'active',

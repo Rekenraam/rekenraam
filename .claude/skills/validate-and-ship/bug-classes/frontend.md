@@ -473,3 +473,35 @@ The guard cannot see builders spread over several lines or other object
 kinds; grep `(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)`
 when adding one, and read a picker's whole option markup, not the line with
 its tag.
+
+## 98. Per-object UI state kept when the same page shows another object
+
+The object switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)) reopens the same route for another account, category or
+instrument, and SvelteKit keeps the page mounted across a parameter change.
+The transaction workspace's open detail panel lived in that page, so a buy
+opened on one instrument stayed open, with *Reverse buy* and *Correct buy*,
+beside the next instrument's activity. Registers and category pages had done
+the same since their switchers shipped (PR 131 review). Back and forward
+between two objects of one kind do it too. State that belongs to one object
+(an open detail, a pending load, an action's error) is keyed on that object's
+ID, around the whole component that holds it, not on the one child someone
+noticed first: the register already keyed its lifecycle actions and still
+leaked the workspace. A remount drops unsaved work too, so every editor it
+can drop asks before a pathname change: only New transaction did, and the
+review's second round found a changed edit or correction lost on Back
+without a word. Its baseline is what the form loaded, so an untouched one
+closes freely. Round three found three more ways around it: the New
+transaction button wrote the panel directly instead of through the guard;
+an edit discarded for another row's Edit left its `leaving` flag on the
+reused editor, so the next edit's Back went unasked (each opening is now
+keyed); and the dirty snapshot left out the transaction type, the edit
+form's direction and the payee link (*Unlink payee* keeps the name), so
+changing one alone was lost. Every way to replace a
+panel goes through `replacePanel`, each editor opening is its own instance,
+and the snapshot lists every control the form shows. A history test reaches the second object inside the app
+(the switcher, a link): two `page.goto` calls are two documents, and Back
+between them is a document load the guard never sees. Named check:
+`switcher-open-detail.spec.ts` (register, category, instrument; Back with an
+unsaved edit, correction and New transaction) and
+`transaction-edit-discard.spec.ts` (New transaction over an edit, the next
+edit after a discard, type, direction or payee link alone).
