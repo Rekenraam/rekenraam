@@ -75,10 +75,9 @@ below continue alongside it and do not block it.
    [#8](https://github.com/Rekenraam/rekenraam/issues/8) retains the
    owner-authorized public release cut. The SQLite driver prerequisite is
    complete: go-sqlite3 v1.14.53 / SQLite 3.54.1 is admitted and built with
-   `SQLITE_ENABLE_QPSG`, and neither ADR 0016 race-cost threshold fires
-   (outcome in the [capability ledger](implemented.md); measurements in
-   [ADR 0016](adrs/0016-native-backend-test-resources.md)). Its one open
-   follow-up, the upstream FTS5 report, is
+   `SQLITE_ENABLE_QPSG` (outcome in the [capability ledger](implemented.md)).
+   Its race-suite cost is tracked under item 2, and its one open follow-up,
+   the upstream FTS5 report, is
    [#38](https://github.com/Rekenraam/rekenraam/issues/38).
    Release remains on hold; these gates do not block accepted
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
@@ -111,9 +110,19 @@ below continue alongside it and do not block it.
      are delivered with all existing accessibility coverage retained.
 
    Backend race cost stays under
-   [ADR 0016](adrs/0016-native-backend-test-resources.md) monitoring: neither
-   threshold fires on its latest results, and investigate method (a) on the
-   ten-CPU reference host and the 30% headroom objective remain open.
+   [ADR 0016](adrs/0016-native-backend-test-resources.md) monitoring. Its
+   latest results:
+
+   - **Act** does not fire: in the latest matched uncached `-p 2` full gates
+     (2026-11-29, threshold host pinned to six CPUs), every package in both
+     `main` runs stayed below 270 s.
+   - **Investigate, method (b)** does not fire: the latest six successful
+     `main` CI runs put `internal/app` at a median of 190.075 s, below 210 s.
+   - **Investigate, method (a)** is still pending: three interleaved uncached
+     `internal/app` runs on the ten-CPU reference host. Investigate fires if
+     either median exceeds 210 s, so it cannot be ruled out until this runs.
+
+   The 30% headroom objective also remains open.
 
 3. **Continue independent readiness work.**
    [#1](https://github.com/Rekenraam/rekenraam/issues/1) needs native
