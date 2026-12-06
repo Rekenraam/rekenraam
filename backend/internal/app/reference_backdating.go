@@ -46,7 +46,8 @@ func (e ReferenceVersionBeforeFirstError) Unwrap() error { return ErrReferenceVe
 // ReferenceRuleConflictError is a refusal by a rule that involves another
 // entity, on a date the new version governs (#552). It unwraps to the rule's
 // existing service error (ErrCategoryExists, ErrPayeeExists,
-// ErrCategoryParentInvalid, ErrCategoryHasActiveChildren, ErrInstitutionInUse).
+// ErrCategoryParentInvalid, ErrCategoryHasActiveChildren, ErrInstitutionInUse,
+// ErrCategoryPostingsAfterDisable, ErrCategoryPostingsNotAllowed).
 type ReferenceRuleConflictError struct {
 	Rule       string
 	Date       string
@@ -69,6 +70,7 @@ var referenceRuleErrors = map[string]error{
 	db.ReferenceRuleCategoryActiveChild:         ErrCategoryHasActiveChildren,
 	db.ReferenceRuleInstitutionLinkedAccount:    ErrInstitutionInUse,
 	db.ReferenceRuleCategoryPostingAfterDisable: ErrCategoryPostingsAfterDisable,
+	db.ReferenceRuleCategoryPostingNotAllowed:   ErrCategoryPostingsNotAllowed,
 }
 
 // referenceBackdatingError maps the shared reference-version refusals (#552).

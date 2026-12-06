@@ -1353,6 +1353,7 @@
   "api_error_reference_conflict_category_parent_cycle": "From {date}, “{name}” sits under this category, so it cannot become its parent. Choose a different parent or effective date.",
   "api_error_reference_conflict_category_active_child": "On {date}, the subcategory “{name}” is still active. Archive or move it first, or choose a later date.",
   "api_error_reference_conflict_category_posting_after_disable": "A posting on {date} still uses this category after the disable date. Move it and any later postings to another category, or disable the category later.",
+  "api_error_reference_conflict_category_posting_not_allowed": "A posting on {date} still uses this category, and turning off “Allow postings” would apply on that day. Move that posting and any later ones to another category, or choose an effective date after them.",
   "api_error_posting_reentry_ineligible": "An account or category in this entry no longer accepts postings on the entry's date. The entry stays as it is.",
   "api_error_posting_reentry_account_closed_repair": "{account} was already closed on {date}. Under Account actions on its register, reopen it with the effective date {repairDate}, then try again. Until then the entry stays as it is.",
   "api_error_posting_reentry_account_archived_repair": "{account} was archived on {date}, but its close date still covers this entry. Under Account actions on its register, restore it with the effective date {repairDate}, then try again; it stays closed. Until then the entry stays as it is.",

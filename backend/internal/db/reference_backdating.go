@@ -42,6 +42,10 @@ const (
 	// ReferenceRuleCategoryPostingAfterDisable names the earliest posting a
 	// disable would strand: Date is that posting's entry date (#664).
 	ReferenceRuleCategoryPostingAfterDisable = "category_posting_after_disable"
+	// ReferenceRuleCategoryPostingNotAllowed names the earliest posting an
+	// edit turning off Allows postings would strand: Date is that posting's
+	// entry date (Rekenraam/rekenraam#86).
+	ReferenceRuleCategoryPostingNotAllowed = "category_posting_not_allowed"
 )
 
 // ReferenceRuleConflictError refuses a write that breaks a rule involving

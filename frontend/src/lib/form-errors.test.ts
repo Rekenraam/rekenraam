@@ -88,6 +88,27 @@ describe('dated reference conflicts name the rule, day and record (#552)', () =>
     }
   });
 
+  it.each(locales)('names the earliest posting turning off posting would strand in %s (Rekenraam/rekenraam#86)', (locale) => {
+    const previous = getLocale;
+    try {
+      overwriteGetLocale(() => locale);
+      const state = getFormErrorState(new APIClientError({
+        status: 409,
+        code: 'REFERENCE_DATED_CONFLICT',
+        detail: 'server detail must not replace translated guidance',
+        conflict: { rule: 'category_posting_not_allowed', date: '2026-09-01' }
+      }));
+      const date = formatCalendarDate('2026-09-01', locale);
+      expect(state?.message).toBe(m.api_error_reference_conflict_category_posting_not_allowed({ date }));
+      expect(state?.message).toContain(date);
+      if (locale !== 'en') {
+        expect(state?.message).not.toBe(m.api_error_reference_conflict_category_posting_not_allowed({ date }, { locale: 'en' }));
+      }
+    } finally {
+      overwriteGetLocale(previous);
+    }
+  });
+
   it('labels an unnamed built-in category by its key', () => {
     const state = getFormErrorState(new APIClientError({
       status: 409,
@@ -181,7 +202,7 @@ describe('a refused unvoid or restore names the account, the day and the repair 
     expect(message).not.toBe(m.api_error_posting_reentry_account_archived_after_close_repair({ account: 'Old checking', date, repairDate: date }));
   });
 
-  it('names Allow postings, not currency or precision, when postings were turned off (#86)', () => {
+  it('names Allow postings, not currency or precision, when postings were turned off (Rekenraam/rekenraam#86)', () => {
     const date = formatCalendarDate('2025-06-10', getLocale());
     const message = refusal({
       rule: 'postings_disabled', entry_date: '2025-06-10', latest_change_date: '2025-06-01', repair_date: '2025-06-10', account

@@ -154,6 +154,21 @@ describe it. Named cases: API `TestPostingsCarryTheirAccountsCurrentStatus`;
 (simple and split edits at 390 px, the split round trip, a refused re-dated
 save, replacing the archived account, new-entry controls, Russian status).
 
+## Turning off category postings never strands a posting — [#86](https://github.com/Rekenraam/rekenraam/issues/86)
+
+A category edit that turns off *Allow postings* runs the same in-write
+eligibility guard as a disable and an account write. When its new version
+would govern a current posting the category accepts now, dated on or after the
+edit's effective date (future-dated included), it returns
+`409 REFERENCE_DATED_CONFLICT` (`category_posting_not_allowed`) with the
+earliest such date and writes no version or audit event. Earlier postings and
+voided or soft-deleted later ones do not block it. The category editor explains
+the refusal with the localized date in every locale. Named cases: API
+`TestCategoryTurnOffPostingsRefusesAPostingOnItsDate`,
+`TestCategoryTurnOffPostingsRefusesLaterAndFuturePostings`,
+`TestCategoryTurnOffPostingsLeavesEarlierPostings`,
+`TestCategoryDescriptiveEditKeepsLaterPostings`; `form-errors.test.ts`.
+
 ## Category disable keeps its disable day — #664
 
 A category disabled on a date is archived with that date as `closed_on`, and,
