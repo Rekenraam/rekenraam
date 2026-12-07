@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview import commit
   description: >-
     Read-only commit preview. gain_impacts runs each pending imported

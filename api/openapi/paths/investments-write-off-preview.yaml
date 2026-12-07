@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a write-off (lot selection and realized loss, no writes)
   description: >-
     Reports which lots a write-off would consume and the loss it would realize,

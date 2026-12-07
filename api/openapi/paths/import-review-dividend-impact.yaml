@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview imported dividend review reconciliation impact
   description: Read-only validation and checkpoint impact using the same pending/repair writer rules. No source acceptance or instrument creation.
   parameters:

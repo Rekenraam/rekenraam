@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a sell — compute lot allocation and realized gain without posting
   description: >
     Runs the same cost-basis disposal logic as POST /investments/sell but does not

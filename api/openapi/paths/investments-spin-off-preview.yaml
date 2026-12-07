@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a spin-off
   description: >
     Runs the complete spin-off writer in a rolled-back transaction. Returns

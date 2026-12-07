@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview which reconciliation checkpoints a short cover would invalidate
   description: >
     Returns the active reconciliation checkpoints that would be invalidated if

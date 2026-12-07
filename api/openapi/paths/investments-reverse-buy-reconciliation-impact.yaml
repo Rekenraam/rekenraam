@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a long-buy reversal
   description: >-
     Simulates dependent long-position replay and returns affected reconciliation

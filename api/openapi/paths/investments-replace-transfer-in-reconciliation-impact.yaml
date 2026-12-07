@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation and gain impact of an external transfer-in replacement
   description: >-
     Pass reconciliation_override=true to the replacement command after reviewing

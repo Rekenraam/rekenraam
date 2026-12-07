@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation and gain impact of a write-off reversal
   description: >-
     Pass reconciliation_override=true to the reversal command after reviewing

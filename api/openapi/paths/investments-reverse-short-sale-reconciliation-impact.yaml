@@ -1,7 +1,8 @@
 post:
-  summary: Reverse a short sale — preview reconciliation and gain impact (#175)
+  x-read-only: true
+  summary: Preview a short sale reversal — reconciliation and gain impact (#175)
   description: >-
-    Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an exact inverse of a named short sale and replays the short position under one audit event. A later cover that needed its units is named (INVESTMENT_SHORT_DEPENDENCY) and nothing is written.
+    Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The reversal would post an exact inverse of a named short sale and replay the short position under one audit event. A later cover that needed its units is named (INVESTMENT_SHORT_DEPENDENCY) and nothing is written.
   parameters:
     - in: path
       name: transaction_id

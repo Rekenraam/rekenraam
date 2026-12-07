@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a cash dividend replacement
   description: >-
     Runs the replacement writer in a rolled-back transaction and returns the

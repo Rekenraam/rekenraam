@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a share exchange reversal
   description: >-
     Runs the reversal writer and both replays in a rolled-back transaction and

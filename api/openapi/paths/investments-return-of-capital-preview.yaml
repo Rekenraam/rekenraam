@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a return of capital
   description: >-
     Authenticated read-only preview; no CSRF token or write occurs. Runs the

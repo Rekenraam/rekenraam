@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a short cover — short-lot allocation and result without posting
   description: >
     Runs the complete cover writer and rolls back. realized_gain is the

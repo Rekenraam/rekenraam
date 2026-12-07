@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a share exchange
   description: >
     Runs the complete exchange writer in a rolled-back transaction. Returns

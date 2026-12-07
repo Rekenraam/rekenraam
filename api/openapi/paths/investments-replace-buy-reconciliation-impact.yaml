@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation impact of a long-buy replacement
   description: >-
     Plans the inverse and corrected buy journals and returns their distinct
