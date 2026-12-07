@@ -1,3 +1,4 @@
+import type { Request } from '@playwright/test';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON, csrfTokenFor } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
@@ -428,4 +429,46 @@ test('a blocked occurrence offers Edit template only when the template can be sa
  await dialog.getByLabel('Reason for skipping').fill('Template retired');
  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
  await expect(card).toHaveCount(0);
+});
+
+// https://github.com/Rekenraam/rekenraam/issues/113: a schedule preview is a
+// read sent as POST, so the shell must not refetch its shared reads after it.
+// Attention is the shared read the recurring page keeps active. It also polls
+// every 30 s, so a read at least 25 s after the previous one counts as that
+// poll, not as a refresh. Saving the template is the positive control: the
+// same observer sees the refetch a real write causes.
+test('a schedule preview refetches no shared shell reads, and saving the template still does',async({page})=>{
+ const attention=(request:Request)=>request.method()==='GET'&&new URL(request.url()).pathname==='/api/v1/attention';
+ let armed=false;let previous=0;const refreshes:number[]=[];
+ page.on('request',request=>{
+  if(!attention(request))return;
+  const now=Date.now();
+  if(armed&&now-previous<25_000)refreshes.push(now);
+  previous=now;
+ });
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Preview refresh ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ await page.goto('/app/planning/recurring');
+ const dialog=await templateForm(page,name,account.name);
+ const dates=dialog.getByRole('region',{name:'Next five scheduled dates'});
+ const before=await dates.textContent();
+ armed=true;
+ const previewed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/recurring/preview'&&response.ok());
+ await dialog.getByRole('combobox',{name:'Frequency',exact:true}).selectOption('weekly');
+ await previewed;
+ await expect(dates).not.toHaveText(before??'');
+ // A refresh would start as the preview resolved, before the new dates
+ // render; request events arrive in issue order, so once this later request
+ // is seen, any refresh has been recorded.
+ const fence=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/v1/health');
+ await page.evaluate(()=>fetch('/api/v1/health'));
+ await fence;
+ expect(refreshes).toEqual([]);
+ const refreshed=page.waitForRequest(attention,{timeout:10_000});
+ await dialog.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ await refreshed;
+ const list=await apiJSON<{templates:Array<{id:number;name:string}>}>(page,'GET','/api/v1/recurring/templates');
+ await archive(page,list.templates.find(t=>t.name===name)!.id);
 });
