@@ -52,8 +52,10 @@ const builtInstrumentOption = /\bid:\s*[^,{}]+,\s*(?:name|label):\s*[\w$]+\??\.d
  */
 export function shownText(text: string): string[] {
   const blank = (part: string) => part.replace(/[^\n]/g, ' ');
-  // Comments first: an apostrophe in one is prose, not a quoted value.
-  const markup = text.replace(/<!--[\s\S]*?-->/g, blank).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
+  // Comments, scripts and styles in one pass, in the order they open: an
+  // apostrophe in a comment is prose, not a quoted value, and a '<!--' in a
+  // script string starts no comment.
+  const markup = text.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, blank);
   // What the scanner is inside, innermost last: a tag, an attribute's quoted
   // value, an expression, or a string literal within an expression.
   type Context = 'tag' | 'value"' | "value'" | 'expression' | 'string"' | "string'" | 'string`';
@@ -192,6 +194,7 @@ describe('account, category and instrument options are told apart', () => {
       "<option value={id} title={'{'}>{instrument.display_name}</option>",
       "<!-- The owner's options -->\n<option value={id}>{instrument.display_name}</option>",
       "<!-- a <b> 'tag' {\n  over lines -->\n<option value={id}>\n  {instrument.display_name}\n</option>",
+      "<script lang=\"ts\">\n  const marker = '<!--';\n</script>\n<select><option value={id}>{instrument.display_name}</option></select>\n<!-- a real comment -->",
       '<option value={id} title="a > b">{instrument.display_name}</option>',
       '<option value={id} title={`${"}"}`}>\n  {instrument.display_name}\n</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
