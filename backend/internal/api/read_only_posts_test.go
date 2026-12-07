@@ -125,7 +125,7 @@ func writeVerb(word string) (string, bool) {
 //     third person anywhere ("records an audit event") claims a write.
 //
 // A denial passes: "creates no template", "without writes", "writes
-// nothing". So does a hypothetical ("the replacement would post"), and a noun
+// nothing", "does not persist anything" (the "not", not the "anything"). So does a hypothetical ("the replacement would post"), and a noun
 // such as "commit rechecks everything" mid-sentence.
 func writeClaim(summary, description string) string {
 	if first, _, _ := strings.Cut(strings.TrimSpace(summary), " "); !readVerbs[first] {
@@ -167,7 +167,7 @@ func deniedAt(words []string, i int) bool {
 	}
 	if i+1 < len(words) {
 		switch strings.ToLower(words[i+1]) {
-		case "no", "nothing", "anything":
+		case "no", "nothing":
 			return true
 		}
 	}
@@ -190,6 +190,8 @@ func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
 		"Preview a template, then post it":      "",
 		"Preview a template":                    "Checks the schedule. Create the template when it is valid.",
 		"Preview and atomically retire a price": "",
+		// PR 139 second review: "anything" is not a denial on its own.
+		"Preview a caller-supplied template": "Saves anything supplied by the caller as a recurring template.",
 	} {
 		assert.NotEmpty(t, writeClaim(summary, description), "%q / %q", summary, description)
 	}
@@ -202,6 +204,7 @@ func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
 		"Preview import commit":                                              "Inconsistent amounts return 400 without writes.",
 		"Preview a short cover replacement — reconciliation and gain impact": "The replacement would post an inverse and replay the position.",
 		"Preview a split or reverse split":                                   "No idempotency token or write occurs; commit rechecks everything.",
+		"Preview reconciliation impact of creating a new transaction":        "Does not persist anything.",
 	} {
 		assert.Empty(t, writeClaim(summary, description), "%q / %q", summary, description)
 	}
