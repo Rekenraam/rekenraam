@@ -546,6 +546,15 @@ on the commit that lands the checksum pins for migrations 0001–0016 on
 - The checked contract is OpenAPI 3.1. Express null with a type union such as
   `type: [string, 'null']`, not the obsolete `nullable` annotation. Requiredness
   and nullability are separate: an optional property may still reject null.
+- A POST that writes nothing (a preview, a reconciliation-impact check, a
+  lookup whose input does not fit a URL) is marked `x-read-only: true` on its
+  OpenAPI operation, and its path template is listed in `READ_ONLY_POSTS`
+  (`frontend/src/lib/api/write-requests.ts`) in the same change, so the app
+  shell refreshes no caches after it (#113). The marked operation's summary
+  starts with *Preview*, *Analyze* or *Suggest* and its text never says it
+  records, creates, posts or saves. A POST named like a preview that writes
+  (`POST /reconciliations/{id}/preview`) stays unmarked and says so in its
+  description. `read_only_posts_test.go` enforces all of this.
 - Stable `/api/v1` endpoints are OpenAPI-first. `api/openapi/openapi.yaml` is the checked source of truth, handler changes and OpenAPI changes land together, and frontend API types must be generated from the checked OpenAPI artifact once frontend API client code lands.
 - Page-level and reusable-component read models should be backend-composed when a screen would otherwise issue repeated per-row/per-card requests. Prefer one request per page, or at most one request per shareable component, with the backend preparing the JSON shape needed by that surface.
 - Date fields in request and response bodies use ISO 8601 (`YYYY-MM-DD`) for calendar dates and RFC 3339 for timestamps, consistent with the data layer convention.
