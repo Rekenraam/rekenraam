@@ -44,15 +44,16 @@ const builtInstrumentOption = /\bid:\s*[^,{}]+,\s*(?:name|label):\s*[\w$]+\??\.d
 
 /**
  * The markup's text as a reader sees it, line for line: every tag (with its
- * attributes, even when it spans lines) and every script or style block
- * blanked out, so an attribute such as `value={…}` on the line after
+ * attributes, even when it spans lines) and every comment, script or style
+ * block blanked out, so an attribute such as `value={…}` on the line after
  * `<option` is never taken for the option's text. Quoted text, in an
  * attribute or inside an expression (`title={'{'}`), is read as text, so a
  * brace or `>` in it opens or closes nothing.
  */
 export function shownText(text: string): string[] {
   const blank = (part: string) => part.replace(/[^\n]/g, ' ');
-  const markup = text.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
+  // Comments first: an apostrophe in one is prose, not a quoted value.
+  const markup = text.replace(/<!--[\s\S]*?-->/g, blank).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
   // What the scanner is inside, innermost last: a tag, an attribute's quoted
   // value, an expression, or a string literal within an expression.
   type Context = 'tag' | 'value"' | "value'" | 'expression' | 'string"' | "string'" | 'string`';
@@ -189,6 +190,8 @@ describe('account, category and instrument options are told apart', () => {
       '<option\n  value={String(instrument.commodity_id)}>{instrument.display_name}</option>',
       '<option\n  value={String(instrument.commodity_id)}\n  disabled={count > 1}>{instrument.display_name}</option>',
       "<option value={id} title={'{'}>{instrument.display_name}</option>",
+      "<!-- The owner's options -->\n<option value={id}>{instrument.display_name}</option>",
+      "<!-- a <b> 'tag' {\n  over lines -->\n<option value={id}>\n  {instrument.display_name}\n</option>",
       '<option value={id} title="a > b">{instrument.display_name}</option>',
       '<option value={id} title={`${"}"}`}>\n  {instrument.display_name}\n</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
