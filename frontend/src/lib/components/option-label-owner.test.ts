@@ -42,11 +42,45 @@ const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${si
 const bareName = /\{\s*(?:a|acc|\w*[aA]ccount|\w*[cC]ategory|cat|parent)\??\.name\s*\}/;
 const builtInstrumentOption = /\bid:\s*[^,{}]+,\s*(?:name|label):\s*[\w$]+\??\.display_name\b/;
 
-/** A line whose shown text is an object's `display_name` and nothing else (tags and block markers set aside). */
-function displayNameAlone(line: string): boolean {
-  const shown = [...line.replace(/<[^>]*>/g, ' ').matchAll(/\{([^{}]*)\}/g)].map((match) => match[1].trim())
+/**
+ * The markup's text as a reader sees it, line for line: every tag (with its
+ * attributes, braces and all, even when it spans lines) and every script or
+ * style block blanked out, so an attribute such as `value={…}` on the line
+ * after `<option` is never taken for the option's text.
+ */
+export function shownText(text: string): string[] {
+  const blank = (part: string) => part.replace(/[^\n]/g, ' ');
+  const markup = text.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
+  let shown = '';
+  let inTag = false;
+  let depth = 0;
+  for (let index = 0; index < markup.length; index++) {
+    const char = markup[index];
+    if (char === '\n') { shown += char; continue; }
+    if (inTag) {
+      if (char === '{') depth++;
+      else if (char === '}') depth--;
+      else if (char === '>' && depth === 0) inTag = false;
+      shown += ' ';
+      continue;
+    }
+    if (depth === 0 && char === '<' && /[A-Za-z/!]/.test(markup[index + 1] ?? '')) {
+      inTag = true;
+      shown += ' ';
+      continue;
+    }
+    if (char === '{') depth++;
+    else if (char === '}') depth--;
+    shown += char;
+  }
+  return shown.split('\n');
+}
+
+/** Shown text that is an object's `display_name` and nothing else (block markers set aside). */
+function displayNameAlone(shown: string): boolean {
+  const expressions = [...shown.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1].trim())
     .filter((expression) => !/^[#/:@]/.test(expression));
-  return shown.length > 0 && shown.every((expression) => /^[\w$]+\??\.display_name$/.test(expression));
+  return expressions.length > 0 && expressions.every((expression) => /^[\w$]+\??\.display_name$/.test(expression));
 }
 const optionLookahead = 12;
 
@@ -72,6 +106,7 @@ function sourceFiles(dir: string): string[] {
 export function singleObjectOptionLabels(text: string, markup = true): { line: number; text: string }[] {
   const lines = text.split('\n');
   const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
+  const shown = markup ? shownText(text) : [];
   let listOptionUntil = -1;
   let optionOpen = false;
   return lines.flatMap((line, index) => {
@@ -83,7 +118,7 @@ export function singleObjectOptionLabels(text: string, markup = true): { line: n
     const inOption = opens || optionOpen || index <= listOptionUntil;
     const lastOpen = line.lastIndexOf('<option'), lastClose = line.lastIndexOf('</option>');
     if (opens || lastClose >= 0) optionOpen = lastOpen > lastClose;
-    const labelled = singleLabel.test(line) || bareName.test(line) || displayNameAlone(line);
+    const labelled = singleLabel.test(line) || bareName.test(line) || displayNameAlone(shown[index]);
     return labelled && inOption ? [{ line: index + 1, text: line.trim() }] : [];
   });
 }
@@ -122,6 +157,8 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={String(instrument.commodity_id)}>{instrument.display_name}</option>',
       '{#each instruments as instrument (instrument.commodity_id)}<option value={instrument.commodity_id}>{instrument?.display_name}</option>{/each}',
       '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name}\n</option>',
+      '<option\n  value={String(instrument.commodity_id)}>{instrument.display_name}</option>',
+      '<option\n  value={String(instrument.commodity_id)}\n  disabled={count > 1}>{instrument.display_name}</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
       '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))'
     ]) {
@@ -142,7 +179,9 @@ describe('account, category and instrument options are told apart', () => {
       '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))',
       '<option value={String(instrument.commodity_id)}>{instrumentOptionLabel(instrument, newInstruments)}</option>',
       '<option value={String(instrument.commodity_id)}>{instrument.commodity_code} · {instrument.display_name}</option>',
-      '<h2>{instrument.display_name}</h2>'
+      '<h2>{instrument.display_name}</h2>',
+      '<option\n  value={instrument.display_name}>{instrumentOptionLabel(instrument, list)}</option>',
+      '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }
