@@ -434,9 +434,10 @@ test('a blocked occurrence offers Edit template only when the template can be sa
 // https://github.com/Rekenraam/rekenraam/issues/113: a schedule preview is a
 // read sent as POST, so the shell must not refetch its shared reads after it.
 // Attention is the shared read the recurring page keeps active. It also polls:
-// TanStack restarts its 30 s interval after every attention fetch, so a poll
-// starts at least 30 s after the previous read. A read under 25 s after the
-// previous one is therefore not a poll. Saving the template is the positive
+// TanStack restarts its 30 s interval when an attention fetch finishes, so a
+// poll starts at least 30 s after the previous read finished. A read starting
+// under 25 s after that is therefore not a poll, and both windows below are
+// measured from the last finished read (PR 139 third review). Saving the template is the positive
 // control (PR 139 review): the refresh must follow the save's own response
 // and arrive before any poll could be due. While attention has no data yet,
 // TanStack reuses its pending first fetch instead of starting a refresh, so
@@ -445,23 +446,26 @@ test('a blocked occurrence offers Edit template only when the template can be sa
 test('a schedule preview refetches no shared shell reads, and saving the template still does',async({page})=>{
  const attention=(request:Request)=>request.method()==='GET'&&new URL(request.url()).pathname==='/api/v1/attention';
  const templateCreated=(response:Response)=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/recurring/templates'&&response.status()===201;
- let armed=false;let previous=0;const refreshes:number[]=[];
+ // Waiting out a slow first read, then a poll, then the save window can
+ // outlast the default 30 s.
+ test.setTimeout(120_000);
+ let armed=false;let finished=0;const refreshes:number[]=[];
  // Events in the order the browser reports them: a request started by the
  // save's middleware is reported after the save's response.
  const events:Array<'attention'|'saved'>=[];
  page.on('request',request=>{
   if(!attention(request))return;
   const now=Date.now();
-  if(armed&&now-previous<25_000)refreshes.push(now);
-  previous=now;
+  if(armed&&now-finished<25_000)refreshes.push(now);
   events.push('attention');
  });
  page.on('response',response=>{if(templateCreated(response))events.push('saved');});
  let inFlight=0;let answered=0;
  page.on('request',request=>{if(attention(request))inFlight++;});
- page.on('requestfailed',request=>{if(attention(request))inFlight--;});
+ page.on('requestfailed',request=>{if(attention(request)){inFlight--;finished=Date.now();}});
  page.on('requestfinished',async request=>{
   if(!attention(request))return;
+  finished=Date.now();
   if((await request.response())?.ok())answered++;
   inFlight--;
  });
@@ -487,12 +491,12 @@ test('a schedule preview refetches no shared shell reads, and saving the templat
  await fence;
  expect(refreshes).toEqual([]);
  armed=false;
- // Save within 15 s of an attention read (waiting for the next poll if the
- // last read is older), and stop waiting 2 s before the next poll is due, so
- // only the save's own refresh can satisfy the check.
- if(Date.now()-previous>15_000)await page.waitForRequest(attention,{timeout:20_000});
+ // Save within 15 s of a finished attention read (waiting for the next poll
+ // if the last read is older), and stop waiting 2 s before the next poll is
+ // due, so only the save's own refresh can satisfy the check.
+ if(Date.now()-finished>15_000)await page.waitForRequest(attention,{timeout:20_000});
  await attentionSettled();
- const pollDue=previous+30_000;
+ const pollDue=finished+30_000;
  const saved=page.waitForResponse(templateCreated);
  await dialog.getByRole('button',{name:'Save template',exact:true}).click();
  await saved;
