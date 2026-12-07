@@ -13,6 +13,16 @@ async function archiveCategory(page: Page, name: string): Promise<void> {
   await page.getByRole('dialog', { name: `Archive ${name}` }).getByRole('button', { name: 'Archive', exact: true }).click();
 }
 
+/**
+ * A calendar date as the app shows it (`formatCalendarDate`), formatted by the
+ * browser's own Intl so the expectation uses the same locale data.
+ */
+function shownDate(page: Page, isoDate: string, locale = 'en'): Promise<string> {
+  return page.evaluate(([value, tag]) =>
+    new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(`${value}T00:00:00Z`)),
+  [isoDate, locale] as const);
+}
+
 type Stored = {
   version_id: number;
   description: string;
@@ -151,8 +161,8 @@ ownedBookTest('[acceptance] turning off postings with a later posting names its 
   });
 
   const feedback = page.locator('#category-form-error');
-  await expect(feedback).toContainText('still uses this category');
-  await expect(feedback).toContainText('choose an effective date after them');
+  await expect(feedback).toContainText(`A posting on ${await shownDate(page, tomorrow)} still uses this category`);
+  await expect(feedback).toContainText('the effective date cannot be in the future');
   await expect(feedback).not.toContainText(tomorrow, { useInnerText: true });
   expect((await apiJSON<{ allows_postings: boolean }>(page, 'GET', `/api/v1/categories/${category.id}`)).allows_postings).toBe(true);
 });
@@ -259,8 +269,7 @@ ownedBookTest('[acceptance] overlapping archive refusals stay on their own rows'
   };
   const a = await refused(`Overlap A ${suffix}`, 1);
   const b = await refused(`Overlap B ${suffix}`, 2);
-  const formatted = (date: string) => page.evaluate((value) =>
-    new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(`${value}T00:00:00Z`)), date);
+  const formatted = (date: string) => shownDate(page, date);
 
   await page.goto('/app/ledger/categories');
   let releaseA: () => void = () => {};
