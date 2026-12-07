@@ -1312,11 +1312,39 @@ Workflow conventions:
 - The large-book export and self-check measurement runs in
   `.github/workflows/large-book.yml` weekly and via `workflow_dispatch`, never
   on push: `./scripts/measure-large-book.sh` (see Large-book measurement).
-- CodeQL code scanning runs as GitHub's **default setup**, configured in
-  repository settings (Security → Code scanning), covering `actions`, Go, and
-  the JS/TS languages. There is no committed CodeQL workflow.
+- CodeQL code scanning runs as an *advanced* setup in
+  `.github/workflows/codeql.yml`, covering `actions`, Go, JS/TS and Python, on
+  pushes to `main`, pull requests to `main`, weekly and via
+  `workflow_dispatch`. `actions`, JS/TS and Python use `build-mode: none`. Go
+  uses `build-mode: manual`: the workflow sources
+  `scripts/native-sqlite-env.sh` in `backend/` and runs `go build ./...`, so
+  the analysed build uses the shipped build tags (`fts5,netgo,osusergo`, cgo).
+  Each analysis keeps default setup's
+  `/language:<lang>` category, so alerts carry over between the two setups.
 
-  From 2026-08-23 to 2026-09-10 this was an *advanced* setup — a committed
+  Default setup was restored from 2026-09-10 to 2026-12-06 and replaced again
+  because its Go autobuilder walks the whole tree, not only `backend/`. The
+  standalone review and diagnostic programs — `scripts/*.go` behind
+  `//go:build ignore`, the module-less `package main` files under
+  `docs/reviews/` and `docs/reviews/fixtures/`, and the `.go`-less
+  `docs/reviews/fixtures/maintainability-deadcode-tools` module — cannot be
+  built as packages. The `language:go` configuration on the CodeQL tool status
+  page (Security → Code scanning → Tools → CodeQL) therefore showed the error
+  "Go files were found but not processed", which would mask a real Go
+  extraction failure. The analysis job itself passed and its results uploaded
+  with no error or warning: `backend/` was fully extracted (388 of 390
+  non-test files at `8e2403ba`; the two `//go:build !unix` files are excluded
+  on Linux under either setup). Default setup already used the Go version
+  from `backend/go.mod`. It built without the shipped build tags, which
+  leaves the first-party file set unchanged (the same 388 files with and
+  without them); the tags select go-sqlite3's FTS5 source and the pure-Go
+  variants of the standard library's `net` (`netgo`) and `os/user`
+  (`osusergo`), so the build CodeQL traces matches the shipped one. CodeQL
+  extracts only type information for the standard library and dependencies,
+  not their bodies.
+  Those standalone programs are not analysed under either setup.
+
+  From 2026-08-23 to 2026-09-10 this was also an *advanced* setup — a committed
   `.github/workflows/codeql.yml` running `actions/setup-go` with
   `go-version-file: backend/go.mod` — because default setup builds Go with
   whatever the runner preinstalls under `GOTOOLCHAIN=local`, and CodeQL's own
@@ -1329,10 +1357,9 @@ Workflow conventions:
   Default and advanced setup are mutually exclusive. While default setup is
   enabled, re-adding a `codeql.yml` gets its SARIF rejected on upload with
   "CodeQL analyses from advanced configurations cannot be processed when the
-  default setup is enabled". If the Go-toolchain problem ever recurs, restore
-  advanced setup by disabling default setup in repository settings *first*,
-  then committing a single workflow file that pins the toolchain with
-  `go-version-file: backend/go.mod`.
+  default setup is enabled". Keep default setup disabled in repository
+  settings (Security → Code scanning) while `codeql.yml` exists, and keep a
+  single CodeQL workflow file.
 - `gosec` scanning was removed 2026-09-10 (backlog T-59). It existed only as
   interim first-party Go coverage while CodeQL's Go analysis was paused; with
   CodeQL's Go queries restored under default setup, `govulncheck.yml` covers
