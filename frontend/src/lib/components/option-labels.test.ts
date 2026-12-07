@@ -291,6 +291,11 @@ describe('instrument option labels', () => {
     expect(instrumentOptionLabel(funds[1], offered)).toBe(`Fund (X · ${number(11)})`);
     expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 11, shown: [10, 11, 12] }]).values()])
       .toEqual(['Fund (X)', `Fund (X · ${number(11)})`]);
+    // A ticker inside a word of the name (EQ and IT both occur in Equity)
+    // was never shown, so it still tells the picks apart.
+    const equities = [instrument(11, 'Global Equity', 'EQ', { commodity_code: 'EQ' }), instrument(12, 'Global Equity', 'IT', { commodity_code: 'IT' })];
+    expect([...pickedInstrumentLabels(equities, [{ commodityID: 11, shown: [11] }, { commodityID: 12, shown: [12] }]).values()])
+      .toEqual(['Global Equity (EQ)', 'Global Equity (IT)']);
     // Picked labels that read alike gain only what the label does not already show.
     expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 12, shown: [12] }]).values()])
       .toEqual(['Fund (X) (W)', 'Fund (X) (Z)']);

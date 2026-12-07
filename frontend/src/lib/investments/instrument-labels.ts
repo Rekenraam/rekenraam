@@ -77,9 +77,10 @@ export function pickedInstrumentLabels(
   return distinctOptionLabels(picks.filter(pick => pick.commodityID > 0).map(({ commodityID, shown }) => {
     const title = instrumentOptionLabelByID(instruments, commodityID, instrumentsAmong(instruments, shown));
     const instrument = instruments?.find(candidate => candidate.commodity_id === commodityID);
-    // A detail the picked label already shows adds nothing.
-    const seen = optionReading(title);
-    const details = instrument ? (instrumentIdentity(instrument).details ?? []).filter(detail => !detail || !seen.includes(optionReading(detail))) : [];
+    // A detail the picked label already shows as a whole part adds nothing;
+    // a ticker that only occurs inside a word of the name (EQ in Equity) does.
+    const parts = new Set(title.split(/\s*[()·]\s*/u).map(optionReading).filter(Boolean));
+    const details = instrument ? (instrumentIdentity(instrument).details ?? []).filter(detail => !detail || !parts.has(optionReading(detail))) : [];
     return { id: commodityID, title, details };
   }));
 }
