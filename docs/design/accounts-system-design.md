@@ -1166,10 +1166,15 @@ history. The rules below are shared; each kind's design links here.
   fields a default filled (accounts and the withholding amount) and takes them
   back if the account is archived later or the instrument changes, keeping
   what the owner chose or typed. The request carries that mark
-  (`income_account_from_default`, `withholding_account_from_default`), and the
-  server writes such an account only while the default still applies it,
-  bound to its version, or refuses with `409 DIVIDEND_DEFAULT_CHANGED`; the form
-  then reloads and shows the current default for review. The write resolves
+  (`income_account_from_default`, `withholding_account_from_default`,
+  `withholding_amount_from_default`), and the server writes such an account
+  only while the default still applies it, bound to its version, and such a
+  withholding amount only while it is still the default's fixed amount (by
+  value, so 1.25 equals 1.250; [#88](https://github.com/Rekenraam/rekenraam/issues/88)),
+  or refuses with `409 DIVIDEND_DEFAULT_CHANGED`; the form then reloads and
+  shows the current default for review. An amount the owner typed is never
+  refused for this reason. The form's rules for what a default fills, takes
+  back and leaves live in `dividend-default-form.ts`. The write resolves
   the default again inside its transaction, since editing a default row
   changes no account version. Import review marks the accounts it fills from
   the default the same way: its list response says which accounts the default

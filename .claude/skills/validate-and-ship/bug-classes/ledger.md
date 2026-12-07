@@ -217,7 +217,12 @@ and a review list that fills an account must send its mark to the browser and
 back. Check the dependency in every writer that commits a journal, not only
 the shared create: repairs and a command's later journals bypass it
 (`TestDividendDefaultRepointedBeforeRepairOrReplacementCommitIsRefused`).
-The amount is the open gap ([#88](https://github.com/Rekenraam/rekenraam/issues/88)). An owner's choice
+The commit compares every marked field, not only accounts: a default
+withholding amount was marked in the form but its mark never reached the
+server, so an amount edited while Save was in flight posted the old figure
+([#88](https://github.com/Rekenraam/rekenraam/issues/88),
+`TestDividendWithholdingAmountFromDefaultIsCheckedAtCommit`,
+`dividend-default-form.test.ts`); compare amounts scale-aware. An owner's choice
 that stops being offered stays visible and blocks the save; clearing it
 silently lets the server substitute the stored default. Named checks: `TestCategoryDisableKeepsItsLastPostingDay`,
 `TestCategoryDisableRefusesALaterPosting`,
