@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
   import { investmentEntryAccountsQueryOptions } from '#lib/api/investment-entry.ts';
@@ -274,6 +275,7 @@
           </option>
         {/each}
       </select>
+      <SelectedChoice for="split-holding" label={selectedHolding && holdingLabels.get(selectedHolding)} />
       {#if positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="split-holding-hint" class="mt-1 text-xs text-muted">{m.investments_split_holding_hint()}</p>
       {/if}

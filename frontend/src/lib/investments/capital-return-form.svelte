@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -315,6 +316,7 @@
           </option>
         {/each}
       </select>
+      <SelectedChoice for="capital-return-position" label={selectedPosition && positionLabels.get(selectedPosition)} />
       {#if positionsQuery.data && positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="capital-return-position-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
       {/if}

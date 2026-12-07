@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import { instrumentOptionLabel, pickedInstrumentLabel } from '#lib/investments/instrument-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -144,6 +145,10 @@
     : holdings.find((holding) => holding.key === holdingKey));
   const newInstruments = $derived(instruments.filter((instrument) => instrument.commodity_id !== selectedHolding?.commodityID));
   const newID = $derived(Number(newCommodityID) || 0);
+  const newInstrumentChoice = $derived.by(() => {
+    const chosen = newInstruments.find((instrument) => instrument.commodity_id === newID);
+    return chosen && instrumentOptionLabel(chosen, newInstruments);
+  });
   const receiving = $derived(receivingHolding(accounts, selectedHolding?.accountID, newID, chosenDestination));
   const destination = $derived(receiving.value);
   const currenciesByID = $derived(new Map<number, CurrencyResponse>(
@@ -293,6 +298,7 @@
           </option>
         {/each}
       </select>
+      <SelectedChoice for="exchange-holding" label={selectedHolding && holdingLabels.get(selectedHolding)} />
       {#if positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="exchange-holding-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
       {/if}
@@ -307,6 +313,7 @@
           <option value={String(instrument.commodity_id)}>{instrumentOptionLabel(instrument, newInstruments)}</option>
         {/each}
       </select>
+      <SelectedChoice for="exchange-new-instrument" label={newInstrumentChoice} />
       {#if newInstruments.length === 0}
         <p id="exchange-no-instruments" class="mt-1 text-xs text-muted" role="status">{m.investments_exchange_no_instruments()}</p>
       {/if}
