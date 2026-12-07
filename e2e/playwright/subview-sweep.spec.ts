@@ -9,6 +9,7 @@ import { withRenderedContrast } from './support/rendered-contrast';
 import { ensureBrowserSession } from './support/session';
 import { observePageRequests, waitForPageReady } from './support/page-readiness';
 import { setTrading212Dividends, setTrading212Fills, trading212StubAvailable } from './support/trading212';
+import { isAPIWrite } from '../../frontend/src/lib/api/write-requests';
 
 // The seed still belongs to one worker book. Without a beforeAll hook,
 // parallel configurations can be assigned individually as workers become free.
@@ -34,9 +35,11 @@ const test = base.extend<object, { subviewBook: Fixture }>({
 // Each configuration writes its row of the sub-view × check matrix to
 // test-results/subview-sweep/, which the dated report summarises.
 //
-// No sub-view may write: every non-GET request is aborted unless it only
-// previews (impact/preview paths) or the sub-view declares the write it needs
-// to reach its state (an upload, or a write the server refuses for review).
+// No sub-view may write: every non-GET request is aborted unless the spec
+// marks it read-only (`isAPIWrite`, the shell's own list: previews, impact
+// checks, the batched payee lookup) or the sub-view declares the write it
+// needs to reach its state (an upload, or a write the server refuses for
+// review).
 
 type Locale = 'en' | 'nl' | 'ru';
 
@@ -869,10 +872,10 @@ test.describe('sub-view sweep (#331)', () => {
       await page.route('**/api/v1/**', async (route) => {
         const request = route.request();
         const url = new URL(request.url()).pathname;
-        // Read-only POSTs pass: impact and preview checks, and the import
-        // review's batched payee lookup
-        // (https://github.com/Rekenraam/rekenraam/issues/64).
-        if (request.method() === 'GET' || /impact|preview|\/payees\/suggestions\/batch$/.test(url) || writes?.test(url)) return route.continue();
+        // Read-only POSTs pass through the shell's own list, so a write
+        // named like a preview (the reconciliation selection) is still
+        // aborted (https://github.com/Rekenraam/rekenraam/issues/113).
+        if (!isAPIWrite(request.method(), url) || writes?.test(url)) return route.continue();
         await route.abort();
       });
 
