@@ -6,7 +6,7 @@ import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { apartFrom, distinctOptionLabels, optionReading } from './option-labels.ts';
-import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
+import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabel, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -249,6 +249,20 @@ describe('instrument option labels', () => {
     expect(instrumentOptionLabelByID(catalog, 1, held)).toBe('Global Equity');
     expect(instrumentOptionLabelByID(catalog, 1, catalog)).toBe('Global Equity (VWRL · VWRL.1)');
     expect(instrumentOptionLabelByID(catalog, 42, held)).toBe(number(42));
+  });
+
+  it('names an action\'s old and new instrument as their pickers did, and apart from each other', () => {
+    const catalog = [
+      instrument(1, 'Old Co', 'OLD'), instrument(2, 'Global Equity', 'VWRL'), instrument(3, 'Global Equity', 'VWCE'),
+      instrument(4, 'Bonds', 'BND')
+    ];
+    // A differently named source keeps the successor's ticker its picker showed.
+    let label = pickedInstrumentLabel(catalog, [[1], [2, 3, 4], [1, 3]]);
+    expect([label(1), label(3)]).toEqual(['Old Co', 'Global Equity (VWCE · VWCE.3)']);
+    // Each unique in its own picker, the two namesakes still differ in the preview.
+    label = pickedInstrumentLabel(catalog, [[2], [3, 4], [2, 3]]);
+    expect([label(2), label(3)]).toEqual(['Global Equity (VWRL · VWRL.2)', 'Global Equity (VWCE · VWCE.3)']);
+    expect(pickedInstrumentLabel(catalog, [[1], [4], [1, 4]])(4)).toBe('Bonds');
   });
 
   it('tells an instrument its list does not hold apart from the list\'s options', () => {

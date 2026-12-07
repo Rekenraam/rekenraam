@@ -59,3 +59,19 @@ export function instrumentsAmong<T extends InstrumentOptionSource>(instruments: 
   const wanted = new Set(commodityIDs);
   return (instruments ?? []).filter(instrument => wanted.has(instrument.commodity_id));
 }
+
+/**
+ * Names for the instruments an action moves between (an exchange's old and
+ * new instrument), for its preview and correction header. Each is labelled
+ * among every instrument the action's pickers showed (`shown`: each picker's
+ * commodity IDs), so the detail that told a pick apart in its picker stays on
+ * it (a detail shown among fewer options is shown among more), and the two
+ * never read the same. Keep the result in a `$derived`.
+ */
+export function pickedInstrumentLabel(
+  instruments: readonly InstrumentOptionSource[] | undefined,
+  shown: readonly Iterable<number>[]
+): (commodityID: number) => string {
+  const among = instrumentsAmong(instruments, shown.flatMap(ids => [...ids]));
+  return commodityID => instrumentOptionLabelByID(instruments, commodityID, among);
+}
