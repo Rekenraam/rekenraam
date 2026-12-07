@@ -1078,26 +1078,47 @@ func (r *InvestmentRepository) ResolveDividendDefault(ctx context.Context, bookI
 	return resolveDividendDefault(ctx, r.database, bookID, commodityID, date)
 }
 
-// ErrDividendDefaultChanged refuses a dividend that took an account from the
-// stored default when the default no longer applies that account: changed,
-// or its account archived, since the write was prepared or the form showed
-// it (#664 review).
-var ErrDividendDefaultChanged = errors.New("the dividend default changed since it was shown; review the accounts and record again")
+// ErrDividendDefaultChanged refuses a dividend that took an account or its
+// withholding amount from the stored default when the default no longer
+// applies it: changed, or its account archived, since the write was prepared
+// or the form showed it (#664 review, #88).
+var ErrDividendDefaultChanged = errors.New("the dividend default changed since it was shown; review it and record again")
 
-// DividendDefaultDependency names the accounts a dividend took from its
-// stored default, by the commodity and date the default was resolved for. A
-// valid field is an account the posting uses that came from the default.
+// DividendDefaultDependency names the accounts, and the withholding amount, a
+// dividend took from its stored default, by the commodity and date the
+// default was resolved for. A valid field is an account the posting uses that
+// came from the default; a non-nil WithholdingAmount is the amount the form
+// filled from it (#88).
 type DividendDefaultDependency struct {
 	CommodityID          int64
 	Date                 string
 	IncomeAccountID      sql.NullInt64
 	WithholdingAccountID sql.NullInt64
+	WithholdingAmount    *DividendWithholdingAmount
+}
+
+// DividendWithholdingAmount is a withholding amount as value and scale.
+type DividendWithholdingAmount struct {
+	Value int64
+	Scale int
+}
+
+// SuppliesWithholdingAmount reports whether the default's fixed withholding
+// amount equals amount, scale-aware: 1.25 and 1.250 are the same figure. A
+// default without a fixed amount supplies none (#88).
+func (r DividendDefaultRecord) SuppliesWithholdingAmount(amount DividendWithholdingAmount) bool {
+	if !r.DefaultWithholdingValue.Valid || !r.DefaultWithholdingScale.Valid {
+		return false
+	}
+	stored := exact.ScaledIntFromInt64(r.DefaultWithholdingValue.Int64, int(r.DefaultWithholdingScale.Int64))
+	return stored.Cmp(exact.ScaledIntFromInt64(amount.Value, amount.Scale)) == 0
 }
 
 // requireDividendDefaultTx resolves the default again inside the write and
-// refuses if it no longer applies the accounts the dividend took from it. The
-// account-version guard covers an archive; an edit to the default row itself
-// leaves every account version unchanged, so it is checked here (#664 review).
+// refuses if it no longer applies the accounts, or supplies the withholding
+// amount, the dividend took from it. The account-version guard covers an
+// archive; an edit to the default row itself leaves every account version
+// unchanged, so it is checked here (#664 review, #88).
 func requireDividendDefaultTx(ctx context.Context, tx *sql.Tx, bookID int64, dependency *DividendDefaultDependency) error {
 	if dependency == nil {
 		return nil
@@ -1113,6 +1134,9 @@ func requireDividendDefaultTx(ctx context.Context, tx *sql.Tx, bookID int64, dep
 		return ErrDividendDefaultChanged
 	}
 	if dependency.WithholdingAccountID.Valid && record.WithholdingAccountID != dependency.WithholdingAccountID {
+		return ErrDividendDefaultChanged
+	}
+	if dependency.WithholdingAmount != nil && !record.SuppliesWithholdingAmount(*dependency.WithholdingAmount) {
 		return ErrDividendDefaultChanged
 	}
 	return nil

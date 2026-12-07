@@ -45,7 +45,9 @@ post:
       description: >-
         DIVIDEND_DEFAULT_CHANGED when an account marked
         income_account_from_default or withholding_account_from_default is no
-        longer the one the stored default applies on the dividend's date (#664).
+        longer the one the stored default applies on the dividend's date (#664),
+        or a withholding amount marked withholding_amount_from_default is no
+        longer the default's fixed amount (#88).
       headers:
         X-Request-ID:
           $ref: "../openapi.yaml#/components/headers/XRequestID"

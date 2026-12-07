@@ -26259,7 +26259,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, as for every keyed create; or DIVIDEND_DEFAULT_CHANGED when an account marked income_account_from_default or withholding_account_from_default is no longer the one the stored default applies on the dividend's date (changed, or its account archived today), checked again when the write commits (#664). None writes anything. */
+                /** @description IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, as for every keyed create; or DIVIDEND_DEFAULT_CHANGED when an account marked income_account_from_default or withholding_account_from_default is no longer the one the stored default applies on the dividend's date (changed, or its account archived today), or when a withholding amount marked withholding_amount_from_default is no longer the default's fixed amount (#88); checked again when the write commits (#664). None writes anything. */
                 409: components["responses"]["IdempotencyKeyConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
                 /** @description Internal server error */
@@ -26866,7 +26866,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description DIVIDEND_DEFAULT_CHANGED when an account marked income_account_from_default or withholding_account_from_default is no longer the one the stored default applies on the dividend's date (#664). */
+                /** @description DIVIDEND_DEFAULT_CHANGED when an account marked income_account_from_default or withholding_account_from_default is no longer the one the stored default applies on the dividend's date (#664), or a withholding amount marked withholding_amount_from_default is no longer the default's fixed amount (#88). */
                 409: {
                     headers: {
                         "X-Request-ID": components["headers"]["XRequestID"];
@@ -35865,6 +35865,8 @@ export interface components {
             income_account_from_default?: boolean;
             /** @description As income_account_from_default, for the withholding account. */
             withholding_account_from_default?: boolean;
+            /** @description The combined withholding amount (withholding_value and withholding_scale) was filled in from the stored dividend default's fixed amount, not typed. The write then requires the default applying on the date to still supply that amount (compared by value, so 1.25 equals 1.250), and checks it again when it commits; otherwise 409 DIVIDEND_DEFAULT_CHANGED. It needs a combined withholding amount, so it is invalid with withholding_only (#88). */
+            withholding_amount_from_default?: boolean;
             memo?: string;
             /** Format: int64 */
             payee_id?: number;

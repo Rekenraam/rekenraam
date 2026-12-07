@@ -1139,6 +1139,40 @@ func TestDividendAccountFromChangedDefaultIsRefused_HTTP(t *testing.T) {
 	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend", request, http.StatusCreated)
 }
 
+// #88. A withholding amount the form filled from the default is checked like
+// a default account: a stored amount that no longer matches answers 409
+// DIVIDEND_DEFAULT_CHANGED, while the same amount typed by the owner records.
+func TestDividendWithholdingAmountFromChangedDefaultIsRefused_HTTP(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	instrument := createInstrumentForSession(t, handler, f, "DAMT")
+	tax := createLedgerAccount(t, handler, f.sessionCookie, f.csrfToken, "Dividend tax", "expense", "expense", f.commodityID, 2)
+	value, scale := moneyCoefficient(275), 2
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend-defaults", dividendDefaultRequest{
+		CommodityID: &instrument.CommodityID, IncomeAccountID: f.incomeAccount.ID, DefaultWithholdingValue: &value, DefaultWithholdingScale: &scale,
+		Status: "active", EffectiveFrom: "2026-01-01", Metadata: json.RawMessage(`{}`),
+	}, http.StatusCreated)
+
+	shown, shownScale := moneyCoefficient(125), 2
+	request := dividendRequest{
+		TransactionDate: "2026-04-01", CommodityID: nullableField[int64]{NullablePatch: app.NullableValue(instrument.CommodityID)},
+		CashAccountID: f.cashAccount.ID, CashCommodityID: f.commodityID, IncomeAccountID: &f.incomeAccount.ID, AmountValue: 5000, AmountScale: 2,
+		WithholdingValue: &shown, WithholdingScale: &shownScale, WithholdingAccountID: &tax.ID, WithholdingAmountFromDefault: true,
+	}
+	res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend/reconciliation-impact", request, http.StatusConflict)
+	assert.Equal(t, "DIVIDEND_DEFAULT_CHANGED", apiErrorCode(t, res))
+	res = doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend", request, http.StatusConflict)
+	assert.Equal(t, "DIVIDEND_DEFAULT_CHANGED", apiErrorCode(t, res))
+
+	request.WithholdingAmountFromDefault = false
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend", request, http.StatusCreated)
+
+	// The control: the stored amount, claimed as the default's, is accepted.
+	request.WithholdingValue, request.WithholdingAmountFromDefault = &value, true
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend", request, http.StatusCreated)
+}
+
 func TestAutomationRules_ListAndReplace_HTTP(t *testing.T) {
 	t.Parallel()
 	handler, _ := newSetupTestHandler(t)

@@ -3361,6 +3361,16 @@ DividendRequest:
       type: boolean
       description: >-
         As income_account_from_default, for the withholding account.
+    withholding_amount_from_default:
+      type: boolean
+      description: >-
+        The combined withholding amount (withholding_value and
+        withholding_scale) was filled in from the stored dividend default's
+        fixed amount, not typed. The write then requires the default applying
+        on the date to still supply that amount (compared by value, so 1.25
+        equals 1.250), and checks it again when it commits; otherwise 409
+        DIVIDEND_DEFAULT_CHANGED. It needs a combined withholding amount, so
+        it is invalid with withholding_only (#88).
     memo:
       type: string
     payee_id:

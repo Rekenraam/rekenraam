@@ -65,8 +65,10 @@ post:
         every keyed create; or DIVIDEND_DEFAULT_CHANGED when an account marked
         income_account_from_default or withholding_account_from_default is no
         longer the one the stored default applies on the dividend's date
-        (changed, or its account archived today), checked again when the write
-        commits (#664). None writes anything.
+        (changed, or its account archived today), or when a withholding amount
+        marked withholding_amount_from_default is no longer the default's fixed
+        amount (#88); checked again when the write commits (#664). None writes
+        anything.
     "500":
       description: Internal server error
       headers:
