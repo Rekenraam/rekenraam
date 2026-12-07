@@ -65,16 +65,18 @@ export function distinctOptionLabels(options: readonly OptionIdentity[]): Map<nu
 }
 
 /**
- * The distinct label of `item` among `list`, the options its list shows.
- * Labels are worked out once per list (a list is a query's or a derived
- * array, kept while it is unchanged), so a select may call this per option.
+ * The distinct label of `item` among `list`, the options its list shows,
+ * keyed by the ID its identity names. Labels are worked out once per list
+ * (a list is a query's or a derived array, kept while it is unchanged), so a
+ * select may call this per option.
  */
-export function optionLabelIn<T extends { id: number }>(
+export function optionLabelIn<T>(
   cache: WeakMap<readonly T[], Map<number, string>>,
   identify: (list: readonly T[]) => (item: T) => OptionIdentity,
   item: T,
   list: readonly T[] | undefined
 ): string {
+  const id = identify([item])(item).id;
   const labelsOf = (options: readonly T[]) => distinctOptionLabels(options.map(identify(options)));
   const shown = list ?? [];
   let labels = cache.get(shown);
@@ -82,7 +84,7 @@ export function optionLabelIn<T extends { id: number }>(
     labels = labelsOf(shown);
     cache.set(shown, labels);
   }
-  const known = labels.get(item.id);
+  const known = labels.get(id);
   if (known !== undefined) return known;
   // An item its list does not hold (a held or unavailable current value) is
   // rendered beside the list's own labels, which stay as they are. It is
@@ -92,12 +94,12 @@ export function optionLabelIn<T extends { id: number }>(
   // like one of them (an option the owner named *Cash (#3)*), the number is
   // added again until no shown label reads the same.
   const expanded = [...shown, item];
-  let label = labelsOf(expanded).get(item.id)!;
+  let label = labelsOf(expanded).get(id)!;
   const taken = new Set([...labels.values()].map(optionReading));
   if (!taken.has(optionReading(label))) return label;
   const identities = expanded.map(identify(expanded));
-  label = distinctOptionLabels(identities.map(identity => identity.id === item.id ? { ...identity, numbered: true } : identity)).get(item.id)!;
-  return apartFrom(label, item.id, labels.values());
+  label = distinctOptionLabels(identities.map(identity => identity.id === id ? { ...identity, numbered: true } : identity)).get(id)!;
+  return apartFrom(label, id, labels.values());
 }
 
 /**

@@ -4,6 +4,8 @@ import { test as ownedBookTest } from './support/owned-book';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
+import { daysFromTodayISO } from './support/dates';
+import { openInvestmentActivity } from './support/investment-entry';
 
 // Bug class 97 sweep: an option's text, which is also its accessible name,
 // identifies one object. Account names need not be unique, and a category's
@@ -115,4 +117,71 @@ ownedBookTest('a split never offers an account that reads like a system account'
   expect(new Set(texts).size).toBe(2);
   await expect(line.locator(`option[value="${transfer.id}"]`)).toHaveText(`Transfer (#${transfer.id})`);
   expect(texts.some((text) => text.includes('transfer_clearing'))).toBe(false);
+});
+
+// Instrument display names need not be unique either: two share classes or
+// two listings of one fund (#129). Holding both once made the corporate-action
+// forms offer two identical new instruments; the position pickers now name
+// each holding's listing too.
+test('position and new-instrument pickers tell same-named instruments apart', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const word = distinctWord();
+  const openedOn = daysFromTodayISO(-30);
+  const cash = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+    name: `Namesake cash ${word}`, account_class: 'asset', account_kind: 'brokerage_cash',
+    default_commodity_id: currencyID, allows_postings: true, opened_on: openedOn, effective_from: openedOn
+  });
+  const fund = `Global Equity ${word}`;
+  const instrument = (symbol: string, name = fund) => apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+    commodity_code: symbol, instrument_type: 'etf', display_name: name, symbol,
+    quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: openedOn
+  });
+  const symbols = ['A', 'B', 'C'].map(letter => `${letter}${word}`.toUpperCase());
+  const listings = [await instrument(symbols[0]), await instrument(symbols[1]), await instrument(symbols[2])];
+  await instrument(`D${word}`.toUpperCase(), `Bonds ${word}`);
+  // A holding account holds one instrument; the first two listings are held.
+  const holdings = [];
+  for (const [index, listing] of listings.slice(0, 2).entries()) {
+    const holding = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
+      instrument_id: listing.id, name: `Holding ${index + 1} ${word}`, opened_on: openedOn, effective_from: openedOn
+    });
+    await apiJSON(page, 'POST', '/api/v1/investments/buy', csrfToken, {
+      transaction_date: daysFromTodayISO(-20), commodity_id: listing.commodity_id, holding_account_id: holding.id,
+      cash_account_id: cash.id, quantity_value: '10', quantity_scale: 0, cash_amount_value: '10000',
+      cash_amount_scale: 2, cash_commodity_id: currencyID, cost_basis_method: 'fifo'
+    });
+    holdings.push(holding);
+  }
+  const held = [`Holding 1 ${word} · ${fund} (${symbols[0]})`, `Holding 2 ${word} · ${fund} (${symbols[1]})`];
+
+  for (const form of [
+    { activity: 'Record share exchange', holding: 'Holding to exchange', instrument: 'New instrument' },
+    { activity: 'Record spin-off', holding: 'Parent holding', instrument: 'Distributed instrument' },
+    { activity: 'Record cash-and-stock merger', holding: 'Holding to merge', instrument: 'New instrument' }
+  ]) {
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, form.activity);
+    const holding = page.getByLabel(form.holding, { exact: true });
+    await expect(holding.locator('option').filter({ hasText: word })).toHaveText(held);
+    await holding.selectOption({ label: held[1] });
+    await expect(holding).toHaveValue(`${holdings[1].id}:${listings[1].commodity_id}`);
+    // The held listing is not its own successor. The other two namesakes
+    // name their symbols; a name no other option shares stays plain.
+    const offered = page.getByLabel(form.instrument, { exact: true });
+    await expect(offered.locator('option').filter({ hasText: word })).toHaveText([
+      `${fund} (${symbols[0]})`, `${fund} (${symbols[2]})`, `Bonds ${word}`
+    ]);
+    await offered.selectOption({ label: `${fund} (${symbols[2]})` });
+    await expect(offered).toHaveValue(String(listings[2].commodity_id));
+  }
+
+  // A position picker that also names the cost currency.
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, 'Move between holdings');
+  const source = page.getByLabel('Source position', { exact: true });
+  const { currencies } = await apiJSON<{ currencies: { id: number; code: string }[] }>(page, 'GET', '/api/v1/currencies');
+  const currency = currencies.find(item => item.id === currencyID)!.code;
+  await expect(source.locator('option').filter({ hasText: word })).toHaveText(held.map(label => `${label} · ${currency}`));
+  await source.selectOption({ label: `${held[1]} · ${currency}` });
+  await expect(source).toHaveValue(`${holdings[1].id}:${listings[1].commodity_id}:${currencyID}`);
 });

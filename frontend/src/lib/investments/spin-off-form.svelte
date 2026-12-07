@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import { instrumentOptionLabel } from '#lib/investments/instrument-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -142,7 +143,8 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
-  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID, (holding) => [instrumentLabel(holding.commodityID)]));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID,
+    instrumentsQuery.data?.instruments, (holding) => holding.commodityID));
   // A corrected spin-off's parent holding stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id }
@@ -329,7 +331,7 @@
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.investments_exchange_select_instrument()}</option>
         {#each newInstruments as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.display_name}</option>
+          <option value={String(instrument.commodity_id)}>{instrumentOptionLabel(instrument, newInstruments)}</option>
         {/each}
       </select>
       {#if newInstruments.length === 0}

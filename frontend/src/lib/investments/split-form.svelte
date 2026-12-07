@@ -133,7 +133,8 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
-  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID, (holding) => [instrumentLabel(holding.commodityID)]));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID,
+    instrumentsQuery.data?.instruments, (holding) => holding.commodityID));
   // A corrected split's holding may since have been sold out; it stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id }

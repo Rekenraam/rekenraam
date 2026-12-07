@@ -109,10 +109,9 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' && coefficientSign(position.quantity_value) > 0 &&
     accounts.some((account) => account.id === position.account_id)));
-  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id, (position) => {
-    const instrument = (instrumentsQuery.data?.instruments ?? []).find((item) => item.commodity_id === position.commodity_id);
-    return [instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`, currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`];
-  }));
+  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id,
+    instrumentsQuery.data?.instruments, (position) => position.commodity_id,
+    (position) => [currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`]));
   const sourcePosition = $derived(positions.find((position) =>
     `${position.account_id}:${position.commodity_id}:${position.cost_commodity_id}` === sourceKey));
   const pooled = $derived(sourcePosition?.transfer_basis_allocation === 'average_cost_pool');

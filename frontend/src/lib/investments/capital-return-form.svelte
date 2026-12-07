@@ -129,10 +129,9 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' &&
     coefficientSign(position.quantity_value) > 0 && holdingIDs.has(position.account_id)));
-  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id, (position) => {
-    const instrument = (instrumentsQuery.data?.instruments ?? []).find((candidate) => candidate.commodity_id === position.commodity_id);
-    return [instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`, currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`];
-  }));
+  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id,
+    instrumentsQuery.data?.instruments, (position) => position.commodity_id,
+    (position) => [currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`]));
   const selectedPosition = $derived(positions.find((item) =>
     `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey));
   // A historical receipt remains correctable after the holding has closed.

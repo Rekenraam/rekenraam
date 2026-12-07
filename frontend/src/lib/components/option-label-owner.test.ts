@@ -23,8 +23,14 @@ import { describe, expect, it } from 'vitest';
  * counts as the label itself. Also flagged, in `.ts` and `.svelte` files: an
  * option built as an object, `{ id, name: accountDisplayName(…) }`, whose
  * name a select later shows (the corporate-action destination picker).
- * Everything else needs an entry below with its reason. Lists of other objects (instruments, payees,
- * institutions) are not covered: their names are their own rules.
+ *
+ * Instruments too: display names need not be unique (two share classes, two
+ * listings), so an instrument option whose text is its `display_name` alone,
+ * or an option built as `{ id, name: instrument.display_name }`, is flagged;
+ * `instrumentOptionLabel` names it ([#129](https://github.com/Rekenraam/rekenraam/issues/129)).
+ * Everything else needs an entry below with its reason. Lists of other
+ * objects (payees, institutions) are not covered: their names are their own
+ * rules.
  */
 
 const src = fileURLToPath(new URL('../..', import.meta.url));
@@ -34,11 +40,25 @@ const labelCall = (names: readonly string[]) => new RegExp(`(?:\\{|\\?|:)\\s*(?:
 const aliasDefinition = new RegExp(`(?:const|let)\\s+(\\w+)\\s*=\\s*\\([^)]*\\)[^=\\n]*=>\\s*(?:${singleLabels.join('|')})\\(`, 'g');
 const builtOption = new RegExp(`\\bid:\\s*[^,{}]+,\\s*(?:name|label):\\s*(?:${singleLabels.join('|')})\\(`);
 const bareName = /\{\s*(?:a|acc|\w*[aA]ccount|\w*[cC]ategory|cat|parent)\??\.name\s*\}/;
+const builtInstrumentOption = /\bid:\s*[^,{}]+,\s*(?:name|label):\s*[\w$]+\??\.display_name\b/;
+
+/** A line whose shown text is an object's `display_name` and nothing else (tags and block markers set aside). */
+function displayNameAlone(line: string): boolean {
+  const shown = [...line.replace(/<[^>]*>/g, ' ').matchAll(/\{([^{}]*)\}/g)].map((match) => match[1].trim())
+    .filter((expression) => !/^[#/:@]/.test(expression));
+  return shown.length > 0 && shown.every((expression) => /^[\w$]+\??\.display_name$/.test(expression));
+}
 const optionLookahead = 12;
 
 // file → line fragments that may match, each with its reason. A fragment
 // that no longer matches anything fails the test, so the list cannot rot.
-const allowed: Record<string, { fragment: string; reason: string }[]> = {};
+const searchResult = { fragment: '{inst.display_name}', reason: 'An instrument search result shows its symbol beside the name; the shared combobox of [#69](https://github.com/Rekenraam/rekenraam/issues/69) labels its results through instrumentOptionLabel.' };
+const allowed: Record<string, { fragment: string; reason: string }[]> = {
+  'lib/investments/buy-form.svelte': [searchResult],
+  'lib/investments/sell-form.svelte': [searchResult],
+  'lib/investments/dividend-form.svelte': [searchResult],
+  'lib/investments/short-trade-form.svelte': [searchResult]
+};
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -55,7 +75,7 @@ export function singleObjectOptionLabels(text: string, markup = true): { line: n
   let listOptionUntil = -1;
   let optionOpen = false;
   return lines.flatMap((line, index) => {
-    if (builtOption.test(line)) return [{ line: index + 1, text: line.trim() }];
+    if (builtOption.test(line) || builtInstrumentOption.test(line)) return [{ line: index + 1, text: line.trim() }];
     if (!markup) return [];
     if (/role="option"|type="(?:checkbox|radio)"/.test(line)) listOptionUntil = index + optionLookahead;
     // An <option> whose text sits on the lines after its tag is still an option.
@@ -63,12 +83,12 @@ export function singleObjectOptionLabels(text: string, markup = true): { line: n
     const inOption = opens || optionOpen || index <= listOptionUntil;
     const lastOpen = line.lastIndexOf('<option'), lastClose = line.lastIndexOf('</option>');
     if (opens || lastClose >= 0) optionOpen = lastOpen > lastClose;
-    const labelled = singleLabel.test(line) || bareName.test(line);
+    const labelled = singleLabel.test(line) || bareName.test(line) || displayNameAlone(line);
     return labelled && inOption ? [{ line: index + 1, text: line.trim() }] : [];
   });
 }
 
-describe('account and category options are told apart', () => {
+describe('account, category and instrument options are told apart', () => {
   const files = sourceFiles(src).map((full) => path.relative(src, full).split(path.sep).join('/'));
 
   it('finds no option labelled by its own name alone', () => {
@@ -98,7 +118,12 @@ describe('account and category options are told apart', () => {
       'role="option"\n  aria-selected={index === categoryActive}\n>\n  <span class="min-w-0 truncate">{categoryDisplayName(cat)}</span>',
       'const accountName = (id: number) => accountLabelByID(accounts, id) ?? `#${id}`;\n<option value={String(id)}>{accountName(id)}</option>',
       '.map((account) => ({ id: account.id, name: accountDisplayName(account), source: false }))',
-      '<option value={holding.key}>\n  {accountLabelByID(accounts, holding.accountID) ?? `#${holding.accountID}`} · {instrumentLabel(holding.commodityID)}\n</option>'
+      '<option value={holding.key}>\n  {accountLabelByID(accounts, holding.accountID) ?? `#${holding.accountID}`} · {instrumentLabel(holding.commodityID)}\n</option>',
+      '<option value={String(instrument.commodity_id)}>{instrument.display_name}</option>',
+      '{#each instruments as instrument (instrument.commodity_id)}<option value={instrument.commodity_id}>{instrument?.display_name}</option>{/each}',
+      '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name}\n</option>',
+      'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
+      '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -114,7 +139,10 @@ describe('account and category options are told apart', () => {
       '<option value="">{m.pick()}</option>\n<p>{accountDisplayName(account)}</p>',
       'const accountName = (id: number) => accountLabelByID(accounts, id);\n<p>{accountName(id)}</p>',
       'm.categories_action_edit({ name: categoryDisplayName(category) })',
-      '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))'
+      '.map((age) => ({ accountID: age.account_id, label: accountDisplayName(account), age }))',
+      '<option value={String(instrument.commodity_id)}>{instrumentOptionLabel(instrument, newInstruments)}</option>',
+      '<option value={String(instrument.commodity_id)}>{instrument.commodity_code} · {instrument.display_name}</option>',
+      '<h2>{instrument.display_name}</h2>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }
