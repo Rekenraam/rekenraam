@@ -1173,6 +1173,37 @@ func TestDividendWithholdingAmountFromChangedDefaultIsRefused_HTTP(t *testing.T)
 	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend", request, http.StatusCreated)
 }
 
+// A marked withholding amount is compared with the default before posting
+// validation runs, so its scale is checked first: a scale outside the posting
+// range is a 400, never a 500 from the comparison (PR #137 review).
+func TestDividendWithholdingAmountFromDefaultScaleOutOfRange_HTTP(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	instrument := createInstrumentForSession(t, handler, f, "DSCL")
+	tax := createLedgerAccount(t, handler, f.sessionCookie, f.csrfToken, "Dividend tax", "expense", "expense", f.commodityID, 2)
+	value, scale := moneyCoefficient(125), 2
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/dividend-defaults", dividendDefaultRequest{
+		CommodityID: &instrument.CommodityID, IncomeAccountID: f.incomeAccount.ID, DefaultWithholdingValue: &value, DefaultWithholdingScale: &scale,
+		Status: "active", EffectiveFrom: "2026-01-01", Metadata: json.RawMessage(`{}`),
+	}, http.StatusCreated)
+
+	for _, badScale := range []int{-1, exact.MaxCryptoScale + 1, exact.MaxPow10Scale + 1} {
+		t.Run(strconv.Itoa(badScale), func(t *testing.T) {
+			shown, shownScale := moneyCoefficient(125), badScale
+			request := dividendRequest{
+				TransactionDate: "2026-04-01", CommodityID: nullableField[int64]{NullablePatch: app.NullableValue(instrument.CommodityID)},
+				CashAccountID: f.cashAccount.ID, CashCommodityID: f.commodityID, IncomeAccountID: &f.incomeAccount.ID, AmountValue: 5000, AmountScale: 2,
+				WithholdingValue: &shown, WithholdingScale: &shownScale, WithholdingAccountID: &tax.ID, WithholdingAmountFromDefault: true,
+			}
+			for _, path := range []string{"/api/v1/investments/dividend/reconciliation-impact", "/api/v1/investments/dividend"} {
+				res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, path, request, http.StatusBadRequest)
+				assert.Equal(t, "VALIDATION_FAILED", apiErrorCode(t, res), path)
+			}
+		})
+	}
+}
+
 func TestAutomationRules_ListAndReplace_HTTP(t *testing.T) {
 	t.Parallel()
 	handler, _ := newSetupTestHandler(t)

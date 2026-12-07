@@ -35866,7 +35866,7 @@ export interface components {
             income_account_from_default?: boolean;
             /** @description As income_account_from_default, for the withholding account. */
             withholding_account_from_default?: boolean;
-            /** @description The combined withholding amount (withholding_value and withholding_scale) was filled in from the stored dividend default's fixed amount, not typed. The write then requires the default applying on the date to still supply that amount (compared by value, so 1.25 equals 1.250), and checks it again when it commits; otherwise 409 DIVIDEND_DEFAULT_CHANGED. It needs a combined withholding amount, so it is invalid with withholding_only (#88). */
+            /** @description The combined withholding amount (withholding_value and withholding_scale) was filled in from the stored dividend default's fixed amount, not typed. The write then requires the default applying on the date to still supply that amount (compared by value, so 1.25 equals 1.250), and checks it again when it commits; otherwise 409 DIVIDEND_DEFAULT_CHANGED. It needs a combined withholding amount with a scale from 0 to 24, so it is invalid with withholding_only (#88); otherwise 400 VALIDATION_FAILED. */
             withholding_amount_from_default?: boolean;
             memo?: string;
             /** Format: int64 */

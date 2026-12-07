@@ -1975,13 +1975,18 @@ func (s *InvestmentService) withDividendDefault(ctx context.Context, input Divid
 // withholdingAmountFromDefault is the combined withholding amount the request
 // says the default filled in, or nil when it says none. The mark needs that
 // amount: separate withholding carries its tax as amount_value, which no
-// default fills (#88).
+// default fills (#88). The amount is compared with the default before posting
+// validation runs, so its scale is checked here against the posting range: an
+// out-of-range scale is a validation error, not a failed comparison.
 func withholdingAmountFromDefault(input DividendInput) (*db.DividendWithholdingAmount, error) {
 	if !input.WithholdingAmountFromDefault {
 		return nil, nil
 	}
 	if input.WithholdingOnly || input.WithholdingValue == nil || input.WithholdingScale == nil {
 		return nil, ValidationError{Message: "withholding_amount_from_default needs a combined withholding amount"}
+	}
+	if *input.WithholdingScale < 0 || *input.WithholdingScale > exact.MaxCryptoScale {
+		return nil, ValidationError{Message: "withholding scale is invalid"}
 	}
 	return &db.DividendWithholdingAmount{Value: *input.WithholdingValue, Scale: *input.WithholdingScale}, nil
 }
