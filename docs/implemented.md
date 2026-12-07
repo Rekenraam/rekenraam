@@ -183,7 +183,10 @@ the earliest such date and writes nothing; only postings the disable itself
 strands count. The category screen explains it in every locale, in the row
 whose action failed, and a picker loaded before the archive drops the category
 at once. A stored dividend default never applies an archived income or
-withholding account. The shared rules by operation are in the
+withholding account, and a withholding amount the form filled from a default
+is checked at commit like its accounts ([#88](https://github.com/Rekenraam/rekenraam/issues/88)):
+a stored amount changed in flight is refused with `409 DIVIDEND_DEFAULT_CHANGED`
+and the form shows the current default. The shared rules by operation are in the
 [account design](design/accounts-system-design.md#archived-references-by-operation).
 Named cases: API `TestCategoryDisableKeepsItsLastPostingDay`,
 `TestCategoryDisableRefusesALaterPosting`,
@@ -198,9 +201,12 @@ app `TestDividendDefaultSkipsAnArchivedTarget`,
 `TestDividendAccountFromDefaultIsCheckedAtWrite`,
 `TestDividendDefaultEditedBeforeCommitIsRefused`,
 `TestImportedDividendDefaultArchivedBeforeWriteIsHeld`,
-`TestDividendDefaultRepointedBeforeRepairOrReplacementCommitIsRefused`, API
-`TestDividendAccountFromChangedDefaultIsRefused_HTTP`;
-`dividend-default-choice.test.ts`;
+`TestDividendDefaultRepointedBeforeRepairOrReplacementCommitIsRefused`,
+`TestDividendWithholdingAmountFromDefaultIsCheckedAtCommit`,
+`TestDividendDefaultWithholdingAmountNeedsValueAndScale`, API
+`TestDividendAccountFromChangedDefaultIsRefused_HTTP`,
+`TestDividendWithholdingAmountFromChangedDefaultIsRefused_HTTP`;
+`dividend-default-choice.test.ts`, `dividend-default-form.test.ts`;
 browser `category-disable-day.spec.ts`.
 
 ## Project website source

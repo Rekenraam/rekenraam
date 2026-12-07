@@ -516,12 +516,16 @@ type DividendInput struct {
 	// write then requires the default to still apply it (#664 review).
 	IncomeAccountFromDefault      bool
 	WithholdingAccountFromDefault bool
-	Memo                          string
-	ExternalRefHint               string
-	MetadataJSON                  string
-	PayeeID                       *int64
-	Status                        string
-	ChangeReason                  string
+	// WithholdingAmountFromDefault says the combined withholding amount was
+	// filled in from the stored default's fixed amount: the write then
+	// requires the default to still supply it (#88).
+	WithholdingAmountFromDefault bool
+	Memo                         string
+	ExternalRefHint              string
+	MetadataJSON                 string
+	PayeeID                      *int64
+	Status                       string
+	ChangeReason                 string
 	// ReconciliationOverride allows backdated dividends to invalidate affected
 	// checkpoints through the normal transaction write guard.
 	ReconciliationOverride CheckpointOverride
@@ -1915,30 +1919,35 @@ func (s *InvestmentService) dividendPlan(ctx context.Context, input DividendInpu
 // withDividendDefault fills, from the applicable default, the accounts a cash
 // dividend omits and its posting uses: income unless the payment is
 // withholding only, withholding when tax is withheld. An account the request
-// says came from the default must still be the one the default applies, or
-// the write is refused (ErrDividendDefaultChanged). Each default account used
-// is recorded in dependencies at the version its status was read from, so an
-// archive committed before the write refuses it (#664 review).
+// says came from the default must still be the one the default applies, and a
+// withholding amount it says came from the default must still be the
+// default's fixed amount, or the write is refused (ErrDividendDefaultChanged);
+// the commit checks both again (#88). Each default account used is recorded
+// in dependencies at the version its status was read from, so an archive
+// committed before the write refuses it (#664 review).
 func (s *InvestmentService) withDividendDefault(ctx context.Context, input DividendInput, date string, dependencies *accountRuleDependencies) (DividendInput, *db.DividendDefaultDependency, error) {
 	usesIncome := !input.WithholdingOnly
 	usesWithholding := input.WithholdingOnly || (input.WithholdingValue != nil && *input.WithholdingValue > 0)
 	income := defaultSlot{used: usesIncome, account: &input.IncomeAccountID, fromDefault: input.IncomeAccountFromDefault}
 	withholding := defaultSlot{used: usesWithholding, account: &input.WithholdingAccountID, fromDefault: input.WithholdingAccountFromDefault}
-	if !income.wanted() && !withholding.wanted() {
+	amount, err := withholdingAmountFromDefault(input)
+	if err != nil {
+		return input, nil, err
+	}
+	if !income.wanted() && !withholding.wanted() && amount == nil {
 		return input, nil, nil
 	}
 	// A dividend without a payer resolves the global default, as an import
 	// review does before an instrument exists; the server fills nothing from
-	// it unless the request says an account came from it.
+	// it unless the request says an account or amount came from it.
 	commodityID := input.CommodityID.Value
-	if commodityID == nil && (income.fromDefault || withholding.fromDefault) {
+	if commodityID == nil && (income.fromDefault || withholding.fromDefault || amount != nil) {
 		global := int64(0)
 		commodityID = &global
 	}
 	var defaultRecord db.DividendDefaultRecord
 	var versions map[int64]int64
 	if commodityID != nil {
-		var err error
 		defaultRecord, versions, err = s.applicableDividendDefault(ctx, *commodityID, date)
 		if err != nil && !errors.Is(err, db.ErrNotFound) {
 			return input, nil, fmt.Errorf("resolve dividend default: %w", err)
@@ -1956,16 +1965,39 @@ func (s *InvestmentService) withDividendDefault(ctx context.Context, input Divid
 	if err != nil {
 		return input, nil, err
 	}
-	return input, dividendDefaultDependency(commodityID, date, incomeUsed, withholdingUsed), nil
+	// A missing default supplies no amount, so a marked amount is refused.
+	if amount != nil && !defaultRecord.SuppliesWithholdingAmount(*amount) {
+		return input, nil, ErrDividendDefaultChanged
+	}
+	return input, dividendDefaultDependency(commodityID, date, incomeUsed, withholdingUsed, amount), nil
 }
 
-// dividendDefaultDependency names the accounts taken from the default, or nil
-// when none was.
-func dividendDefaultDependency(commodityID *int64, date string, incomeID int64, withholdingID int64) *db.DividendDefaultDependency {
-	if commodityID == nil || (incomeID <= 0 && withholdingID <= 0) {
+// withholdingAmountFromDefault is the combined withholding amount the request
+// says the default filled in, or nil when it says none. The mark needs that
+// amount: separate withholding carries its tax as amount_value, which no
+// default fills (#88). The amount is compared with the default before posting
+// validation runs, so its scale is checked here against the posting range: an
+// out-of-range scale is a validation error, not a failed comparison.
+func withholdingAmountFromDefault(input DividendInput) (*db.DividendWithholdingAmount, error) {
+	if !input.WithholdingAmountFromDefault {
+		return nil, nil
+	}
+	if input.WithholdingOnly || input.WithholdingValue == nil || input.WithholdingScale == nil {
+		return nil, ValidationError{Message: "withholding_amount_from_default needs a combined withholding amount"}
+	}
+	if *input.WithholdingScale < 0 || *input.WithholdingScale > exact.MaxCryptoScale {
+		return nil, ValidationError{Message: "withholding scale is invalid"}
+	}
+	return &db.DividendWithholdingAmount{Value: *input.WithholdingValue, Scale: *input.WithholdingScale}, nil
+}
+
+// dividendDefaultDependency names the accounts and withholding amount taken
+// from the default, or nil when none was.
+func dividendDefaultDependency(commodityID *int64, date string, incomeID int64, withholdingID int64, amount *db.DividendWithholdingAmount) *db.DividendDefaultDependency {
+	if commodityID == nil || (incomeID <= 0 && withholdingID <= 0 && amount == nil) {
 		return nil
 	}
-	dependency := &db.DividendDefaultDependency{CommodityID: *commodityID, Date: date}
+	dependency := &db.DividendDefaultDependency{CommodityID: *commodityID, Date: date, WithholdingAmount: amount}
 	if incomeID > 0 {
 		dependency.IncomeAccountID = sql.NullInt64{Int64: incomeID, Valid: true}
 	}
@@ -2181,7 +2213,7 @@ func (s *InvestmentService) reinvestedDividendPlanAs(ctx context.Context, input 
 			return investmentTransactionPlan{}, err
 		}
 		commodityID := input.CommodityID
-		defaultDependency = dividendDefaultDependency(&commodityID, date, used, 0)
+		defaultDependency = dividendDefaultDependency(&commodityID, date, used, 0, nil)
 		if input.IncomeAccountID != nil {
 			incomeAccountID = *input.IncomeAccountID
 		}
@@ -2982,6 +3014,14 @@ func cleanDividendDefaultSpec(input DividendDefaultInput, today string) (db.Divi
 	}
 	if input.DefaultWithholdingScale != nil && (*input.DefaultWithholdingScale < 0 || *input.DefaultWithholdingScale > 12) {
 		return db.DividendDefaultSpec{}, ValidationError{Message: "withholding scale is invalid"}
+	}
+	// A fixed withholding amount is a value and its scale; only a complete,
+	// non-negative one can be filled into a dividend (#88).
+	if (input.DefaultWithholdingValue == nil) != (input.DefaultWithholdingScale == nil) {
+		return db.DividendDefaultSpec{}, ValidationError{Message: "default withholding value and scale must be given together"}
+	}
+	if input.DefaultWithholdingValue != nil && *input.DefaultWithholdingValue < 0 {
+		return db.DividendDefaultSpec{}, ValidationError{Message: "default withholding value must not be negative"}
 	}
 	if input.WithholdingRateBPS != nil && (*input.WithholdingRateBPS < 0 || *input.WithholdingRateBPS > 10000) {
 		return db.DividendDefaultSpec{}, ValidationError{Message: "withholding rate is invalid"}

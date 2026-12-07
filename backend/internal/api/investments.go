@@ -587,12 +587,15 @@ type dividendRequest struct {
 	WithholdingAccountID *int64                `json:"withholding_account_id"`
 	// IncomeAccountFromDefault / WithholdingAccountFromDefault: the form filled
 	// the account from the stored default (#664 review).
-	IncomeAccountFromDefault      bool   `json:"income_account_from_default"`
-	WithholdingAccountFromDefault bool   `json:"withholding_account_from_default"`
-	Memo                          string `json:"memo"`
-	PayeeID                       *int64 `json:"payee_id"`
-	Status                        string `json:"status"`
-	ChangeReason                  string `json:"change_reason"`
+	IncomeAccountFromDefault      bool `json:"income_account_from_default"`
+	WithholdingAccountFromDefault bool `json:"withholding_account_from_default"`
+	// WithholdingAmountFromDefault: the form filled the withholding amount
+	// from the stored default's fixed amount (#88).
+	WithholdingAmountFromDefault bool   `json:"withholding_amount_from_default"`
+	Memo                         string `json:"memo"`
+	PayeeID                      *int64 `json:"payee_id"`
+	Status                       string `json:"status"`
+	ChangeReason                 string `json:"change_reason"`
 	reconciliationOverrideFields
 }
 
@@ -2311,7 +2314,8 @@ func toDividendInput(owner app.Owner, r *http.Request, request dividendRequest) 
 		AmountScale: request.AmountScale, WithholdingValue: moneyInt64Pointer(request.WithholdingValue), WithholdingScale: request.WithholdingScale,
 		WithholdingAccountID: request.WithholdingAccountID, Memo: request.Memo, PayeeID: request.PayeeID,
 		IncomeAccountFromDefault: request.IncomeAccountFromDefault, WithholdingAccountFromDefault: request.WithholdingAccountFromDefault,
-		Status: request.Status, ChangeReason: request.ChangeReason,
+		WithholdingAmountFromDefault: request.WithholdingAmountFromDefault,
+		Status:                       request.Status, ChangeReason: request.ChangeReason,
 		ReconciliationOverride: request.checkpointOverride(),
 	}
 }

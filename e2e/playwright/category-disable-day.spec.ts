@@ -554,6 +554,101 @@ test('[acceptance] a dividend default withholding amount follows the selected in
   await expect(account).toHaveValue(String(firstTax.id));
 });
 
+// The server checks an automatic withholding amount when it writes: a default
+// amount changed while Save is in flight refuses the dividend, the form shows
+// the current default for review, and recording again posts it (#88).
+test('[acceptance] a dividend saved with a default amount changed in flight is refused', async ({ page }) => {
+  const f = await dividendFixture(page);
+  const tax = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', f.csrfToken, { name: `Amount tax ${Date.now()}`, category_type: 'expense' });
+  const spec = (value: string) => ({
+    commodity_id: f.instrument.commodity_id, income_account_id: f.fallback.id, withholding_account_id: tax.id,
+    default_withholding_value: value, default_withholding_scale: 2, status: 'active', effective_from: addDays(f.today, -10)
+  });
+  const saved = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/dividend-defaults', f.csrfToken, spec('125'));
+
+  await page.goto('/app/ledger/transactions');
+  await openInvestmentActivity(page, 'dividend');
+  const form = page.getByRole('dialog', { name: 'Record dividend' });
+  await form.locator('#div-instrument').fill(f.name);
+  await page.getByRole('option').filter({ hasText: f.name }).click();
+  await form.locator('#div-cash-account').selectOption(String(f.cash.id));
+  await form.locator('#div-amount').fill('3.25');
+  const amount = form.locator('#div-withholding');
+  await expect(amount).toHaveValue('1.25');
+
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    void page.route('**/api/v1/investments/dividend', async (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ withholding_value: '125', withholding_scale: 2, withholding_amount_from_default: true });
+      resolve();
+      await new Promise<void>((go) => { release = go; });
+      await route.continue();
+    });
+  });
+  const record = form.getByRole('button', { name: 'Record dividend', exact: true });
+  const answer = () => page.waitForResponse((response) => response.url().endsWith('/api/v1/investments/dividend') && response.request().method() === 'POST');
+  const refused = answer();
+  await record.click();
+  await held;
+  await apiJSON(page, 'PATCH', `/api/v1/investments/dividend-defaults/${saved.id}`, f.csrfToken, spec('275'));
+  release();
+  const refusal = await refused;
+  expect(refusal.status()).toBe(409);
+  expect((await refusal.json()).error.code).toBe('DIVIDEND_DEFAULT_CHANGED');
+  await page.unrouteAll({ behavior: 'wait' });
+
+  // The current default is shown for review, accounts included.
+  await expect(form.locator('#div-form-error')).toContainText('The dividend default changed');
+  await expect(amount).toHaveValue('2.75');
+  await expect(form.locator('#div-withholding-account')).toHaveValue(String(tax.id));
+  await expect(form.locator('#div-income-account')).toHaveValue(String(f.fallback.id));
+
+  const recorded = answer();
+  await record.click();
+  const response = await recorded;
+  expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON()).toMatchObject({ withholding_value: '275', withholding_amount_from_default: true });
+  const postings = ((await response.json()).journal_entries as Array<{ postings: Array<{ account_id: number; quantity_value: string }> }>).flatMap((entry) => entry.postings);
+  expect(postings.find((posting) => posting.account_id === tax.id)?.quantity_value).toBe('275');
+});
+
+// Switching off the withholding a default filled in records the dividend
+// without it: the amount is left out, and so are its marks. The form used to
+// send the marks alone, a 400 that blocked the save (PR #137 review).
+test('a dividend with default withholding switched off records without it', async ({ page }) => {
+  const f = await dividendFixture(page);
+  const tax = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', f.csrfToken, { name: `Off tax ${Date.now()}`, category_type: 'expense' });
+  await apiJSON(page, 'POST', '/api/v1/investments/dividend-defaults', f.csrfToken, {
+    commodity_id: f.instrument.commodity_id, income_account_id: f.fallback.id, withholding_account_id: tax.id,
+    default_withholding_value: '125', default_withholding_scale: 2, status: 'active', effective_from: addDays(f.today, -10)
+  });
+
+  await page.goto('/app/ledger/transactions');
+  await openInvestmentActivity(page, 'dividend');
+  const form = page.getByRole('dialog', { name: 'Record dividend' });
+  await form.locator('#div-instrument').fill(f.name);
+  await page.getByRole('option').filter({ hasText: f.name }).click();
+  await form.locator('#div-cash-account').selectOption(String(f.cash.id));
+  await form.locator('#div-amount').fill('3.25');
+  await expect(form.locator('#div-withholding')).toHaveValue('1.25');
+  await form.getByLabel('Add withholding tax').uncheck();
+  await expect(form.locator('#div-withholding')).toHaveCount(0);
+
+  const previewed = page.waitForResponse((response) => response.url().endsWith('/api/v1/investments/dividend/reconciliation-impact'));
+  const recorded = page.waitForResponse((response) => response.url().endsWith('/api/v1/investments/dividend') && response.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Record dividend', exact: true }).click();
+  expect((await previewed).status()).toBe(200);
+  const response = await recorded;
+  expect(response.status()).toBe(201);
+  const sent = response.request().postDataJSON() as Record<string, unknown>;
+  expect(sent).toMatchObject({ income_account_id: f.fallback.id, income_account_from_default: true });
+  for (const key of ['withholding_value', 'withholding_account_id', 'withholding_account_from_default', 'withholding_amount_from_default']) {
+    expect(sent, key).not.toHaveProperty(key);
+  }
+  const postings = ((await response.json()).journal_entries as Array<{ postings: Array<{ account_id: number }> }>).flatMap((entry) => entry.postings);
+  expect(postings.map((posting) => posting.account_id)).not.toContain(tax.id);
+});
+
 // The server checks an automatic account when it writes: an archive landing
 // while Save is in flight refuses the dividend, and the form takes the
 // default back for the owner to review (#664 review).
