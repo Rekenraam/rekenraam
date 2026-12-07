@@ -65,18 +65,20 @@ export function distinctOptionLabels(options: readonly OptionIdentity[]): Map<nu
 }
 
 /**
- * The distinct label of `item` among `list`, the options its list shows,
- * keyed by the ID its identity names. Labels are worked out once per list
- * (a list is a query's or a derived array, kept while it is unchanged), so a
- * select may call this per option.
+ * The distinct label of `item` among `list`, the options its list shows.
+ * `key` is the ID `identify` gives an item, read without building its
+ * identity, so a cached list answers each option without calling `identify`.
+ * Labels are worked out once per list (a list is a query's or a derived
+ * array, kept while it is unchanged), so a select may call this per option.
  */
 export function optionLabelIn<T>(
   cache: WeakMap<readonly T[], Map<number, string>>,
   identify: (list: readonly T[]) => (item: T) => OptionIdentity,
   item: T,
-  list: readonly T[] | undefined
+  list: readonly T[] | undefined,
+  key: (item: T) => number
 ): string {
-  const id = identify([item])(item).id;
+  const id = key(item);
   const labelsOf = (options: readonly T[]) => distinctOptionLabels(options.map(identify(options)));
   const shown = list ?? [];
   let labels = cache.get(shown);

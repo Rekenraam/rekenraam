@@ -5,7 +5,7 @@ import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatu
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { apartFrom, distinctOptionLabels, optionReading } from './option-labels.ts';
+import { apartFrom, distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from './option-labels.ts';
 import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabel, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
@@ -135,6 +135,19 @@ describe('account option labels', () => {
     const unknown = { commodity_id: 99 };
     expect(positionOptionLabels([unknown], accounts, () => 1, instruments, holding => holding.commodity_id).get(unknown))
       .toBe(`Brokerage · ${number(99)}`);
+  });
+
+  it('answers each option of a labelled list without building identities again', () => {
+    const list = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, name: index % 2 ? 'Savings' : 'Checking' }));
+    let built = 0;
+    const identify = () => {
+      built++;
+      return (item: { id: number; name: string }): OptionIdentity => ({ id: item.id, title: item.name });
+    };
+    const cache = new WeakMap<readonly { id: number; name: string }[], Map<number, string>>();
+    const shown = list.map(item => optionLabelIn(cache, identify, item, list, item => item.id));
+    expect(shown[0]).toBe(`Checking (${number(1)})`);
+    expect(built).toBe(1);
   });
 
   it('numbers a fixed label until it reads like none shown beside it', () => {

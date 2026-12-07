@@ -16,7 +16,7 @@ export function layoutAccountOptionLabel(account: HomeLayoutAccount, list: reado
     const title = layoutAccountLabel(item);
     const code = ownerAccountCode({ code: item.code, starterKey: item.starter_key, currencyCode: item.currency_code });
     return { id: item.id, title, details: [code === title ? undefined : code] };
-  }, account, list);
+  }, account, list, item => item.id);
 }
 
 export function moveHomeItem<T>(items: readonly T[], from: number, to: number): T[] {

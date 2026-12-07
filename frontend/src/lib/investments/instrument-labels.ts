@@ -33,7 +33,7 @@ export function instrumentOptionLabel(instrument: InstrumentOptionSource, list: 
       id: item.commodity_id, title,
       details: [fresh(symbol), fresh(text(item.exchange_code)), fresh(text(item.identifiers?.['isin'])), fresh(item.commodity_code)]
     };
-  }, instrument, list);
+  }, instrument, list, item => item.commodity_id);
 }
 
 /**

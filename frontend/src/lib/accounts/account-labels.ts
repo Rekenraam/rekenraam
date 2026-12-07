@@ -376,7 +376,7 @@ export function accountOptionLabel(
         ]
       };
     };
-  }, account, list);
+  }, account, list, item => item.id);
 }
 
 /**
@@ -458,5 +458,5 @@ const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<
 export function institutionOptionLabel(institution: InstitutionResponse, list: readonly InstitutionResponse[]): string {
   return optionLabelIn(institutionOptionLabels, () => item => ({
     id: item.id, title: item.name, details: [item.country_code, institutionKindLabel(item.kind)]
-  }), institution, list);
+  }), institution, list, item => item.id);
 }
