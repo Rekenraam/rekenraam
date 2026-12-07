@@ -6,7 +6,7 @@ import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { apartFrom, distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from './option-labels.ts';
-import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabel, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
+import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabels, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -269,13 +269,31 @@ describe('instrument option labels', () => {
       instrument(1, 'Old Co', 'OLD'), instrument(2, 'Global Equity', 'VWRL'), instrument(3, 'Global Equity', 'VWCE'),
       instrument(4, 'Bonds', 'BND')
     ];
+    const picked = (old: [number, number[]], next: [number, number[]]) => [...pickedInstrumentLabels(catalog, [
+      { commodityID: old[0], shown: old[1] }, { commodityID: next[0], shown: next[1] }
+    ]).values()];
     // A differently named source keeps the successor's ticker its picker showed.
-    let label = pickedInstrumentLabel(catalog, [[1], [2, 3, 4], [1, 3]]);
-    expect([label(1), label(3)]).toEqual(['Old Co', 'Global Equity (VWCE · VWCE.3)']);
+    expect(picked([1, [1]], [3, [2, 3, 4]])).toEqual(['Old Co', 'Global Equity (VWCE · VWCE.3)']);
     // Each unique in its own picker, the two namesakes still differ in the preview.
-    label = pickedInstrumentLabel(catalog, [[2], [3, 4], [2, 3]]);
-    expect([label(2), label(3)]).toEqual(['Global Equity (VWRL · VWRL.2)', 'Global Equity (VWCE · VWCE.3)']);
-    expect(pickedInstrumentLabel(catalog, [[1], [4], [1, 4]])(4)).toBe('Bonds');
+    expect(picked([2, [2]], [3, [3, 4]])).toEqual(['Global Equity (VWRL · VWRL.2)', 'Global Equity (VWCE · VWCE.3)']);
+    expect(picked([1, [1]], [4, [4]])).toEqual(['Old Co', 'Bonds']);
+    expect(picked([1, [1]], [0, [4]])).toEqual(['Old Co']);
+  });
+
+  it('keeps the number a picker gave, though the source reads like another option', () => {
+    // The picker numbers listing 11 because option 12 is named *Fund (X)*.
+    // The source, also named *Fund (X)*, must not change what 11 is called.
+    const funds = [
+      instrument(10, 'Fund', 'Y', { commodity_code: 'Y' }), instrument(11, 'Fund', 'X', { commodity_code: 'X' }),
+      instrument(12, 'Fund (X)', 'Z', { commodity_code: 'Z' }), instrument(13, 'Fund (X)', 'W', { commodity_code: 'W' })
+    ];
+    const offered = funds.slice(0, 3);
+    expect(instrumentOptionLabel(funds[1], offered)).toBe(`Fund (X · ${number(11)})`);
+    expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 11, shown: [10, 11, 12] }]).values()])
+      .toEqual(['Fund (X)', `Fund (X · ${number(11)})`]);
+    // Picked labels that read alike gain only what the label does not already show.
+    expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 12, shown: [12] }]).values()])
+      .toEqual(['Fund (X) (W)', 'Fund (X) (Z)']);
   });
 
   it('tells an instrument its list does not hold apart from the list\'s options', () => {

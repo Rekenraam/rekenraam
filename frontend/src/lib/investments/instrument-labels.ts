@@ -1,5 +1,5 @@
 import type { InvestmentInstrumentResponse } from '#lib/api/investments.ts';
-import { optionLabelIn, optionReading } from '#lib/components/option-labels.ts';
+import { distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from '#lib/components/option-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** What an instrument option needs from the instruments read. */
@@ -10,6 +10,22 @@ const instrumentOptionLabels = new WeakMap<readonly InstrumentOptionSource[], Ma
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
+/** An instrument as an option: its name, then what can tell it apart. */
+function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
+  const title = text(item.display_name) ?? item.commodity_code;
+  // A detail that repeats the name or an earlier detail tells nothing apart.
+  const shown = [title];
+  const fresh = (value: string | undefined) => {
+    if (!value || shown.some(other => optionReading(other) === optionReading(value))) return undefined;
+    shown.push(value);
+    return value;
+  };
+  return {
+    id: item.commodity_id, title,
+    details: [fresh(text(item.symbol)), fresh(text(item.exchange_code)), fresh(text(item.identifiers?.['isin'])), fresh(item.commodity_code)]
+  };
+}
+
 /**
  * An instrument's label in a list of instruments: its display name, and when
  * another option reads the same (two share classes, two listings), its
@@ -19,21 +35,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
  * that select offers; labels are kept per list.
  */
 export function instrumentOptionLabel(instrument: InstrumentOptionSource, list: readonly InstrumentOptionSource[] | undefined): string {
-  return optionLabelIn(instrumentOptionLabels, () => item => {
-    const title = text(item.display_name) ?? item.commodity_code;
-    const symbol = text(item.symbol);
-    // A detail that repeats the name or an earlier detail tells nothing apart.
-    const shown = [title];
-    const fresh = (value: string | undefined) => {
-      if (!value || shown.some(other => optionReading(other) === optionReading(value))) return undefined;
-      shown.push(value);
-      return value;
-    };
-    return {
-      id: item.commodity_id, title,
-      details: [fresh(symbol), fresh(text(item.exchange_code)), fresh(text(item.identifiers?.['isin'])), fresh(item.commodity_code)]
-    };
-  }, instrument, list, item => item.commodity_id);
+  return optionLabelIn(instrumentOptionLabels, () => instrumentIdentity, instrument, list, item => item.commodity_id);
 }
 
 /**
@@ -62,16 +64,22 @@ export function instrumentsAmong<T extends InstrumentOptionSource>(instruments: 
 
 /**
  * Names for the instruments an action moves between (an exchange's old and
- * new instrument), for its preview and correction header. Each is labelled
- * among every instrument the action's pickers showed (`shown`: each picker's
- * commodity IDs), so the detail that told a pick apart in its picker stays on
- * it (a detail shown among fewer options is shown among more), and the two
- * never read the same. Keep the result in a `$derived`.
+ * new instrument), for its preview and correction header, keyed by commodity
+ * ID. Each starts as the label its own picker showed (`shown`: that picker's
+ * commodity IDs), so the owner confirms the text they chose. Only labels that
+ * still read alike gain what tells them apart, then their numbers (bug class
+ * 97). Keep the result in a `$derived`.
  */
-export function pickedInstrumentLabel(
+export function pickedInstrumentLabels(
   instruments: readonly InstrumentOptionSource[] | undefined,
-  shown: readonly Iterable<number>[]
-): (commodityID: number) => string {
-  const among = instrumentsAmong(instruments, shown.flatMap(ids => [...ids]));
-  return commodityID => instrumentOptionLabelByID(instruments, commodityID, among);
+  picks: readonly { commodityID: number; shown: Iterable<number> }[]
+): Map<number, string> {
+  return distinctOptionLabels(picks.filter(pick => pick.commodityID > 0).map(({ commodityID, shown }) => {
+    const title = instrumentOptionLabelByID(instruments, commodityID, instrumentsAmong(instruments, shown));
+    const instrument = instruments?.find(candidate => candidate.commodity_id === commodityID);
+    // A detail the picked label already shows adds nothing.
+    const seen = optionReading(title);
+    const details = instrument ? (instrumentIdentity(instrument).details ?? []).filter(detail => !detail || !seen.includes(optionReading(detail))) : [];
+    return { id: commodityID, title, details };
+  }));
 }

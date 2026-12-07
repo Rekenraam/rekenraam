@@ -1,7 +1,7 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import SelectedChoice from '#lib/components/selected-choice.svelte';
-  import { instrumentOptionLabel, pickedInstrumentLabel } from '#lib/investments/instrument-labels.ts';
+  import { instrumentOptionLabel, instrumentOptionLabelByID, pickedInstrumentLabels } from '#lib/investments/instrument-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
@@ -200,10 +200,12 @@
   const currencyNotCarried = $derived(!!selectedHolding && !!currencyID && !selectedHolding.costCurrencyIDs.includes(Number(currencyID)));
   // The preview and correction header name each instrument as its picker
   // did, and the two apart (bug class 97).
-  const instrumentLabel = $derived(pickedInstrumentLabel(instrumentsQuery.data?.instruments, [
-    holdings.map((holding) => holding.commodityID), newInstruments.map((instrument) => instrument.commodity_id),
-    [selectedHolding?.commodityID ?? 0, newID]
+  const pickedLabels = $derived(pickedInstrumentLabels(instrumentsQuery.data?.instruments, [
+    { commodityID: selectedHolding?.commodityID ?? 0, shown: holdings.map((holding) => holding.commodityID) },
+    { commodityID: newID, shown: newInstruments.map((instrument) => instrument.commodity_id) }
   ]));
+  const instrumentLabel = (commodityID: number) =>
+    pickedLabels.get(commodityID) ?? instrumentOptionLabelByID(instrumentsQuery.data?.instruments, commodityID, undefined);
   const loading = $derived(accountsQuery.isPending || positionsQuery.isPending ||
     instrumentsQuery.isPending || currenciesQuery.isPending);
   const loadError = $derived(accountsQuery.isError || positionsQuery.isError ||
