@@ -82,33 +82,96 @@ func frontendReadOnlyPosts(t *testing.T) []string {
 
 var readVerbs = map[string]bool{"Preview": true, "Analyze": true, "Suggest": true}
 
-var writeClaimWords = map[string]bool{
-	"records": true, "creates": true, "posts": true, "saves": true, "commits": true,
-	"writes": true, "stores": true, "persists": true,
+// persistenceVerbs say an operation stores something; actionVerbs add every
+// other verb a write POST's summary starts with.
+// TestWriteClaimRecognisesEveryWritePOST keeps actionVerbs complete.
+var (
+	persistenceVerbs = wordSet("record create post save commit write store persist insert update delete void archive add append queue enqueue generate")
+	actionVerbs      = wordSet("accept activate begin change choose close complete correct disable discard finish ignore link mark move place refresh reopen replace request resolve restore retire retry reverse revoke run seed set skip start transfer turn unlink unvoid re-enqueue soft-delete")
+	sentenceEnd      = regexp.MustCompile(`[.!?]\s+`)
+	claimWord        = regexp.MustCompile(`[A-Za-z][A-Za-z_-]*`)
+)
+
+func wordSet(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, word := range strings.Fields(words) {
+		set[word] = true
+	}
+	return set
+}
+
+// writeVerb returns the base form of a write verb and whether word is its
+// third-person form ("creates"), or "" when word is not one.
+func writeVerb(word string) (string, bool) {
+	word = strings.ToLower(word)
+	known := func(base string) bool { return persistenceVerbs[base] || actionVerbs[base] }
+	if known(word) {
+		return word, false
+	}
+	for _, suffix := range []string{"es", "s"} {
+		if base, ok := strings.CutSuffix(word, suffix); ok && known(base) {
+			return base, true
+		}
+	}
+	return "", false
 }
 
 // writeClaim names what in an operation's text says it writes, or returns ""
-// when nothing does. The summary must start with a read verb; the summary and
-// description must not say the operation records, creates, posts or saves
-// anything, though a denial ("creates no template", "without writes") passes.
+// when nothing does (#113, PR 139 review). The summary must start with a read
+// verb. In the summary and each sentence of the description:
+//   - a write verb coordinated with another ("Preview and save", "Validate
+//     and create", "then post") claims a write;
+//   - a persistence verb opening a sentence ("Create the rule.") or in the
+//     third person anywhere ("records an audit event") claims a write.
+//
+// A denial passes: "creates no template", "without writes", "writes
+// nothing". So does a hypothetical ("the replacement would post"), and a noun
+// such as "commit rechecks everything" mid-sentence.
 func writeClaim(summary, description string) string {
 	if first, _, _ := strings.Cut(strings.TrimSpace(summary), " "); !readVerbs[first] {
 		return "summary starts with " + strconv.Quote(first) + ", not a read verb"
 	}
-	words := regexp.MustCompile(`[A-Za-z]+`).FindAllString(summary+" "+description, -1)
-	for i, word := range words {
-		if !writeClaimWords[strings.ToLower(word)] {
-			continue
-		}
-		denied := i > 0 && (strings.EqualFold(words[i-1], "no") || strings.EqualFold(words[i-1], "without"))
-		if i+1 < len(words) && (strings.EqualFold(words[i+1], "no") || strings.EqualFold(words[i+1], "nothing")) {
-			denied = true
-		}
-		if !denied {
-			return "says it " + strings.ToLower(word)
+	for _, text := range []string{summary, description} {
+		for _, sentence := range sentenceEnd.Split(strings.TrimSpace(text), -1) {
+			words := claimWord.FindAllString(sentence, -1)
+			for i, word := range words {
+				base, thirdPerson := writeVerb(word)
+				if base == "" || deniedAt(words, i) {
+					continue
+				}
+				previous := ""
+				if i > 0 {
+					previous = strings.ToLower(words[i-1])
+				}
+				if i > 1 && strings.HasSuffix(previous, "ly") {
+					previous = strings.ToLower(words[i-2]) // "and atomically retire"
+				}
+				if !thirdPerson && (previous == "and" || previous == "then" || previous == "also") {
+					return strconv.Quote(previous+" "+word) + " claims a write"
+				}
+				if persistenceVerbs[base] && (i == 0 || thirdPerson) {
+					return strconv.Quote(word) + " claims a write"
+				}
+			}
 		}
 	}
 	return ""
+}
+
+func deniedAt(words []string, i int) bool {
+	if i > 0 {
+		switch strings.ToLower(words[i-1]) {
+		case "no", "not", "never", "without":
+			return true
+		}
+	}
+	if i+1 < len(words) {
+		switch strings.ToLower(words[i+1]) {
+		case "no", "nothing", "anything":
+			return true
+		}
+	}
+	return false
 }
 
 func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
@@ -121,6 +184,12 @@ func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
 		"Preview a short sale reversal":                                     "Posts an exact inverse of a named short sale.",
 		"Preview reconciliation selection":                                  "Saves the posted selection and records an audit event.",
 		"Suggest payees":                                                    "Creates a payee for each unknown name.",
+		// PR 139 review: an imperative or coordinated write claim.
+		"Preview and save a recurring template": "Validate and create a recurring template.",
+		"Preview a recurring template":          "Validate and create a recurring template.",
+		"Preview a template, then post it":      "",
+		"Preview a template":                    "Checks the schedule. Create the template when it is valid.",
+		"Preview and atomically retire a price": "",
 	} {
 		assert.NotEmpty(t, writeClaim(summary, description), "%q / %q", summary, description)
 	}
@@ -128,12 +197,32 @@ func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
 		"Preview an unsaved recurring schedule":                              "Read-only enumeration; creates no template, draft, audit or occurrence.",
 		"Preview a write-off (lot selection and realized loss, no writes)":   "",
 		"Preview which reconciliation checkpoints a sell would invalidate":   "Runs the writer in a rolled-back transaction and persists nothing.",
-		"Suggest active payees for several names at once":                    "Writes nothing.",
+		"Suggest active payees for several names at once":                    "Creates no payee and writes nothing.",
 		"Analyze a CSV file before configuring its column mapping":           "",
 		"Preview import commit":                                              "Inconsistent amounts return 400 without writes.",
-		"Preview a short cover replacement — reconciliation and gain impact": "The replacement would post an inverse.",
+		"Preview a short cover replacement — reconciliation and gain impact": "The replacement would post an inverse and replay the position.",
+		"Preview a split or reverse split":                                   "No idempotency token or write occurs; commit rechecks everything.",
 	} {
 		assert.Empty(t, writeClaim(summary, description), "%q / %q", summary, description)
+	}
+}
+
+// The verb lists must know every write in the spec: each write POST's summary,
+// coordinated after a read verb, is a write claim. A new write whose summary
+// starts with an unlisted verb fails here until the verb is added.
+func TestWriteClaimRecognisesEveryWritePOST(t *testing.T) {
+	t.Parallel()
+	for path, operation := range specPostOperations(t) {
+		if operation.readOnly {
+			continue
+		}
+		if _, previewNamed := previewNamedWrites[path]; previewNamed {
+			continue
+		}
+		summary := strings.TrimSpace(operation.summary)
+		require.NotEmpty(t, summary, "POST %s has no summary", path)
+		probe := "Preview and " + strings.ToLower(summary[:1]) + summary[1:]
+		assert.NotEmpty(t, writeClaim(probe, ""), "POST %s: add the first verb of %q to actionVerbs", path, summary)
 	}
 }
 
