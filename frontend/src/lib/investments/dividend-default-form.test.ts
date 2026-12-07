@@ -115,7 +115,7 @@ describe('dividend default form state (#664 review, #88)', () => {
   });
 
   describe('the marks a request carries', () => {
-    const all = { incomeAccount: true, withholdingAccount: true, withholdingAmount: true };
+    const all = { income_account_id: 4, withholding_account_id: 7, withholding_value: '125' };
 
     it('marks each value the default filled and the request sends', () => {
       expect(dividendDefaultMarks(filled(), all)).toEqual({
@@ -130,7 +130,16 @@ describe('dividend default form state (#664 review, #88)', () => {
     });
 
     it('sends no mark for a value the request leaves out', () => {
-      expect(dividendDefaultMarks(filled(), { incomeAccount: true, withholdingAccount: false, withholdingAmount: false })).toEqual({ income_account_from_default: true });
+      expect(dividendDefaultMarks(filled(), { income_account_id: 4 })).toEqual({ income_account_from_default: true });
+    });
+
+    // PR #137 review: the parser reports switched-off withholding as null, and
+    // a mark sent without its amount is a 400 that blocked the save.
+    it('sends no withholding mark once the owner switches withholding off', () => {
+      const fields = ownerToggledWithholding(filled());
+      expect(dividendDefaultMarks(fields, { income_account_id: 4, withholding_account_id: undefined, withholding_value: null })).toEqual({
+        income_account_from_default: true
+      });
     });
   });
 

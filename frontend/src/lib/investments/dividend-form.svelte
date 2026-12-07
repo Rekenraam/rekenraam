@@ -364,7 +364,7 @@
 
     try {
       if (mode !== 'reinvested') {
-        const payload: DividendRequest = {
+        const sent: DividendRequest = {
           transaction_date: transactionDate,
           withholding_only: mode === 'withholding',
           commodity_id: selectedInstrument?.commodity_id,
@@ -378,15 +378,12 @@
           withholding_scale: withholding?.scale,
           withholding_account_id:
             (mode === 'withholding' || withholding) && chosenWithholdingID ? Number(chosenWithholdingID) : undefined,
-          // What a default filled in is the default's choice: the server
-          // checks the default still supplies it when it writes (#664 review, #88).
-          ...dividendDefaultMarks(fields, {
-            incomeAccount: mode !== 'withholding' && chosenIncomeID !== '',
-            withholdingAccount: (mode === 'withholding' || withholding !== undefined) && chosenWithholdingID !== '',
-            withholdingAmount: withholding !== undefined
-          }),
           memo: memo.trim() || undefined
         };
+        // What a default filled in, and the request sends, is the default's
+        // choice: the server checks the default still supplies it when it
+        // writes (#664 review, #88).
+        const payload: DividendRequest = { ...sent, ...dividendDefaultMarks(fields, sent) };
 
         // An unchanged entry whose last save has an unknown outcome is sent
         // again as it was, confirmed override included (#660).
@@ -396,12 +393,11 @@
         if (!selectedInstrument || !quantity) return;
         // Both coefficients cross JSON as strings. Quantity allows 38 digits;
         // amount_value keeps the backend int64 range.
-        const payload: ReinvestedDividendRequest = {
+        const sent: ReinvestedDividendRequest = {
           transaction_date: transactionDate,
           commodity_id: selectedInstrument.commodity_id,
           holding_account_id: Number(holdingAccountID),
           income_account_id: chosenIncomeID ? Number(chosenIncomeID) : undefined,
-          ...dividendDefaultMarks(fields, { incomeAccount: chosenIncomeID !== '', withholdingAccount: false, withholdingAmount: false }),
           quantity_value: quantity.value,
           quantity_scale: quantity.scale,
           amount_value: amount.value,
@@ -409,6 +405,7 @@
           cash_commodity_id: cashCommodityID,
           memo: memo.trim() || undefined
         };
+        const payload: ReinvestedDividendRequest = { ...sent, ...dividendDefaultMarks(fields, sent) };
 
         lastReinvestment = payload;
         if (!requestKey.isUnresolved(payload) && (await reviewReinvestment(payload, false))) return;

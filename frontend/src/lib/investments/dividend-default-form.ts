@@ -169,12 +169,17 @@ export function dropStaleDividendDefaults(fields: DividendDefaultFields, today: 
   };
 }
 
-/** What a request sends; a mark travels only with a value that is sent. */
+/**
+ * The request fields a mark vouches for. A mark is derived from the value the
+ * request actually carries, never from what the form shows: a withholding
+ * amount the owner switched off is left out, and so is its mark (PR #137
+ * review).
+ */
 type SentFields = {
-  incomeAccount: boolean;
-  withholdingAccount: boolean;
+  income_account_id?: number | null;
+  withholding_account_id?: number | null;
   /** The combined withholding amount of a cash dividend. */
-  withholdingAmount: boolean;
+  withholding_value?: string | number | null;
 };
 
 export type DividendDefaultMarks = {
@@ -191,8 +196,12 @@ export type DividendDefaultMarks = {
  */
 export function dividendDefaultMarks(fields: DividendDefaultFields, sent: SentFields): DividendDefaultMarks {
   return {
-    ...(sent.incomeAccount && fields.incomeFromDefault ? { income_account_from_default: true } : {}),
-    ...(sent.withholdingAccount && fields.withholdingFromDefault ? { withholding_account_from_default: true } : {}),
-    ...(sent.withholdingAmount && fields.withholdingAmountFromDefault ? { withholding_amount_from_default: true } : {})
+    ...(present(sent.income_account_id) && fields.incomeFromDefault ? { income_account_from_default: true } : {}),
+    ...(present(sent.withholding_account_id) && fields.withholdingFromDefault ? { withholding_account_from_default: true } : {}),
+    ...(present(sent.withholding_value) && fields.withholdingAmountFromDefault ? { withholding_amount_from_default: true } : {})
   } as DividendDefaultMarks;
+}
+
+function present(value: unknown): boolean {
+  return value !== undefined && value !== null;
 }
