@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview an unsaved recurring schedule
   description: Read-only enumeration of the next five configured dates at or after owner-local today and starts_on. Uses only scheduling fields of the patch; creates no template, draft, audit or occurrence. Ignores persisted skipped dates because the schedule has not been saved.
   requestBody:

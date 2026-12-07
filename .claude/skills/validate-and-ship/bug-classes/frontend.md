@@ -360,12 +360,19 @@ queries sat under the payee key the shell invalidates. Each answer re-asked
 every name, so a 101-name statement sent five requests instead of two, and a
 check never settled while answers kept arriving (PR 112 review,
 [#64](https://github.com/Rekenraam/rekenraam/issues/64)). A POST that only
-reads is listed in `isAPIWrite` (`frontend/src/lib/api/write-requests.ts`) in
-the change that adds it. Before keying a query, check whether the shell
-middleware invalidates that key after the query's own request. Named checks:
-`write-requests.test.ts` and *a 101-name statement is checked in two
-requests* in `import-payee-lookup.spec.ts`. The other read-only POSTs still
-trigger a refresh ([#113](https://github.com/Rekenraam/rekenraam/issues/113)).
+reads is marked `x-read-only: true` in the spec and listed in
+`READ_ONLY_POSTS` (`frontend/src/lib/api/write-requests.ts`) in the change that
+adds it; since [#113](https://github.com/Rekenraam/rekenraam/issues/113) every
+preview and reconciliation-impact POST is. Do not infer reads from a path name:
+`POST /reconciliations/{id}/preview` saves the selection. Before keying a
+query, check whether the shell middleware invalidates that key after the
+query's own request. Named checks: `read_only_posts_test.go` (spec and list
+equal, no write claim in a marked operation, every preview-named POST marked
+or a known write, no template overlapping a write), `write-requests.test.ts`,
+*a 101-name statement is checked in two requests* in
+`import-payee-lookup.spec.ts`, and *a schedule preview refetches no shared
+shell reads* in `recurring.spec.ts`. The sub-view sweep passes POSTs through
+the same `isAPIWrite`.
 
 ## 95. A read model that shows another record's state, missed by the shell's refresh
 

@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a split or reverse split
   description: >
     Plans the split at its slot and runs its complete writer, including any

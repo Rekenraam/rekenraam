@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview which reconciliation checkpoints a reinvested dividend would invalidate
   description: >
     Executes the proposed reinvested dividend and dependent replay through the actual

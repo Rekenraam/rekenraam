@@ -69,6 +69,13 @@ are generated, never hand-written.
 - `GET`/`HEAD`/`OPTIONS` never mutate durable financial or application state.
   ADR 0018's explicit exception is Bearer token security-event/last-use
   bookkeeping on authenticated or refused GET/HEAD requests (#334).
+- A POST that writes nothing (preview, reconciliation-impact, lookup) is
+  marked `x-read-only: true` on the operation and listed in
+  `READ_ONLY_POSTS` (`frontend/src/lib/api/write-requests.ts`) in the same
+  change; otherwise the shell refreshes its caches after every call (#113).
+  Its summary starts with Preview, Analyze or Suggest. `read_only_posts_test.go`
+  keeps the spec and the list equal and fails a preview-named POST that is
+  neither marked nor a known write.
 - Personal-access tokens use the exact method/registered-route grants in
   `docs/plans/personal-access-tokens-plan.md`, never URL-prefix authorization.
   New operations default to denial. Declare each admitted operation's

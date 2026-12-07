@@ -1,3 +1,4 @@
+import type { Request, Response } from '@playwright/test';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON, csrfTokenFor } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
@@ -428,4 +429,80 @@ test('a blocked occurrence offers Edit template only when the template can be sa
  await dialog.getByLabel('Reason for skipping').fill('Template retired');
  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
  await expect(card).toHaveCount(0);
+});
+
+// https://github.com/Rekenraam/rekenraam/issues/113: a schedule preview is a
+// read sent as POST, so the shell must not refetch its shared reads after it.
+// Attention is the shared read the recurring page keeps active. It also polls:
+// TanStack restarts its 30 s interval when an attention fetch finishes, so a
+// poll starts at least 30 s after the previous read finished. A read starting
+// under 25 s after that is therefore not a poll, and both windows below are
+// measured from the last finished read (PR 139 third review). Saving the template is the positive
+// control (PR 139 review): the refresh must follow the save's own response
+// and arrive before any poll could be due. While attention has no data yet,
+// TanStack reuses its pending first fetch instead of starting a refresh, so
+// both checks start only once an attention read has answered and none is in
+// flight (PR 139 second review).
+test('a schedule preview refetches no shared shell reads, and saving the template still does',async({page})=>{
+ const attention=(request:Request)=>request.method()==='GET'&&new URL(request.url()).pathname==='/api/v1/attention';
+ const templateCreated=(response:Response)=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/recurring/templates'&&response.status()===201;
+ // Waiting out a slow first read, then a poll, then the save window can
+ // outlast the default 30 s.
+ test.setTimeout(120_000);
+ let armed=false;let finished=0;const refreshes:number[]=[];
+ // Events in the order the browser reports them: a request started by the
+ // save's middleware is reported after the save's response.
+ const events:Array<'attention'|'saved'>=[];
+ page.on('request',request=>{
+  if(!attention(request))return;
+  const now=Date.now();
+  if(armed&&now-finished<25_000)refreshes.push(now);
+  events.push('attention');
+ });
+ page.on('response',response=>{if(templateCreated(response))events.push('saved');});
+ let inFlight=0;let answered=0;
+ page.on('request',request=>{if(attention(request))inFlight++;});
+ page.on('requestfailed',request=>{if(attention(request)){inFlight--;finished=Date.now();}});
+ page.on('requestfinished',async request=>{
+  if(!attention(request))return;
+  finished=Date.now();
+  if((await request.response())?.ok())answered++;
+  inFlight--;
+ });
+ const attentionSettled=()=>expect.poll(()=>answered>0&&inFlight===0,{message:'attention answered with no read in flight',timeout:20_000}).toBe(true);
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Preview refresh ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ await page.goto('/app/planning/recurring');
+ const dialog=await templateForm(page,name,account.name);
+ const dates=dialog.getByRole('region',{name:'Next five scheduled dates'});
+ const before=await dates.textContent();
+ await attentionSettled();
+ armed=true;
+ const previewed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/recurring/preview'&&response.ok());
+ await dialog.getByRole('combobox',{name:'Frequency',exact:true}).selectOption('weekly');
+ await previewed;
+ await expect(dates).not.toHaveText(before??'');
+ // A refresh would start as the preview resolved, before the new dates
+ // render; request events arrive in issue order, so once this later request
+ // is seen, any refresh has been recorded.
+ const fence=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/v1/health');
+ await page.evaluate(()=>fetch('/api/v1/health'));
+ await fence;
+ expect(refreshes).toEqual([]);
+ armed=false;
+ // Save within 15 s of a finished attention read (waiting for the next poll
+ // if the last read is older), and stop waiting 2 s before the next poll is
+ // due, so only the save's own refresh can satisfy the check.
+ if(Date.now()-finished>15_000)await page.waitForRequest(attention,{timeout:20_000});
+ await attentionSettled();
+ const pollDue=finished+30_000;
+ const saved=page.waitForResponse(templateCreated);
+ await dialog.getByRole('button',{name:'Save template',exact:true}).click();
+ await saved;
+ await expect.poll(()=>events.includes('saved')&&events.slice(events.indexOf('saved')+1).includes('attention'),
+  {message:'attention refetch after the template save',timeout:pollDue-2_000-Date.now()}).toBe(true);
+ await expect(dialog).not.toBeVisible();
+ const list=await apiJSON<{templates:Array<{id:number;name:string}>}>(page,'GET','/api/v1/recurring/templates');
+ await archive(page,list.templates.find(t=>t.name===name)!.id);
 });

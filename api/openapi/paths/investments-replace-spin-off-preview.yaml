@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a spin-off replacement
   description: >-
     Returns the corrected spin-off's links and totals, computed at the

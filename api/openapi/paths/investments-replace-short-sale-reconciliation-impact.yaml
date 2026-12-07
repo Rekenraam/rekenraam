@@ -1,7 +1,8 @@
 post:
-  summary: Replace a short sale — preview reconciliation and gain impact (#175)
+  x-read-only: true
+  summary: Preview a short sale replacement — reconciliation and gain impact (#175)
   description: >-
-    Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an inverse and a corrected short sale, opens the corrected short lot and replays the affected short positions under one audit event. Changed cover results need the preview's acknowledgement.
+    Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The replacement would post an inverse and a corrected short sale, open the corrected short lot and replay the affected short positions under one audit event. Changed cover results need the preview's acknowledgement.
   parameters:
     - in: path
       name: transaction_id

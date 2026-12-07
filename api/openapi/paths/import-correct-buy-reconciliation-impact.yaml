@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation impact of a Trading 212 buy source correction
   description: >-
     Read-only preview using the staged provider quantity and net settlement.

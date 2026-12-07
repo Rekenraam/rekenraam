@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation and gain impact of a basis resolution
   description: >-
     Runs the resolution's actual writer and replay in a rolled-back

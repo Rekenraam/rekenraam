@@ -1,5 +1,9 @@
 post:
   summary: Preview reconciliation selection
+  description: >-
+    Saves the chosen postings and their totals as the session's current
+    selection and records a reconciliation.preview audit event. Despite its
+    name this is a write, so it is not marked x-read-only.
   parameters:
     - $ref: "../openapi.yaml#/components/parameters/ReconciliationID"
     - in: header

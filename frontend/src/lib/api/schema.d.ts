@@ -13884,7 +13884,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview reconciliation selection */
+        /**
+         * Preview reconciliation selection
+         * @description Saves the chosen postings and their totals as the session's current selection and records a reconciliation.preview audit event. Despite its name this is a write, so it is not marked x-read-only.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -17174,8 +17177,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reverse a short sale — preview reconciliation and gain impact (#175)
-         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an exact inverse of a named short sale and replays the short position under one audit event. A later cover that needed its units is named (INVESTMENT_SHORT_DEPENDENCY) and nothing is written.
+         * Preview a short sale reversal — reconciliation and gain impact (#175)
+         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The reversal would post an exact inverse of a named short sale and replay the short position under one audit event. A later cover that needed its units is named (INVESTMENT_SHORT_DEPENDENCY) and nothing is written.
          */
         post: {
             parameters: {
@@ -17349,8 +17352,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replace a short sale — preview reconciliation and gain impact (#175)
-         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an inverse and a corrected short sale, opens the corrected short lot and replays the affected short positions under one audit event. Changed cover results need the preview's acknowledgement.
+         * Preview a short sale replacement — reconciliation and gain impact (#175)
+         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The replacement would post an inverse and a corrected short sale, open the corrected short lot and replay the affected short positions under one audit event. Changed cover results need the preview's acknowledgement.
          */
         post: {
             parameters: {
@@ -17525,8 +17528,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reverse a short cover — preview reconciliation and gain impact (#175)
-         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an exact inverse of a short cover, restoring the short lots it closed, and replays the short position under one audit event.
+         * Preview a short cover reversal — reconciliation and gain impact (#175)
+         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The reversal would post an exact inverse of a short cover, restoring the short lots it closed, and replay the short position under one audit event.
          */
         post: {
             parameters: {
@@ -17701,8 +17704,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replace a short cover — preview reconciliation and gain impact (#175)
-         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes. Posts an inverse and a corrected cover and replays every later cover of the short position under one audit event. Changed cover results need the preview's acknowledgement.
+         * Preview a short cover replacement — reconciliation and gain impact (#175)
+         * @description Runs the complete writer in a rolled-back transaction and returns the checkpoints it would invalidate and its gain changes; nothing is saved. The replacement would post an inverse and a corrected cover and replay every later cover of the short position under one audit event. Changed cover results need the preview's acknowledgement.
          */
         post: {
             parameters: {

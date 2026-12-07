@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation impact of updating an existing transaction
   description: >
     Returns the set of active reconciliation checkpoints that would be invalidated

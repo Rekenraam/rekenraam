@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation impact of a cash in lieu reversal
   description: >-
     Pass reconciliation_override=true to the reversal command after reviewing

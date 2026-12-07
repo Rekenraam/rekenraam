@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview an outbound transfer replacement
   description: >-
     Runs the replacement writer and every replay in a rolled-back transaction

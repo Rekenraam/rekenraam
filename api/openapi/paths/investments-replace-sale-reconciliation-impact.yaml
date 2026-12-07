@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview reconciliation impact of a long-sale replacement
   description: >-
     Plans both journals and returns their distinct affected checkpoints

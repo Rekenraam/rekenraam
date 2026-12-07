@@ -1,4 +1,5 @@
 post:
+  x-read-only: true
   summary: Preview a split replacement
   description: >-
     Returns the corrected split's exact per-lot plan, computed without the
