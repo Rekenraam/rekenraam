@@ -44,34 +44,63 @@ const builtInstrumentOption = /\bid:\s*[^,{}]+,\s*(?:name|label):\s*[\w$]+\??\.d
 
 /**
  * The markup's text as a reader sees it, line for line: every tag (with its
- * attributes, braces and all, even when it spans lines) and every script or
- * style block blanked out, so an attribute such as `value={…}` on the line
- * after `<option` is never taken for the option's text.
+ * attributes, even when it spans lines) and every script or style block
+ * blanked out, so an attribute such as `value={…}` on the line after
+ * `<option` is never taken for the option's text. Quoted text, in an
+ * attribute or inside an expression (`title={'{'}`), is read as text, so a
+ * brace or `>` in it opens or closes nothing.
  */
 export function shownText(text: string): string[] {
   const blank = (part: string) => part.replace(/[^\n]/g, ' ');
   const markup = text.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
+  // What the scanner is inside, innermost last: a tag, an attribute's quoted
+  // value, an expression, or a string literal within an expression.
+  type Context = 'tag' | 'value"' | "value'" | 'expression' | 'string"' | "string'" | 'string`';
+  const stack: Context[] = [];
   let shown = '';
-  let inTag = false;
-  let depth = 0;
   for (let index = 0; index < markup.length; index++) {
     const char = markup[index];
-    if (char === '\n') { shown += char; continue; }
-    if (inTag) {
-      if (char === '{') depth++;
-      else if (char === '}') depth--;
-      else if (char === '>' && depth === 0) inTag = false;
-      shown += ' ';
-      continue;
+    const hiddenBefore = stack.includes('tag');
+    switch (stack.at(-1)) {
+      case undefined:
+        if (char === '<' && /[A-Za-z/!]/.test(markup[index + 1] ?? '')) stack.push('tag');
+        else if (char === '{') stack.push('expression');
+        break;
+      case 'tag':
+        if (char === '{') stack.push('expression');
+        else if (char === '"' || char === "'") stack.push(`value${char}`);
+        else if (char === '>') stack.pop();
+        break;
+      case 'value"':
+      case "value'":
+        if (char === stack.at(-1)!.slice(-1)) stack.pop();
+        else if (char === '{') stack.push('expression');
+        break;
+      case 'expression':
+        if (char === '{') stack.push('expression');
+        else if (char === '}') stack.pop();
+        else if (char === '"' || char === "'" || char === '`') stack.push(`string${char}`);
+        break;
+      default: {
+        // A string literal: an escape skips the next character, and a
+        // template literal's `${` opens an expression of its own.
+        const quote = stack.at(-1)!.slice(-1);
+        if (char === '\\') {
+          shown += hiddenBefore ? ' ' : char;
+          index++;
+          if (index < markup.length) shown += markup[index] === '\n' ? '\n' : hiddenBefore ? ' ' : markup[index];
+          continue;
+        }
+        if (char === quote) stack.pop();
+        else if (quote === '`' && char === '$' && markup[index + 1] === '{') {
+          shown += hiddenBefore ? '  ' : '${';
+          index++;
+          stack.push('expression');
+          continue;
+        }
+      }
     }
-    if (depth === 0 && char === '<' && /[A-Za-z/!]/.test(markup[index + 1] ?? '')) {
-      inTag = true;
-      shown += ' ';
-      continue;
-    }
-    if (char === '{') depth++;
-    else if (char === '}') depth--;
-    shown += char;
+    shown += char === '\n' ? '\n' : hiddenBefore || stack.includes('tag') ? ' ' : char;
   }
   return shown.split('\n');
 }
@@ -159,6 +188,9 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name}\n</option>',
       '<option\n  value={String(instrument.commodity_id)}>{instrument.display_name}</option>',
       '<option\n  value={String(instrument.commodity_id)}\n  disabled={count > 1}>{instrument.display_name}</option>',
+      "<option value={id} title={'{'}>{instrument.display_name}</option>",
+      '<option value={id} title="a > b">{instrument.display_name}</option>',
+      '<option value={id} title={`${"}"}`}>\n  {instrument.display_name}\n</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
       '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))'
     ]) {
@@ -181,7 +213,8 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={String(instrument.commodity_id)}>{instrument.commodity_code} · {instrument.display_name}</option>',
       '<h2>{instrument.display_name}</h2>',
       '<option\n  value={instrument.display_name}>{instrumentOptionLabel(instrument, list)}</option>',
-      '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>'
+      '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>',
+      "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>"
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }

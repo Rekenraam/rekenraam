@@ -484,8 +484,12 @@ needs a default commodity), so same-named instruments are always held in two
 accounts. The review of [PR #141](https://github.com/Rekenraam/rekenraam/pull/141) found two places where the
 distinction was lost after the pick. First, the exchange preview labelled the
 old and new instrument only against each other, dropping the ticker the
-picker had shown when the source had another name. `pickedInstrumentLabel`
-now labels both among every instrument the action's pickers showed. Second,
+picker had shown when the source had another name. `pickedInstrumentLabels`
+now starts each name from the label its own picker showed, its number
+included, and adds detail only when the two still read alike. Relabelling
+both among every picker's instruments was tried first and lost a picker's
+number when the source read like the option it had been numbered against.
+Second,
 at 390 px a closed native select cut the label off before its ticker.
 `SelectedChoice` (`#lib/components/selected-choice.svelte`) now repeats the
 chosen label in full, wrapped, under each investment position and
@@ -495,7 +499,8 @@ new-instrument select. Named checks: `option-labels.test.ts`,
 single-object account or category label, after `{`, `?` or `:`, or by a local
 alias of one, or an `{ id, name|label: … }` option built from one, fails it;
 so does an option whose text is an object's `display_name` alone, read from
-the markup's shown text so an opening tag spanning lines hides nothing), and
+the markup's shown text so an opening tag spanning lines or a quoted brace
+(`title={'{'}`) hides nothing), and
 `option-namesakes.spec.ts` (entry and report filters, desktop and phone; the
 corporate-action and transfer pickers with three same-named listings at
 390 px, their full chosen labels and the exchange preview).
