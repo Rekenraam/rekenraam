@@ -119,9 +119,9 @@ for (const locale of translationLocales) {
     });
 
     const feedback = page.locator(`#categories-action-error-${category.id}`);
-    const [lead, rest] = settings.api_error_reference_conflict_category_posting_after_disable.split('{date}');
-    await expect(feedback).toContainText(lead.trim());
-    await expect(feedback).toContainText(rest.trim());
+    const shown = await shownDate(page, tomorrow, locale);
+    await expect(feedback).toContainText(
+      settings.api_error_reference_conflict_category_posting_after_disable.replace('{date}', shown));
     await expect(feedback).not.toContainText(tomorrow, { useInnerText: true });
     // Beside the tapped button, on screen on a phone.
     await expect(feedback).toBeInViewport();
