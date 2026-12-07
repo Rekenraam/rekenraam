@@ -94,6 +94,12 @@ happen on a date.
   screen shows the refusal in the row whose action failed. Ledger
   eligibility, retained links, automation targets and recovery follow the
   shared [archived-reference rules](accounts-system-design.md#archived-references-by-operation).
+- Turning off *Allow postings* follows the same rule
+  ([#86](https://github.com/Rekenraam/rekenraam/issues/86)): an edit whose new
+  version would govern a current posting the category still accepts, dated on
+  or after its effective date, is refused with `category_posting_not_allowed`
+  and the earliest such date. Earlier postings, and voided or soft-deleted
+  later ones, do not block it. The category editor shows the refusal.
 - Parent categories with active children cannot be disabled until children are
   disabled or moved.
 - Protected built-in categories are the absolute minimum required fallback

@@ -8131,7 +8131,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_DATED_CONFLICT when an active sibling holds the name, the parent is archived, or the parent would form a loop on a date the new version governs; REFERENCE_VERSION_BACKDATED for a structural change (parent, posting eligibility) dated before the latest version; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit or a built-in category. */
+                /** @description REFERENCE_DATED_CONFLICT when an active sibling holds the name, the parent is archived, or the parent would form a loop on a date the new version governs, or when turning off posting would make ineligible a current posting, not voided or deleted, dated on or after effective_from that the category accepts now (category_posting_not_allowed, conflict_date is the earliest); REFERENCE_VERSION_BACKDATED for a structural change (parent, posting eligibility) dated before the latest version; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit or a built-in category. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
                 /** @description Internal server error */
@@ -37137,10 +37137,10 @@ export interface components {
             /** @description On a reconciliation guard refusal of a generic ledger write (CONFLICT "reconciliation override is required", or RECONCILIATION_IMPACT_STALE): the checkpoints the write would invalidate right now. A reorder, which has no preview, binds its override to this set (#296). */
             checkpoint_ids?: number[];
             /**
-             * @description On REFERENCE_DATED_CONFLICT: the rule a dated category, payee or institution write breaks on a date the new version governs, which may lie between the requested date and today (#552). category_posting_after_disable: a disable would make a posting dated after its date, which may be after today, ineligible although the category accepts it now; a posting an earlier version already refuses does not count. conflict_date is the earliest such posting's entry date and there is no other record (#664).
+             * @description On REFERENCE_DATED_CONFLICT: the rule a dated category, payee or institution write breaks on a date the new version governs, which may lie between the requested date and today (#552). category_posting_after_disable: a disable would make a posting dated after its date, which may be after today, ineligible although the category accepts it now; a posting an earlier version already refuses does not count. conflict_date is the earliest such posting's entry date and there is no other record (#664). category_posting_not_allowed: an edit turning off posting would make a posting dated on or after its effective_from, which may be after today, ineligible although the category accepts it now. conflict_date is the earliest such posting's entry date and there is no other record (https://github.com/Rekenraam/rekenraam/issues/86).
              * @enum {string}
              */
-            conflict_rule?: "category_name_taken" | "payee_name_taken" | "category_parent_archived" | "category_parent_cycle" | "category_active_child" | "institution_linked_account" | "category_posting_after_disable";
+            conflict_rule?: "category_name_taken" | "payee_name_taken" | "category_parent_archived" | "category_parent_cycle" | "category_active_child" | "institution_linked_account" | "category_posting_after_disable" | "category_posting_not_allowed";
             /**
              * Format: date
              * @description On REFERENCE_DATED_CONFLICT: the first date the rule fails. On REFERENCE_VERSION_BACKDATED: the latest version's date, the earliest date a lifecycle or structural change may take effect. On REFERENCE_VERSION_BEFORE_FIRST: the first version's date, the earliest date any change may take effect.

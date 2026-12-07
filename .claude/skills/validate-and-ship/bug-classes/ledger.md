@@ -179,8 +179,11 @@ including a future-dated one, succeeded and stranded it. A status that carries
 `closed_on` must accept that day wherever eligibility is decided: the Go rule
 (`PostingAccountRule.AcceptsPostingsOn`), the posting trigger and the in-write
 guard are three copies, so change them together and test them at D−1, D and
-D+1. Every lifecycle write that appends a version runs the guard before
-commit, and the guard compares the version that governed each posting before
+D+1. Every write that appends a version to an existing posting target runs
+the guard before commit, descriptive edits included: the category edit that
+turns off *Allow postings* skipped it and stranded postings on and after its
+date ([#86](https://github.com/Rekenraam/rekenraam/issues/86),
+`TestCategoryTurnOffPostingsRefusesLaterAndFuturePostings`). The guard compares the version that governed each posting before
 the write with the new one: a posting already refused is not the new
 version's doing (`TestCategoryDisableIgnoresPostingsAlreadyRefused`). Accepting
 the last day in the ledger makes a stale picker the only thing between the

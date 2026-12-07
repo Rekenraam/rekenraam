@@ -46,9 +46,14 @@ var (
 	// the category already has (#664). It reaches callers inside
 	// ReferenceRuleConflictError, whose date is the earliest such posting.
 	ErrCategoryPostingsAfterDisable = errors.New("category has postings after the disable date")
-	ErrCategoryBuiltInProtected     = errors.New("built-in category cannot be edited, disabled or deleted")
-	ErrCategoryUsed                 = errors.New("category is used by financial records")
-	categoryIconPattern             = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+	// ErrCategoryPostingsNotAllowed refuses an edit that turns off postings
+	// while the category has a posting on or after the edit's date (Rekenraam/rekenraam#86). It
+	// reaches callers inside ReferenceRuleConflictError, whose date is the
+	// earliest such posting.
+	ErrCategoryPostingsNotAllowed = errors.New("category has postings on or after the date postings are turned off")
+	ErrCategoryBuiltInProtected   = errors.New("built-in category cannot be edited, disabled or deleted")
+	ErrCategoryUsed               = errors.New("category is used by financial records")
+	categoryIconPattern           = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 )
 
 var categoryTypes = map[string]bool{

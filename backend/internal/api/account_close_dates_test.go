@@ -112,6 +112,18 @@ func insertStrandingCloseVersion(t *testing.T, database *sql.DB, accountID int64
 // status, effective from and closed on date, bypassing every service check.
 func insertAccountVersionCopy(t *testing.T, database *sql.DB, accountID int64, status string, date string) {
 	t.Helper()
+	insertAccountVersionWith(t, database, accountID, map[string]string{
+		"effective_from": "'" + date + "'",
+		"closed_on":      "'" + date + "'",
+		"status":         "'" + status + "'",
+	})
+}
+
+// insertAccountVersionWith appends a copy of the account's latest version
+// with the given columns set to SQL expressions, bypassing every service
+// check: the state an older build or a direct write could leave behind.
+func insertAccountVersionWith(t *testing.T, database *sql.DB, accountID int64, set map[string]string) {
+	t.Helper()
 	ctx := context.Background()
 	rows, err := database.QueryContext(ctx, `SELECT name FROM pragma_table_info('account_versions') WHERE name <> 'id'`)
 	require.NoError(t, err)
@@ -120,14 +132,11 @@ func insertAccountVersionCopy(t *testing.T, database *sql.DB, accountID int64, s
 		var column string
 		require.NoError(t, rows.Scan(&column))
 		columns = append(columns, column)
-		switch column {
-		case "version_seq":
+		if expression, ok := set[column]; ok {
+			values = append(values, expression)
+		} else if column == "version_seq" {
 			values = append(values, "version_seq + 1")
-		case "effective_from", "closed_on":
-			values = append(values, "'"+date+"'")
-		case "status":
-			values = append(values, "'"+status+"'")
-		default:
+		} else {
 			values = append(values, column)
 		}
 	}

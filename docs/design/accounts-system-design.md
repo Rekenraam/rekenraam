@@ -1044,18 +1044,22 @@ history. The rules below are shared; each kind's design links here.
   (`db.categoryAccountPredicate`). `db.PostingAccountRule.AcceptsPostingsOn`,
   the `posting_versions_account_version_valid` trigger (migration 0016) and
   `requirePostingsStayEligibleTx` apply this one rule.
-- **A lifecycle version never strands a posting.** A close, archive or
-  category disable that would govern a posting the record already has, and not
-  accept it, is refused inside the write with the earliest blocked entry date:
-  `409 CONFLICT` for an account, `409 REFERENCE_DATED_CONFLICT` with
-  `conflict_rule` `category_posting_after_disable` for a category. The check
+- **A new version never strands a posting.** A close, archive, account edit,
+  category disable or category edit turning off *Allows postings*
+  ([#86](https://github.com/Rekenraam/rekenraam/issues/86)) that would govern
+  a posting the record already has, and not accept it, is refused inside the
+  write with the earliest blocked entry date: `409 CONFLICT` for an account,
+  `409 REFERENCE_DATED_CONFLICT` with `conflict_rule`
+  `category_posting_after_disable` (disable) or `category_posting_not_allowed`
+  (edit) for a category. The check
   covers current versions of transactions that are neither voided nor
   soft-deleted, future-dated ones included, and writes no version or audit row
   when it refuses. It counts only postings the new version strands: ones the
   version governing them before the write accepted. A posting an older version
-  already refuses (for example after *Allows postings* was turned off, [#86](https://github.com/Rekenraam/rekenraam/issues/86)) is
-  not reported against the new version and does not block it; it keeps its own
-  repair.
+  already refuses (for example one a book written before
+  [#86](https://github.com/Rekenraam/rekenraam/issues/86) left after *Allows
+  postings* was turned off) is not reported against the new version and does
+  not block it; it keeps its own repair.
 - **Re-entry is checked on the original dates ([#78](https://github.com/Rekenraam/rekenraam/issues/78), owner decision
   2026-11-23).** Voided and soft-deleted entries stay out of the rule above,
   so an account or category can close after them. An unvoid, or a restore of a

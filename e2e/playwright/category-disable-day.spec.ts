@@ -13,6 +13,16 @@ async function archiveCategory(page: Page, name: string): Promise<void> {
   await page.getByRole('dialog', { name: `Archive ${name}` }).getByRole('button', { name: 'Archive', exact: true }).click();
 }
 
+/**
+ * A calendar date as the app shows it (`formatCalendarDate`), formatted by the
+ * browser's own Intl so the expectation uses the same locale data.
+ */
+function shownDate(page: Page, isoDate: string, locale = 'en'): Promise<string> {
+  return page.evaluate(([value, tag]) =>
+    new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(`${value}T00:00:00Z`)),
+  [isoDate, locale] as const);
+}
+
 type Stored = {
   version_id: number;
   description: string;
@@ -109,15 +119,53 @@ for (const locale of translationLocales) {
     });
 
     const feedback = page.locator(`#categories-action-error-${category.id}`);
-    const [lead, rest] = settings.api_error_reference_conflict_category_posting_after_disable.split('{date}');
-    await expect(feedback).toContainText(lead.trim());
-    await expect(feedback).toContainText(rest.trim());
+    const shown = await shownDate(page, tomorrow, locale);
+    await expect(feedback).toContainText(
+      settings.api_error_reference_conflict_category_posting_after_disable.replace('{date}', shown));
     await expect(feedback).not.toContainText(tomorrow, { useInnerText: true });
     // Beside the tapped button, on screen on a phone.
     await expect(feedback).toBeInViewport();
     expect((await apiJSON<{ status: string }>(page, 'GET', `/api/v1/categories/${category.id}`)).status).toBe('active');
   });
 }
+
+// Turning off Allow postings follows the same rule
+// (https://github.com/Rekenraam/rekenraam/issues/86): with a later posting the
+// editor's save is refused and the form names the day and what to do. Owned
+// book for the same reason as above.
+ownedBookTest('[acceptance] turning off postings with a later posting names its date in the editor', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const name = `Postings off ${suffix}`;
+  const account = await createCashAccount(page, csrfToken, `Postings off wallet ${suffix}`, currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name, category_type: 'expense' });
+  const tomorrow = addDays(await ownerToday(page), 1);
+  await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: tomorrow, status: 'posted', description: `Booked ahead ${suffix}`,
+    journal_entries: [{ entry_date: tomorrow, postings: [
+      { account_id: account.id, commodity_id: currencyID, quantity_value: '-700', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '700', quantity_scale: 2 }
+    ] }]
+  });
+
+  await page.goto('/app/ledger/categories');
+  await page.getByRole('button', { name: `Edit ${name}` }).click();
+  await page.getByLabel('Allow postings').uncheck();
+  const answered = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/categories/${category.id}`) && response.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Save category' }).click();
+  const response = await answered;
+  expect(response.status()).toBe(409);
+  expect((await response.json()).error).toMatchObject({
+    code: 'REFERENCE_DATED_CONFLICT', conflict_rule: 'category_posting_not_allowed', conflict_date: tomorrow
+  });
+
+  const feedback = page.locator('#category-form-error');
+  await expect(feedback).toContainText(`A posting on ${await shownDate(page, tomorrow)} still uses this category`);
+  await expect(feedback).toContainText('the effective date cannot be in the future');
+  await expect(feedback).not.toContainText(tomorrow, { useInnerText: true });
+  expect((await apiJSON<{ allows_postings: boolean }>(page, 'GET', `/api/v1/categories/${category.id}`)).allows_postings).toBe(true);
+});
 
 // A picker loaded before the archive must not offer the category afterwards,
 // even while its refetch is still pending: the ledger accepts a posting dated
@@ -221,8 +269,7 @@ ownedBookTest('[acceptance] overlapping archive refusals stay on their own rows'
   };
   const a = await refused(`Overlap A ${suffix}`, 1);
   const b = await refused(`Overlap B ${suffix}`, 2);
-  const formatted = (date: string) => page.evaluate((value) =>
-    new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(`${value}T00:00:00Z`)), date);
+  const formatted = (date: string) => shownDate(page, date);
 
   await page.goto('/app/ledger/categories');
   let releaseA: () => void = () => {};

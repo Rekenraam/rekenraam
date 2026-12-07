@@ -25,6 +25,9 @@ var (
 	// posting the category already has: the archived version keeps only its
 	// disable date open (#664).
 	ErrCategoryPostingsAfterDisable = errors.New("category has postings after the disable date")
+	// ErrCategoryPostingsNotAllowed refuses an edit that turns off postings
+	// while the category has a posting the new version would govern (Rekenraam/rekenraam#86).
+	ErrCategoryPostingsNotAllowed = errors.New("category has postings on or after the date postings are turned off")
 )
 
 type CategoryRepository struct {
@@ -427,6 +430,16 @@ func (r *CategoryRepository) UpdateCategory(ctx context.Context, params UpdateCa
 			}
 			return AccountRecord{}, err
 		}
+	}
+	// Asked inside the write, after the version exists, as the disable and
+	// account writes do: turning off postings must not strand a posting the
+	// new version governs (Rekenraam/rekenraam#86). An earlier-dated correction keeps the
+	// structure, so only a forward edit can be refused here.
+	if err := requirePostingsStayEligibleTx(ctx, tx, params.CategoryID, record.VersionID); err != nil {
+		if outside, ok := errors.AsType[AccountPostingsOutsideDatesError](err); ok {
+			return AccountRecord{}, ReferenceRuleConflictError{Rule: ReferenceRuleCategoryPostingNotAllowed, Date: outside.EntryDate, Err: ErrCategoryPostingsNotAllowed}
+		}
+		return AccountRecord{}, err
 	}
 	// Answer with the category as it stands on the caller's reference date,
 	// not the inserted version: an earlier-dated correction governs only its

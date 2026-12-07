@@ -126,6 +126,7 @@ ErrorBody:
         - category_active_child
         - institution_linked_account
         - category_posting_after_disable
+        - category_posting_not_allowed
       description: >
         On REFERENCE_DATED_CONFLICT: the rule a dated category, payee or
         institution write breaks on a date the new version governs, which may
@@ -135,6 +136,11 @@ ErrorBody:
         category accepts it now; a posting an earlier version already refuses
         does not count. conflict_date is the earliest such posting's entry date
         and there is no other record (#664).
+        category_posting_not_allowed: an edit turning off posting would make a
+        posting dated on or after its effective_from, which may be after today,
+        ineligible although the category accepts it now. conflict_date is the
+        earliest such posting's entry date and there is no other record
+        (https://github.com/Rekenraam/rekenraam/issues/86).
     conflict_date:
       type: string
       format: date
