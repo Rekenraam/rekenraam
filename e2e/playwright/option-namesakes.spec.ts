@@ -152,12 +152,16 @@ test('position and new-instrument pickers tell same-named instruments apart', as
     });
     holdings.push(holding);
   }
+  // The third listing's own holding, empty, receives it in an exchange.
+  await apiJSON(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
+    instrument_id: listings[2].id, name: `Holding 3 ${word}`, opened_on: openedOn, effective_from: openedOn
+  });
   const held = [`Holding 1 ${word} · ${fund} (${symbols[0]})`, `Holding 2 ${word} · ${fund} (${symbols[1]})`];
 
   for (const form of [
-    { activity: 'Record share exchange', holding: 'Holding to exchange', instrument: 'New instrument' },
     { activity: 'Record spin-off', holding: 'Parent holding', instrument: 'Distributed instrument' },
-    { activity: 'Record cash-and-stock merger', holding: 'Holding to merge', instrument: 'New instrument' }
+    { activity: 'Record cash-and-stock merger', holding: 'Holding to merge', instrument: 'New instrument' },
+    { activity: 'Record share exchange', holding: 'Holding to exchange', instrument: 'New instrument' }
   ]) {
     await page.goto('/app/investments');
     await openInvestmentActivity(page, form.activity);
@@ -174,6 +178,14 @@ test('position and new-instrument pickers tell same-named instruments apart', as
     await offered.selectOption({ label: `${fund} (${symbols[2]})` });
     await expect(offered).toHaveValue(String(listings[2].commodity_id));
   }
+
+  // The exchange preview names the old and the new listing apart.
+  await page.getByLabel('Effective date', { exact: true }).fill(daysFromTodayISO(-10));
+  await page.getByLabel('New units received', { exact: true }).fill('1');
+  await page.getByLabel('For old units', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Preview exchange' }).click();
+  await expect(page.getByRole('region', { name: 'Exchange preview' }))
+    .toContainText(`10 ${fund} (${symbols[1]}) become 10 ${fund} (${symbols[2]})`);
 
   // A position picker that also names the cost currency.
   await page.goto('/app/investments');

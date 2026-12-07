@@ -1,6 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
-  import { instrumentOptionLabel } from '#lib/investments/instrument-labels.ts';
+  import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong } from '#lib/investments/instrument-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
@@ -193,10 +193,10 @@
   const currencyID = $derived(chosenCurrencyID ?? String(selectedHolding?.costCurrencyIDs[0] ?? ''));
   const currency = $derived(currenciesByID.get(Number(currencyID)));
   const currencyNotCarried = $derived(!!selectedHolding && !!currencyID && !selectedHolding.costCurrencyIDs.includes(Number(currencyID)));
-  const instrumentLabel = (commodityID: number) => {
-    const instrument = (instrumentsQuery.data?.instruments ?? []).find((item) => item.commodity_id === commodityID);
-    return instrument?.display_name ?? instrument?.commodity_code ?? `#${commodityID}`;
-  };
+  // The old and new instrument may share a name (two share classes); the
+  // preview and correction name each apart (bug class 97).
+  const namedPair = $derived(instrumentsAmong(instrumentsQuery.data?.instruments, [selectedHolding?.commodityID ?? 0, newID]));
+  const instrumentLabel = (commodityID: number) => instrumentOptionLabelByID(instrumentsQuery.data?.instruments, commodityID, namedPair);
   const loading = $derived(accountsQuery.isPending || positionsQuery.isPending ||
     instrumentsQuery.isPending || currenciesQuery.isPending);
   const loadError = $derived(accountsQuery.isError || positionsQuery.isError ||
