@@ -438,7 +438,10 @@ test('a blocked occurrence offers Edit template only when the template can be sa
 // starts at least 30 s after the previous read. A read under 25 s after the
 // previous one is therefore not a poll. Saving the template is the positive
 // control (PR 139 review): the refresh must follow the save's own response
-// and arrive before any poll could be due.
+// and arrive before any poll could be due. While attention has no data yet,
+// TanStack reuses its pending first fetch instead of starting a refresh, so
+// both checks start only once an attention read has answered and none is in
+// flight (PR 139 second review).
 test('a schedule preview refetches no shared shell reads, and saving the template still does',async({page})=>{
  const attention=(request:Request)=>request.method()==='GET'&&new URL(request.url()).pathname==='/api/v1/attention';
  const templateCreated=(response:Response)=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/v1/recurring/templates'&&response.status()===201;
@@ -454,6 +457,15 @@ test('a schedule preview refetches no shared shell reads, and saving the templat
   events.push('attention');
  });
  page.on('response',response=>{if(templateCreated(response))events.push('saved');});
+ let inFlight=0;let answered=0;
+ page.on('request',request=>{if(attention(request))inFlight++;});
+ page.on('requestfailed',request=>{if(attention(request))inFlight--;});
+ page.on('requestfinished',async request=>{
+  if(!attention(request))return;
+  if((await request.response())?.ok())answered++;
+  inFlight--;
+ });
+ const attentionSettled=()=>expect.poll(()=>answered>0&&inFlight===0,{message:'attention answered with no read in flight',timeout:20_000}).toBe(true);
  const {csrfToken,currencyID}=await readyForLedger(page);
  const name=`Preview refresh ${Date.now()}`;
  const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
@@ -461,6 +473,7 @@ test('a schedule preview refetches no shared shell reads, and saving the templat
  const dialog=await templateForm(page,name,account.name);
  const dates=dialog.getByRole('region',{name:'Next five scheduled dates'});
  const before=await dates.textContent();
+ await attentionSettled();
  armed=true;
  const previewed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/recurring/preview'&&response.ok());
  await dialog.getByRole('combobox',{name:'Frequency',exact:true}).selectOption('weekly');
@@ -478,6 +491,7 @@ test('a schedule preview refetches no shared shell reads, and saving the templat
  // last read is older), and stop waiting 2 s before the next poll is due, so
  // only the save's own refresh can satisfy the check.
  if(Date.now()-previous>15_000)await page.waitForRequest(attention,{timeout:20_000});
+ await attentionSettled();
  const pollDue=previous+30_000;
  const saved=page.waitForResponse(templateCreated);
  await dialog.getByRole('button',{name:'Save template',exact:true}).click();
