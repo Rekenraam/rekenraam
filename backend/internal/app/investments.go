@@ -3010,6 +3010,14 @@ func cleanDividendDefaultSpec(input DividendDefaultInput, today string) (db.Divi
 	if input.DefaultWithholdingScale != nil && (*input.DefaultWithholdingScale < 0 || *input.DefaultWithholdingScale > 12) {
 		return db.DividendDefaultSpec{}, ValidationError{Message: "withholding scale is invalid"}
 	}
+	// A fixed withholding amount is a value and its scale; only a complete,
+	// non-negative one can be filled into a dividend (#88).
+	if (input.DefaultWithholdingValue == nil) != (input.DefaultWithholdingScale == nil) {
+		return db.DividendDefaultSpec{}, ValidationError{Message: "default withholding value and scale must be given together"}
+	}
+	if input.DefaultWithholdingValue != nil && *input.DefaultWithholdingValue < 0 {
+		return db.DividendDefaultSpec{}, ValidationError{Message: "default withholding value must not be negative"}
+	}
 	if input.WithholdingRateBPS != nil && (*input.WithholdingRateBPS < 0 || *input.WithholdingRateBPS > 10000) {
 		return db.DividendDefaultSpec{}, ValidationError{Message: "withholding rate is invalid"}
 	}

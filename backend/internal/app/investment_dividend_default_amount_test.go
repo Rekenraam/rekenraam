@@ -111,3 +111,37 @@ func TestDividendWithholdingAmountFromDefaultIsCheckedAtCommit(t *testing.T) {
 		assert.ErrorContains(t, err, "withholding_amount_from_default")
 	})
 }
+
+// #88 look-around. A default's fixed withholding amount is a value and a
+// scale together, and never negative: the form and the commit check apply
+// only a complete amount, so a half-stored or negative one could never be
+// used and only looked configured.
+func TestDividendDefaultWithholdingAmountNeedsValueAndScale(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newInvestmentsTestFixture(t)
+	scale := 2
+	for _, test := range []struct {
+		name  string
+		value *int64
+		scale *int
+	}{
+		{"a value without a scale", new(int64(125)), nil},
+		{"a scale without a value", nil, &scale},
+		{"a negative value", new(int64(-125)), &scale},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := f.investmentService.SaveDividendDefault(ctx, DividendDefaultInput{
+				OwnerUserID: f.ownerUserID, CommodityID: &f.stockCommodityID, IncomeAccountID: f.incomeAccountID,
+				DefaultWithholdingValue: test.value, DefaultWithholdingScale: test.scale, Status: "active", EffectiveFrom: "2026-01-01",
+			})
+			var validation ValidationError
+			require.ErrorAs(t, err, &validation)
+		})
+	}
+	_, err := f.investmentService.SaveDividendDefault(ctx, DividendDefaultInput{
+		OwnerUserID: f.ownerUserID, CommodityID: &f.stockCommodityID, IncomeAccountID: f.incomeAccountID,
+		DefaultWithholdingValue: new(int64(0)), DefaultWithholdingScale: &scale, Status: "active", EffectiveFrom: "2026-01-01",
+	})
+	require.NoError(t, err, "a zero amount is a complete amount")
+}

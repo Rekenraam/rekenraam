@@ -33779,6 +33779,7 @@ export interface components {
             income_account_id: number;
             /** Format: int64 */
             withholding_account_id?: number;
+            /** @description A fixed withholding amount the dividend form fills in. It is given with default_withholding_scale or not at all, and is not negative; otherwise 400 VALIDATION_FAILED (#88). */
             default_withholding_value?: string;
             default_withholding_scale?: number;
             /** Format: int64 */
