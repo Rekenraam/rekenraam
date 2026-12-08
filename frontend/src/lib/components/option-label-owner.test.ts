@@ -131,31 +131,61 @@ function displayNameAlone(shown: string): boolean {
 }
 const optionLookahead = 12;
 
-/** The index just past the bracket that closes the one at `open`. */
-function closing(text: string, open: number): number {
-  const pair = text[open] === '(' ? ['(', ')'] : ['{', '}'];
+/**
+ * Walks code from `start`, tracking bracket depth, and returns the first
+ * index where `stop` holds for a code character (given the depth after it),
+ * or the text's length. Quoted strings and a template's text are read as
+ * text, so a bracket, `;` or line break in a label is no delimiter; a
+ * template's `${…}` is code again.
+ */
+function walkCode(text: string, start: number, stop: (char: string, depth: number) => boolean): number {
   let depth = 0;
-  for (let index = open; index < text.length; index++) {
-    if (text[index] === pair[0]) depth++;
-    else if (text[index] === pair[1] && --depth === 0) return index + 1;
+  // The depth at which each open template's current `${` began.
+  const templates: number[] = [];
+  const templateText = (from: number) => {
+    let index = from;
+    for (; index < text.length; index++) {
+      if (text[index] === '\\') index++;
+      else if (text[index] === '`') return index;
+      else if (text[index] === '$' && text[index + 1] === '{') {
+        templates.push(depth);
+        return index + 1;
+      }
+    }
+    return index;
+  };
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"' || char === "'") {
+      for (index++; index < text.length && text[index] !== char && text[index] !== '\n'; index++) {
+        if (text[index] === '\\') index++;
+      }
+    } else if (char === '`') {
+      index = templateText(index + 1);
+    } else if (char === '}' && templates.length && templates.at(-1) === depth) {
+      templates.pop();
+      index = templateText(index + 1);
+    } else {
+      if ('([{'.includes(char)) depth++;
+      else if (')]}'.includes(char)) depth--;
+      if (stop(char, depth)) return index;
+    }
   }
   return text.length;
 }
 
+/** The index just past the bracket that closes the one at `open`. */
+function closing(text: string, open: number): number {
+  return Math.min(walkCode(text, open, (char, depth) => ')]}'.includes(char) && depth === 0) + 1, text.length);
+}
+
 /**
  * The index where an expression body starting at `start` ends: its first `;`
- * or line break outside brackets, or a bracket that closes one it did not
- * open. A grouped part, `(a || b) + c`, does not end it.
+ * or line break outside brackets and literals, or a bracket that closes one
+ * it did not open. A grouped part, `(a || b) + c`, does not end it.
  */
 function expressionEnd(text: string, start: number): number {
-  let depth = 0;
-  for (let index = start; index < text.length; index++) {
-    const char = text[index];
-    if ('([{'.includes(char)) depth++;
-    else if (')]}'.includes(char) && --depth < 0) return index;
-    else if (depth === 0 && (char === ';' || char === '\n')) return index;
-  }
-  return text.length;
+  return walkCode(text, start, (char, depth) => depth < 0 || (depth === 0 && (char === ';' || char === '\n')));
 }
 
 /**
@@ -287,6 +317,10 @@ describe('account, category and instrument options are told apart', () => {
       ].join('\n'),
       // A grouped first operand does not end the body.
       "const tickerName = (item: Instrument) => (item.symbol || item.commodity_code) + ' · ' + item.display_name;\n<option value={id}>{tickerName(item)}</option>",
+      // Delimiters inside label text are text: a semicolon, a brace, a line break.
+      'const tickerName = (item: Instrument) => `${item.symbol}; ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>',
+      "const tickerName = (item: Instrument) => item.symbol + ') ' + item.display_name;\n<option value={id}>{tickerName(item)}</option>",
+      "function tickerName(item: Instrument) {\n  const close = '}';\n  return `${item.symbol}${close}\n${item.display_name}`;\n}\n<option value={id}>{tickerName(item)}</option>",
       'const tickerName = (item: Instrument) => `${item.symbol ?? item.commodity_code} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
