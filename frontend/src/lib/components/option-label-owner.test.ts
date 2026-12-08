@@ -143,6 +143,22 @@ function closing(text: string, open: number): number {
 }
 
 /**
+ * The index where an expression body starting at `start` ends: its first `;`
+ * or line break outside brackets, or a bracket that closes one it did not
+ * open. A grouped part, `(a || b) + c`, does not end it.
+ */
+function expressionEnd(text: string, start: number): number {
+  let depth = 0;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if ('([{'.includes(char)) depth++;
+    else if (')]}'.includes(char) && --depth < 0) return index;
+    else if (depth === 0 && (char === ';' || char === '\n')) return index;
+  }
+  return text.length;
+}
+
+/**
  * File-local functions and arrows whose body builds an instrument's label
  * from its `display_name` and `symbol` without an owner: a call to one
  * labels an option the way the replaced markup did.
@@ -157,9 +173,9 @@ export function instrumentLabelWrappers(text: string): string[] {
     if (!head) return [];
     let start = params + head[0].length;
     if (match[1]) start--;
-    // A block or a parenthesized expression runs to its closing bracket,
-    // over lines; any other expression body ends with its line.
-    const body = text[start] === '{' || text[start] === '(' ? text.slice(start, closing(text, start)) : text.slice(start, text.indexOf('\n', start) >>> 0);
+    // A block runs to its closing brace; an expression to its end, over the
+    // lines its brackets span.
+    const body = text.slice(start, text[start] === '{' ? closing(text, start) : expressionEnd(text, start));
     const ownLabel = /\.display_name\b/.test(body) && /\bsymbol\b/.test(body) && !/\binstrument(?:Ticker)?OptionLabel\(/.test(body);
     return ownLabel ? [match[1] ?? match[2]] : [];
   });
@@ -269,6 +285,8 @@ describe('account, category and instrument options are told apart', () => {
         ');',
         '<option value={id}>{tickerName(item)}</option>'
       ].join('\n'),
+      // A grouped first operand does not end the body.
+      "const tickerName = (item: Instrument) => (item.symbol || item.commodity_code) + ' · ' + item.display_name;\n<option value={id}>{tickerName(item)}</option>",
       'const tickerName = (item: Instrument) => `${item.symbol ?? item.commodity_code} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
