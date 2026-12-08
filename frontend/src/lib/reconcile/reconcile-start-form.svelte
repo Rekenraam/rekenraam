@@ -3,12 +3,13 @@
   import { isSubledgerManagedAccountKind } from '#lib/accounts/subledger-accounts.ts';
   import { formatEditableAmount } from '#lib/money/amount.ts';
   import { createQuery } from '@tanstack/svelte-query';
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { m } from '#lib/paraglide/messages.js';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import ObjectPicker from '#lib/search/object-picker.svelte';
   import type { SearchResult } from '#lib/search/search-model.ts';
-  import { reconcileHref } from '#lib/reconcile/reconcile-link.ts';
+  import { pickedReconcileHref } from '#lib/reconcile/reconcile-link.ts';
   import { accountsQueryOptions, type AccountResponse } from '#lib/api/accounts.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import { parseStatementBalance } from '#lib/reconcile/statement-balance.ts';
@@ -84,9 +85,22 @@
     if (requestedAccountID === undefined || appliedRequest === requestedAccountID) return;
     if (reconcilableAccounts.some((a) => a.id === requestedAccountID)) {
       appliedRequest = requestedAccountID;
-      accountID = requestedAccountID;
+      const id = requestedAccountID;
+      untrack(() => selectAccount(id));
     }
   });
+  // Another account clears the typed ending balance, and the error a start
+  // for the previous one left, but keeps the closing date (#146, owner
+  // decision 2026-12-08): the new account may use another currency or sign
+  // rule, while one statement date often covers several accounts.
+  function selectAccount(id: number) {
+    if (accountID !== undefined && accountID !== id) {
+      balanceStr = '';
+      invalidBalance = false;
+      formError = undefined;
+    }
+    accountID = id;
+  }
   let statementDate = $state('');
   let balanceStr = $state('');
   let formError = $state<unknown>(undefined);
@@ -105,9 +119,11 @@
   const reconcilableIDs = $derived(new Set(reconcilableAccounts.map((a) => a.id)));
   const offersAccount = (item: SearchResult) => item.group === 'account' && item.objectId !== undefined && reconcilableIDs.has(item.objectId);
   async function pickAccount(item: SearchResult) {
-    if (item.objectId === undefined) return;
-    await goto(reconcileHref(item.objectId), { replace: true, reset: false });
-    accountID = item.objectId;
+    const id = item.objectId;
+    const href = id === undefined ? undefined : pickedReconcileHref(accountID, id);
+    if (id === undefined || href === undefined) return;
+    await goto(href, { replace: true, reset: false });
+    selectAccount(id);
   }
   // A statement covers one commodity. The account's reconciliation lookup,
   // read through that account alone, names every commodity it has activity or

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReconcileRequest, reconcileHref } from './reconcile-link.ts';
+import { parseReconcileRequest, pickedReconcileHref, reconcileHref } from './reconcile-link.ts';
 
 describe('reconcileHref', () => {
   it('names the account alone', () => {
@@ -27,5 +27,16 @@ describe('parseReconcileRequest', () => {
     expect(parse('account=0')).toEqual({});
     expect(parse('account=12&commodity=-3')).toEqual({ accountID: 12, commodityID: undefined });
     expect(parse('account=1e3&commodity=7')).toEqual({});
+  });
+});
+
+describe('pickedReconcileHref (PR 147 review)', () => {
+  it('reopens Reconcile for another account, without the earlier statement currency', () => {
+    expect(pickedReconcileHref(4, 7)).toBe('/app/ledger/reconcile?account=7');
+    expect(pickedReconcileHref(undefined, 7)).toBe('/app/ledger/reconcile?account=7');
+  });
+
+  it('leaves the URL alone for the account already chosen, so its currency stays named', () => {
+    expect(pickedReconcileHref(7, 7)).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { accountLabelByID } from '#lib/accounts/account-labels.ts';
   import { page } from '$app/state';
+  import { goto } from '$app/navigation';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { onDestroy } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -14,7 +15,7 @@
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
   import ReconcileSession from '#lib/reconcile/reconcile-session.svelte';
   import ReconcileCheckpoints from '#lib/reconcile/reconcile-checkpoints.svelte';
-  import { parseReconcileRequest } from '#lib/reconcile/reconcile-link.ts';
+  import { parseReconcileRequest, reconcileHref } from '#lib/reconcile/reconcile-link.ts';
 
   // ── Session + CSRF ────────────────────────────────────────────────
   const sessionQuery = createQuery(() => authSessionQueryOptions());
@@ -132,6 +133,10 @@
     const { session, reason, error } = closeOutcome;
     closeOutcome = undefined;
     view = { type: 'session', session, initialReason: reason, initialError: error };
+    // The start form's picker may have named another account since; the URL
+    // names the session shown again (PR 147 review).
+    const href = reconcileHref(session.account_id, session.commodity_id);
+    if (`${page.url.pathname}${page.url.search}` !== href) void goto(href, { replace: true, reset: false });
   }
 
   function backToStart() {

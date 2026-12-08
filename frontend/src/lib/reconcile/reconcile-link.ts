@@ -10,6 +10,16 @@ export function reconcileHref(accountID: number, commodityID?: number): string {
   return `/app/ledger/reconcile?${params.toString()}`;
 }
 
+/**
+ * Where picking an account reopens Reconcile. Picking the account already
+ * chosen is no change (undefined): its URL may name the statement's currency
+ * (`&commodity=`), which a fresh href would drop while the form still showed
+ * it (PR 147 review).
+ */
+export function pickedReconcileHref(chosenID: number | undefined, pickedID: number): string | undefined {
+  return pickedID === chosenID ? undefined : reconcileHref(pickedID);
+}
+
 export interface ReconcileRequest {
   accountID?: number;
   commodityID?: number;

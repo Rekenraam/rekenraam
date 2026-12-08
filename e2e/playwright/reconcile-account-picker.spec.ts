@@ -61,6 +61,19 @@ for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 
     await expect(picker(page)).toHaveAccessibleName(`Account ${card.name}`);
     // The form follows the account: a liability's balance help.
     await expect(page.getByText('Enter a positive amount if you owe money', { exact: false })).toBeVisible();
+
+    // Another account clears the typed ending balance and keeps the closing
+    // date (#146): its currency or sign rule may differ, its statement date
+    // often does not.
+    await page.getByLabel('Statement closing date').fill('2026-03-31');
+    await page.getByLabel('Statement ending balance').fill('1234.56');
+    await picker(page).click();
+    await combobox(page).fill(first.name);
+    await dialog.getByRole('option', { name: first.name }).click();
+    await expect(page).toHaveURL(url => url.search === `?account=${first.id}`);
+    await expect(page.getByLabel('Statement ending balance')).toHaveValue('');
+    await expect(page.getByLabel('Statement closing date')).toHaveValue('2026-03-31');
+    await expect(page.getByRole('button', { name: 'Start reconciling' })).toBeDisabled();
   });
 }
 
@@ -75,6 +88,8 @@ test('a Reconcile pick replaces its history entry, and removing the chip gives o
   await picker(page).focus();
   await page.keyboard.press('Enter');
   await combobox(page).fill(card.name);
+  // Enter takes the active option: wait until the catalog has drawn the card.
+  await expect(searchDialog(page).getByRole('option', { name: card.name })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(url => url.search === `?account=${card.id}`);
   await expect(picker(page)).toContainText(card.name);
