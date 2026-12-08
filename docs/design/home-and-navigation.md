@@ -1368,7 +1368,13 @@ on.
   the chip gives ordinary search. A pick reopens Reconcile for that account
   (`?account=`) in place of the current history entry: a field's value is not
   a visit, and Back must never name another account beside a session started
-  for this one. Balances follow.
+  for this one. Picking the account already chosen changes nothing, so a
+  statement link's currency (`&commodity=`) stays named. Another account
+  clears the typed ending balance (and a failed start's error) and keeps the
+  closing date (owner, 2026-12-08, [#146](https://github.com/Rekenraam/rekenraam/issues/146)): the new account may use another
+  currency or sign rule, while one statement date often covers several
+  accounts. Returning to an open session recovered on the start form names
+  that session's account and currency in the URL again. Balances follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the
