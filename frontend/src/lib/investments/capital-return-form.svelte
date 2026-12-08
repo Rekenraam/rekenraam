@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -129,10 +130,9 @@
   const positions = $derived((positionsQuery.data ?? []).filter((position) =>
     position.position_side === 'long' &&
     coefficientSign(position.quantity_value) > 0 && holdingIDs.has(position.account_id)));
-  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id, (position) => {
-    const instrument = (instrumentsQuery.data?.instruments ?? []).find((candidate) => candidate.commodity_id === position.commodity_id);
-    return [instrument?.display_name ?? instrument?.commodity_code ?? `#${position.commodity_id}`, currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`];
-  }));
+  const positionLabels = $derived(positionOptionLabels(positions, accounts, (position) => position.account_id,
+    instrumentsQuery.data?.instruments, (position) => position.commodity_id,
+    (position) => [currenciesByID.get(position.cost_commodity_id)?.code ?? `#${position.cost_commodity_id}`]));
   const selectedPosition = $derived(positions.find((item) =>
     `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey));
   // A historical receipt remains correctable after the holding has closed.
@@ -316,6 +316,7 @@
           </option>
         {/each}
       </select>
+      <SelectedChoice for="capital-return-position" label={selectedPosition && positionLabels.get(selectedPosition)} />
       {#if positionsQuery.data && positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="capital-return-position-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
       {/if}

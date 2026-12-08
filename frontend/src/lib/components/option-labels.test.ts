@@ -5,7 +5,8 @@ import { accountOptionLabel, accountOptionLabelByID, accountsAmong, accountStatu
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { apartFrom, distinctOptionLabels, optionReading } from './option-labels.ts';
+import { apartFrom, distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from './option-labels.ts';
+import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabels, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -49,6 +50,10 @@ describe('distinct option labels', () => {
     expect(labels([{ id: 1, title: 'Fees', details: ['Bank'] }, { id: 2, title: 'Fees' }, { id: 3, title: 'Fees (Bank)' }]))
       .toEqual([`Fees (Bank · ${number(1)})`, 'Fees', `Fees (Bank) (${number(3)})`]);
   });
+});
+
+const instrument = (commodity_id: number, display_name: string, symbol?: string, extra: Partial<InstrumentOptionSource> = {}): InstrumentOptionSource => ({
+  commodity_id, display_name, symbol, commodity_code: `${symbol ?? 'INS'}.${commodity_id}`, ...extra
 });
 
 const account = (id: number, name: string, extra: Partial<AccountResponse> = {}): AccountResponse => ({
@@ -107,10 +112,42 @@ describe('account option labels', () => {
       { account_id: 1, instrument: 'Equity' }, { account_id: 2, instrument: 'US · Equity' },
       { account_id: 3, instrument: 'Equity' }, { account_id: 3, instrument: 'Bonds' }
     ];
-    const labels = positionOptionLabels(holdings, accounts, holding => holding.account_id, holding => [holding.instrument]);
+    const instruments = [instrument(10, 'Equity', 'EQ'), instrument(11, 'US · Equity', 'USEQ'), instrument(12, 'Bonds', 'BND')];
+    const labels = positionOptionLabels(holdings, accounts, holding => holding.account_id,
+      instruments, holding => instruments.find(item => item.display_name === holding.instrument)!.commodity_id);
     expect(holdings.map(holding => labels.get(holding))).toEqual([
       `Brokerage · US · Equity (${number(1)})`, `Brokerage · US · Equity (${number(2)})`, 'Pension · Equity', 'Pension · Bonds'
     ]);
+  });
+
+  it('tells holdings of same-named instruments in one account apart', () => {
+    const accounts = [account(1, 'Brokerage')];
+    const instruments = [
+      instrument(10, 'Global Equity', 'VWRL', { exchange_code: 'AEB' }), instrument(11, 'Global Equity', 'VWRL', { exchange_code: 'LSE' }),
+      instrument(12, 'Bonds', 'BND'), instrument(13, 'Global Equity', 'VWCE')
+    ];
+    const holdings = [{ commodity_id: 10, currency: 'EUR' }, { commodity_id: 11, currency: 'GBP' }, { commodity_id: 12, currency: 'USD' }];
+    const labels = positionOptionLabels(holdings, accounts, () => 1, instruments, holding => holding.commodity_id, holding => [holding.currency]);
+    // Labelled among the instruments the holdings offer: VWCE is held nowhere, so it changes nothing.
+    expect(holdings.map(holding => labels.get(holding))).toEqual([
+      'Brokerage · Global Equity (AEB · VWRL.10) · EUR', 'Brokerage · Global Equity (LSE · VWRL.11) · GBP', 'Brokerage · Bonds · USD'
+    ]);
+    const unknown = { commodity_id: 99 };
+    expect(positionOptionLabels([unknown], accounts, () => 1, instruments, holding => holding.commodity_id).get(unknown))
+      .toBe(`Brokerage · ${number(99)}`);
+  });
+
+  it('answers each option of a labelled list without building identities again', () => {
+    const list = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, name: index % 2 ? 'Savings' : 'Checking' }));
+    let built = 0;
+    const identify = () => {
+      built++;
+      return (item: { id: number; name: string }): OptionIdentity => ({ id: item.id, title: item.name });
+    };
+    const cache = new WeakMap<readonly { id: number; name: string }[], Map<number, string>>();
+    const shown = list.map(item => optionLabelIn(cache, identify, item, list, item => item.id));
+    expect(shown[0]).toBe(`Checking (${number(1)})`);
+    expect(built).toBe(1);
   });
 
   it('numbers a fixed label until it reads like none shown beside it', () => {
@@ -187,5 +224,85 @@ describe('institution option labels', () => {
     expect(list.map(item => institutionOptionLabel(item, list))).toEqual([
       'ING (NL)', 'ING (BE)', `Revolut (${number(3)})`, `Revolut (${number(4)})`, 'Bunq'
     ]);
+  });
+});
+
+// Instrument display names need not be unique: two share classes or two
+// listings of one fund (#129).
+describe('instrument option labels', () => {
+  it('keeps the plain name of an instrument no other option shares', () => {
+    const list = [instrument(1, 'Global Equity', 'VWRL'), instrument(2, 'Bonds', 'BND')];
+    expect(list.map(item => instrumentOptionLabel(item, list))).toEqual(['Global Equity', 'Bonds']);
+  });
+
+  it('tells same-named instruments apart by symbol, exchange, ISIN and code', () => {
+    const list = [
+      instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'VWRL', exchange_code: 'AEB' }),
+      instrument(2, 'Global Equity', 'VWCE', { commodity_code: 'VWCE', exchange_code: 'AEB' }),
+      instrument(3, 'Global  equity ', 'VWRL', { commodity_code: 'VWRL.L', exchange_code: 'LSE', identifiers: { isin: 'IE00B3RBWM25' } })
+    ];
+    expect(list.map(item => instrumentOptionLabel(item, list))).toEqual([
+      'Global Equity (VWRL · AEB)', 'Global Equity (VWCE · AEB)', 'Global  equity (VWRL · LSE · IE00B3RBWM25 · VWRL.L)'
+    ]);
+  });
+
+  it('numbers same-named instruments nothing else tells apart, and names an unnamed one by its code', () => {
+    // A code that repeats the name is no detail: Fund and FUND read alike.
+    const list = [
+      instrument(4, 'Fund', undefined, { commodity_code: 'Fund' }), instrument(5, 'Fund', 'fund', { commodity_code: 'FUND' }),
+      instrument(6, 'Fund'), instrument(7, '', 'X', { commodity_code: 'XCODE' })
+    ];
+    expect(list.map(item => instrumentOptionLabel(item, list))).toEqual([`Fund (${number(4)})`, `Fund (${number(5)})`, 'Fund (INS.6)', 'XCODE']);
+  });
+
+  it('labels a holding\'s instrument among the instruments held, by commodity ID', () => {
+    const catalog = [instrument(1, 'Global Equity', 'VWRL'), instrument(2, 'Global Equity', 'VWCE'), instrument(3, 'Bonds', 'BND')];
+    const held = instrumentsAmong(catalog, [1, 3, 1]);
+    expect(held.map(item => item.commodity_id)).toEqual([1, 3]);
+    expect(instrumentOptionLabelByID(catalog, 1, held)).toBe('Global Equity');
+    expect(instrumentOptionLabelByID(catalog, 1, catalog)).toBe('Global Equity (VWRL · VWRL.1)');
+    expect(instrumentOptionLabelByID(catalog, 42, held)).toBe(number(42));
+  });
+
+  it('names an action\'s old and new instrument as their pickers did, and apart from each other', () => {
+    const catalog = [
+      instrument(1, 'Old Co', 'OLD'), instrument(2, 'Global Equity', 'VWRL'), instrument(3, 'Global Equity', 'VWCE'),
+      instrument(4, 'Bonds', 'BND')
+    ];
+    const picked = (old: [number, number[]], next: [number, number[]]) => [...pickedInstrumentLabels(catalog, [
+      { commodityID: old[0], shown: old[1] }, { commodityID: next[0], shown: next[1] }
+    ]).values()];
+    // A differently named source keeps the successor's ticker its picker showed.
+    expect(picked([1, [1]], [3, [2, 3, 4]])).toEqual(['Old Co', 'Global Equity (VWCE · VWCE.3)']);
+    // Each unique in its own picker, the two namesakes still differ in the preview.
+    expect(picked([2, [2]], [3, [3, 4]])).toEqual(['Global Equity (VWRL · VWRL.2)', 'Global Equity (VWCE · VWCE.3)']);
+    expect(picked([1, [1]], [4, [4]])).toEqual(['Old Co', 'Bonds']);
+    expect(picked([1, [1]], [0, [4]])).toEqual(['Old Co']);
+  });
+
+  it('keeps the number a picker gave, though the source reads like another option', () => {
+    // The picker numbers listing 11 because option 12 is named *Fund (X)*.
+    // The source, also named *Fund (X)*, must not change what 11 is called.
+    const funds = [
+      instrument(10, 'Fund', 'Y', { commodity_code: 'Y' }), instrument(11, 'Fund', 'X', { commodity_code: 'X' }),
+      instrument(12, 'Fund (X)', 'Z', { commodity_code: 'Z' }), instrument(13, 'Fund (X)', 'W', { commodity_code: 'W' })
+    ];
+    const offered = funds.slice(0, 3);
+    expect(instrumentOptionLabel(funds[1], offered)).toBe(`Fund (X · ${number(11)})`);
+    expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 11, shown: [10, 11, 12] }]).values()])
+      .toEqual(['Fund (X)', `Fund (X · ${number(11)})`]);
+    // A ticker inside a word of the name (EQ and IT both occur in Equity)
+    // was never shown, so it still tells the picks apart.
+    const equities = [instrument(11, 'Global Equity', 'EQ', { commodity_code: 'EQ' }), instrument(12, 'Global Equity', 'IT', { commodity_code: 'IT' })];
+    expect([...pickedInstrumentLabels(equities, [{ commodityID: 11, shown: [11] }, { commodityID: 12, shown: [12] }]).values()])
+      .toEqual(['Global Equity (EQ)', 'Global Equity (IT)']);
+    // Picked labels that read alike gain only what the label does not already show.
+    expect([...pickedInstrumentLabels(funds, [{ commodityID: 13, shown: [13] }, { commodityID: 12, shown: [12] }]).values()])
+      .toEqual(['Fund (X) (W)', 'Fund (X) (Z)']);
+  });
+
+  it('tells an instrument its list does not hold apart from the list\'s options', () => {
+    const list = [instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'VWRL' })];
+    expect(instrumentOptionLabel(instrument(2, 'Global Equity', 'VWRL', { commodity_code: 'VWRL' }), list)).toBe(`Global Equity (${number(2)})`);
   });
 });

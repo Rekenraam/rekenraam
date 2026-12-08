@@ -469,13 +469,43 @@ labelled by its role's name (`systemRoleLabel`), the text its option shows,
 so an owner's account named *Transfer* differs from transfer clearing; its
 internal code is never a detail, nor is the code the server gave a starter
 account (`cash:USD`, `ownerAccountCode`) in account pickers, Home
-customization or search, which still finds it by that code. Same-named instruments are
-[#129](https://github.com/Rekenraam/rekenraam/issues/129). Named checks: `option-labels.test.ts`,
+customization or search, which still finds it by that code. Instrument
+display names need not be unique either (two share classes, two listings), and
+the share exchange, spin-off and cash-and-stock merger new-instrument selects
+showed `display_name` alone
+([#129](https://github.com/Rekenraam/rekenraam/issues/129)). An instrument
+in a list is named by `instrumentOptionLabel`
+(`#lib/investments/instrument-labels.ts`): the plain name, then the symbol,
+exchange, ISIN and code, then the number. `positionOptionLabels` labels each
+position's instrument among the instruments the positions offer
+(`instrumentsAmong`), so holdings of two same-named listings name each
+listing. A holding account holds one instrument (an asset posting account
+needs a default commodity), so same-named instruments are always held in two
+accounts. The review of [PR #141](https://github.com/Rekenraam/rekenraam/pull/141) found two places where the
+distinction was lost after the pick. First, the exchange preview labelled the
+old and new instrument only against each other, dropping the ticker the
+picker had shown when the source had another name. `pickedInstrumentLabels`
+now starts each name from the label its own picker showed, its number
+included, and adds detail only when the two still read alike: a detail the
+label already shows as a whole part, never a ticker hidden in a word of the
+name (*EQ* in *Equity*). Relabelling
+both among every picker's instruments was tried first and lost a picker's
+number when the source read like the option it had been numbered against.
+Second,
+at 390 px a closed native select cut the label off before its ticker.
+`SelectedChoice` (`#lib/components/selected-choice.svelte`) now repeats the
+chosen label in full, wrapped, under each investment position and
+new-instrument select. Named checks: `option-labels.test.ts`,
 `receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
 `<option>` element, or a `role="option"`, checkbox or radio labelled by a
 single-object account or category label, after `{`, `?` or `:`, or by a local
-alias of one, or an `{ id, name|label: … }` option built from one, fails it),
-and `option-namesakes.spec.ts` (entry and report filters, desktop and phone).
+alias of one, or an `{ id, name|label: … }` option built from one, fails it;
+so does an option whose text is an object's `display_name` alone, read from
+the markup's shown text so an opening tag spanning lines, a quoted brace
+(`title={'{'}`) or an apostrophe in a comment hides nothing), and
+`option-namesakes.spec.ts` (entry and report filters, desktop and phone; the
+corporate-action and transfer pickers with three same-named listings at
+390 px, their full chosen labels and the exchange preview).
 The guard cannot see builders spread over several lines or other object
 kinds; grep `(name|label): *(accountDisplayName|categoryDisplayName|\w+\.name)`
 when adding one, and read a picker's whole option markup, not the line with

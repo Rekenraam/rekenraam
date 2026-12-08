@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
   import { investmentEntryAccountsQueryOptions } from '#lib/api/investment-entry.ts';
@@ -133,7 +134,8 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
-  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID, (holding) => [instrumentLabel(holding.commodityID)]));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID,
+    instrumentsQuery.data?.instruments, (holding) => holding.commodityID));
   // A corrected split's holding may since have been sold out; it stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id }
@@ -273,6 +275,7 @@
           </option>
         {/each}
       </select>
+      <SelectedChoice for="split-holding" label={selectedHolding && holdingLabels.get(selectedHolding)} />
       {#if positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="split-holding-hint" class="mt-1 text-xs text-muted">{m.investments_split_holding_hint()}</p>
       {/if}

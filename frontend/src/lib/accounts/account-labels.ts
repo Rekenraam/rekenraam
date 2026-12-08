@@ -4,6 +4,7 @@ import type { CurrencyResponse } from '#lib/api/currencies.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { builtinCategoryLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { optionLabelIn, optionReading } from '#lib/components/option-labels.ts';
+import { instrumentOptionLabelByID, instrumentsAmong, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 export type AccountClass = AccountResponse['account_class'];
 export type ManagedAccountClass = Exclude<AccountClass, 'income' | 'expense'>;
@@ -375,7 +376,7 @@ export function accountOptionLabel(
         ]
       };
     };
-  }, account, list);
+  }, account, list, item => item.id);
 }
 
 /**
@@ -407,23 +408,30 @@ export function accountsAmong<T extends { id: number }>(accounts: readonly T[] |
 /**
  * Labels for options that each name an account and what it holds there
  * (account · instrument · cost currency), keyed by item. The account part is
- * told apart among the accounts the items offer; when a whole label still
- * reads like another (an account named *Brokerage · US* holding *Equity*
- * beside *Brokerage* holding *US · Equity*), each such label ends with its
- * account's number (bug class 97). Two items in one account that still read
- * the same differ only by same-named instruments, tracked in
- * [#129](https://github.com/Rekenraam/rekenraam/issues/129).
+ * told apart among the accounts the items offer, and the instrument part
+ * among the instruments they offer, so holdings of two same-named listings
+ * name each listing ([#129](https://github.com/Rekenraam/rekenraam/issues/129)). When a whole label still reads
+ * like another (an account named *Brokerage · US* holding *Equity* beside
+ * *Brokerage* holding *US · Equity*), each such label ends with its
+ * account's number (bug class 97). `rest` adds what follows the instrument.
  */
 export function positionOptionLabels<T>(
   items: readonly T[],
   accounts: readonly AccountOptionSource[] | undefined,
   accountID: (item: T) => number,
-  rest: (item: T) => readonly string[]
+  instruments: readonly InstrumentOptionSource[] | undefined,
+  commodityID: (item: T) => number,
+  rest: (item: T) => readonly string[] = () => []
 ): Map<T, string> {
   const offered = accountsAmong(accounts, items.map(accountID));
+  const offeredInstruments = instrumentsAmong(instruments, items.map(commodityID));
   const labels = new Map(items.map(item => {
     const id = accountID(item);
-    return [item, [accountOptionLabelByID(accounts, id, offered) ?? m.search_object_number({ id }), ...rest(item)].join(' · ')] as const;
+    return [item, [
+      accountOptionLabelByID(accounts, id, offered) ?? m.search_object_number({ id }),
+      instrumentOptionLabelByID(instruments, commodityID(item), offeredInstruments),
+      ...rest(item)
+    ].join(' · ')] as const;
   }));
   const numbered = new Set<T>();
   for (let changed = true; changed;) {
@@ -450,5 +458,5 @@ const institutionOptionLabels = new WeakMap<readonly InstitutionResponse[], Map<
 export function institutionOptionLabel(institution: InstitutionResponse, list: readonly InstitutionResponse[]): string {
   return optionLabelIn(institutionOptionLabels, () => item => ({
     id: item.id, title: item.name, details: [item.country_code, institutionKindLabel(item.kind)]
-  }), institution, list);
+  }), institution, list, item => item.id);
 }

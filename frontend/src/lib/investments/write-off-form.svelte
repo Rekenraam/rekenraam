@@ -1,5 +1,6 @@
 <script lang="ts">
   import { positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
   import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
@@ -99,10 +100,8 @@
   const currenciesByID = $derived(new Map((currenciesQuery.data?.currencies ?? []).map(currency => [currency.id, currency])));
   const holdings = $derived((holdingsQuery.data ?? []).filter(holding => holding.position_side === 'long' &&
     coefficientSign(holding.quantity_value) > 0 && accounts.some(account => account.id === holding.account_id)));
-  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.account_id, (holding) => [
-    instruments.find((instrument) => instrument.commodity_id === holding.commodity_id)?.display_name ?? `#${holding.commodity_id}`,
-    currenciesByID.get(holding.cost_commodity_id)?.code ?? `#${holding.cost_commodity_id}`
-  ]));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.account_id,
+    instruments, (holding) => holding.commodity_id, (holding) => [currenciesByID.get(holding.cost_commodity_id)?.code ?? `#${holding.cost_commodity_id}`]));
   const holding = $derived(holdings.find(item => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey));
   const lots = $derived(holding?.lots ?? []);
   const instrument = $derived(instruments.find(item => item.commodity_id === holding?.commodity_id));
@@ -253,6 +252,7 @@
               </option>
             {/each}
           </select>
+          <SelectedChoice for="write-off-holding" label={holding && holdingLabels.get(holding)} />
       {#if holdingsQuery.data && holdingKey && !holdings.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
           <p id="write-off-dated-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
         </div>

@@ -223,5 +223,5 @@ export function categoryOptionLabel(
         ]
       };
     };
-  }, category, list);
+  }, category, list, item => item.id);
 }

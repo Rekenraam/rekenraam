@@ -1,5 +1,7 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
+  import { instrumentOptionLabel, instrumentOptionLabelByID, pickedInstrumentLabels } from '#lib/investments/instrument-labels.ts';
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
@@ -176,7 +178,8 @@
     }
     return [...seen.entries()].map(([key, value]) => ({ key, ...value }));
   });
-  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID, (holding) => [instrumentLabel(holding.commodityID)]));
+  const holdingLabels = $derived(positionOptionLabels(holdings, accounts, (holding) => holding.accountID,
+    instrumentsQuery.data?.instruments, (holding) => holding.commodityID));
   // A corrected merger's holding stays fixed.
   const selectedHolding = $derived(correction
     ? { key: holdingKey, accountID: correction.terms.holding_account_id, commodityID: correction.terms.commodity_id,
@@ -184,6 +187,10 @@
     : holdings.find((holding) => holding.key === holdingKey));
   const newInstruments = $derived(instruments.filter((instrument) => instrument.commodity_id !== selectedHolding?.commodityID));
   const newID = $derived(Number(newCommodityID) || 0);
+  const newInstrumentChoice = $derived.by(() => {
+    const chosen = newInstruments.find((instrument) => instrument.commodity_id === newID);
+    return chosen && instrumentOptionLabel(chosen, newInstruments);
+  });
   const receiving = $derived(receivingHolding(accounts, selectedHolding?.accountID, newID, chosenDestination));
   const destination = $derived(receiving.value);
   const currencies = $derived(currenciesQuery.data?.currencies ?? []);
@@ -191,10 +198,14 @@
   const currencyID = $derived(chosenCurrencyID ?? String(selectedHolding?.costCurrencyIDs[0] ?? ''));
   const currency = $derived(currenciesByID.get(Number(currencyID)));
   const currencyNotCarried = $derived(!!selectedHolding && !!currencyID && !selectedHolding.costCurrencyIDs.includes(Number(currencyID)));
-  const instrumentLabel = (commodityID: number) => {
-    const instrument = (instrumentsQuery.data?.instruments ?? []).find((item) => item.commodity_id === commodityID);
-    return instrument?.display_name ?? instrument?.commodity_code ?? `#${commodityID}`;
-  };
+  // The preview and correction header name each instrument as its picker
+  // did, and the two apart (bug class 97).
+  const pickedLabels = $derived(pickedInstrumentLabels(instrumentsQuery.data?.instruments, [
+    { commodityID: selectedHolding?.commodityID ?? 0, shown: holdings.map((holding) => holding.commodityID) },
+    { commodityID: newID, shown: newInstruments.map((instrument) => instrument.commodity_id) }
+  ]));
+  const instrumentLabel = (commodityID: number) =>
+    pickedLabels.get(commodityID) ?? instrumentOptionLabelByID(instrumentsQuery.data?.instruments, commodityID, undefined);
   const loading = $derived(accountsQuery.isPending || positionsQuery.isPending ||
     instrumentsQuery.isPending || currenciesQuery.isPending);
   const loadError = $derived(accountsQuery.isError || positionsQuery.isError ||
@@ -392,6 +403,7 @@
             </option>
           {/each}
         </select>
+        <SelectedChoice for="merger-holding" label={selectedHolding && holdingLabels.get(selectedHolding)} />
       {#if positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
         <p id="merger-holding-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
       {/if}
@@ -403,9 +415,10 @@
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.investments_exchange_select_instrument()}</option>
         {#each newInstruments as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.display_name}</option>
+          <option value={String(instrument.commodity_id)}>{instrumentOptionLabel(instrument, newInstruments)}</option>
         {/each}
       </select>
+      <SelectedChoice for="merger-new-instrument" label={newInstrumentChoice} />
       {#if newInstruments.length === 0}
         <p id="merger-no-instruments" class="mt-1 text-xs text-muted" role="status">{m.investments_exchange_no_instruments()}</p>
       {/if}
