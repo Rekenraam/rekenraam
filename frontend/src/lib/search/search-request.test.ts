@@ -30,6 +30,24 @@ describe('search request ownership (#490)', () => {
     expect(log.defaults).toEqual([spending]);
   });
 
+  it('narrows only its own scope with the request filter ([#19](https://github.com/Rekenraam/rekenraam/issues/19))', () => {
+    const state = new SearchRequestState(() => 'all', () => undefined);
+    expect(state.filter()).toBeUndefined();
+    const filter = (item: SearchResult) => item.objectId === 1;
+    state.start({ scope: 'account', filter });
+    expect(state.filter()).toBe(filter);
+    // Removing the chip gives ordinary search, unfiltered.
+    state.setScope('all');
+    expect(state.filter()).toBeUndefined();
+    state.setScope('account');
+    expect(state.filter()).toBe(filter);
+    // A request without a filter, or no request, offers everything.
+    state.start({ scope: 'account' });
+    expect(state.filter()).toBeUndefined();
+    state.reset();
+    expect(state.filter()).toBeUndefined();
+  });
+
   it('returns to the request handler when its scope is chosen again', async () => {
     const state = new SearchRequestState(() => 'all', () => undefined);
     const onSelect = vi.fn();

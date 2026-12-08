@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
-import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
+import { createCashAccount, ensureCurrency, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { daysFromTodayISO, todayISO } from './support/dates';
 import { expectNoAccessibilityViolations, focusIsInside } from './support/a11y';
 import { openInvestmentActivity } from './support/investment-entry';
@@ -146,7 +146,7 @@ test('journey 8: a review belongs to the request it reviewed; saving after a cha
     cash_amount_value: '2000', cash_amount_scale: 2, cash_commodity_id: s.currencyID
   });
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account', { exact: true }).selectOption(String(s.cash.id));
+  await pickReconcileAccount(page, s.cash.name);
   await page.getByLabel('Statement closing date').fill(todayISO());
   await page.getByLabel('Statement ending balance').fill('-20.00');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

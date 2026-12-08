@@ -1,6 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { daysFromTodayISO, todayISO } from './support/dates';
 
 /**
@@ -44,7 +44,7 @@ test('a finished statement can be voided from the reconcile screen and reconcile
     (await apiJSON<{ checkpoints: Checkpoint[] }>(page, 'GET', `/api/v1/accounts/${cash.id}/reconciliation-checkpoints`)).checkpoints;
 
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account').selectOption({ label: cash.name });
+  await pickReconcileAccount(page, cash.name);
   const voidButton = page.getByRole('button', { name: `Void the statement of ${day}` });
   await expect(voidButton).toBeVisible();
 
@@ -110,7 +110,7 @@ for (const committed of [true, false]) {
     });
 
     await page.goto('/app/ledger/reconcile');
-    await page.getByLabel('Account').selectOption({ label: cash.name });
+    await pickReconcileAccount(page, cash.name);
     await page.getByRole('button', { name: `Void the statement of ${day}` }).click();
     const dialog = page.getByRole('alertdialog', { name: 'Void this statement?' });
     await dialog.getByLabel('Reason for voiding').fill('Lost response');

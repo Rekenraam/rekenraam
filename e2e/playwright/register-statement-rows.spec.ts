@@ -31,7 +31,7 @@ test('a card statement reconciles with the printed amount owed', async ({ page }
   });
 
   await page.goto(`/app/ledger/reconcile?account=${card.id}`);
-  await expect(page.getByLabel('Account', { exact: true })).toHaveValue(String(card.id));
+  await expect(page.locator('#reconcile-account')).toContainText(card.name);
   await page.getByLabel('Statement closing date').fill(date);
   await page.getByLabel('Statement ending balance').fill('500');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

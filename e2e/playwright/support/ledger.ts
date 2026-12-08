@@ -111,3 +111,17 @@ export async function createLiabilityAccount(
 export async function expectSavedTransaction(page: Page, description: string): Promise<void> {
   await expect(page.getByRole('definition').filter({ hasText: description })).toBeVisible();
 }
+
+/**
+ * Picks Reconcile's account with its picker ([#19](https://github.com/Rekenraam/rekenraam/issues/19)): the shared search scoped to
+ * the accounts Reconcile can take. `name` must find the account by itself,
+ * so give fixtures unique names.
+ */
+export async function pickReconcileAccount(page: Page, name: string): Promise<void> {
+  await page.locator('#reconcile-account').click();
+  const dialog = page.getByRole('dialog', { name: 'Search', exact: true });
+  await dialog.getByRole('combobox', { name: 'Search', exact: true }).fill(name);
+  await dialog.getByRole('option', { name }).first().click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#reconcile-account')).toContainText(name);
+}

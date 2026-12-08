@@ -2,7 +2,7 @@ import { openInvestmentActivity } from './support/investment-entry';
 import { expect, type Page, test } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { monthStartISO, todayISO, todayQIF } from './support/dates';
-import { createCashAccount, expectSavedTransaction, readyForLedger } from './support/ledger';
+import { createCashAccount, expectSavedTransaction, readyForLedger, pickReconcileAccount } from './support/ledger';
 
 test.describe.serial('release preflight journeys', () => {
   test('enters a balanced split transfer', async ({ page }) => {
@@ -37,7 +37,7 @@ test.describe.serial('release preflight journeys', () => {
     await createSimpleTransaction(page, account.id, `Preflight reconcile entry ${suffix}`, '10.00');
 
     await page.goto('/app/ledger/reconcile');
-    await page.getByLabel('Account').selectOption({ label: account.name });
+    await pickReconcileAccount(page, account.name);
     await page.getByLabel('Statement closing date').fill(todayISO());
     await page.getByLabel('Statement ending balance').fill('10.00');
     await page.getByRole('button', { name: 'Start reconciling' }).click();

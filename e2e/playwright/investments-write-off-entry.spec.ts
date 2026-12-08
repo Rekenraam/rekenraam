@@ -205,11 +205,16 @@ test('[acceptance] write-off reviews and explicitly invalidates a holding checkp
   // Holdings are left out of the default reconcile picker; a holding's own
   // register asks for its checkpoint explicitly.
   await page.goto('/app/ledger/reconcile');
-  await expect(page.getByLabel('Account', { exact: true }).locator(`option[value="${s.holding.id}"]`)).toHaveCount(0);
+  await page.locator('#reconcile-account').click();
+  const search = page.getByRole('dialog', { name: 'Search', exact: true });
+  await search.getByRole('combobox', { name: 'Search', exact: true }).fill(s.holding.name);
+  await expect(search.getByRole('status')).not.toHaveText('Loading reference names…');
+  await expect(search.getByRole('option', { name: s.holding.name })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.goto(`/app/ledger/accounts/${s.holding.id}/register`);
   await page.getByRole('link', { name: 'Reconcile this holding', exact: true }).click();
   await expect(page).toHaveURL(`/app/ledger/reconcile?account=${s.holding.id}`);
-  await expect(page.getByLabel('Account', { exact: true }).locator('option:checked')).toHaveText(s.holding.name);
+  await expect(page.locator('#reconcile-account')).toContainText(s.holding.name);
   await page.getByLabel('Statement closing date').fill(todayISO());
   await page.getByLabel('Statement ending balance').fill('3');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

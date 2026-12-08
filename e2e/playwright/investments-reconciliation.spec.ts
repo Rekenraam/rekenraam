@@ -1,7 +1,7 @@
 import { openInvestmentActivity } from './support/investment-entry';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
-import { readyForLedger } from './support/ledger';
+import { readyForLedger, pickReconcileAccount } from './support/ledger';
 import { monthStartISO, todayISO } from './support/dates';
 
 /**
@@ -74,7 +74,7 @@ test('a backdated buy names the reconciliation it would invalidate, then proceed
   // Reconcile the cash account through the statement date. The buy's cash leg
   // is the only posting on it, so the closing balance is the money that left.
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account').selectOption({ label: cash.name });
+  await pickReconcileAccount(page, cash.name);
   await page.getByLabel('Statement closing date').fill(statementDate);
   await page.getByLabel('Statement ending balance').fill('-20.00');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

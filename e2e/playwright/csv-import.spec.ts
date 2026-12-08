@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures';
 import { todayISO } from './support/dates';
 import { apiJSON } from './support/api';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { expectNoAccessibilityViolations } from './support/a11y';
 
 function todayDMY(): string {
@@ -167,7 +167,7 @@ test('the import override lists the checkpoints it will invalidate and commits a
     }]
   });
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account').selectOption({ label: account.name });
+  await pickReconcileAccount(page, account.name);
   await page.getByLabel('Statement closing date').fill('2021-05-31');
   await page.getByLabel('Statement ending balance').fill('-15.00');
   await page.getByRole('button', { name: 'Start reconciling' }).click();
