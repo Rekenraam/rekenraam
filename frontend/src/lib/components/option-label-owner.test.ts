@@ -148,14 +148,18 @@ function closing(text: string, open: number): number {
  * labels an option the way the replaced markup did.
  */
 export function instrumentLabelWrappers(text: string): string[] {
-  const definitions = /\bfunction\s+(\w+)\s*\(|\b(?:const|let)\s+(\w+)\s*=\s*\(/g;
+  // A function, or an arrow with parenthesized parameters or one bare parameter.
+  const definitions = /\bfunction\s+(\w+)\s*\(|\b(?:const|let)\s+(\w+)\s*=\s*(?:\(|(?=[\w$]+\s*=>))/g;
   return [...text.matchAll(definitions)].flatMap((match) => {
-    const params = closing(text, match.index + match[0].length - 1);
-    const rest = text.slice(params);
-    const head = (match[1] ? /^[^{;]*?\{/ : /^\s*(?::[^=]*?)?=>\s*\{?/).exec(rest);
+    const after = match.index + match[0].length;
+    const params = match[0].endsWith('(') ? closing(text, after - 1) : after + /^[\w$]+/.exec(text.slice(after))![0].length;
+    const head = (match[1] ? /^[^{;]*?\{/ : /^\s*(?::[^=]*?)?=>\s*/).exec(text.slice(params));
     if (!head) return [];
-    const start = params + head[0].length;
-    const body = head[0].endsWith('{') ? text.slice(start - 1, closing(text, start - 1)) : text.slice(start, text.indexOf('\n', start) >>> 0);
+    let start = params + head[0].length;
+    if (match[1]) start--;
+    // A block or a parenthesized expression runs to its closing bracket,
+    // over lines; any other expression body ends with its line.
+    const body = text[start] === '{' || text[start] === '(' ? text.slice(start, closing(text, start)) : text.slice(start, text.indexOf('\n', start) >>> 0);
     const ownLabel = /\.display_name\b/.test(body) && /\bsymbol\b/.test(body) && !/\binstrument(?:Ticker)?OptionLabel\(/.test(body);
     return ownLabel ? [match[1] ?? match[2]] : [];
   });
@@ -249,11 +253,22 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>',
       '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name} ({instrument.symbol})\n</option>',
       // The Returns benchmark's formatter before #140, exactly as it was.
-      `function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
-    const symbol = instrument.symbol || instrument.commodity_code;
-    return instrument.display_name && instrument.display_name !== symbol ? \`\${symbol} · \${instrument.display_name}\` : symbol;
-  }
-<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>`,
+      [
+        'function instrumentLabel(instrument: InvestmentInstrumentResponse): string {',
+        '    const symbol = instrument.symbol || instrument.commodity_code;',
+        '    return instrument.display_name && instrument.display_name !== symbol ? `${symbol} · ${instrument.display_name}` : symbol;',
+        '  }',
+        '<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>'
+      ].join('\n'),
+      // Arrows with a bare parameter, and typed with a body over several lines.
+      'const tickerName = item => `${item.symbol} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>',
+      [
+        'const tickerName = (item: Instrument): string => (',
+        '  `${item.symbol || item.commodity_code}`',
+        '    + ` · ${item.display_name}`',
+        ');',
+        '<option value={id}>{tickerName(item)}</option>'
+      ].join('\n'),
       'const tickerName = (item: Instrument) => `${item.symbol ?? item.commodity_code} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
