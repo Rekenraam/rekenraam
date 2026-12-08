@@ -163,7 +163,8 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   `institutionOptionLabel` or `instrumentOptionLabel` with the list it sits in
   (and the catalog when that list leaves out parents), and a position by
   `positionOptionLabels`, never by the single-object label or a bare
-  `display_name`: names repeat,
+  `display_name`; a select that always shows the ticker uses
+  `instrumentTickerOptionLabel`, never `symbol` + `display_name`: names and tickers repeat,
   and two identical choices make the pick a guess. The chosen value keeps
   that label, and long labels wrap instead of truncating: under a native
   select, `SelectedChoice` (`#lib/components/selected-choice.svelte`) repeats

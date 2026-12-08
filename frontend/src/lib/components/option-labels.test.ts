@@ -6,7 +6,7 @@ import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { apartFrom, distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from './option-labels.ts';
-import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, pickedInstrumentLabels, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
+import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, instrumentTickerOptionLabel, pickedInstrumentLabels, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -304,5 +304,45 @@ describe('instrument option labels', () => {
   it('tells an instrument its list does not hold apart from the list\'s options', () => {
     const list = [instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'VWRL' })];
     expect(instrumentOptionLabel(instrument(2, 'Global Equity', 'VWRL', { commodity_code: 'VWRL' }), list)).toBe(`Global Equity (${number(2)})`);
+  });
+});
+
+describe('instrument options that always show their ticker', () => {
+  const tickerLabels = (list: InstrumentOptionSource[], order: 'ticker-first' | 'name-first') =>
+    list.map(item => instrumentTickerOptionLabel(item, list, order));
+
+  it('keeps each select\'s own label, ticker included, for an instrument no other option resembles', () => {
+    const list = [
+      instrument(1, 'Global Equity', 'VWRL'), instrument(2, 'Bonds', undefined, { commodity_code: 'BND' }),
+      instrument(3, 'VWCE', 'VWCE'), instrument(4, 'Gold', '', { commodity_code: 'GLD' })
+    ];
+    // A name that reads as the ticker is not shown twice; a blank symbol gives way to the code.
+    expect(tickerLabels(list, 'ticker-first')).toEqual(['VWRL · Global Equity', 'BND · Bonds', 'VWCE', 'GLD · Gold']);
+    expect(tickerLabels(list, 'name-first')).toEqual(['Global Equity (VWRL)', 'Bonds (BND)', 'VWCE', 'Gold (GLD)']);
+  });
+
+  it('tells two listings of one fund apart by exchange and code, never by what they share', () => {
+    const isin = { isin: 'IE00B3RBWM25' };
+    const listed = [
+      instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'VWRL.AS', exchange_code: 'XAMS', identifiers: isin }),
+      instrument(2, 'Global Equity', 'VWRL', { commodity_code: 'VWRL.L', exchange_code: 'XLON', identifiers: isin }),
+      instrument(3, 'Bonds', 'BND')
+    ];
+    expect(tickerLabels(listed, 'ticker-first')).toEqual(['VWRL · Global Equity (XAMS · VWRL.AS)', 'VWRL · Global Equity (XLON · VWRL.L)', 'BND · Bonds']);
+    expect(tickerLabels(listed, 'name-first')).toEqual(['Global Equity (VWRL) (XAMS · VWRL.AS)', 'Global Equity (VWRL) (XLON · VWRL.L)', 'Bonds (BND)']);
+    // The reproduction of #140: no exchange, so the codes tell them apart.
+    const coded = [
+      instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'VWRL.AS' }), instrument(2, 'Global Equity', 'VWRL', { commodity_code: 'VWRL.L' })
+    ];
+    expect(tickerLabels(coded, 'ticker-first')).toEqual(['VWRL · Global Equity (VWRL.AS)', 'VWRL · Global Equity (VWRL.L)']);
+    expect(new Set(tickerLabels(coded, 'name-first').map(optionReading)).size).toBe(2);
+  });
+
+  it('numbers listings whose details read the same, and a held value apart from the list', () => {
+    // A code that repeats the shown ticker tells nothing apart.
+    const list = [instrument(1, 'Fund', 'X', { commodity_code: 'X' }), instrument(2, 'Fund', 'X', { commodity_code: 'x' })];
+    expect(tickerLabels(list, 'ticker-first')).toEqual([`X · Fund (${number(1)})`, `X · Fund (${number(2)})`]);
+    const offered = [instrument(1, 'Fund', 'X', { commodity_code: 'X' })];
+    expect(instrumentTickerOptionLabel(instrument(2, 'Fund', 'X', { commodity_code: 'x' }), offered, 'name-first')).toBe(`Fund (X) (${number(2)})`);
   });
 });

@@ -28,6 +28,10 @@ import { describe, expect, it } from 'vitest';
  * listings), so an instrument option whose text is its `display_name` alone,
  * or an option built as `{ id, name: instrument.display_name }`, is flagged;
  * `instrumentOptionLabel` names it ([#129](https://github.com/Rekenraam/rekenraam/issues/129)).
+ * Nor is a symbol: two listings of one fund share name and ticker, so an
+ * option whose text is its `display_name` with its `symbol` (or the code when
+ * there is none) is flagged as well; `instrumentTickerOptionLabel` keeps the
+ * ticker and tells such a pair apart ([#140](https://github.com/Rekenraam/rekenraam/issues/140)).
  * Everything else needs an entry below with its reason. Lists of other
  * objects (payees, institutions) are not covered: their names are their own
  * rules.
@@ -108,11 +112,19 @@ export function shownText(text: string): string[] {
   return shown.split('\n');
 }
 
-/** Shown text that is an object's `display_name` and nothing else (block markers set aside). */
+const displayName = /^[\w$]+\??\.display_name$/;
+const symbolOrCode = /^[\w$]+\??\.symbol(?:\s*(?:\?\?|\|\|)\s*[\w$]+\??\.commodity_code)?$/;
+
+/**
+ * Shown text that is an object's `display_name`, alone or with its `symbol`
+ * (or the code standing in for a missing symbol), and nothing else (block
+ * markers set aside).
+ */
 function displayNameAlone(shown: string): boolean {
   const expressions = [...shown.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1].trim())
     .filter((expression) => !/^[#/:@]/.test(expression));
-  return expressions.length > 0 && expressions.every((expression) => /^[\w$]+\??\.display_name$/.test(expression));
+  return expressions.some((expression) => displayName.test(expression))
+    && expressions.every((expression) => displayName.test(expression) || symbolOrCode.test(expression));
 }
 const optionLookahead = 12;
 
@@ -198,7 +210,11 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={id} title="a > b">{instrument.display_name}</option>',
       '<option value={id} title={`${"}"}`}>\n  {instrument.display_name}\n</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
-      '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))'
+      '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))',
+      // The ticker selects #140 replaced: a symbol is not unique either.
+      '<option value={String(instrument.commodity_id)}>{instrument.symbol ?? instrument.commodity_code} · {instrument.display_name}</option>',
+      '<option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>',
+      '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name} ({instrument.symbol})\n</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -220,7 +236,9 @@ describe('account, category and instrument options are told apart', () => {
       '<h2>{instrument.display_name}</h2>',
       '<option\n  value={instrument.display_name}>{instrumentOptionLabel(instrument, list)}</option>',
       '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>',
-      "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>"
+      "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>",
+      "<option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>",
+      '<h2>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</h2>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }

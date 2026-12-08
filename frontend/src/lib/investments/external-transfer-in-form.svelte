@@ -1,5 +1,7 @@
 <script lang="ts">
   import { accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
+  import { instrumentTickerOptionLabel } from '#lib/investments/instrument-labels.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -196,9 +198,10 @@
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.investments_transfer_select_instrument()}</option>
         {#each instruments as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol ?? instrument.commodity_code})</option>
+          <option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>
         {/each}
       </select>
+      <SelectedChoice for="transfer-in-instrument" label={selectedInstrument && instrumentTickerOptionLabel(selectedInstrument, instruments, 'name-first')} />
     </div>
     <div>
       <label for="transfer-in-account" class="mb-1 block text-sm font-medium text-foreground">{m.investments_form_holding_account()}</label>

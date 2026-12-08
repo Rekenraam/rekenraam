@@ -10,21 +10,54 @@ const instrumentOptionLabels = new WeakMap<readonly InstrumentOptionSource[], Ma
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
-/** An instrument as an option: its name, then what can tell it apart. */
-function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
-  const title = text(item.display_name) ?? item.commodity_code;
-  // A detail that repeats the name or an earlier detail tells nothing apart.
-  const shown = [title];
-  const fresh = (value: string | undefined) => {
+/**
+ * `candidates` in order, each left out (undefined) when it repeats text the
+ * label already shows or an earlier candidate: it tells nothing apart.
+ */
+function freshDetails(shown: string[], candidates: readonly (string | undefined)[]): (string | undefined)[] {
+  return candidates.map(value => {
     if (!value || shown.some(other => optionReading(other) === optionReading(value))) return undefined;
     shown.push(value);
     return value;
-  };
+  });
+}
+
+/** An instrument as an option: its name, then what can tell it apart. */
+function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
+  const title = text(item.display_name) ?? item.commodity_code;
   return {
     id: item.commodity_id, title,
-    details: [fresh(text(item.symbol)), fresh(text(item.exchange_code)), fresh(text(item.identifiers?.['isin'])), fresh(item.commodity_code)]
+    details: freshDetails([title], [text(item.symbol), text(item.exchange_code), text(item.identifiers?.['isin']), item.commodity_code])
   };
 }
+
+/**
+ * Where a ticker select puts the ticker it always shows: before the name
+ * (`VWRL · Global Equity`) or after it (`Global Equity (VWRL)`).
+ */
+export type TickerOrder = 'ticker-first' | 'name-first';
+
+/**
+ * An instrument as an option of a select that always shows its ticker (its
+ * symbol, else its code) with its name. A name that is missing or reads as
+ * the ticker is left out rather than shown twice.
+ */
+function tickerIdentity(order: TickerOrder) {
+  return (item: InstrumentOptionSource): OptionIdentity => {
+    const ticker = text(item.symbol) ?? item.commodity_code;
+    const name = text(item.display_name);
+    const named = name && optionReading(name) !== optionReading(ticker) ? name : undefined;
+    const title = !named ? ticker : order === 'ticker-first' ? `${ticker} · ${named}` : `${named} (${ticker})`;
+    return {
+      id: item.commodity_id, title,
+      details: freshDetails(named ? [ticker, named] : [ticker], [text(item.exchange_code), text(item.identifiers?.['isin']), item.commodity_code])
+    };
+  };
+}
+
+const tickerOptionLabels: Record<TickerOrder, WeakMap<readonly InstrumentOptionSource[], Map<number, string>>> = {
+  'ticker-first': new WeakMap(), 'name-first': new WeakMap()
+};
 
 /**
  * An instrument's label in a list of instruments: its display name, and when
@@ -36,6 +69,23 @@ function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
  */
 export function instrumentOptionLabel(instrument: InstrumentOptionSource, list: readonly InstrumentOptionSource[] | undefined): string {
   return optionLabelIn(instrumentOptionLabels, () => instrumentIdentity, instrument, list, item => item.commodity_id);
+}
+
+/**
+ * An instrument's label in a select that always shows its ticker beside its
+ * name, in the select's own `order`. Two listings of one fund share both
+ * name and ticker (a symbol is not unique), so when two options read the
+ * same each adds its exchange, ISIN and code, then its number (bug class 97,
+ * [#140](https://github.com/Rekenraam/rekenraam/issues/140)). An instrument no
+ * other option resembles keeps the plain ticker label. `list` is what that
+ * select offers; labels are kept per list.
+ */
+export function instrumentTickerOptionLabel(
+  instrument: InstrumentOptionSource,
+  list: readonly InstrumentOptionSource[] | undefined,
+  order: TickerOrder
+): string {
+  return optionLabelIn(tickerOptionLabels[order], () => tickerIdentity(order), instrument, list, item => item.commodity_id);
 }
 
 /**

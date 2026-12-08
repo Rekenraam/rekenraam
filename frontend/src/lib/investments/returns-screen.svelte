@@ -1,5 +1,7 @@
 <script lang="ts">
   import { accountDisplayName } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
+  import { instrumentTickerOptionLabel } from '#lib/investments/instrument-labels.ts';
   import { createQuery } from '@tanstack/svelte-query';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -63,10 +65,13 @@
       .sort((a, b) => accountLabel(a).localeCompare(accountLabel(b), locale))
   );
 
-  // Any instrument with a price series can be a benchmark, held or not.
+  // Any instrument with a price series can be a benchmark, held or not. Each
+  // is labelled among them all, which the sort does not change.
+  const benchmarkInstruments = $derived(instruments.data?.instruments ?? []);
   const benchmarkOptions = $derived(
-    (instruments.data?.instruments ?? []).toSorted((a, b) => instrumentLabel(a).localeCompare(instrumentLabel(b), locale))
+    benchmarkInstruments.toSorted((a, b) => instrumentLabel(a).localeCompare(instrumentLabel(b), locale))
   );
+  const benchmarkChoice = $derived(benchmarkInstruments.find((instrument) => String(instrument.commodity_id) === benchmarkDraft));
   // A linked benchmark that is not an instrument here would fail the read; it
   // is disclosed and left out, like an unavailable account.
   const benchmarkUnavailable = $derived(
@@ -173,8 +178,7 @@
   }
 
   function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
-    const symbol = instrument.symbol || instrument.commodity_code;
-    return instrument.display_name && instrument.display_name !== symbol ? `${symbol} · ${instrument.display_name}` : symbol;
+    return instrumentTickerOptionLabel(instrument, benchmarkInstruments, 'ticker-first');
   }
 
   // A coverage gap names a currency or a priced instrument.
@@ -247,16 +251,19 @@
           <legend class="text-sm font-medium text-foreground">{m.returns_benchmark_label()}</legend>
           <p id="returns-benchmark-help" class="text-xs text-muted">{m.returns_benchmark_help()}</p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label class="flex flex-col gap-1 text-sm text-muted">
-              {m.returns_benchmark_instrument()}
-              <select bind:value={benchmarkDraft} aria-describedby="returns-benchmark-help" disabled={instruments.isPending}
-                class="min-h-11 rounded border border-border bg-control px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-foreground/30">
-                <option value="">{m.returns_benchmark_none()}</option>
-                {#each benchmarkOptions as instrument (instrument.commodity_id)}
-                  <option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>
-                {/each}
-              </select>
-            </label>
+            <div>
+              <label class="flex flex-col gap-1 text-sm text-muted">
+                {m.returns_benchmark_instrument()}
+                <select id="returns-benchmark-instrument" bind:value={benchmarkDraft} aria-describedby="returns-benchmark-help" disabled={instruments.isPending}
+                  class="min-h-11 rounded border border-border bg-control px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-foreground/30">
+                  <option value="">{m.returns_benchmark_none()}</option>
+                  {#each benchmarkOptions as instrument (instrument.commodity_id)}
+                    <option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>
+                  {/each}
+                </select>
+              </label>
+              <SelectedChoice for="returns-benchmark-instrument" label={benchmarkChoice && instrumentLabel(benchmarkChoice)} />
+            </div>
             {#if benchmarkDraft !== ''}
               <label class="flex flex-col gap-1 text-sm text-muted">
                 {m.returns_benchmark_basis_label()}
