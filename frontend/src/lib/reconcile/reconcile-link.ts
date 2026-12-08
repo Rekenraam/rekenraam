@@ -4,10 +4,12 @@
  * default currency, and its statement's checkpoints are listed per commodity
  * (#595 review).
  */
+export const reconcilePath = '/app/ledger/reconcile';
+
 export function reconcileHref(accountID: number, commodityID?: number): string {
   const params = new URLSearchParams({ account: String(accountID) });
   if (commodityID !== undefined) params.set('commodity', String(commodityID));
-  return `/app/ledger/reconcile?${params.toString()}`;
+  return `${reconcilePath}?${params.toString()}`;
 }
 
 /**

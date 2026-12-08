@@ -2,7 +2,7 @@ import { expect, test, type Page } from './support/fixtures';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { apiJSON } from './support/api';
 import { todayISO } from './support/dates';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, pickReconcileAccount, readyForLedger } from './support/ledger';
 
 // [#19](https://github.com/Rekenraam/rekenraam/issues/19): Reconcile picks its account with the account switcher, the shared
 // search scoped to Accounts and grouped by institution, offering only the
@@ -28,7 +28,7 @@ async function seed(page: Page) {
   await account(`Picker group ${suffix}`, 'asset', 'checking', { allows_postings: false });
   const closed = await createCashAccount(page, csrfToken, `Picker closed ${suffix}`, currencyID);
   await apiJSON(page, 'POST', `/api/v1/accounts/${closed.id}/close`, csrfToken, { closed_on: todayISO() });
-  return { bank, first, card, suffix };
+  return { bank, first, card, suffix, currencyID };
 }
 
 for (const viewport of [{ width: 1280, height: 900, name: 'desktop' }, { width: 390, height: 844, name: 'phone' }]) {
@@ -105,4 +105,39 @@ test('a Reconcile pick replaces its history entry, and removing the chip gives o
   await combobox(page).fill(first.name);
   await dialog.getByRole('group', { name: 'Accounts', exact: true }).getByRole('option', { name: first.name }).click();
   await expect(page).toHaveURL(url => url.pathname === `/app/ledger/accounts/${first.id}/register`);
+});
+
+test('Back and Forward over Reconcile entries keep the URL on the session shown (PR 147 review)', async ({ page }) => {
+  const { first, card, currencyID } = await seed(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Two Reconcile entries in history: the first account's, then the tab's,
+  // where the picker names the card in place of the bare URL.
+  await page.goto(`/app/ledger/reconcile?account=${first.id}`);
+  await expect(picker(page)).toContainText(first.name);
+  await page.getByRole('link', { name: 'Reconcile', exact: true }).click();
+  await expect(page).toHaveURL(url => url.search === '');
+  await pickReconcileAccount(page, card.name);
+  await expect(page).toHaveURL(url => url.search === `?account=${card.id}`);
+
+  // Back to the first account, where a session starts.
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.search === `?account=${first.id}`);
+  await expect(picker(page)).toContainText(first.name);
+  await page.getByLabel('Statement closing date').fill(todayISO());
+  await page.getByLabel('Statement ending balance').fill('0.00');
+  await page.getByRole('button', { name: 'Start reconciling' }).click();
+  const session = page.getByRole('heading', { name: 'Clear postings', exact: true });
+  await expect(session).toBeVisible();
+  const sessionSearch = `?account=${first.id}&commodity=${currencyID}`;
+  await expect(page).toHaveURL(url => url.search === sessionSearch);
+
+  // Forward reaches the card's entry: the session stays, and so does its URL.
+  await page.goForward();
+  await expect(page).toHaveURL(url => url.pathname === '/app/ledger/reconcile' && url.search === sessionSearch);
+  await expect(session).toBeVisible();
+  await expect(page.getByText(card.name)).toHaveCount(0);
+  // Back again lands on the first account's entry, still this session.
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.search === sessionSearch);
+  await expect(session).toBeVisible();
 });
