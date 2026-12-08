@@ -6,7 +6,7 @@ import type { InstitutionResponse } from '#lib/api/institutions.ts';
 import { categoryOptionLabel, categoryStatusLabel, categoryTypeLabel } from '#lib/categories/category-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { apartFrom, distinctOptionLabels, optionLabelIn, optionReading, type OptionIdentity } from './option-labels.ts';
-import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, instrumentTickerOptionLabel, pickedInstrumentLabels, type InstrumentOptionSource } from '#lib/investments/instrument-labels.ts';
+import { instrumentOptionLabel, instrumentOptionLabelByID, instrumentsAmong, instrumentTickerOptionLabel, pickedInstrumentLabels, type InstrumentOptionSource, type TickerFormat } from '#lib/investments/instrument-labels.ts';
 
 const number = (id: number) => m.search_object_number({ id });
 const labels = (options: Parameters<typeof distinctOptionLabels>[0]) => [...distinctOptionLabels(options).values()];
@@ -308,17 +308,20 @@ describe('instrument option labels', () => {
 });
 
 describe('instrument options that always show their ticker', () => {
-  const tickerLabels = (list: InstrumentOptionSource[], order: 'ticker-first' | 'name-first') =>
-    list.map(item => instrumentTickerOptionLabel(item, list, order));
+  const tickerLabels = (list: InstrumentOptionSource[], format: TickerFormat) =>
+    list.map(item => instrumentTickerOptionLabel(item, list, format));
 
   it('keeps each select\'s own label, ticker included, for an instrument no other option resembles', () => {
     const list = [
       instrument(1, 'Global Equity', 'VWRL'), instrument(2, 'Bonds', undefined, { commodity_code: 'BND' }),
-      instrument(3, 'VWCE', 'VWCE'), instrument(4, 'Gold', '', { commodity_code: 'GLD' })
+      instrument(3, 'VWCE', 'VWCE'), instrument(4, 'Unassigned', 'UNASSIGNED')
     ];
-    // A name that reads as the ticker is not shown twice; a blank symbol gives way to the code.
-    expect(tickerLabels(list, 'ticker-first')).toEqual(['VWRL · Global Equity', 'BND · Bonds', 'VWCE', 'GLD · Gold']);
-    expect(tickerLabels(list, 'name-first')).toEqual(['Global Equity (VWRL)', 'Bonds (BND)', 'VWCE', 'Gold (GLD)']);
+    // Each select's label as it was before #140, a name that repeats the ticker included.
+    expect(tickerLabels(list, 'ticker-first')).toEqual(['VWRL · Global Equity', 'BND · Bonds', 'VWCE · VWCE', 'UNASSIGNED · Unassigned']);
+    expect(tickerLabels(list, 'name-first')).toEqual(['Global Equity (VWRL)', 'Bonds (BND)', 'VWCE (VWCE)', 'Unassigned (UNASSIGNED)']);
+    expect(tickerLabels(list, 'ticker-first-other-name')).toEqual(['VWRL · Global Equity', 'BND · Bonds', 'VWCE', 'UNASSIGNED · Unassigned']);
+    // So an instrument named like a select's own blank choice never reads as it.
+    expect(tickerLabels(list, 'name-first').map(optionReading)).not.toContain(optionReading(m.income_coverage_payer_unassigned()));
   });
 
   it('tells two listings of one fund apart by exchange and code, never by what they share', () => {
@@ -336,6 +339,18 @@ describe('instrument options that always show their ticker', () => {
     ];
     expect(tickerLabels(coded, 'ticker-first')).toEqual(['VWRL · Global Equity (VWRL.AS)', 'VWRL · Global Equity (VWRL.L)']);
     expect(new Set(tickerLabels(coded, 'name-first').map(optionReading)).size).toBe(2);
+  });
+
+  it('names the exchange by its MIC when the listing has no exchange code', () => {
+    const listed = [
+      instrument(1, 'Global Equity', 'VWRL', { commodity_code: 'FUND1', mic: 'XAMS' }),
+      instrument(2, 'Global Equity', 'VWRL', { commodity_code: 'FUND2', mic: 'XLON' })
+    ];
+    expect(tickerLabels(listed, 'ticker-first')).toEqual(['VWRL · Global Equity (XAMS · FUND1)', 'VWRL · Global Equity (XLON · FUND2)']);
+    expect(listed.map(item => instrumentOptionLabel(item, listed))).toEqual(['Global Equity (XAMS · FUND1)', 'Global Equity (XLON · FUND2)']);
+    // An exchange code, where there is one, is the exchange shown.
+    const both = listed.map((item, index) => ({ ...item, exchange_code: ['AEB', 'LSE'][index] }));
+    expect(tickerLabels(both, 'name-first')).toEqual(['Global Equity (VWRL) (AEB · FUND1)', 'Global Equity (VWRL) (LSE · FUND2)']);
   });
 
   it('numbers listings whose details read the same, and a held value apart from the list', () => {

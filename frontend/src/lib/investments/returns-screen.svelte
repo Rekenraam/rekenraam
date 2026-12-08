@@ -178,7 +178,7 @@
   }
 
   function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
-    return instrumentTickerOptionLabel(instrument, benchmarkInstruments, 'ticker-first');
+    return instrumentTickerOptionLabel(instrument, benchmarkInstruments, 'ticker-first-other-name');
   }
 
   // A coverage gap names a currency or a priced instrument.

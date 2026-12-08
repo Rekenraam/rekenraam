@@ -500,15 +500,18 @@ fund share name and symbol, and the five selects that always showed the
 ticker beside the name (payment in lieu, transfer in, both dividend
 correction selects, the Returns benchmark) offered two identical options
 ([#140](https://github.com/Rekenraam/rekenraam/issues/140)). They label
-through `instrumentTickerOptionLabel`, which keeps each select's ticker
-format and adds exchange, ISIN and code, then the number, only to options
-that still read the same, with `SelectedChoice` beneath. Named checks: `option-labels.test.ts`,
+through `instrumentTickerOptionLabel`, which keeps each select's own label
+exactly (a unique *VWRL* named *VWRL* still reads `VWRL · VWRL` in payment
+in lieu) and adds the exchange (its code, else the MIC the editor records),
+ISIN and code, then the number, only to options that still read the same,
+with `SelectedChoice` beneath. Named checks: `option-labels.test.ts`,
 `receiving-holding.test.ts`, the guard `option-label-owner.test.ts` (a whole
 `<option>` element, or a `role="option"`, checkbox or radio labelled by a
 single-object account or category label, after `{`, `?` or `:`, or by a local
 alias of one, or an `{ id, name|label: … }` option built from one, fails it;
 so does an option whose text is an object's `display_name` alone or with its
-`symbol` (or the code standing in for it), read from
+`symbol` (or the code standing in for it), or a call to a file-local function
+that builds that text itself (`instrumentLabelWrappers`), read from
 the markup's shown text so an opening tag spanning lines, a quoted brace
 (`title={'{'}`) or an apostrophe in a comment hides nothing), and
 `option-namesakes.spec.ts` (entry and report filters, desktop and phone; the
