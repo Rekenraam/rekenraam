@@ -1373,8 +1373,12 @@ on.
   clears the typed ending balance (and a failed start's error) and keeps the
   closing date (owner, 2026-12-08, [#146](https://github.com/Rekenraam/rekenraam/issues/146)): the new account may use another
   currency or sign rule, while one statement date often covers several
-  accounts. Returning to an open session recovered on the start form names
-  that session's account and currency in the URL again. Balances follow.
+  accounts. While a session (open or finished) is shown, the URL names it,
+  its account and currency, in place of the current entry: on a start, on a
+  return to a session recovered on the start form, and on Back or Forward
+  onto another Reconcile entry. The session keeps the page; its *Reconcile*
+  button returns to the start form, which then opens on that account.
+  Balances follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the
