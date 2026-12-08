@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { test as ownedBookTest } from './support/owned-book';
 import { expectNoAccessibilityViolations } from './support/a11y';
@@ -217,4 +217,65 @@ test('position and new-instrument pickers tell same-named instruments apart on a
   await source.selectOption({ label: `${held[1]} · ${currency}` });
   await expect(source).toHaveValue(`${holdings[1].id}:${listings[1].commodity_id}:${currencyID}`);
   await expectChosen(source, `${held[1]} · ${currency}`);
+});
+
+// Two listings of one fund share both name and ticker, so the selects that
+// always show the ticker beside the name once offered two identical options
+// (#140). Each keeps its own ticker format and adds what tells the pair apart,
+// here the code; a phone shows the chosen label in full beneath the select.
+test('ticker selects tell two listings of one fund apart on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const word = distinctWord();
+  const openedOn = daysFromTodayISO(-30);
+  const fund = `Global Equity ${word}`;
+  const ticker = `V${word}`.toUpperCase();
+  const codes = [`${ticker}.AS`, `${ticker}.L`];
+  const listings: { commodity_id: number }[] = [];
+  for (const code of codes) {
+    listings.push(await apiJSON<{ commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+      commodity_code: code, instrument_type: 'etf', display_name: fund, symbol: ticker,
+      quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: openedOn
+    }));
+  }
+  const tickerFirst = codes.map(code => `${ticker} · ${fund} (${code})`);
+  const nameFirst = codes.map(code => `${fund} (${ticker}) (${code})`);
+  const expectChoices = async (select: Locator, labels: string[]) => {
+    await expect(select.locator('option').filter({ hasText: word })).toHaveText(labels);
+    await select.selectOption({ label: labels[1] });
+    await expect(select).toHaveValue(String(listings[1].commodity_id));
+    const chosen = page.locator(`#${await select.getAttribute('id')}-chosen`);
+    await expect(chosen).toHaveText(labels[1]);
+    expect(await chosen.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  };
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, 'Record payment in lieu');
+  await expectChoices(page.getByRole('dialog', { name: 'Payment in lieu of dividend' }).getByLabel('Instrument', { exact: true }), tickerFirst);
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, 'Transfer in investments');
+  await expectChoices(page.getByLabel('Instrument', { exact: true }), nameFirst);
+
+  // A cash dividend's correction offers every instrument as its payer.
+  const cash = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+    name: `Ticker cash ${word}`, account_class: 'asset', account_kind: 'brokerage_cash',
+    default_commodity_id: currencyID, allows_postings: true, opened_on: openedOn, effective_from: openedOn
+  });
+  const income = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+    name: `Ticker income ${word}`, account_class: 'income', account_kind: 'income',
+    default_commodity_id: currencyID, allows_postings: true, opened_on: openedOn, effective_from: openedOn
+  });
+  const dividend = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/dividend', csrfToken, {
+    transaction_date: daysFromTodayISO(-10), cash_account_id: cash.id, cash_commodity_id: currencyID,
+    income_account_id: income.id, amount_value: '5000', amount_scale: 2
+  });
+  await page.goto(`/app/ledger/transactions?transaction_id=${dividend.id}`);
+  await page.getByRole('button', { name: 'Correct dividend…' }).click();
+  await expectChoices(page.getByRole('dialog', { name: 'Correct this dividend' }).getByLabel('Paying instrument', { exact: true }), nameFirst);
+
+  await page.goto(`/app/investments/returns?reporting_currency_id=${currencyID}`);
+  await expectChoices(page.getByTestId('returns-benchmark-controls').getByRole('combobox', { name: 'Instrument', exact: true }), tickerFirst);
+  await expectNoAccessibilityViolations(page, 'returns benchmark namesakes phone');
 });

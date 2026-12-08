@@ -28,6 +28,13 @@ import { describe, expect, it } from 'vitest';
  * listings), so an instrument option whose text is its `display_name` alone,
  * or an option built as `{ id, name: instrument.display_name }`, is flagged;
  * `instrumentOptionLabel` names it ([#129](https://github.com/Rekenraam/rekenraam/issues/129)).
+ * Nor is a symbol: two listings of one fund share name and ticker, so an
+ * option whose text is its `display_name` with its `symbol` (or the code when
+ * there is none) is flagged as well; `instrumentTickerOptionLabel` keeps the
+ * ticker and tells such a pair apart ([#140](https://github.com/Rekenraam/rekenraam/issues/140)).
+ * So is an option labelled by a file-local function or arrow that builds
+ * that text itself, from `display_name` and `symbol`, rather than through an
+ * owner (the Returns benchmark's former `instrumentLabel`).
  * Everything else needs an entry below with its reason. Lists of other
  * objects (payees, institutions) are not covered: their names are their own
  * rules.
@@ -108,13 +115,101 @@ export function shownText(text: string): string[] {
   return shown.split('\n');
 }
 
-/** Shown text that is an object's `display_name` and nothing else (block markers set aside). */
+const displayName = /^[\w$]+\??\.display_name$/;
+const symbolOrCode = /^[\w$]+\??\.symbol(?:\s*(?:\?\?|\|\|)\s*[\w$]+\??\.commodity_code)?$/;
+
+/**
+ * Shown text that is an object's `display_name`, alone or with its `symbol`
+ * (or the code standing in for a missing symbol), and nothing else (block
+ * markers set aside).
+ */
 function displayNameAlone(shown: string): boolean {
   const expressions = [...shown.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1].trim())
     .filter((expression) => !/^[#/:@]/.test(expression));
-  return expressions.length > 0 && expressions.every((expression) => /^[\w$]+\??\.display_name$/.test(expression));
+  return expressions.some((expression) => displayName.test(expression))
+    && expressions.every((expression) => displayName.test(expression) || symbolOrCode.test(expression));
 }
 const optionLookahead = 12;
+
+/**
+ * Walks code from `start`, tracking bracket depth, and returns the first
+ * index where `stop` holds for a code character (given the depth after it),
+ * or the text's length. Quoted strings and a template's text are read as
+ * text, so a bracket, `;` or line break in a label is no delimiter; a
+ * template's `${…}` is code again.
+ */
+function walkCode(text: string, start: number, stop: (char: string, depth: number) => boolean): number {
+  let depth = 0;
+  // The depth at which each open template's current `${` began.
+  const templates: number[] = [];
+  const templateText = (from: number) => {
+    let index = from;
+    for (; index < text.length; index++) {
+      if (text[index] === '\\') index++;
+      else if (text[index] === '`') return index;
+      else if (text[index] === '$' && text[index + 1] === '{') {
+        templates.push(depth);
+        return index + 1;
+      }
+    }
+    return index;
+  };
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"' || char === "'") {
+      for (index++; index < text.length && text[index] !== char && text[index] !== '\n'; index++) {
+        if (text[index] === '\\') index++;
+      }
+    } else if (char === '`') {
+      index = templateText(index + 1);
+    } else if (char === '}' && templates.length && templates.at(-1) === depth) {
+      templates.pop();
+      index = templateText(index + 1);
+    } else {
+      if ('([{'.includes(char)) depth++;
+      else if (')]}'.includes(char)) depth--;
+      if (stop(char, depth)) return index;
+    }
+  }
+  return text.length;
+}
+
+/** The index just past the bracket that closes the one at `open`. */
+function closing(text: string, open: number): number {
+  return Math.min(walkCode(text, open, (char, depth) => ')]}'.includes(char) && depth === 0) + 1, text.length);
+}
+
+/**
+ * The index where an expression body starting at `start` ends: its first `;`
+ * or line break outside brackets and literals, or a bracket that closes one
+ * it did not open. A grouped part, `(a || b) + c`, does not end it.
+ */
+function expressionEnd(text: string, start: number): number {
+  return walkCode(text, start, (char, depth) => depth < 0 || (depth === 0 && (char === ';' || char === '\n')));
+}
+
+/**
+ * File-local functions and arrows whose body builds an instrument's label
+ * from its `display_name` and `symbol` without an owner: a call to one
+ * labels an option the way the replaced markup did.
+ */
+export function instrumentLabelWrappers(text: string): string[] {
+  // A function, or an arrow with parenthesized parameters or one bare parameter.
+  const definitions = /\bfunction\s+(\w+)\s*\(|\b(?:const|let)\s+(\w+)\s*=\s*(?:\(|(?=[\w$]+\s*=>))/g;
+  return [...text.matchAll(definitions)].flatMap((match) => {
+    const after = match.index + match[0].length;
+    const params = match[0].endsWith('(') ? closing(text, after - 1) : after + /^[\w$]+/.exec(text.slice(after))![0].length;
+    const head = (match[1] ? /^[^{;]*?\{/ : /^\s*(?::[^=]*?)?=>\s*/).exec(text.slice(params));
+    if (!head) return [];
+    let start = params + head[0].length;
+    if (match[1]) start--;
+    // A block runs to its closing brace; an expression to its end, over the
+    // lines its brackets span.
+    const body = text.slice(start, text[start] === '{' ? closing(text, start) : expressionEnd(text, start));
+    const ownLabel = /\.display_name\b/.test(body) && /\bsymbol\b/.test(body) && !/\binstrument(?:Ticker)?OptionLabel\(/.test(body);
+    return ownLabel ? [match[1] ?? match[2]] : [];
+  });
+}
 
 // file → line fragments that may match, each with its reason. A fragment
 // that no longer matches anything fails the test, so the list cannot rot.
@@ -137,7 +232,7 @@ function sourceFiles(dir: string): string[] {
 /** Option text is markup, so a `.ts` file (`markup` false) is checked only for built options. */
 export function singleObjectOptionLabels(text: string, markup = true): { line: number; text: string }[] {
   const lines = text.split('\n');
-  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
+  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1]), ...instrumentLabelWrappers(text)]);
   const shown = markup ? shownText(text) : [];
   let listOptionUntil = -1;
   let optionOpen = false;
@@ -198,7 +293,35 @@ describe('account, category and instrument options are told apart', () => {
       '<option value={id} title="a > b">{instrument.display_name}</option>',
       '<option value={id} title={`${"}"}`}>\n  {instrument.display_name}\n</option>',
       'role="option"\n  aria-selected={selected}\n>\n  <span class="ml-2 text-muted">{inst.display_name}</span>',
-      '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))'
+      '.map((instrument) => ({ id: instrument.commodity_id, name: instrument.display_name }))',
+      // The ticker selects #140 replaced: a symbol is not unique either.
+      '<option value={String(instrument.commodity_id)}>{instrument.symbol ?? instrument.commodity_code} · {instrument.display_name}</option>',
+      '<option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>',
+      '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name} ({instrument.symbol})\n</option>',
+      // The Returns benchmark's formatter before #140, exactly as it was.
+      [
+        'function instrumentLabel(instrument: InvestmentInstrumentResponse): string {',
+        '    const symbol = instrument.symbol || instrument.commodity_code;',
+        '    return instrument.display_name && instrument.display_name !== symbol ? `${symbol} · ${instrument.display_name}` : symbol;',
+        '  }',
+        '<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>'
+      ].join('\n'),
+      // Arrows with a bare parameter, and typed with a body over several lines.
+      'const tickerName = item => `${item.symbol} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>',
+      [
+        'const tickerName = (item: Instrument): string => (',
+        '  `${item.symbol || item.commodity_code}`',
+        '    + ` · ${item.display_name}`',
+        ');',
+        '<option value={id}>{tickerName(item)}</option>'
+      ].join('\n'),
+      // A grouped first operand does not end the body.
+      "const tickerName = (item: Instrument) => (item.symbol || item.commodity_code) + ' · ' + item.display_name;\n<option value={id}>{tickerName(item)}</option>",
+      // Delimiters inside label text are text: a semicolon, a brace, a line break.
+      'const tickerName = (item: Instrument) => `${item.symbol}; ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>',
+      "const tickerName = (item: Instrument) => item.symbol + ') ' + item.display_name;\n<option value={id}>{tickerName(item)}</option>",
+      "function tickerName(item: Instrument) {\n  const close = '}';\n  return `${item.symbol}${close}\n${item.display_name}`;\n}\n<option value={id}>{tickerName(item)}</option>",
+      'const tickerName = (item: Instrument) => `${item.symbol ?? item.commodity_code} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -220,7 +343,14 @@ describe('account, category and instrument options are told apart', () => {
       '<h2>{instrument.display_name}</h2>',
       '<option\n  value={instrument.display_name}>{instrumentOptionLabel(instrument, list)}</option>',
       '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>',
-      "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>"
+      "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>",
+      "<option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>",
+      '<h2>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</h2>',
+      `function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
+    return instrumentTickerOptionLabel(instrument, benchmarkInstruments, 'ticker-first-other-name');
+  }
+<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>`,
+      'function instrumentName(id: number) {\n  const instrument = find(id);\n  return `${instrument.display_name} (${instrument.symbol})`;\n}\n<td>{instrumentName(row.id)}</td>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { accountOptionLabel } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
+  import { instrumentTickerOptionLabel } from '#lib/investments/instrument-labels.ts';
   import { autofocus } from '#lib/components/autofocus.ts';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { untrack } from 'svelte';
@@ -63,6 +65,12 @@
   const accountsQuery = createQuery(() => accountsQueryOptions(true, false));
   const currenciesQuery = createQuery(() => currenciesQueryOptions());
   const instrumentsQuery = createQuery(() => investmentInstrumentsQueryOptions());
+  const instruments = $derived(instrumentsQuery.data?.instruments ?? []);
+  // The chosen instrument's label in full: a closed select may cut it off before what tells it apart.
+  const chosenLabel = (commodityID: string) => {
+    const instrument = instruments.find(candidate => String(candidate.commodity_id) === commodityID);
+    return instrument && instrumentTickerOptionLabel(instrument, instruments, 'name-first');
+  };
 
   let reason = $state('');
   let amountStr = $state(formatEditableAmount(terms.amount_value, terms.amount_scale));
@@ -255,13 +263,14 @@
       <label for="dividend-correction-instrument" class="mb-1 block text-sm font-medium text-foreground">{m.investments_form_instrument()}</label>
       <select id="dividend-correction-instrument" bind:value={instrumentCommodityID} required
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
-        {#if !(instrumentsQuery.data?.instruments ?? []).some((instrument) => String(instrument.commodity_id) === instrumentCommodityID)}
+        {#if !instruments.some((instrument) => String(instrument.commodity_id) === instrumentCommodityID)}
           <option value={instrumentCommodityID}>#{instrumentCommodityID}</option>
         {/if}
-        {#each instrumentsQuery.data?.instruments ?? [] as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>
+        {#each instruments as instrument (instrument.commodity_id)}
+          <option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>
         {/each}
       </select>
+      <SelectedChoice for="dividend-correction-instrument" label={chosenLabel(instrumentCommodityID)} />
     </div>
     <div>
       <label for="dividend-correction-currency" class="mb-1 block text-sm font-medium text-foreground">{m.investments_form_currency()}</label>
@@ -311,10 +320,11 @@
       <select id="dividend-correction-payer" bind:value={payerID}
         class="w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground">
         <option value="">{m.income_coverage_payer_unassigned()}</option>
-        {#each instrumentsQuery.data?.instruments ?? [] as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>
+        {#each instruments as instrument (instrument.commodity_id)}
+          <option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>
         {/each}
       </select>
+      <SelectedChoice for="dividend-correction-payer" label={chosenLabel(payerID)} />
       <p class="mt-1 text-xs text-muted">{m.investments_dividend_payer_help()}</p>
     </div>
     <div>

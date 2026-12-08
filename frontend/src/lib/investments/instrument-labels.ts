@@ -4,27 +4,70 @@ import { m } from '#lib/paraglide/messages.js';
 
 /** What an instrument option needs from the instruments read. */
 export type InstrumentOptionSource = Pick<InvestmentInstrumentResponse, 'commodity_id' | 'commodity_code' | 'display_name'> &
-  Partial<Pick<InvestmentInstrumentResponse, 'symbol' | 'exchange_code' | 'identifiers'>>;
+  Partial<Pick<InvestmentInstrumentResponse, 'symbol' | 'exchange_code' | 'mic' | 'identifiers'>>;
 
 const instrumentOptionLabels = new WeakMap<readonly InstrumentOptionSource[], Map<number, string>>();
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
-/** An instrument as an option: its name, then what can tell it apart. */
-function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
-  const title = text(item.display_name) ?? item.commodity_code;
-  // A detail that repeats the name or an earlier detail tells nothing apart.
-  const shown = [title];
-  const fresh = (value: string | undefined) => {
+/** The exchange a listing names: its exchange code, else its MIC. */
+const exchangeOf = (item: InstrumentOptionSource) => text(item.exchange_code) ?? text(item.mic);
+
+/**
+ * `candidates` in order, each left out (undefined) when it repeats text the
+ * label already shows or an earlier candidate: it tells nothing apart.
+ */
+function freshDetails(shown: string[], candidates: readonly (string | undefined)[]): (string | undefined)[] {
+  return candidates.map(value => {
     if (!value || shown.some(other => optionReading(other) === optionReading(value))) return undefined;
     shown.push(value);
     return value;
-  };
+  });
+}
+
+/** An instrument as an option: its name, then what can tell it apart. */
+function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
+  const title = text(item.display_name) ?? item.commodity_code;
   return {
     id: item.commodity_id, title,
-    details: [fresh(text(item.symbol)), fresh(text(item.exchange_code)), fresh(text(item.identifiers?.['isin'])), fresh(item.commodity_code)]
+    details: freshDetails([title], [text(item.symbol), exchangeOf(item), text(item.identifiers?.['isin']), item.commodity_code])
   };
 }
+
+const tickerOf = (item: InstrumentOptionSource) => item.symbol || item.commodity_code;
+
+/**
+ * The label each ticker select has always shown for an instrument no other
+ * option resembles, kept exactly ([#140](https://github.com/Rekenraam/rekenraam/issues/140)):
+ * `ticker-first` is `VWRL · Global Equity` (payment in lieu), `name-first`
+ * is `Global Equity (VWRL)` (transfer in, dividend correction), and
+ * `ticker-first-other-name` is the ticker alone when the name is missing or
+ * is the ticker (the Returns benchmark). The ticker is the symbol, else the code.
+ */
+const tickerLabelFormats = {
+  'ticker-first': (item: InstrumentOptionSource) => `${tickerOf(item)} · ${item.display_name}`,
+  'name-first': (item: InstrumentOptionSource) => `${item.display_name} (${tickerOf(item)})`,
+  'ticker-first-other-name': (item: InstrumentOptionSource) =>
+    item.display_name && item.display_name !== tickerOf(item) ? `${tickerOf(item)} · ${item.display_name}` : tickerOf(item)
+};
+
+export type TickerFormat = keyof typeof tickerLabelFormats;
+
+/**
+ * An instrument as an option of a select that always shows its ticker: the
+ * select's own label, then what can tell it apart. The ticker and name are
+ * already shown, so a detail that repeats them adds nothing.
+ */
+function tickerIdentity(format: TickerFormat) {
+  return (item: InstrumentOptionSource): OptionIdentity => ({
+    id: item.commodity_id, title: tickerLabelFormats[format](item),
+    details: freshDetails([tickerOf(item), item.display_name].filter(Boolean), [exchangeOf(item), text(item.identifiers?.['isin']), item.commodity_code])
+  });
+}
+
+const tickerOptionLabels: Record<TickerFormat, WeakMap<readonly InstrumentOptionSource[], Map<number, string>>> = {
+  'ticker-first': new WeakMap(), 'name-first': new WeakMap(), 'ticker-first-other-name': new WeakMap()
+};
 
 /**
  * An instrument's label in a list of instruments: its display name, and when
@@ -36,6 +79,23 @@ function instrumentIdentity(item: InstrumentOptionSource): OptionIdentity {
  */
 export function instrumentOptionLabel(instrument: InstrumentOptionSource, list: readonly InstrumentOptionSource[] | undefined): string {
   return optionLabelIn(instrumentOptionLabels, () => instrumentIdentity, instrument, list, item => item.commodity_id);
+}
+
+/**
+ * An instrument's label in a select that always shows its ticker beside its
+ * name, in the select's own `format`. Two listings of one fund share both
+ * name and ticker (a symbol is not unique), so when two options read the
+ * same each adds its exchange (code, else MIC), ISIN and code, then its
+ * number (bug class 97, [#140](https://github.com/Rekenraam/rekenraam/issues/140)).
+ * An instrument no other option resembles keeps the select's own label.
+ * `list` is what that select offers; labels are kept per list.
+ */
+export function instrumentTickerOptionLabel(
+  instrument: InstrumentOptionSource,
+  list: readonly InstrumentOptionSource[] | undefined,
+  format: TickerFormat
+): string {
+  return optionLabelIn(tickerOptionLabels[format], () => tickerIdentity(format), instrument, list, item => item.commodity_id);
 }
 
 /**

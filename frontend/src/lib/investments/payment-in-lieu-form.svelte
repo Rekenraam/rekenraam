@@ -1,5 +1,7 @@
 <script lang="ts">
   import { accountOptionLabel, accountOptionLabelByID } from '#lib/accounts/account-labels.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
+  import { instrumentTickerOptionLabel } from '#lib/investments/instrument-labels.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -99,6 +101,7 @@
 
   const accounts = $derived(accountsQuery.data?.accounts ?? []);
   const instruments = $derived(instrumentsQuery.data?.instruments ?? []);
+  const chosenInstrument = $derived(instruments.find(instrument => String(instrument.commodity_id) === commodityID));
   const holdingAccounts = $derived(accounts.filter((account: AccountResponse) =>
     isInvestmentHoldingAccount(account)));
   const cashAccounts = $derived(accounts.filter((account: AccountResponse) =>
@@ -236,9 +239,10 @@
           <option value={commodityID}>#{commodityID}</option>
         {/if}
         {#each instruments as instrument (instrument.commodity_id)}
-          <option value={String(instrument.commodity_id)}>{instrument.symbol ?? instrument.commodity_code} · {instrument.display_name}</option>
+          <option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'ticker-first')}</option>
         {/each}
       </select>
+      <SelectedChoice for="pil-instrument" label={chosenInstrument && instrumentTickerOptionLabel(chosenInstrument, instruments, 'ticker-first')} />
     </div>
     <div>
       <label for="pil-ex-date" class="mb-1 block text-sm font-medium text-foreground">{m.investments_payment_in_lieu_ex_date()}</label>
