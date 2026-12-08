@@ -32,6 +32,9 @@ import { describe, expect, it } from 'vitest';
  * option whose text is its `display_name` with its `symbol` (or the code when
  * there is none) is flagged as well; `instrumentTickerOptionLabel` keeps the
  * ticker and tells such a pair apart ([#140](https://github.com/Rekenraam/rekenraam/issues/140)).
+ * So is an option labelled by a file-local function or arrow that builds
+ * that text itself, from `display_name` and `symbol`, rather than through an
+ * owner (the Returns benchmark's former `instrumentLabel`).
  * Everything else needs an entry below with its reason. Lists of other
  * objects (payees, institutions) are not covered: their names are their own
  * rules.
@@ -128,6 +131,36 @@ function displayNameAlone(shown: string): boolean {
 }
 const optionLookahead = 12;
 
+/** The index just past the bracket that closes the one at `open`. */
+function closing(text: string, open: number): number {
+  const pair = text[open] === '(' ? ['(', ')'] : ['{', '}'];
+  let depth = 0;
+  for (let index = open; index < text.length; index++) {
+    if (text[index] === pair[0]) depth++;
+    else if (text[index] === pair[1] && --depth === 0) return index + 1;
+  }
+  return text.length;
+}
+
+/**
+ * File-local functions and arrows whose body builds an instrument's label
+ * from its `display_name` and `symbol` without an owner: a call to one
+ * labels an option the way the replaced markup did.
+ */
+export function instrumentLabelWrappers(text: string): string[] {
+  const definitions = /\bfunction\s+(\w+)\s*\(|\b(?:const|let)\s+(\w+)\s*=\s*\(/g;
+  return [...text.matchAll(definitions)].flatMap((match) => {
+    const params = closing(text, match.index + match[0].length - 1);
+    const rest = text.slice(params);
+    const head = (match[1] ? /^[^{;]*?\{/ : /^\s*(?::[^=]*?)?=>\s*\{?/).exec(rest);
+    if (!head) return [];
+    const start = params + head[0].length;
+    const body = head[0].endsWith('{') ? text.slice(start - 1, closing(text, start - 1)) : text.slice(start, text.indexOf('\n', start) >>> 0);
+    const ownLabel = /\.display_name\b/.test(body) && /\bsymbol\b/.test(body) && !/\binstrument(?:Ticker)?OptionLabel\(/.test(body);
+    return ownLabel ? [match[1] ?? match[2]] : [];
+  });
+}
+
 // file → line fragments that may match, each with its reason. A fragment
 // that no longer matches anything fails the test, so the list cannot rot.
 const searchResult = { fragment: '{inst.display_name}', reason: 'An instrument search result shows its symbol beside the name; the shared combobox of [#69](https://github.com/Rekenraam/rekenraam/issues/69) labels its results through instrumentOptionLabel.' };
@@ -149,7 +182,7 @@ function sourceFiles(dir: string): string[] {
 /** Option text is markup, so a `.ts` file (`markup` false) is checked only for built options. */
 export function singleObjectOptionLabels(text: string, markup = true): { line: number; text: string }[] {
   const lines = text.split('\n');
-  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1])]);
+  const singleLabel = labelCall([...singleLabels, ...[...text.matchAll(aliasDefinition)].map((match) => match[1]), ...instrumentLabelWrappers(text)]);
   const shown = markup ? shownText(text) : [];
   let listOptionUntil = -1;
   let optionOpen = false;
@@ -214,7 +247,14 @@ describe('account, category and instrument options are told apart', () => {
       // The ticker selects #140 replaced: a symbol is not unique either.
       '<option value={String(instrument.commodity_id)}>{instrument.symbol ?? instrument.commodity_code} · {instrument.display_name}</option>',
       '<option value={String(instrument.commodity_id)}>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</option>',
-      '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name} ({instrument.symbol})\n</option>'
+      '<option value={String(instrument.commodity_id)}>\n  {instrument.display_name} ({instrument.symbol})\n</option>',
+      // The Returns benchmark's formatter before #140, exactly as it was.
+      `function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
+    const symbol = instrument.symbol || instrument.commodity_code;
+    return instrument.display_name && instrument.display_name !== symbol ? \`\${symbol} · \${instrument.display_name}\` : symbol;
+  }
+<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>`,
+      'const tickerName = (item: Instrument) => `${item.symbol ?? item.commodity_code} · ${item.display_name}`;\n<option value={id}>{tickerName(item)}</option>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toHaveLength(1);
     }
@@ -238,7 +278,12 @@ describe('account, category and instrument options are told apart', () => {
       '<script lang="ts">\n  const late = a <b && c > d;\n</script>\n<option value={id}>{instrumentOptionLabel(instrument, list)}</option>',
       "<option value={id} title={'}'}>{instrumentOptionLabel(instrument, list)}</option>\n<p>{instrument.display_name}</p>",
       "<option value={String(instrument.commodity_id)}>{instrumentTickerOptionLabel(instrument, instruments, 'name-first')}</option>",
-      '<h2>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</h2>'
+      '<h2>{instrument.display_name} ({instrument.symbol || instrument.commodity_code})</h2>',
+      `function instrumentLabel(instrument: InvestmentInstrumentResponse): string {
+    return instrumentTickerOptionLabel(instrument, benchmarkInstruments, 'ticker-first-other-name');
+  }
+<option value={String(instrument.commodity_id)}>{instrumentLabel(instrument)}</option>`,
+      'function instrumentName(id: number) {\n  const instrument = find(id);\n  return `${instrument.display_name} (${instrument.symbol})`;\n}\n<td>{instrumentName(row.id)}</td>'
     ]) {
       expect(singleObjectOptionLabels(text), text).toEqual([]);
     }
