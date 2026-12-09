@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, pickReconcileAccount, readyForLedger } from './support/ledger';
 
 async function openReconciliation(page: Page) {
   const { csrfToken, currencyID } = await readyForLedger(page);
@@ -38,7 +38,7 @@ async function openReconciliation(page: Page) {
   const difference = page.getByText('Difference', { exact: true }).locator('..');
   const checkpoints = async () =>
     (await apiJSON<{ checkpoints: unknown[] }>(page, 'GET', `/api/v1/accounts/${account.id}/reconciliation-checkpoints`)).checkpoints;
-  return { start, posting, finish, difference, checkpoints, earlierDay, day, accountName: account.name };
+  return { start, posting, finish, difference, checkpoints, earlierDay, day, accountName: account.name, accountID: account.id, csrfToken, currencyID };
 }
 
 async function startBalancedSession(page: Page) {
@@ -495,4 +495,34 @@ test('an earlier Finish refresh does not cancel a newer Discard recovery (#644 r
   expect(await apiJSON(page, 'GET', earlierSession)).toMatchObject({ status: 'finished' });
   expect(await checkpoints()).toEqual([expect.objectContaining({ statement_date: earlierDay, status: 'active' })]);
   expect(discardRequests).toBe(1);
+});
+
+test('returning to a recovered session names its account again after a pick (PR 147 review)', async ({ page }) => {
+  // The other account exists before Reconcile reads its account list.
+  const ready = await readyForLedger(page);
+  const other = await createCashAccount(page, ready.csrfToken, `Selection other ${Date.now()}`, ready.currencyID);
+  const { sessionPath, accountID, currencyID } = await startBalancedSession(page);
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  // The Discard fails after the owner has gone Back to the start form, so its
+  // saved status is checked there and the open session can be returned to.
+  await page.route(`**${sessionPath}/void`, async (route) => {
+    arrived.resolve();
+    await release.promise;
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await arrived.promise;
+  await page.getByRole('button', { name: 'Reconcile', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Start a reconciliation', exact: true })).toBeVisible();
+  release.resolve();
+  await expect(page.getByRole('alert').filter({ hasText: 'The reconciliation is still open' })).toBeVisible();
+
+  // The picker names another account; returning shows the first account's
+  // session, and the URL names it again.
+  await pickReconcileAccount(page, other.name);
+  await expect(page).toHaveURL(url => url.search === `?account=${other.id}`);
+  await page.getByRole('button', { name: 'Return to reconciliation', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Clear postings', exact: true })).toBeFocused();
+  await expect(page).toHaveURL(url => url.pathname === '/app/ledger/reconcile' && url.search === `?account=${accountID}&commodity=${currencyID}`);
 });

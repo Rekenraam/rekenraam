@@ -3,8 +3,13 @@
   import { isSubledgerManagedAccountKind } from '#lib/accounts/subledger-accounts.ts';
   import { formatEditableAmount } from '#lib/money/amount.ts';
   import { createQuery } from '@tanstack/svelte-query';
+  import { untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import { m } from '#lib/paraglide/messages.js';
   import APIFormError from '#lib/components/api-form-error.svelte';
+  import ObjectPicker from '#lib/search/object-picker.svelte';
+  import type { SearchResult } from '#lib/search/search-model.ts';
+  import { pickedReconcileHref } from '#lib/reconcile/reconcile-link.ts';
   import { accountsQueryOptions, type AccountResponse } from '#lib/api/accounts.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import { parseStatementBalance } from '#lib/reconcile/statement-balance.ts';
@@ -80,9 +85,22 @@
     if (requestedAccountID === undefined || appliedRequest === requestedAccountID) return;
     if (reconcilableAccounts.some((a) => a.id === requestedAccountID)) {
       appliedRequest = requestedAccountID;
-      accountID = requestedAccountID;
+      const id = requestedAccountID;
+      untrack(() => selectAccount(id));
     }
   });
+  // Another account clears the typed ending balance, and the error a start
+  // for the previous one left, but keeps the closing date (#146, owner
+  // decision 2026-12-08): the new account may use another currency or sign
+  // rule, while one statement date often covers several accounts.
+  function selectAccount(id: number) {
+    if (accountID !== undefined && accountID !== id) {
+      balanceStr = '';
+      invalidBalance = false;
+      formError = undefined;
+    }
+    accountID = id;
+  }
   let statementDate = $state('');
   let balanceStr = $state('');
   let formError = $state<unknown>(undefined);
@@ -91,6 +109,22 @@
   const selectedAccount = $derived(
     accountID !== undefined ? reconcilableAccounts.find((a) => a.id === accountID) : undefined
   );
+
+  // The account is picked with the account switcher ([#19](https://github.com/Rekenraam/rekenraam/issues/19)): the shared search
+  // scoped to Accounts, grouped by institution, offering only the accounts
+  // this form can reconcile. A pick reopens Reconcile for that account, so the
+  // URL names it as a link would. It replaces the history entry: choosing a
+  // field's value is not a visit, and Back to an earlier account would leave a
+  // session started for this one beside a URL naming another (bug class 98).
+  const reconcilableIDs = $derived(new Set(reconcilableAccounts.map((a) => a.id)));
+  const offersAccount = (item: SearchResult) => item.group === 'account' && item.objectId !== undefined && reconcilableIDs.has(item.objectId);
+  async function pickAccount(item: SearchResult) {
+    const id = item.objectId;
+    const href = id === undefined ? undefined : pickedReconcileHref(accountID, id);
+    if (id === undefined || href === undefined) return;
+    await goto(href, { replace: true, reset: false });
+    selectAccount(id);
+  }
   // A statement covers one commodity. The account's reconciliation lookup,
   // read through that account alone, names every commodity it has activity or
   // a statement in (an active statement at any date, so a future-dated one a
@@ -194,15 +228,10 @@
   {:else}
     <form class="space-y-4" onsubmit={handleSubmit}>
       <div>
-        <label class={labelClass} for="reconcile-account">{m.reconcile_start_account_label()}</label>
-        <select id="reconcile-account" class={inputClass} bind:value={accountID} disabled={pending}>
-          <option value={undefined} disabled selected={accountID === undefined}>
-            {m.reconcile_start_account_placeholder()}
-          </option>
-          {#each reconcilableAccounts as account (account.id)}
-            <option value={account.id}>{accountOptionLabel(account, reconcilableAccounts)}</option>
-          {/each}
-        </select>
+        <label id="reconcile-account-label" for="reconcile-account" class={labelClass}>{m.reconcile_start_account_label()}</label>
+        <ObjectPicker id="reconcile-account" labelID="reconcile-account-label" scope="account" filter={offersAccount}
+          value={selectedAccount ? accountOptionLabel(selectedAccount, reconcilableAccounts) : undefined}
+          placeholder={m.reconcile_start_account_placeholder()} disabled={pending || !accountsQuery.isSuccess} onSelect={pickAccount} />
       </div>
 
       {#if lookupEnabled && lookupQuery.data === undefined && lookupQuery.isError}

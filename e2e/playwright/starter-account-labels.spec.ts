@@ -1,6 +1,6 @@
 import { test, expect } from './support/owned-book';
 import { apiJSON, csrfTokenFor } from './support/api';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, readyForLedger, pickReconcileAccount } from './support/ledger';
 
 // The unnamed starter cash account (code cash:USD) reads "Cash USD" on every
 // screen that names it, as Ledger does (#597 sweep, bug class 13). Each screen
@@ -35,9 +35,11 @@ test('every screen names the unnamed starter cash account Cash USD', async ({ pa
   await expect(page.getByRole('row').filter({ hasText: 'Starter label move' })).toContainText('Cash USD');
   await expect(page.locator('option', { hasText: /^Cash USD$/ })).toHaveCount(1);
 
-  // Reconciliation's account choice.
+  // Reconciliation's account choice: its picker's scoped search, and the
+  // picker once chosen.
   await page.goto('/app/ledger/reconcile');
-  await expect(page.locator('option', { hasText: /^Cash USD$/ })).toHaveCount(1);
+  await pickReconcileAccount(page, 'Cash USD');
+  await expect(page.locator('#reconcile-account')).toHaveText('Cash USD');
 
   // Budgets' accounts panel.
   await page.goto('/app/planning/budgets');

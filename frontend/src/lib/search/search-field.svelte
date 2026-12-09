@@ -75,7 +75,13 @@
   const objects = $derived(catalog.data?.pages.flatMap(page => page.items) ?? []);
   const items = $derived(searchItems(objects, amountPrivacy.hidden, getLocale(), inactive));
   const index = $derived(createSearchIndex(items));
-  const matches = $derived(searchResults(items, index, query, session.scope, inactive, getLocale()));
+  // A request may narrow its own scope to the objects its caller can take
+  // (Reconcile's reconcilable accounts, [#19](https://github.com/Rekenraam/rekenraam/issues/19)).
+  const offered = $derived.by(() => {
+    const filter = session.filter();
+    return filter ? items.filter(filter) : items;
+  });
+  const matches = $derived(searchResults(offered, index, query, session.scope, inactive, getLocale()));
   // Listed alone, one kind shows its sections (accounts by institution, categories by type,
   // [#19](https://github.com/Rekenraam/rekenraam/issues/19)); the arrow keys
   // follow them as drawn, and a typed query's best match is drawn first.

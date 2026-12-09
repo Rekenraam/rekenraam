@@ -1,6 +1,7 @@
 <script lang="ts">
   import { accountLabelByID } from '#lib/accounts/account-labels.ts';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
+  import { goto } from '$app/navigation';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { onDestroy } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -14,7 +15,7 @@
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
   import ReconcileSession from '#lib/reconcile/reconcile-session.svelte';
   import ReconcileCheckpoints from '#lib/reconcile/reconcile-checkpoints.svelte';
-  import { parseReconcileRequest } from '#lib/reconcile/reconcile-link.ts';
+  import { parseReconcileRequest, reconcileHref, reconcilePath } from '#lib/reconcile/reconcile-link.ts';
 
   // ── Session + CSRF ────────────────────────────────────────────────
   const sessionQuery = createQuery(() => authSessionQueryOptions());
@@ -133,6 +134,23 @@
     closeOutcome = undefined;
     view = { type: 'session', session, initialReason: reason, initialError: error };
   }
+
+  // While a session (open or finished) is shown, the URL names it: its
+  // account and statement currency. A start, a return to a recovered session,
+  // or Back and Forward onto another Reconcile entry (whose account the
+  // picker may have set) would otherwise leave the URL naming another account
+  // beside this session (PR 147 review, bug class 98). The session keeps the
+  // page: history never drops an open session from view, and its Reconcile
+  // button returns to the start form. Only Reconcile's own URL is rewritten,
+  // and never while a navigation is in flight: a session that arrives while
+  // the owner is leaving would otherwise supersede the navigation away (PR
+  // 147 review, round 3). A navigation that is cancelled, or one that lands
+  // on Reconcile, ends that wait and the effect runs again.
+  $effect(() => {
+    if (view.type === 'start' || navigating.to || page.url.pathname !== reconcilePath) return;
+    const href = reconcileHref(view.session.account_id, view.session.commodity_id);
+    if (`${page.url.pathname}${page.url.search}` !== href) void goto(href, { replace: true, reset: false });
+  });
 
   function backToStart() {
     view = { type: 'start', fromSessionID: view.type === 'session' ? view.session.id : undefined };

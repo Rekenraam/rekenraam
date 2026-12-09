@@ -1360,7 +1360,27 @@ on.
   gained the page header it lacked: the switcher as its title (*Name
   (SYMBOL)*) and the *Instruments* tab as its breadcrumb, in place of the
   Back link and `h2`. It keeps `status`, `q`, `after_date` and `before_date`
-  (`switchedInstrumentHref`). Balances and Reconcile follow.
+  (`switchedInstrumentHref`). Reconcile followed (2026-12-08): its account
+  field is a button (`ObjectPicker`) showing the chosen account, which opens
+  the same scoped search narrowed by the request's `filter` to the accounts
+  Reconcile takes (active asset and liability accounts that accept
+  postings). The filter applies only while its scope is shown, so removing
+  the chip gives ordinary search. A pick reopens Reconcile for that account
+  (`?account=`) in place of the current history entry: a field's value is not
+  a visit, and Back must never name another account beside a session started
+  for this one. Picking the account already chosen changes nothing, so a
+  statement link's currency (`&commodity=`) stays named. Another account
+  clears the typed ending balance (and a failed start's error) and keeps the
+  closing date (owner, 2026-12-08, [#146](https://github.com/Rekenraam/rekenraam/issues/146)): the new account may use another
+  currency or sign rule, while one statement date often covers several
+  accounts. While a session (open or finished) is shown, the URL names it,
+  its account and currency, in place of the current entry: on a start, on a
+  return to a session recovered on the start form, and on Back or Forward
+  onto another Reconcile entry, but never while a navigation is in flight,
+  so a session that arrives as the owner leaves never holds them on
+  Reconcile. The session keeps the page; its *Reconcile*
+  button returns to the start form, which then opens on that account.
+  Balances follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
   overview and in Home's Accounts widget, with balances. On first use the app
   offers once to pin the three to five accounts with the most postings in the

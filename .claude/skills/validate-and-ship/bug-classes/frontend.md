@@ -554,3 +554,23 @@ between them is a document load the guard never sees. Named check:
 unsaved edit, correction and New transaction) and
 `transaction-edit-discard.spec.ts` (New transaction over an edit, the next
 edit after a discard, type, direction or payee link alone).
+
+Reconcile's account picker (PR 147 review) added the URL's side of the rule.
+A page whose URL names the object must keep the URL and the view naming the
+same one: a view restored without a navigation (*Return to reconciliation*
+after a picker changed the URL) writes its object back into the URL, and so
+does a view that outlives a same-route history step: replacing the picker's
+own entry still left an earlier Reconcile entry, naming another account,
+one Back or Forward away from an open session (round 2). Reconcile keeps
+the URL on the shown session with one effect, never per entry point, and
+the effect waits while SvelteKit is navigating (`navigating.to`): the
+pathname still reads Reconcile until a navigation away lands, so a Start
+response arriving in between rewrote the URL and cancelled the owner's
+navigation to Transactions (round 3). And a
+pick of the object already shown is no change, because a freshly built href
+drops what the URL carried (`&commodity=`). Named checks:
+`reconciliation-selection.spec.ts` → *returning to a recovered session names
+its account again after a pick*, `reconcile-account-picker.spec.ts` → *Back
+and Forward over Reconcile entries keep the URL on the session shown* and
+*a session arriving while the owner leaves Reconcile lets that navigation
+finish*, and `reconcile-link.test.ts` → `pickedReconcileHref`.

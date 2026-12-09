@@ -15,7 +15,7 @@ type Select = (item: SearchResult) => void | Promise<void>;
  */
 export class SearchRequestState {
   scope = $state<SearchScope>('all');
-  request = $state<{ scope: SearchScope; onSelect?: Select }>();
+  request = $state<{ scope: SearchScope; onSelect?: Select; filter?: (item: SearchResult) => boolean }>();
   // Which interaction is current; a pending selection compares against it.
   private interaction = 0;
 
@@ -46,7 +46,7 @@ export class SearchRequestState {
   /** An openSearch request: a new interaction with its scope and handler. */
   start(next: SearchRequest) {
     this.interaction += 1;
-    this.request = { scope: next.scope ?? this.base(), onSelect: next.onSelect };
+    this.request = { scope: next.scope ?? this.base(), onSelect: next.onSelect, filter: next.filter };
     this.scope = this.request.scope;
   }
 
@@ -66,6 +66,11 @@ export class SearchRequestState {
   /** The handler for a result chosen now; undefined means the default action. */
   handler(): Select | undefined {
     return this.request && this.scope === this.request.scope ? this.request.onSelect : this.fallback();
+  }
+
+  /** The request's filter while its own scope is shown; otherwise every result is offered. */
+  filter(): ((item: SearchResult) => boolean) | undefined {
+    return this.request && this.scope === this.request.scope ? this.request.filter : undefined;
   }
 
   /**

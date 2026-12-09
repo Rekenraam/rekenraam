@@ -216,8 +216,8 @@ Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/i
    switcher on registers, grouped and searchable by institution and country,
    was delivered first (2026-12-04), then the category switcher as a tree with
    hierarchy breadcrumbs (2026-12-05) and the instrument switcher, held
-   first (2026-12-06); balances, pins, *Recent*, the brokerage breadcrumbs
-   and Reconcile follow.
+   first (2026-12-06), and Reconcile's account picker (2026-12-08); balances,
+   pins, *Recent* and the brokerage breadcrumbs follow.
 6. **Personalization (#438):** delivered.
 7. **Search depth ([#16](https://github.com/Rekenraam/rekenraam/issues/16)):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.

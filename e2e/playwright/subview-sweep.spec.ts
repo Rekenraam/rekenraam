@@ -271,9 +271,8 @@ const subViews: SubView[] = [
     }
   },
   {
-    name: 'checkpoint void', group: 'dialog', path: () => '/app/ledger/reconcile',
+    name: 'checkpoint void', group: 'dialog', path: (fx) => `/app/ledger/reconcile?account=${fx.ids.get('checking')}`,
     open: async (c) => {
-      await c.page.locator('#reconcile-account').selectOption(String(c.fx.ids.get('checking')));
       await c.page.getByRole('button', { name: c.t('reconcile_checkpoint_void_aria') }).first().click();
       const dialog = openDialog(c.page);
       await expect(dialog).toBeVisible();

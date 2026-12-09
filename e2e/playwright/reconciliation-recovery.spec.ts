@@ -1,6 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { daysFromTodayISO, todayISO } from './support/dates';
 
 /**
@@ -58,7 +58,7 @@ test('an invalidated statement can be reconciled again to the corrected balance'
   expect((await checkpoints()).map((c) => c.status)).toEqual(['invalidated']);
 
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account').selectOption({ label: cash.name });
+  await pickReconcileAccount(page, cash.name);
   await page.getByLabel('Statement closing date').fill(day);
   await page.getByLabel('Statement ending balance').fill('85.00');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

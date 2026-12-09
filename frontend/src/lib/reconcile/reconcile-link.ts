@@ -4,10 +4,22 @@
  * default currency, and its statement's checkpoints are listed per commodity
  * (#595 review).
  */
+export const reconcilePath = '/app/ledger/reconcile';
+
 export function reconcileHref(accountID: number, commodityID?: number): string {
   const params = new URLSearchParams({ account: String(accountID) });
   if (commodityID !== undefined) params.set('commodity', String(commodityID));
-  return `/app/ledger/reconcile?${params.toString()}`;
+  return `${reconcilePath}?${params.toString()}`;
+}
+
+/**
+ * Where picking an account reopens Reconcile. Picking the account already
+ * chosen is no change (undefined): its URL may name the statement's currency
+ * (`&commodity=`), which a fresh href would drop while the form still showed
+ * it (PR 147 review).
+ */
+export function pickedReconcileHref(chosenID: number | undefined, pickedID: number): string | undefined {
+  return pickedID === chosenID ? undefined : reconcileHref(pickedID);
 }
 
 export interface ReconcileRequest {

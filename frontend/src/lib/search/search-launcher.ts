@@ -8,6 +8,12 @@ import type { SearchResult, SearchScope } from './search-model.ts';
 export type SearchRequest = {
   scope?: SearchScope;
   onSelect?: (item: SearchResult) => void | Promise<void>;
+  /**
+   * Narrows the requested scope to the objects this caller can take, such as
+   * Reconcile's reconcilable accounts ([#19](https://github.com/Rekenraam/rekenraam/issues/19)). It applies only while that scope
+   * is shown: removing the chip gives ordinary search, unfiltered.
+   */
+  filter?: (item: SearchResult) => boolean;
 };
 
 let owner: ((request: SearchRequest) => boolean) | undefined;

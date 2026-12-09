@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
-import { createCashAccount, expectSavedTransaction, readyForLedger } from './support/ledger';
+import { createCashAccount, expectSavedTransaction, readyForLedger, pickReconcileAccount } from './support/ledger';
 
 /**
  * #270 (area 3 of #260): the phone journey for entry and reconciliation. A
@@ -62,7 +62,7 @@ test('[acceptance] a transaction is entered and its statement reconciled at 390 
 
   // Reconciliation: both postings are uncleared, so both are ticked by hand.
   await page.goto('/app/ledger/reconcile');
-  await page.getByLabel('Account').selectOption({ label: account.name });
+  await pickReconcileAccount(page, account.name);
   await page.getByLabel('Statement closing date').fill(day);
   await page.getByLabel('Statement ending balance').fill('237.60');
   await page.getByRole('button', { name: 'Start reconciling' }).click();

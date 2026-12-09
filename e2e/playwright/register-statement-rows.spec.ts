@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { expectNoAccessibilityViolations } from './support/a11y';
-import { createCashAccount, createLiabilityAccount, ensureCurrency, readyForLedger } from './support/ledger';
+import { createCashAccount, createLiabilityAccount, ensureCurrency, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { daysFromTodayISO } from './support/dates';
 
 /**
@@ -31,7 +31,7 @@ test('a card statement reconciles with the printed amount owed', async ({ page }
   });
 
   await page.goto(`/app/ledger/reconcile?account=${card.id}`);
-  await expect(page.getByLabel('Account', { exact: true })).toHaveValue(String(card.id));
+  await expect(page.locator('#reconcile-account')).toContainText(card.name);
   await page.getByLabel('Statement closing date').fill(date);
   await page.getByLabel('Statement ending balance').fill('500');
   await page.getByRole('button', { name: 'Start reconciling' }).click();
@@ -171,6 +171,15 @@ test('a statement row opens Reconcile in its own currency, and a void there clea
   await expect(row).toContainText('CHF');
   await row.getByRole('link', { name: 'Open in Reconcile' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/ledger/reconcile\\?account=${account.id}&commodity=${chf}$`));
+  // Picking the account already chosen is no change: the URL keeps naming
+  // the statement's currency, so a reload would still open it (PR 147 review).
+  // A smoke check: nothing on the page marks a navigation that never comes,
+  // so `pickedReconcileHref`'s unit test is what proves the rule.
+  const currency = page.locator('#reconcile-commodity');
+  await expect(currency).toHaveValue(String(chf));
+  await pickReconcileAccount(page, account.name);
+  await expect(page).toHaveURL(new RegExp(`/app/ledger/reconcile\\?account=${account.id}&commodity=${chf}$`));
+  await expect(currency).toHaveValue(String(chf));
 
   const voidButton = page.getByRole('button', { name: `Void the statement of ${statementDate}` });
   await expect(voidButton).toBeVisible();
@@ -222,6 +231,15 @@ test('a future-dated statement in another currency opens Reconcile in that curre
   await expect(row).toHaveCount(1);
   await row.getByRole('link', { name: 'Open in Reconcile' }).click();
   await expect(page).toHaveURL(new RegExp(`/app/ledger/reconcile\\?account=${account.id}&commodity=${chf}$`));
+  // Picking the account already chosen is no change: the URL keeps naming
+  // the statement's currency, so a reload would still open it (PR 147 review).
+  // A smoke check: nothing on the page marks a navigation that never comes,
+  // so `pickedReconcileHref`'s unit test is what proves the rule.
+  const currency = page.locator('#reconcile-commodity');
+  await expect(currency).toHaveValue(String(chf));
+  await pickReconcileAccount(page, account.name);
+  await expect(page).toHaveURL(new RegExp(`/app/ledger/reconcile\\?account=${account.id}&commodity=${chf}$`));
+  await expect(currency).toHaveValue(String(chf));
 
   await expect(page.getByLabel('Currency')).toHaveValue(String(chf));
   const voidButton = page.getByRole('button', { name: `Void the statement of ${statementDate}` });

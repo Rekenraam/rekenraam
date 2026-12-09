@@ -83,7 +83,9 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
 - Global search is `#lib/search/search-field.svelte` (#457). Mount one shortcut
   owner; `variant="home"` is Home's bar, the default is the header's *Search
   Ctrl K* button opening a centred dialog (#490). Other UI ([#19](https://github.com/Rekenraam/rekenraam/issues/19)'s switcher)
-  calls `openSearch({ scope, onSelect })` from `#lib/search/search-launcher.ts`.
+  calls `openSearch({ scope, onSelect })` from `#lib/search/search-launcher.ts`;
+  a form field picks an object with `ObjectPicker`, whose `filter` narrows
+  that scope to the objects the form takes (Reconcile's account).
   Search never opens over a modal or an open editor; an inline editor without
   a navigation discard check attaches `editorHold` (`#lib/components/editor-hold.svelte.ts`). Keep page
   filters independent, derive page hits from the route registry and consume every
