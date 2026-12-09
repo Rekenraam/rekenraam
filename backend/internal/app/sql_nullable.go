@@ -3,8 +3,9 @@ package app
 import "database/sql"
 
 // The one home for converting nullable SQL values into the optional pointers
-// the service types carry (#124). Each helper copies the value, so the
-// pointer never aliases the scanned record.
+// the service types carry
+// (https://github.com/Rekenraam/rekenraam/issues/124). Each helper copies the
+// value, so the pointer never aliases the scanned record.
 
 // nullInt64Ptr is nil for NULL and otherwise points at the value.
 func nullInt64Ptr(value sql.NullInt64) *int64 {

@@ -57,7 +57,7 @@ accounts without a full account record carries the label parts, never a
 composed label (`accountStarterLabelColumnsSQL`;
 `TestAccountLabelPartsReachEveryAccountRead`). The guard
 `account-label-owner.test.ts` fails on a new hand-built label or a read of a
-server-sent `…account_label`. Backend conversions repeat it: #124 named seven
+server-sent `…account_label`. Backend conversions repeat it: [#124](https://github.com/Rekenraam/rekenraam/issues/124) named seven
 nullable-to-pointer copies and the sweep found seven more, and two of the
 "identical" `sql.NullString` helpers disagreed about a valid empty string,
 so compare bodies before merging and keep each meaning under its own name.

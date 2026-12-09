@@ -3,7 +3,8 @@ package api
 import "database/sql"
 
 // The one home for the optional response fields a zero value leaves out
-// (#124): each helper turns its type's zero, or SQL NULL, into nil.
+// (https://github.com/Rekenraam/rekenraam/issues/124): each helper turns its
+// type's zero, or SQL NULL, into nil.
 
 // nonEmptyString is nil for the empty string and otherwise points at a copy.
 func nonEmptyString(value string) *string {
