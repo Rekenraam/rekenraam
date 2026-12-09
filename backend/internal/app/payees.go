@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -295,13 +294,13 @@ func (s *PayeeService) UpdatePayee(ctx context.Context, input UpdatePayeeInput) 
 	if input.Name != nil {
 		name = *input.Name
 	}
-	defaultAccountID := nullableInt64FromSQL(current.DefaultAccountID)
+	defaultAccountID := nullInt64Ptr(current.DefaultAccountID)
 	if input.ClearDefaultAccount {
 		defaultAccountID = nil
 	} else if input.DefaultAccountID != nil {
 		defaultAccountID = input.DefaultAccountID
 	}
-	defaultCategoryAccountID := nullableInt64FromSQL(current.DefaultCategoryAccountID)
+	defaultCategoryAccountID := nullInt64Ptr(current.DefaultCategoryAccountID)
 	if input.ClearDefaultCategory {
 		defaultCategoryAccountID = nil
 	} else if input.DefaultCategoryAccountID != nil {
@@ -541,22 +540,14 @@ func toPayee(record db.PayeeRecord) Payee {
 		BookID:                   record.BookID,
 		Status:                   record.Status,
 		Name:                     record.Name,
-		DefaultAccountID:         nullableInt64FromSQL(record.DefaultAccountID),
-		DefaultCategoryAccountID: nullableInt64FromSQL(record.DefaultCategoryAccountID),
+		DefaultAccountID:         nullInt64Ptr(record.DefaultAccountID),
+		DefaultCategoryAccountID: nullInt64Ptr(record.DefaultCategoryAccountID),
 		MetadataJSON:             record.MetadataJSON,
 		EffectiveFrom:            record.EffectiveFrom,
 		ChangeReason:             record.ChangeReason,
 		CreatedAt:                record.CreatedAt,
 		UpdatedAt:                record.RecordedAt,
 	}
-}
-
-func nullableInt64FromSQL(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	copied := value.Int64
-	return &copied
 }
 
 // normalizePayeeNameForMatch produces the same normalized form payee records

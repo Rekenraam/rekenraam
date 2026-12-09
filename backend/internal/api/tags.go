@@ -74,7 +74,7 @@ func tagDirectory(logger *slog.Logger, authService *app.AuthService, tagService 
 				ID: row.ID, Name: row.Name, Kind: row.Kind, Status: row.Status, TransactionCount: row.TransactionCount,
 			})
 		}
-		writeJSON(w, http.StatusOK, tagDirectoryResponse{Tags: rows, NextCursor: nullableCursor(result.NextCursor)})
+		writeJSON(w, http.StatusOK, tagDirectoryResponse{Tags: rows, NextCursor: nonEmptyString(result.NextCursor)})
 	}
 }
 

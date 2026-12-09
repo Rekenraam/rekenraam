@@ -852,7 +852,7 @@ func toCategory(record db.AccountRecord) Category {
 		Code:             nullableString(record.Code),
 		Name:             nullableString(record.Name),
 		CategoryType:     record.AccountClass,
-		ParentCategoryID: int64Ptr(record.ParentAccountID),
+		ParentCategoryID: nullInt64Ptr(record.ParentAccountID),
 		AllowsPostings:   record.AllowsPostings,
 		Icon:             metadata.Icon,
 		IsBuiltin:        metadata.IsBuiltin,

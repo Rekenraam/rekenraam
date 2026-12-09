@@ -54,8 +54,8 @@ func searchCatalog(logger *slog.Logger, auth *app.AuthService, service *app.Sear
 		items := make([]searchCatalogItemResponse, 0, len(result.Items))
 		for _, item := range result.Items {
 			response := searchCatalogItemResponse{Kind: item.Kind, ID: item.ID, Name: item.Name, Code: item.Code, BuiltinKey: item.BuiltinKey,
-				StarterKey: optionalNullString(item.StarterKey), CurrencyCode: optionalNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind,
-				InstitutionName: optionalNullString(item.InstitutionName), InstitutionCountryCode: optionalNullString(item.InstitutionCountryCode), Held: item.Held}
+				StarterKey: nonEmptyNullString(item.StarterKey), CurrencyCode: nonEmptyNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind,
+				InstitutionName: nonEmptyNullString(item.InstitutionName), InstitutionCountryCode: nonEmptyNullString(item.InstitutionCountryCode), Held: item.Held}
 			if item.InstitutionID.Valid {
 				response.InstitutionID = &item.InstitutionID.Int64
 			}

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"database/sql"
 	"fmt"
 	"slices"
 	"sort"
@@ -401,12 +400,4 @@ func forecastPostingAllowed(posting forecastPosting, date string, rules forecast
 		return false
 	}
 	return true
-}
-
-func pointerFromNull(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	result := value.Int64
-	return &result
 }

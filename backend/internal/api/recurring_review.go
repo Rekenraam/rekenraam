@@ -90,12 +90,12 @@ func listRecurringDue(logger *slog.Logger, auth *app.AuthService, service *app.R
 			writeRecurringServiceError(w, r, logger, err)
 			return
 		}
-		response := recurringDueResponse{Items: make([]recurringDueItemResponse, 0, len(page.Items)), NextCursor: recurringOptionalText(page.NextCursor)}
+		response := recurringDueResponse{Items: make([]recurringDueItemResponse, 0, len(page.Items)), NextCursor: nonEmptyString(page.NextCursor)}
 		for _, item := range page.Items {
 			row := recurringDueItemResponse{ID: item.ID, TemplateID: item.TemplateID, TemplateName: item.TemplateName,
 				TemplateEnabled: item.TemplateEnabled, TemplateArchived: item.TemplateArchived, OccurrenceDate: item.OccurrenceDate, Status: item.Status,
 				Description: item.Description, PayeeName: item.PayeeName, ErrorSummary: item.ErrorSummary,
-				BlockReason: recurringOptionalText(item.BlockReason), BlockedTags: make([]recurringBlockedTagResponse, 0, len(item.BlockedTags)),
+				BlockReason: nonEmptyString(item.BlockReason), BlockedTags: make([]recurringBlockedTagResponse, 0, len(item.BlockedTags)),
 				Amounts: make([]recurringAmountResponse, 0, len(item.Amounts))}
 			for _, tag := range item.BlockedTags {
 				row.BlockedTags = append(row.BlockedTags, recurringBlockedTagResponse{ID: tag.ID, Name: tag.Name})

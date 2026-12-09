@@ -1231,22 +1231,6 @@ func nullableSQLString(value string) sql.NullString {
 	return sql.NullString{String: cleaned, Valid: true}
 }
 
-func int64Ptr(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	result := value.Int64
-	return &result
-}
-
-func intPtr(value sql.NullInt64) *int {
-	if !value.Valid {
-		return nil
-	}
-	result := int(value.Int64)
-	return &result
-}
-
 func toAccount(record db.AccountRecord) Account {
 	return Account{
 		ID:                    record.ID,
@@ -1259,11 +1243,11 @@ func toAccount(record db.AccountRecord) Account {
 		Name:                  nullableString(record.Name),
 		AccountClass:          record.AccountClass,
 		AccountKind:           record.AccountKind,
-		ParentAccountID:       int64Ptr(record.ParentAccountID),
-		InstitutionID:         int64Ptr(record.InstitutionID),
+		ParentAccountID:       nullInt64Ptr(record.ParentAccountID),
+		InstitutionID:         nullInt64Ptr(record.InstitutionID),
 		CountryCode:           nullableString(record.CountryCode),
-		DefaultCommodityID:    int64Ptr(record.DefaultCommodityID),
-		QuantityScaleOverride: intPtr(record.QuantityScaleOverride),
+		DefaultCommodityID:    nullInt64Ptr(record.DefaultCommodityID),
+		QuantityScaleOverride: nullIntPtr(record.QuantityScaleOverride),
 		AllowsPostings:        record.AllowsPostings,
 		HasActivity:           record.HasActivity,
 		NumberLast4:           nullableString(record.NumberLast4),

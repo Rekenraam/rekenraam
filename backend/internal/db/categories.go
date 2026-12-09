@@ -993,18 +993,18 @@ func categoryAccountPredicate(alias string) string {
 
 func accountSpecFromRecord(record AccountRecord) AccountSpec {
 	return AccountSpec{
-		Code:                  dbNullableString(record.Code),
-		Name:                  dbNullableString(record.Name),
+		Code:                  nullStringText(record.Code),
+		Name:                  nullStringText(record.Name),
 		AccountClass:          record.AccountClass,
 		AccountKind:           record.AccountKind,
 		ParentAccountID:       record.ParentAccountID,
 		InstitutionID:         record.InstitutionID,
-		CountryCode:           dbNullableString(record.CountryCode),
+		CountryCode:           nullStringText(record.CountryCode),
 		DefaultCommodityID:    record.DefaultCommodityID,
 		QuantityScaleOverride: record.QuantityScaleOverride,
 		AllowsPostings:        record.AllowsPostings,
-		NumberLast4:           dbNullableString(record.NumberLast4),
-		ExternalRefHint:       dbNullableString(record.ExternalRefHint),
+		NumberLast4:           nullStringText(record.NumberLast4),
+		ExternalRefHint:       nullStringText(record.ExternalRefHint),
 		CommentMarkdown:       record.CommentMarkdown,
 		MetadataJSON:          record.MetadataJSON,
 		OpenedOn:              record.OpenedOn,
@@ -1025,11 +1025,4 @@ func jsonExtractBool(jsonText string, path string) bool {
 		return false
 	}
 	return envelope.Category.IsBuiltin
-}
-
-func dbNullableString(value sql.NullString) string {
-	if !value.Valid {
-		return ""
-	}
-	return value.String
 }
