@@ -569,7 +569,15 @@ twice (#660). The rule covers `POST /api/v1/transactions`, every investment
 operation create (buy, sell, short sale and cover, write-off, payment in lieu,
 cash and reinvested dividends, return of capital, cash in lieu, split, share
 exchange, cash-and-stock merger, spin-off, internal and external transfers) and
-`POST /api/v1/pricing/manual`.
+`POST /api/v1/pricing/manual` and `POST /api/v1/imports/{batch_id}/commit`.
+
+The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
+is keyed the same way, but what it creates is a commit run, not a ledger
+record. Its 202 is stored with the run's audit event, so a retry after a lost
+202 replays the same run and its original approvals. A batch has at most one
+queued or running run; another start while one is active is refused with 409
+`IMPORT_COMMIT_IN_PROGRESS` and stores nothing. The screen replaces its key
+once it has adopted a run, so a later commit of repaired rows starts a new run.
 
 - The request carries an `Idempotency-Key` header: 1–128 printable ASCII
   characters, optional on the wire. A form holds one key per entry

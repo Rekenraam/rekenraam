@@ -165,6 +165,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 50 — Continuation deduplicated against itself
 - 75 — A loaded empty demand treated as uninitialized
 - 76 — Completing future demand before it becomes due
+- 99 — A long write bound to the request that started it
 
 **Frontend** — `bug-classes/frontend.md`
 

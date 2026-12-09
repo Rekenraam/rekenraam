@@ -169,6 +169,29 @@ the refusal with the localized date in every locale. Named cases: API
 `TestCategoryTurnOffPostingsLeavesEarlierPostings`,
 `TestCategoryDescriptiveEditKeepsLaterPostings`; `form-errors.test.ts`.
 
+## Import commits run as background work — [#154](https://github.com/Rekenraam/rekenraam/issues/154)
+
+`POST /api/v1/imports/{batch_id}/commit` no longer commits inside the request.
+It records a commit run (migration 0021, `import_commit_runs`) holding the
+reviewed inputs exactly as sent: the reconciliation override, the reviewed
+checkpoint set and the gain acknowledgements. In the same transaction it
+writes the audit event that claims the `Idempotency-Key` and enqueues an
+`import.commit` work item (ADR 0010), then answers `202` with the run and the
+batch status URL. A worker commits the rows with the same per-row path as
+before, so commit identities still prevent a second posting, a row whose gain
+impact changed is still held, and a run that loses its lease or restarts after
+a crash commits only the rows still pending. Progress and the final counts are
+stored on the run, and `GET /imports/{batch_id}` returns the latest run as
+`commit_run`. While a run is active, row edits and a second start return 409
+`IMPORT_COMMIT_IN_PROGRESS`; a discard still wins (T-139) and ends the run as
+failed. The import screen follows the run with a progress bar, reloads into it
+or into its result, and re-reads the batch after any commit failure. Named
+cases: `TestImportCommitHTTP*` (1,000 rows with a client that disconnects, a
+response deadline shorter than the commit, concurrent starts, a retry after a
+lost 202), `TestImportCommitRun*` in `app/import_commit_worker_test.go`, and
+browser `csv-import.spec.ts` (a result that survives a reload and shows in a
+second page at 390 px).
+
 ## Category disable keeps its disable day — #664
 
 A category disabled on a date is archived with that date as `closed_on`, and,
@@ -668,7 +691,7 @@ rules remain unchanged. See the
 | Transfer detection: QIF `[Account]` → `transfer_account_id` routing | ✅ | Parsed to `transfer_hint`; per-row account selector in preview UI. |
 | Partial-commit semantics (per-row DB tx, failures don't block others) | ✅ | A batch resumes in place ([#301](https://github.com/sergeyfarin/rekenraam/issues/301), 2026-10-18): a row that would cross a reconciliation checkpoint without the override stays `pending` (`commit_error` "reconciliation override required", listed in `reconciliation_hold_row_ids`), failed rows are retried on every commit, and `PATCH`, preview and commit accept a `partially_committed` or `failed` batch, re-resolving only pending and failed rows (a re-resolved failed row is pending again; committed and skipped rows are immutable). A batch is `committed` only when no row is pending or failed. Rows refused under the file's convention (#300) fail again on every retry. `TestImportAuditHeldAndFailedRowsResumeInTheirBatch`. |
 | Preview UI: upload → per-row account / currency / category / transfer-account assignment | ✅ | `routes/app/import/+page.svelte`. |
-| Commit result UI with skip/fail counts | ✅ | Failed and reconciliation-held rows offer "Review remaining rows", back to the preview with commit controls; only uncommitted rows are editable, and only rows the owner changed are patched in a resumed batch (#301, `csv-import.spec.ts`). |
+| Commit result UI with skip/fail counts | ✅ | Failed and reconciliation-held rows offer "Review remaining rows", back to the preview with commit controls; only uncommitted rows are editable, and only rows the owner changed are patched in a resumed batch (#301, `csv-import.spec.ts`). The commit itself runs as background work with a progress step and a result that survives a reload ([#154](https://github.com/Rekenraam/rekenraam/issues/154)). |
 | Import nav link in app shell | ✅ | |
 | OpenAPI spec for import endpoints | ✅ | T-07 closed; all 7 import routes documented and frontend DTOs come from generated `schema.d.ts`. |
 | **Per-split category mapping** | ⬜ | All splits post to single category; per-split routing deferred to R6. |
