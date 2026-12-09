@@ -85,7 +85,8 @@ An upgrade is the moment to stop carrying workarounds.
 - Read the release notes of every major and notable minor bump. Look for an
   API that replaces a local helper or workaround, a deprecation the code now
   triggers, a default that changed, and renamed exports that still resolve
-  through an alias (icon renames resolve silently).
+  through an alias (icon renames resolve silently; `icon-imports.test.ts`
+  catches them for Lucide, bug class 99).
 - Small and local: do it in this pull request as its own commit. Anything
   else: an issue naming the new option and the code it would simplify.
 
