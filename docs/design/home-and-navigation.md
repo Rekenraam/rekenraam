@@ -1376,7 +1376,9 @@ on.
   accounts. While a session (open or finished) is shown, the URL names it,
   its account and currency, in place of the current entry: on a start, on a
   return to a session recovered on the start form, and on Back or Forward
-  onto another Reconcile entry. The session keeps the page; its *Reconcile*
+  onto another Reconcile entry, but never while a navigation is in flight,
+  so a session that arrives as the owner leaves never holds them on
+  Reconcile. The session keeps the page; its *Reconcile*
   button returns to the start form, which then opens on that account.
   Balances follow.
 - **Pins.** Up to six accounts, chosen by the owner, shown first on Ledger
