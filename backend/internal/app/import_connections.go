@@ -555,7 +555,7 @@ func toImportConnection(rec db.ImportConnectionRecord, apiKey string) ImportConn
 		LastFetchStatus:    rec.LastFetchStatus,
 		LastFetchedAt:      lastFetchedAt,
 		AutoRefreshEnabled: rec.AutoRefreshEnabled,
-		CashAccountID:      nullableSQLInt64Ptr(rec.CashAccountID),
+		CashAccountID:      nullInt64Ptr(rec.CashAccountID),
 		CreatedAt:          rec.CreatedAt,
 		UpdatedAt:          rec.UpdatedAt,
 	}

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -1053,7 +1052,7 @@ func toAccountBalance(account db.LedgerAccountRecord, direct map[int64]*exact.Sc
 		CurrencyCode:    nullableString(account.CurrencyCode),
 		AccountClass:    account.AccountClass,
 		AccountKind:     account.AccountKind,
-		ParentAccountID: nullableSQLInt64Ptr(account.ParentAccountID),
+		ParentAccountID: nullInt64Ptr(account.ParentAccountID),
 		AllowsPostings:  account.AllowsPostings,
 		DirectBalances:  directBalances,
 		SubtreeBalances: subtreeBalances,
@@ -1076,17 +1075,9 @@ func toCategoryTotal(account db.LedgerAccountRecord, direct map[int64]*exact.Sca
 		Code:             nullableString(account.Code),
 		Name:             nullableString(account.Name),
 		CategoryType:     account.AccountClass,
-		ParentCategoryID: nullableSQLInt64Ptr(account.ParentAccountID),
+		ParentCategoryID: nullInt64Ptr(account.ParentAccountID),
 		AllowsPostings:   account.AllowsPostings,
 		DirectTotals:     directTotals,
 		SubtreeTotals:    subtreeTotals,
 	}, nil
-}
-
-func nullableSQLInt64Ptr(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	copied := value.Int64
-	return &copied
 }

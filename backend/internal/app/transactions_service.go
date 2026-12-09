@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -409,12 +408,12 @@ func (s *TransactionService) enrichRegisterPostings(ctx context.Context, entries
 // use. The account parts are what the frontend's shared account label reads,
 // including the starter parts of an unnamed starter account (#597 sweep).
 func enrichPostingDisplay(p *Posting, acct db.PostingAccountSummary, comm db.PostingCommoditySummary) {
-	p.AccountName = nullStringRef(acct.Name)
-	p.AccountCode = nullStringRef(acct.Code)
-	p.AccountSystemRole = nullStringRef(acct.SystemRole)
-	p.AccountBuiltinKey = nullStringRef(acct.BuiltinKey)
-	p.AccountStarterKey = nullStringPointer(acct.StarterKey)
-	p.AccountCurrencyCode = nullStringPointer(acct.CurrencyCode)
+	p.AccountName = nullStringPtr(acct.Name)
+	p.AccountCode = nullStringPtr(acct.Code)
+	p.AccountSystemRole = nullStringPtr(acct.SystemRole)
+	p.AccountBuiltinKey = nullStringPtr(acct.BuiltinKey)
+	p.AccountStarterKey = nonEmpty(nullStringPtr(acct.StarterKey))
+	p.AccountCurrencyCode = nonEmpty(nullStringPtr(acct.CurrencyCode))
 	p.AccountClass = acct.AccountClass
 	p.AccountStatus = acct.Status
 
@@ -423,15 +422,6 @@ func enrichPostingDisplay(p *Posting, acct db.PostingAccountSummary, comm db.Pos
 		sym := comm.DisplaySymbol
 		p.CommoditySymbol = &sym
 	}
-}
-
-// nullStringRef keeps a non-NULL value, the empty string included.
-func nullStringRef(value sql.NullString) *string {
-	if !value.Valid {
-		return nil
-	}
-	result := value.String
-	return &result
 }
 
 func toTransactions(records []db.TransactionRecord) []Transaction {
@@ -532,12 +522,12 @@ func toTransaction(record db.TransactionRecord) Transaction {
 	return Transaction{
 		ID:                        record.ID,
 		BookID:                    record.BookID,
-		CorrectionOfTransactionID: nullableInt64FromSQL(record.CorrectionOfTransactionID),
+		CorrectionOfTransactionID: nullInt64Ptr(record.CorrectionOfTransactionID),
 		Status:                    record.Status,
 		TransactionKind:           record.TransactionKind,
 		TransactionDate:           record.TransactionDate,
 		TransactionDaySequence:    record.TransactionDaySequence,
-		PayeeID:                   nullableInt64FromSQL(record.PayeeID),
+		PayeeID:                   nullInt64Ptr(record.PayeeID),
 		PayeeName:                 nullableString(record.PayeeName),
 		Description:               record.Description,
 		ExternalRefHint:           nullableString(record.ExternalRefHint),
@@ -546,7 +536,7 @@ func toTransaction(record db.TransactionRecord) Transaction {
 		NeedsReview:               record.NeedsReview,
 		VersionID:                 record.VersionID,
 		VersionSeq:                record.VersionSeq,
-		SupersedesVersionID:       nullableInt64FromSQL(record.SupersedesVersionID),
+		SupersedesVersionID:       nullInt64Ptr(record.SupersedesVersionID),
 		TagIDs:                    record.TagIDs,
 		JournalEntries:            entries,
 		CreatedAt:                 record.CreatedAt,

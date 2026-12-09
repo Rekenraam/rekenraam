@@ -3208,8 +3208,8 @@ func toInvestmentInstrument(record db.InvestmentInstrumentRecord) InvestmentInst
 		MIC:                nullableString(record.MIC),
 		Issuer:             nullableString(record.Issuer),
 		CountryCode:        nullableString(record.CountryCode),
-		QuoteCommodityID:   nullableSQLInt64Ptr(record.QuoteCommodityID),
-		TradingCommodityID: nullableSQLInt64Ptr(record.TradingCommodityID),
+		QuoteCommodityID:   nullInt64Ptr(record.QuoteCommodityID),
+		TradingCommodityID: nullInt64Ptr(record.TradingCommodityID),
 		QuantityScale:      record.QuantityScale,
 		PriceScale:         record.PriceScale,
 		Status:             record.Status,
@@ -3249,12 +3249,12 @@ func toDividendDefault(record db.DividendDefaultRecord) DividendDefault {
 	return DividendDefault{
 		ID:                      record.ID,
 		BookID:                  record.BookID,
-		CommodityID:             nullableSQLInt64Ptr(record.CommodityID),
+		CommodityID:             nullInt64Ptr(record.CommodityID),
 		IncomeAccountID:         record.IncomeAccountID,
-		WithholdingAccountID:    nullableSQLInt64Ptr(record.WithholdingAccountID),
-		DefaultWithholdingValue: nullableSQLInt64Ptr(record.DefaultWithholdingValue),
+		WithholdingAccountID:    nullInt64Ptr(record.WithholdingAccountID),
+		DefaultWithholdingValue: nullInt64Ptr(record.DefaultWithholdingValue),
 		DefaultWithholdingScale: withholdingScale,
-		WithholdingRateBPS:      nullableSQLInt64Ptr(record.WithholdingRateBPS),
+		WithholdingRateBPS:      nullInt64Ptr(record.WithholdingRateBPS),
 		TaxCountryCode:          nullableString(record.TaxCountryCode),
 		TaxTreatment:            nullableString(record.TaxTreatment),
 		Status:                  record.Status,
@@ -3281,7 +3281,7 @@ func toInvestmentLot(record db.InvestmentLotRecord) InvestmentLot {
 		AccountID:               record.AccountID,
 		CommodityID:             record.CommodityID,
 		OpenedOn:                record.OpenedOn,
-		SourceTransactionID:     nullableSQLInt64Ptr(record.SourceTransactionID),
+		SourceTransactionID:     nullInt64Ptr(record.SourceTransactionID),
 		Status:                  record.Status,
 		QuantityValue:           record.QuantityValue,
 		QuantityScale:           record.QuantityScale,
@@ -3308,8 +3308,8 @@ func toInvestmentLotOrigin(record *db.InvestmentLotOriginRecord) *InvestmentLotO
 	}
 	return &InvestmentLotOrigin{
 		OperationID: record.OperationID, TransferKind: record.TransferKind, SourceCommodityID: record.SourceCommodityID,
-		SourceAccountID: nullableSQLInt64Ptr(record.SourceAccountID), SourceLotID: nullableSQLInt64Ptr(record.SourceLotID),
-		RatioNumerator: nullableSQLInt64Ptr(record.RatioNumerator), RatioDenominator: nullableSQLInt64Ptr(record.RatioDenominator),
+		SourceAccountID: nullInt64Ptr(record.SourceAccountID), SourceLotID: nullInt64Ptr(record.SourceLotID),
+		RatioNumerator: nullInt64Ptr(record.RatioNumerator), RatioDenominator: nullInt64Ptr(record.RatioDenominator),
 		OriginalDateKnowledge: record.OriginalDateKnowledge, OriginalAcquiredOn: record.OriginalAcquiredOn.String,
 	}
 }
@@ -3340,7 +3340,7 @@ func toInvestmentPositions(records []db.InvestmentPositionRecord) []InvestmentPo
 			BasisKnowledge:          record.BasisKnowledge,
 			RemainingCostBasisScale: record.RemainingCostBasisScale,
 			CostCommodityID:         record.CostCommodityID,
-			LatestPriceValue:        nullableSQLInt64Ptr(record.LatestPriceValue),
+			LatestPriceValue:        nullInt64Ptr(record.LatestPriceValue),
 			LatestPriceScale:        priceScale,
 			LatestPriceDate:         nullableString(record.LatestPriceDate),
 			LatestPriceApproximate:  record.LatestPriceApproximate.Valid && record.LatestPriceApproximate.Int64 == 1,
@@ -3363,13 +3363,13 @@ func toInvestmentLotDisposals(records []db.LotDisposalRecord) []InvestmentLotDis
 func toInvestmentProviderEvents(records []db.InvestmentProviderEventRecord) []InvestmentProviderEvent {
 	events := make([]InvestmentProviderEvent, 0, len(records))
 	for _, record := range records {
-		events = append(events, InvestmentProviderEvent{ID: record.ID, BookID: record.BookID, SourceID: record.SourceID, ProviderEventID: nullableString(record.ProviderEventID), InstrumentID: nullableSQLInt64Ptr(record.InstrumentID), EventFamily: record.EventFamily, EventDate: record.EventDate, Status: record.Status, NormalizedJSON: record.NormalizedJSON, RawJSON: record.RawJSON, CreatedAt: record.CreatedAt})
+		events = append(events, InvestmentProviderEvent{ID: record.ID, BookID: record.BookID, SourceID: record.SourceID, ProviderEventID: nullableString(record.ProviderEventID), InstrumentID: nullInt64Ptr(record.InstrumentID), EventFamily: record.EventFamily, EventDate: record.EventDate, Status: record.Status, NormalizedJSON: record.NormalizedJSON, RawJSON: record.RawJSON, CreatedAt: record.CreatedAt})
 	}
 	return events
 }
 
 func toInvestmentEventSuggestion(record db.EventSuggestionRecord) InvestmentEventSuggestion {
-	return InvestmentEventSuggestion{ID: record.ID, BookID: record.BookID, ProviderEventID: record.ProviderEventID, EventFamily: record.EventFamily, EventDate: record.EventDate, EventStatus: record.EventStatus, SourceCode: record.SourceCode, EventEvidenceJSON: record.EventNormalizedJSON, InstrumentID: nullableSQLInt64Ptr(record.InstrumentID), ConfidenceBPS: record.ConfidenceBPS, Status: record.Status, ProposedTransactionJSON: record.ProposedTransactionJSON, GeneratedTransactionID: nullableSQLInt64Ptr(record.GeneratedTransactionID), LinkedTransactionID: nullableSQLInt64Ptr(record.LinkedTransactionID), FailureReason: record.FailureReason, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
+	return InvestmentEventSuggestion{ID: record.ID, BookID: record.BookID, ProviderEventID: record.ProviderEventID, EventFamily: record.EventFamily, EventDate: record.EventDate, EventStatus: record.EventStatus, SourceCode: record.SourceCode, EventEvidenceJSON: record.EventNormalizedJSON, InstrumentID: nullInt64Ptr(record.InstrumentID), ConfidenceBPS: record.ConfidenceBPS, Status: record.Status, ProposedTransactionJSON: record.ProposedTransactionJSON, GeneratedTransactionID: nullInt64Ptr(record.GeneratedTransactionID), LinkedTransactionID: nullInt64Ptr(record.LinkedTransactionID), FailureReason: record.FailureReason, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
 }
 
 func toInvestmentEventSuggestions(records []db.EventSuggestionRecord) []InvestmentEventSuggestion {
@@ -3384,8 +3384,8 @@ func toInvestmentAutomationRule(record db.AutomationRuleRecord) InvestmentAutoma
 	return InvestmentAutomationRule{
 		ID:                     record.ID,
 		BookID:                 record.BookID,
-		SourceID:               nullableSQLInt64Ptr(record.SourceID),
-		InstrumentID:           nullableSQLInt64Ptr(record.InstrumentID),
+		SourceID:               nullInt64Ptr(record.SourceID),
+		InstrumentID:           nullInt64Ptr(record.InstrumentID),
 		EventFamily:            record.EventFamily,
 		Mode:                   record.Mode,
 		ConfidenceThresholdBPS: record.ConfidenceThresholdBPS,
@@ -3544,7 +3544,7 @@ func realizedGainEntries(records []db.RealizedGainRecord) []RealizedGainEntry {
 			CommodityID:        r.CommodityID,
 			CostCommodityID:    r.CostCommodityID,
 			DisposalDate:       r.DisposalDate,
-			TransactionID:      nullableSQLInt64Ptr(r.TransactionID),
+			TransactionID:      nullInt64Ptr(r.TransactionID),
 			QuantityValue:      r.QuantityValue,
 			QuantityScale:      r.QuantityScale,
 			DisposedBasisValue: r.DisposedBasisValue,
@@ -3644,7 +3644,7 @@ func unrealizedGainEntries(records []db.UnrealizedGainRecord) []UnrealizedGainEn
 			RemainingCostBasisValue: r.RemainingCostBasisValue,
 			BasisKnowledge:          r.BasisKnowledge,
 			RemainingCostBasisScale: r.RemainingCostBasisScale,
-			LatestPriceValue:        nullableSQLInt64Ptr(r.LatestPriceValue),
+			LatestPriceValue:        nullInt64Ptr(r.LatestPriceValue),
 			LatestPriceScale:        priceScale,
 			LatestPriceDate:         nullableString(r.LatestPriceDate),
 			LatestPriceApproximate:  r.LatestPriceApproximate.Valid && r.LatestPriceApproximate.Int64 == 1,

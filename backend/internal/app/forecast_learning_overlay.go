@@ -357,7 +357,7 @@ func (b *forecastLearningBuild) categoryOptions() []ForecastLearningOption {
 		account := b.accounts[id]
 		options = append(options, ForecastLearningOption{
 			AccountID: id, Name: account.Name.String, Code: account.Code.String,
-			BuiltinLabelKey: account.SystemRole.String, ParentAccountID: pointerFromNull(account.ParentAccountID),
+			BuiltinLabelKey: account.SystemRole.String, ParentAccountID: nullInt64Ptr(account.ParentAccountID),
 		})
 	}
 	return options

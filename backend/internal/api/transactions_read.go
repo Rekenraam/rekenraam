@@ -27,7 +27,7 @@ func listTransactions(logger *slog.Logger, authService *app.AuthService, transac
 
 		writeJSON(w, http.StatusOK, transactionsResponse{
 			Transactions: toTransactionResponses(result.Transactions),
-			NextCursor:   nullableCursor(result.NextCursor),
+			NextCursor:   nonEmptyString(result.NextCursor),
 		})
 	}
 }
@@ -82,7 +82,7 @@ func accountRegister(logger *slog.Logger, authService *app.AuthService, transact
 		writeJSON(w, http.StatusOK, accountRegisterResponse{
 			Entries:    toAccountRegisterEntryResponses(result.Entries),
 			Statements: toAccountRegisterStatementResponses(result.Statements),
-			NextCursor: nullableCursor(result.NextCursor),
+			NextCursor: nonEmptyString(result.NextCursor),
 		})
 	}
 }
@@ -115,7 +115,7 @@ func listDeletedTransactions(logger *slog.Logger, authService *app.AuthService, 
 
 		writeJSON(w, http.StatusOK, deletedTransactionsResponse{
 			Transactions: toDeletedTransactionResponses(result.Transactions),
-			NextCursor:   nullableCursor(result.NextCursor),
+			NextCursor:   nonEmptyString(result.NextCursor),
 		})
 	}
 }
@@ -181,13 +181,6 @@ func readTransactionListInput(w http.ResponseWriter, r *http.Request) (app.ListT
 		Limit:        limit,
 		Cursor:       query.Get("cursor"),
 	}, true
-}
-
-func nullableCursor(cursor string) *string {
-	if cursor == "" {
-		return nil
-	}
-	return &cursor
 }
 
 func parseOptionalPositiveInt64(w http.ResponseWriter, value string, field string) (int64, bool) {

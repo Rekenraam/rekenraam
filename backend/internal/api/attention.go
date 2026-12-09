@@ -80,7 +80,7 @@ type attentionResponse struct {
 }
 
 func attentionRunJSON(run app.AttentionRun) attentionRunResponse {
-	return attentionRunResponse{LastSuccessAt: optionalText(run.LastSuccessAt), LastFailureAt: optionalText(run.LastFailureAt), LatestStatus: run.LatestStatus, Running: run.Running}
+	return attentionRunResponse{LastSuccessAt: nonEmptyString(run.LastSuccessAt), LastFailureAt: nonEmptyString(run.LastFailureAt), LatestStatus: run.LatestStatus, Running: run.Running}
 }
 
 func attentionStatusJSON(r *http.Request, logger *slog.Logger, status app.AttentionStatus) attentionStatusResponse {
@@ -115,7 +115,7 @@ func attentionRead(logger *slog.Logger, auth *app.AuthService, service *app.Atte
 		result := service.Read(r.Context(), owner.ID)
 		response := attentionResponse{CheckedAt: result.CheckedAt.Format(time.RFC3339), TotalKnown: result.TotalKnown, Complete: result.Complete, HasFailures: result.HasFailures, Sources: []attentionSourceResponse{}, Notes: []attentionNoteResponse{}, Status: attentionStatusJSON(r, logger, result.Status)}
 		for _, note := range result.Notes {
-			item := attentionNoteResponse{ID: note.ID, State: note.State, Count: note.Count, NeverCount: note.NeverCount, OutOfDateAfterDays: note.OutOfDateAfterDays, OldestDate: optionalText(note.OldestDate)}
+			item := attentionNoteResponse{ID: note.ID, State: note.State, Count: note.Count, NeverCount: note.NeverCount, OutOfDateAfterDays: note.OutOfDateAfterDays, OldestDate: nonEmptyString(note.OldestDate)}
 			if note.Err != nil {
 				item.ErrorCode = "INTERNAL_ERROR"
 				logger.ErrorContext(r.Context(), "read attention note", slog.String("note", note.ID), slog.Any("err", note.Err))

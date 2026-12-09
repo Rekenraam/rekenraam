@@ -283,7 +283,7 @@ func toReturnsSeriesPointsResponse(points []app.ReturnsSeriesPoint) []returnsSer
 }
 
 func toReturnsAmountResponse(amount app.ReturnsAmount) returnsAmountResponse {
-	response := returnsAmountResponse{Reason: optionalText(amount.Reason), Date: optionalText(amount.Date)}
+	response := returnsAmountResponse{Reason: nonEmptyString(amount.Reason), Date: nonEmptyString(amount.Date)}
 	if amount.Amount != nil {
 		quantity := toBalanceQuantityResponse(*amount.Amount)
 		response.Amount = &quantity
@@ -292,14 +292,14 @@ func toReturnsAmountResponse(amount app.ReturnsAmount) returnsAmountResponse {
 }
 
 func toReturnFigureResponse(figure app.ReturnFigure) returnFigureResponse {
-	return returnFigureResponse{Value: figure.Value, Reason: optionalText(figure.Reason), Date: optionalText(figure.Date)}
+	return returnFigureResponse{Value: figure.Value, Reason: nonEmptyString(figure.Reason), Date: nonEmptyString(figure.Date)}
 }
 
 func toReturnsAllocationResponse(allocation app.ReturnsAllocation) returnsAllocationResponse {
 	rows := func(rows []app.ReturnsAllocationRow) []returnsAllocationRowResponse {
 		response := make([]returnsAllocationRowResponse, 0, len(rows))
 		for _, row := range rows {
-			item := returnsAllocationRowResponse{AssetType: optionalText(row.AssetType), Side: row.Side, Weight: row.Weight,
+			item := returnsAllocationRowResponse{AssetType: nonEmptyString(row.AssetType), Side: row.Side, Weight: row.Weight,
 				Value: optionalBalanceQuantity(row.Value)}
 			if row.AccountID != 0 {
 				item.AccountID = &row.AccountID
@@ -317,8 +317,8 @@ func toReturnsAllocationResponse(allocation app.ReturnsAllocation) returnsAlloca
 		unknown = append(unknown, returnsAllocationUnknownResponse{AccountID: item.AccountID, Quantity: toBalanceQuantityResponse(item.Quantity)})
 	}
 	return returnsAllocationResponse{
-		Date: allocation.Date, Reason: optionalText(allocation.Reason), Basis: optionalText(allocation.Basis),
-		Denominator: optionalBalanceQuantity(allocation.Denominator), WeightsReason: optionalText(allocation.WeightsReason),
+		Date: allocation.Date, Reason: nonEmptyString(allocation.Reason), Basis: nonEmptyString(allocation.Basis),
+		Denominator: optionalBalanceQuantity(allocation.Denominator), WeightsReason: nonEmptyString(allocation.WeightsReason),
 		ByAccount: rows(allocation.ByAccount), ByAssetType: rows(allocation.ByAssetType), ByCurrency: rows(allocation.ByCurrency),
 		Unknown: unknown,
 	}

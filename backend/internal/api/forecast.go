@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -565,14 +564,14 @@ func toForecastBalancesResponse(result app.ForecastResult) forecastBalancesRespo
 		response.CurrencyOptions = append(response.CurrencyOptions, forecastCommodityResponse{ID: commodity.ID, Code: commodity.Code, StandardScale: commodity.StandardScale})
 	}
 	for _, series := range result.Series {
-		row := forecastAccountSeriesResponse{AccountID: series.AccountID, CommodityID: series.CommodityID, CommodityCode: commodities[series.CommodityID], OpeningBalance: toForecastQuantity(series.Opening), Points: toForecastPoints(series.Points), MinimumBalance: toForecastQuantity(series.Minimum), MinimumDate: series.MinimumDate, FirstNegativeDate: optionalString(series.FirstNegativeDate)}
+		row := forecastAccountSeriesResponse{AccountID: series.AccountID, CommodityID: series.CommodityID, CommodityCode: commodities[series.CommodityID], OpeningBalance: toForecastQuantity(series.Opening), Points: toForecastPoints(series.Points), MinimumBalance: toForecastQuantity(series.Minimum), MinimumDate: series.MinimumDate, FirstNegativeDate: nonEmptyString(series.FirstNegativeDate)}
 		response.Series = append(response.Series, row)
 	}
 	for _, series := range result.Aggregates {
 		response.Totals = append(response.Totals, forecastCurrencySeriesResponse{CommodityID: series.CommodityID, CommodityCode: commodities[series.CommodityID], OpeningBalance: toForecastQuantity(series.Opening), Points: toForecastPoints(series.Points), MinimumBalance: toForecastQuantity(series.Minimum), MinimumDate: series.MinimumDate})
 	}
 	for _, diagnostic := range result.Assumptions.Diagnostics {
-		response.Diagnostics = append(response.Diagnostics, forecastDiagnosticResponse{Code: diagnostic.Code, Severity: diagnostic.Severity, TemplateID: optionalInt64(diagnostic.TemplateID), OccurrenceID: optionalInt64(diagnostic.OccurrenceID), TransactionID: optionalInt64(diagnostic.TransactionID), OccurrenceDate: optionalString(diagnostic.OccurrenceDate), SourceDate: optionalString(diagnostic.SourceDate), ProjectedDate: optionalString(diagnostic.ProjectedDate), EventCount: diagnostic.EventCount})
+		response.Diagnostics = append(response.Diagnostics, forecastDiagnosticResponse{Code: diagnostic.Code, Severity: diagnostic.Severity, TemplateID: nonZeroInt64(diagnostic.TemplateID), OccurrenceID: nonZeroInt64(diagnostic.OccurrenceID), TransactionID: nonZeroInt64(diagnostic.TransactionID), OccurrenceDate: nonEmptyString(diagnostic.OccurrenceDate), SourceDate: nonEmptyString(diagnostic.SourceDate), ProjectedDate: nonEmptyString(diagnostic.ProjectedDate), EventCount: diagnostic.EventCount})
 	}
 	if result.LearnedSpending != nil {
 		response.LearnedSpending = toForecastLearnedSpendingResponse(*result.LearnedSpending, commodities)
@@ -593,7 +592,7 @@ func toForecastValuationResponse(input app.ForecastValuation) *forecastValuation
 		result.UsedRates = append(result.UsedRates, forecastRateUseResponse{ObservationID: rate.ObservationID, BaseCommodityID: rate.BaseCommodityID, QuoteCommodityID: rate.QuoteCommodityID, ValuationDate: rate.ValuationDate, RecordedAt: rate.RecordedAt, PriceValue: rate.PriceValue, PriceScale: rate.PriceScale, BaseQuantityValue: rate.BaseQuantityValue, BaseQuantityScale: rate.BaseQuantityScale, IsDerived: rate.IsDerived, Stale: rate.Stale})
 	}
 	for _, gap := range input.Gaps {
-		result.Gaps = append(result.Gaps, forecastRateGapResponse{CommodityID: gap.CommodityID, Reason: gap.Reason, NearestObservationDate: optionalString(gap.NearestObservationDate)})
+		result.Gaps = append(result.Gaps, forecastRateGapResponse{CommodityID: gap.CommodityID, Reason: gap.Reason, NearestObservationDate: nonEmptyString(gap.NearestObservationDate)})
 	}
 	return result
 }
@@ -601,7 +600,7 @@ func toForecastValuationResponse(input app.ForecastValuation) *forecastValuation
 func toForecastAccounts(input []app.ForecastAccount) []forecastAccountResponse {
 	result := make([]forecastAccountResponse, 0, len(input))
 	for _, account := range input {
-		result = append(result, forecastAccountResponse{ID: account.ID, ParentAccountID: account.ParentAccountID, Name: optionalString(account.Name), Code: optionalString(account.Code), StarterKey: optionalString(account.StarterKey), CurrencyCode: optionalString(account.CurrencyCode), BuiltinLabelKey: optionalString(account.BuiltinLabelKey), AccountClass: account.AccountClass, AccountKind: account.AccountKind, Status: account.Status, AllowsPostings: account.AllowsPostings, DefaultCommodityID: account.DefaultCommodityID})
+		result = append(result, forecastAccountResponse{ID: account.ID, ParentAccountID: account.ParentAccountID, Name: nonEmptyString(account.Name), Code: nonEmptyString(account.Code), StarterKey: nonEmptyString(account.StarterKey), CurrencyCode: nonEmptyString(account.CurrencyCode), BuiltinLabelKey: nonEmptyString(account.BuiltinLabelKey), AccountClass: account.AccountClass, AccountKind: account.AccountKind, Status: account.Status, AllowsPostings: account.AllowsPostings, DefaultCommodityID: account.DefaultCommodityID})
 	}
 	return result
 }
@@ -623,17 +622,17 @@ func toForecastSourceCounts(input app.ForecastSourceCounts) forecastSourceCounts
 }
 
 func toForecastEventsResponse(result app.ForecastEventsResult) forecastEventsResponse {
-	response := forecastEventsResponse{BasisToken: result.BasisToken, Date: result.Date, Items: make([]forecastEventResponse, 0, len(result.Items)), TotalCount: result.TotalCount, NextCursor: optionalString(result.NextCursor)}
+	response := forecastEventsResponse{BasisToken: result.BasisToken, Date: result.Date, Items: make([]forecastEventResponse, 0, len(result.Items)), TotalCount: result.TotalCount, NextCursor: nonEmptyString(result.NextCursor)}
 	for _, event := range result.Items {
-		row := forecastEventResponse{Key: event.Key, Source: event.Source, SourceDate: event.SourceDate, ProjectedDate: event.ProjectedDate, CarriedForward: event.CarriedForward, Description: event.Description, PayeeName: optionalString(event.PayeeName), Amounts: make([]forecastEventAmountResponse, 0, len(event.Amounts))}
+		row := forecastEventResponse{Key: event.Key, Source: event.Source, SourceDate: event.SourceDate, ProjectedDate: event.ProjectedDate, CarriedForward: event.CarriedForward, Description: event.Description, PayeeName: nonEmptyString(event.PayeeName), Amounts: make([]forecastEventAmountResponse, 0, len(event.Amounts))}
 		if event.Source == "posted" || event.Source == "draft" {
-			row.TransactionID, row.VersionID, row.EntryID = optionalInt64(event.TransactionID), optionalInt64(event.VersionID), optionalInt64(event.EntryID)
+			row.TransactionID, row.VersionID, row.EntryID = nonZeroInt64(event.TransactionID), nonZeroInt64(event.VersionID), nonZeroInt64(event.EntryID)
 		}
 		if event.Source == "draft" || event.Source == "template" {
-			row.TemplateID, row.OccurrenceDate = optionalInt64(event.TemplateID), optionalString(event.OccurrenceDate)
+			row.TemplateID, row.OccurrenceDate = nonZeroInt64(event.TemplateID), nonEmptyString(event.OccurrenceDate)
 		}
 		if event.Source == "draft" {
-			row.OccurrenceID = optionalInt64(event.OccurrenceID)
+			row.OccurrenceID = nonZeroInt64(event.OccurrenceID)
 		}
 		for _, amount := range event.Amounts {
 			row.Amounts = append(row.Amounts, forecastEventAmountResponse{AccountID: amount.AccountID, CommodityID: amount.CommodityID, CommodityCode: amount.CommodityCode, QuantityValue: amount.Quantity.Value, QuantityScale: amount.Quantity.Scale})
@@ -643,31 +642,9 @@ func toForecastEventsResponse(result app.ForecastEventsResult) forecastEventsRes
 	return response
 }
 
-func optionalInt64(value int64) *int64 {
-	if value == 0 {
-		return nil
-	}
-	return &value
-}
-
-// optionalNullString is nil for NULL and for the empty string.
-func optionalNullString(value sql.NullString) *string {
-	if !value.Valid {
-		return nil
-	}
-	return optionalString(value.String)
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
 func toForecastLearnedSpendingResponse(input app.ForecastLearnedSpending, codes map[int64]string) *forecastLearnedSpendingResponse {
 	result := &forecastLearnedSpendingResponse{
-		Status: input.Status, PolicyVersion: input.PolicyVersion, Reason: optionalString(input.Reason),
+		Status: input.Status, PolicyVersion: input.PolicyVersion, Reason: nonEmptyString(input.Reason),
 		HistoryCompleteFrom: input.HistoryCompleteFrom,
 		RequestedGroupCount: input.RequestedGroupCount, EligibleGroupCount: input.EligibleGroupCount,
 		ExcludedGroupCount: input.ExcludedGroupCount,
@@ -679,15 +656,15 @@ func toForecastLearnedSpendingResponse(input app.ForecastLearnedSpending, codes 
 	}
 	for _, option := range input.CategoryOptions {
 		result.CategoryOptions = append(result.CategoryOptions, forecastLearningOptionResponse{
-			AccountID: option.AccountID, Name: optionalString(option.Name), Code: optionalString(option.Code),
-			BuiltinLabelKey: optionalString(option.BuiltinLabelKey), ParentAccountID: option.ParentAccountID,
+			AccountID: option.AccountID, Name: nonEmptyString(option.Name), Code: nonEmptyString(option.Code),
+			BuiltinLabelKey: nonEmptyString(option.BuiltinLabelKey), ParentAccountID: option.ParentAccountID,
 		})
 	}
 	for _, exclusion := range input.Exclusions {
 		result.Exclusions = append(result.Exclusions, forecastLearningExclusionResponse{
 			FundingAccountID: exclusion.FundingAccountID, CategoryAccountID: exclusion.CategoryAccountID,
 			CommodityID: exclusion.CommodityID, Pattern: exclusion.Pattern, Reason: exclusion.Reason,
-			SourceType: optionalString(exclusion.SourceType), SourceID: optionalInt64(exclusion.SourceID),
+			SourceType: nonEmptyString(exclusion.SourceType), SourceID: nonZeroInt64(exclusion.SourceID),
 		})
 	}
 	for _, group := range input.Groups {
@@ -697,10 +674,10 @@ func toForecastLearnedSpendingResponse(input app.ForecastLearnedSpending, codes 
 			TrainingStartDate: group.TrainingStart, TrainingEndDate: group.TrainingEnd,
 			CompletePeriods: group.CompletePeriods, PositivePeriods: group.PositivePeriods,
 			SelectedMethod: group.SelectedMethod, SelectedIsLearned: group.SelectedIsLearned,
-			FallbackReason: optionalString(group.FallbackReason),
-			TunedSESMethod: optionalString(group.TunedSES), TunedBaselineMethod: optionalString(group.TunedBaseline),
-			TuningStartDate: optionalString(group.TuningRangeStart), TuningEndDate: optionalString(group.TuningRangeEnd),
-			TestStartDate: optionalString(group.TestRangeStart), TestEndDate: optionalString(group.TestRangeEnd),
+			FallbackReason: nonEmptyString(group.FallbackReason),
+			TunedSESMethod: nonEmptyString(group.TunedSES), TunedBaselineMethod: nonEmptyString(group.TunedBaseline),
+			TuningStartDate: nonEmptyString(group.TuningRangeStart), TuningEndDate: nonEmptyString(group.TuningRangeEnd),
+			TestStartDate: nonEmptyString(group.TestRangeStart), TestEndDate: nonEmptyString(group.TestRangeEnd),
 			TestedHorizonPeriods: group.TestedHorizonPeriods,
 			Candidates:           make([]forecastLearningCandidateResponse, 0, len(group.Candidates)),
 			MinimumObserved:      toForecastQuantity(group.MinimumObserved),
@@ -741,9 +718,9 @@ func toForecastLearnedSpendingResponse(input app.ForecastLearnedSpending, codes 
 
 func toForecastLearnedSeries(series app.ForecastLearnedSeries, codes map[int64]string) forecastLearnedSeriesResponse {
 	result := forecastLearnedSeriesResponse{
-		AccountID: optionalInt64(series.AccountID), CommodityID: series.CommodityID, CommodityCode: codes[series.CommodityID],
+		AccountID: nonZeroInt64(series.AccountID), CommodityID: series.CommodityID, CommodityCode: codes[series.CommodityID],
 		Points: make([]forecastLearnedPointResponse, 0, len(series.Points)), MinimumBalance: toForecastQuantity(series.Minimum),
-		MinimumDate: series.MinimumDate, FirstNegativeDate: optionalString(series.FirstNegativeDate),
+		MinimumDate: series.MinimumDate, FirstNegativeDate: nonEmptyString(series.FirstNegativeDate),
 	}
 	for _, point := range series.Points {
 		result.Points = append(result.Points, forecastLearnedPointResponse{

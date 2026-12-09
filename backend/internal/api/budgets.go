@@ -79,7 +79,7 @@ func toBudgetMonth(v app.BudgetMonth) budgetMonthResponse {
 		r.Totals = append(r.Totals, budgetTypeTotalResponse{CategoryType: x.CategoryType, Amount: toBudgetCategoryAmount(x.Amount)})
 	}
 	for _, x := range v.Accounts {
-		r.Accounts = append(r.Accounts, budgetAccountResponse{ID: x.ID, Code: x.Code, Name: x.Name, StarterKey: optionalString(x.StarterKey), CurrencyCode: optionalString(x.CurrencyCode),
+		r.Accounts = append(r.Accounts, budgetAccountResponse{ID: x.ID, Code: x.Code, Name: x.Name, StarterKey: nonEmptyString(x.StarterKey), CurrencyCode: nonEmptyString(x.CurrencyCode),
 			AccountClass: x.AccountClass, AccountKind: x.AccountKind, Treatment: x.Treatment})
 	}
 	for _, x := range v.Commodities {

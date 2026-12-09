@@ -2959,13 +2959,6 @@ func splitJournalResponse(transaction app.Transaction) *transactionResponse {
 	return optionalTransactionResponse(&transaction)
 }
 
-func splitTransactionRef(id int64) *int64 {
-	if id == 0 {
-		return nil
-	}
-	return &id
-}
-
 type investmentSplitReversalResponse struct {
 	Transaction            *transactionResponse `json:"transaction"`
 	CorrectedTransactionID *int64               `json:"corrected_transaction_id"`
@@ -3011,7 +3004,7 @@ func reverseInvestmentSplit(logger *slog.Logger, authService *app.AuthService, i
 			writeInvestmentServiceError(w, r, logger, "reverse investment split", err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, investmentSplitReversalResponse{Transaction: splitJournalResponse(transaction.Transaction), CorrectedTransactionID: splitTransactionRef(transaction.CorrectedTransactionID), CorrectedOperationID: transaction.CorrectedOperationID})
+		writeJSON(w, http.StatusCreated, investmentSplitReversalResponse{Transaction: splitJournalResponse(transaction.Transaction), CorrectedTransactionID: nonZeroInt64(transaction.CorrectedTransactionID), CorrectedOperationID: transaction.CorrectedOperationID})
 	}))
 }
 
@@ -3065,7 +3058,7 @@ func replaceInvestmentSplit(logger *slog.Logger, authService *app.AuthService, i
 		}
 		writeJSON(w, http.StatusCreated, investmentSplitReplacementResponse{
 			Inverse: splitJournalResponse(result.Inverse), Replacement: splitJournalResponse(result.Replacement),
-			Plan: toInvestmentSplitPlanResponse(result.Plan), CorrectedTransactionID: splitTransactionRef(result.CorrectedTransactionID), CorrectedOperationID: result.CorrectedOperationID, OperationID: result.OperationID,
+			Plan: toInvestmentSplitPlanResponse(result.Plan), CorrectedTransactionID: nonZeroInt64(result.CorrectedTransactionID), CorrectedOperationID: result.CorrectedOperationID, OperationID: result.OperationID,
 		})
 	}))
 }
@@ -3213,7 +3206,7 @@ func toInvestmentCorrectionDividendTerms(terms *app.InvestmentCorrectionDividend
 	if terms == nil {
 		return nil
 	}
-	return &investmentCorrectionDividendTerms{Attribution: toInvestmentAttributionResponse(&terms.Attribution), SourceDifferences: terms.SourceDifferences, WithholdingOnly: terms.WithholdingOnly, CommodityID: terms.CommodityID, ExDate: optionalString(terms.ExDate), EventDate: terms.EventDate, CashAccountID: terms.CashAccountID,
+	return &investmentCorrectionDividendTerms{Attribution: toInvestmentAttributionResponse(&terms.Attribution), SourceDifferences: terms.SourceDifferences, WithholdingOnly: terms.WithholdingOnly, CommodityID: terms.CommodityID, ExDate: nonEmptyString(terms.ExDate), EventDate: terms.EventDate, CashAccountID: terms.CashAccountID,
 		CashCommodityID: terms.CashCommodityID, IncomeAccountID: terms.IncomeAccountID,
 		AmountValue: terms.AmountValue, AmountScale: terms.AmountScale,
 		WithholdingAccountID: terms.WithholdingAccountID, WithholdingValue: terms.WithholdingValue,
@@ -3252,8 +3245,8 @@ func toInvestmentCorrectionPaymentInLieuTerms(terms *app.InvestmentCorrectionPay
 	if reasons == nil {
 		reasons = []string{}
 	}
-	return &investmentCorrectionPaymentInLieuTerms{Attribution: investmentAttributionResponse{Status: terms.Attribution.Status, Reasons: reasons, Unavailable: terms.Attribution.Unavailable}, HoldingAccountID: optionalInt64(terms.HoldingAccountID), CommodityID: optionalInt64(terms.CommodityID),
-		ExDate: optionalString(terms.ExDate), EventDate: terms.EventDate, CashAccountID: terms.CashAccountID, CashCommodityID: terms.CashCommodityID,
+	return &investmentCorrectionPaymentInLieuTerms{Attribution: investmentAttributionResponse{Status: terms.Attribution.Status, Reasons: reasons, Unavailable: terms.Attribution.Unavailable}, HoldingAccountID: nonZeroInt64(terms.HoldingAccountID), CommodityID: nonZeroInt64(terms.CommodityID),
+		ExDate: nonEmptyString(terms.ExDate), EventDate: terms.EventDate, CashAccountID: terms.CashAccountID, CashCommodityID: terms.CashCommodityID,
 		ExpenseAccountID: terms.ExpenseAccountID, AmountValue: terms.AmountValue, AmountScale: terms.AmountScale,
 		RecoveryAccountID: terms.RecoveryAccountID, RecoveryValue: terms.RecoveryValue, RecoveryScale: terms.RecoveryScale,
 		Memo: terms.Memo, PayeeID: terms.PayeeID}
