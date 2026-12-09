@@ -1,6 +1,6 @@
 <script lang="ts">
   import { accountLabelByID } from '#lib/accounts/account-labels.ts';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import { goto } from '$app/navigation';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { onDestroy } from 'svelte';
@@ -142,9 +142,12 @@
   // beside this session (PR 147 review, bug class 98). The session keeps the
   // page: history never drops an open session from view, and its Reconcile
   // button returns to the start form. Only Reconcile's own URL is rewritten,
-  // never a page being navigated to.
+  // and never while a navigation is in flight: a session that arrives while
+  // the owner is leaving would otherwise supersede the navigation away (PR
+  // 147 review, round 3). A navigation that is cancelled, or one that lands
+  // on Reconcile, ends that wait and the effect runs again.
   $effect(() => {
-    if (view.type === 'start' || page.url.pathname !== reconcilePath) return;
+    if (view.type === 'start' || navigating.to || page.url.pathname !== reconcilePath) return;
     const href = reconcileHref(view.session.account_id, view.session.commodity_id);
     if (`${page.url.pathname}${page.url.search}` !== href) void goto(href, { replace: true, reset: false });
   });

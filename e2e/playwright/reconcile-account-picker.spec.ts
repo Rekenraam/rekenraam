@@ -141,3 +141,48 @@ test('Back and Forward over Reconcile entries keep the URL on the session shown 
   await expect(page).toHaveURL(url => url.search === sessionSearch);
   await expect(session).toBeVisible();
 });
+
+test('a session arriving while the owner leaves Reconcile lets that navigation finish (PR 147 review)', async ({ page }) => {
+  const { first } = await seed(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/app/ledger/reconcile?account=${first.id}`);
+  await expect(picker(page)).toContainText(first.name);
+
+  // Hold the Start response, then the code the Transactions page loads, so
+  // the session is shown while the navigation away is still in flight.
+  const startArrived = Promise.withResolvers<void>();
+  const releaseStart = Promise.withResolvers<void>();
+  await page.route(`**/api/v1/accounts/${first.id}/reconciliations/start`, async (route) => {
+    startArrived.resolve();
+    await releaseStart.promise;
+    await route.continue();
+  });
+  let holdCode = false;
+  const codeArrived = Promise.withResolvers<void>();
+  const releaseCode = Promise.withResolvers<void>();
+  await page.route('**/_app/immutable/**', async (route) => {
+    if (!holdCode) return route.continue();
+    codeArrived.resolve();
+    await releaseCode.promise;
+    await route.continue();
+  });
+
+  try {
+    await page.getByLabel('Statement closing date').fill(todayISO());
+    await page.getByLabel('Statement ending balance').fill('0.00');
+    await page.getByRole('button', { name: 'Start reconciling' }).click();
+    await startArrived.promise;
+    holdCode = true;
+    await page.getByRole('link', { name: /^Transactions\b/ }).first().click();
+    await codeArrived.promise;
+
+    releaseStart.resolve();
+    await expect(page.getByRole('heading', { name: 'Clear postings', exact: true })).toBeVisible();
+    releaseCode.resolve();
+    await expect(page).toHaveURL(url => url.pathname === '/app/ledger/transactions');
+  } finally {
+    releaseStart.resolve();
+    releaseCode.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
