@@ -582,5 +582,9 @@ component, so `import CircleAlert from '@lucide/svelte/icons/circle-alert'`
 still builds, type-checks and renders after the rename. Nothing warns, and
 the old name goes away in a later major release. The 2026-12-09 dependency
 update found two: `circle-alert` (now `circle-exclamation-point`) and
-`link-2` (now `link-horizontal`). Import every icon by the name that has its
-own `.svelte` component in the package. Named check: `icon-imports.test.ts`.
+`link-2` (now `link-horizontal`). Import every icon from its own path,
+`@lucide/svelte/icons/<name>`, by the name that has its own `.svelte`
+component in the package. The package root exports the old names as aliases
+too (`import { CircleAlert } from '@lucide/svelte'`), where nothing tells an
+alias from a current name, so root, index and dynamic imports are refused
+(PR 151 review). Named check: `icon-imports.test.ts`.
