@@ -333,6 +333,9 @@ type GetImportBatchResult struct {
 	// Warnings are the parse warnings stored in the batch's source_meta.
 	Warnings   []ParseWarning
 	NextCursor string
+	// CommitRun is the batch's most recent commit run, nil when it was never
+	// committed through one (#154).
+	CommitRun *ImportCommitRun
 }
 
 type PatchImportBatchInput struct {
@@ -361,6 +364,10 @@ type CommitImportBatchInput struct {
 	// GainImpactAcknowledgements maps a staged row ID to the preview token for
 	// the committed-disposal gain changes its imported acquisition makes (T-126).
 	GainImpactAcknowledgements map[int64]string
+
+	// progress, when set, is told before each row how many rows the commit
+	// has passed. An error stops the commit before that row (#154).
+	progress func(processed int) error
 }
 
 type CommitImportBatchResult struct {

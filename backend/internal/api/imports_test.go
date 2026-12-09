@@ -136,7 +136,26 @@ func previewCommitImportBatchForSession(t *testing.T, handler http.Handler, sess
 	return response
 }
 
-func commitImportBatchForSession(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, batchID int64, body string, wantStatus int) commitImportBatchResponse {
+// commitImportBatchForSession starts a commit. With wantStatus 200 it expects
+// the 202 start, waits for the worker to finish the run and returns its
+// outcome, as the import screen reads it (#154); any other status is the
+// start request's own refusal.
+func commitImportBatchForSession(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, batchID int64, body string, wantStatus int) importCommitResultResponse {
+	t.Helper()
+
+	started := startImportCommitForSession(t, handler, sessionCookie, csrfToken, batchID, body, wantStatus)
+	if wantStatus != http.StatusOK {
+		return importCommitResultResponse{}
+	}
+	run := waitForImportCommitRun(t, handler, sessionCookie, batchID, started.CommitRun.ID)
+	require.Equal(t, "finished", run.Status, "commit run failed: %v", run.ErrorCode)
+	require.NotNil(t, run.Result)
+	return *run.Result
+}
+
+// startImportCommitForSession sends the commit start. wantStatus 200 stands
+// for a started run (202).
+func startImportCommitForSession(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, batchID int64, body string, wantStatus int) startImportCommitResponse {
 	t.Helper()
 
 	if body == "" {
@@ -150,13 +169,39 @@ func commitImportBatchForSession(t *testing.T, handler http.Handler, sessionCook
 	res := httptest.NewRecorder()
 
 	handler.ServeHTTP(res, req)
+	if wantStatus == http.StatusOK {
+		wantStatus = http.StatusAccepted
+	}
 	require.Equal(t, wantStatus, res.Code, res.Body.String())
 
-	var response commitImportBatchResponse
-	if wantStatus == http.StatusOK {
+	var response startImportCommitResponse
+	if wantStatus == http.StatusAccepted {
 		require.NoError(t, json.NewDecoder(res.Body).Decode(&response))
+		require.Equal(t, response.StatusURL, res.Header().Get("Location"))
 	}
 	return response
+}
+
+// waitForImportCommitRun reads the batch until the run settles. The reads back
+// off from 5 ms to 250 ms: a short run settles at once, and a long one is not
+// slowed by reads competing with its worker for the one connection. The bound
+// only has to stay inside the package deadline: a 1,000-row run takes about
+// 25 s alone under -race and over two minutes beside the package's other
+// parallel tests in the full gate.
+func waitForImportCommitRun(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, batchID, runID int64) importCommitRunResponse {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Minute)
+	for delay := 5 * time.Millisecond; ; delay = min(2*delay, 250*time.Millisecond) {
+		batch := getImportBatchForSession(t, handler, sessionCookie, batchID, "?limit=1", http.StatusOK)
+		require.NotNil(t, batch.CommitRun)
+		require.Equal(t, runID, batch.CommitRun.ID)
+		run := *batch.CommitRun
+		if run.Status == "finished" || run.Status == "failed" {
+			return run
+		}
+		require.True(t, time.Now().Before(deadline), "commit run %d still %s with %d of %d rows", runID, run.Status, run.ProcessedRows, run.TotalRows)
+		time.Sleep(delay)
+	}
 }
 
 // reviewedImportOverrideBody previews the batch and returns a commit body

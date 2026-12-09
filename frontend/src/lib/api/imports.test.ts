@@ -2,6 +2,8 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { getFormErrorState } from '#lib/form-errors.ts';
 import {
   analyzeCSVImport,
+  commitImportBatch,
+  commitRunActive,
   getFullImportBatch,
   parseBatchSourceMeta,
   previewTrading212BuyCorrectionReconciliation,
@@ -9,7 +11,8 @@ import {
   correctTrading212Sale,
   startImport,
   type GetImportBatchResponse,
-  type ImportBatch
+  type ImportBatch,
+  type ImportCommitRun
 } from './imports';
 
 function batchWithSourceMeta(sourceMeta: string): ImportBatch {
@@ -43,7 +46,8 @@ function importBatchResponse(rows: { id: number }[], nextCursor: string | null):
       commit_effects: []
     })),
     warnings: [{ row_index: -1, code: 'decimal_separator_conflict', value: ',', message: 'stored' }],
-    next_cursor: nextCursor
+    next_cursor: nextCursor,
+    commit_run: null
   };
 }
 
@@ -236,5 +240,51 @@ describe('getFullImportBatch', () => {
       '/api/v1/imports/1?limit=200&cursor=0%3A10',
       expect.objectContaining({ credentials: 'same-origin' })
     );
+  });
+
+  it('keeps the commit run of the last page read (#154)', async () => {
+    const first = importBatchResponse([{ id: 10 }], '0:10');
+    first.commit_run = commitRun({ status: 'running', processed_rows: 1 });
+    const last = importBatchResponse([{ id: 11 }], null);
+    last.commit_run = commitRun({ status: 'running', processed_rows: 2 });
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(first), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(last), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    const result = await getFullImportBatch(1);
+
+    expect(result.commit_run?.processed_rows).toBe(2);
+  });
+});
+
+function commitRun(overrides: Partial<ImportCommitRun>): ImportCommitRun {
+  return {
+    id: 5, batch_id: 1, status: 'queued', total_rows: 2, processed_rows: 0, result: null, error_code: null,
+    created_at: '2026-06-30T00:00:00Z', started_at: null, finished_at: null, ...overrides
+  };
+}
+
+describe('import commit start (#154)', () => {
+  it('sends the request key so a retry names the same run', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+      batch_id: 1, status_url: '/api/v1/imports/1', commit_run: commitRun({})
+    }), { status: 202, headers: { 'content-type': 'application/json' } }));
+
+    const started = await commitImportBatch(1, { gain_impact_acknowledgements: [] }, 'csrf', 'key-1');
+
+    expect(started.commit_run.status).toBe('queued');
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('key-1');
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('csrf');
+  });
+
+  it.each([
+    ['queued', true], ['running', true], ['finished', false], ['failed', false]
+  ] as const)('treats a %s run as active: %s', (status, active) => {
+    expect(commitRunActive(commitRun({ status }))).toBe(active);
+  });
+
+  it('treats no run as inactive', () => {
+    expect(commitRunActive(null)).toBe(false);
   });
 });

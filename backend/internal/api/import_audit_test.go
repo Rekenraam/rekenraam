@@ -270,7 +270,7 @@ func TestImportAuditQIFReexportIdentityIgnoresFileNameAndPosition(t *testing.T) 
 	cookie, csrf, eur, checking, groceries := bootstrapImportAPITest(t, handler)
 	c := ledgerAuditClient{t: t, handler: handler, cookie: cookie, csrf: csrf}
 
-	commitAll := func(started startImportResponse) commitImportBatchResponse {
+	commitAll := func(started startImportResponse) importCommitResultResponse {
 		t.Helper()
 		rows := allImportRowsForAudit(t, c, started.Batch.ID)
 		patchImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, resolutionPatchBody(t, checking.ID, eur, groceries.ID, rowIDsForAudit(rows)...), http.StatusNoContent)

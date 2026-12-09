@@ -88,6 +88,7 @@ func newImportConnectionsTestHandlerWith(t *testing.T, prober app.ConnectionProb
 	if configure != nil {
 		configure(importService)
 	}
+	startImportCommitWorker(t, importService)
 
 	handler := NewHandler(logger, http.NotFoundHandler(), Services{
 		Setup:            setupService,

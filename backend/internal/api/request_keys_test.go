@@ -342,6 +342,6 @@ func TestRequestKeyRoutesMatchTheContract(t *testing.T) {
 	}
 	sort.Strings(registered)
 	sort.Strings(declared)
-	require.Len(t, registered, 19)
+	require.Len(t, registered, 20)
 	assert.Equal(t, registered, declared)
 }

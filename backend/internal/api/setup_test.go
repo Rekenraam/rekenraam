@@ -374,7 +374,8 @@ func newTestInstanceOnDatabase(t *testing.T, database *sql.DB, databaseURL strin
 	} {
 		service.SetSettings(settingsService)
 	}
-	importService := app.NewImportService(db.NewImportRepository(database), transactionService, accountRepository, nil, nil, investmentService)
+	importService := app.NewImportService(db.NewImportRepository(database), transactionService, accountRepository, nil, db.NewBackgroundWorkRepository(database), investmentService)
+	startImportCommitWorker(t, importService)
 	exportService := app.NewExportService(db.NewExportRepository(readOnlyDatabase))
 	selfCheckService := app.NewSelfCheckService(db.NewSelfCheckRepository(database, readOnlyDatabase))
 	forecastService := app.NewForecastService(db.NewForecastRepository(readOnlyDatabase))
@@ -424,6 +425,18 @@ func newTestInstanceOnDatabase(t *testing.T, database *sql.DB, databaseURL strin
 	}
 	handler := NewHandler(logger, http.NotFoundHandler(), services, options)
 	return testInstance{services: services, handler: captureContractAudit(t, handler), investment: investmentService, backup: backupService}
+}
+
+// startImportCommitWorker runs the import commit worker, as `serve` does, for
+// the life of the test (#154).
+func startImportCommitWorker(t *testing.T, importService *app.ImportService) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := importService.StartCommitWorker(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 }
 
 func setSameOrigin(req *http.Request) {

@@ -71,7 +71,7 @@ func TestCryptoCSVMultipartAPIStagesThenCommitsLots(t *testing.T) {
 	var count int
 	require.NoError(t, database.QueryRow(`SELECT count(*) FROM investment_lots`).Scan(&count))
 	assert.Zero(t, count)
-	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/imports/"+itoa(staged.Batch.ID)+"/commit", map[string]any{}, http.StatusOK)
+	commitImportBatchForSession(t, handler, f.sessionCookie, f.csrfToken, staged.Batch.ID, "{}", http.StatusOK)
 	require.NoError(t, database.QueryRow(`SELECT count(*) FROM investment_lots`).Scan(&count))
 	assert.Equal(t, 1, count)
 }

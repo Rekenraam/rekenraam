@@ -516,6 +516,7 @@ GetImportBatchResponse:
     - rows
     - warnings
     - next_cursor
+    - commit_run
   properties:
     batch:
       $ref: "../../openapi.yaml#/components/schemas/ImportBatchResponse"
@@ -530,6 +531,15 @@ GetImportBatchResponse:
         $ref: "../../openapi.yaml#/components/schemas/ParseWarning"
     next_cursor:
       type: [string, 'null']
+    commit_run:
+      description: >-
+        The batch's most recent commit run, with its progress while it is
+        queued or running and its outcome once it finished or failed; null
+        when the batch was never committed through a run (#154). Any tab reads
+        a commit's result here, whichever tab started it.
+      oneOf:
+        - $ref: "../../openapi.yaml#/components/schemas/ImportCommitRun"
+        - type: 'null'
 ListImportBatchesResponse:
   type: object
   required:
@@ -632,7 +642,78 @@ CorrectTrading212BuyRequest:
         refused with INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_REQUIRED, a token
         for any other set with INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_STALE.
 
-CommitImportBatchResponse:
+StartImportCommitResponse:
+  type: object
+  required: [batch_id, status_url, commit_run]
+  properties:
+    batch_id:
+      type: integer
+      format: int64
+    status_url:
+      type: string
+      description: The batch read that reports this run's progress and outcome; also sent as Location.
+    commit_run:
+      $ref: "../../openapi.yaml#/components/schemas/ImportCommitRun"
+ImportCommitRun:
+  type: object
+  description: >-
+    One commit of an import batch, run as durable background work (#154).
+    It keeps the reconciliation override, reviewed checkpoint set and gain
+    acknowledgements the owner started it with and applies exactly those. A
+    run interrupted by a restart or a lost worker resumes with the rows not
+    yet committed; each row commits at most once.
+  required:
+    - id
+    - batch_id
+    - status
+    - total_rows
+    - processed_rows
+    - result
+    - error_code
+    - created_at
+    - started_at
+    - finished_at
+  properties:
+    id:
+      type: integer
+      format: int64
+    batch_id:
+      type: integer
+      format: int64
+    status:
+      type: string
+      enum: [queued, running, finished, failed]
+      description: >-
+        queued and running hold the batch's review fixed: PATCH is refused with
+        409 IMPORT_COMMIT_IN_PROGRESS. finished carries result; failed carries
+        error_code, and the rows it did not reach stay reviewable.
+    total_rows:
+      type: integer
+    processed_rows:
+      type: integer
+      description: Rows the run has passed so far, for progress; total_rows once finished.
+    result:
+      description: The commit's outcome, set once the run finished.
+      oneOf:
+        - $ref: "../../openapi.yaml#/components/schemas/ImportCommitResult"
+        - type: 'null'
+    error_code:
+      description: >-
+        Why the run failed: IMPORT_BATCH_NOT_OPEN (the batch was discarded or
+        closed meanwhile), RECONCILIATION_OVERRIDE_REQUIRED, VALIDATION_FAILED,
+        or INTERNAL (the run kept failing and was given up).
+      type: [string, 'null']
+      enum: [IMPORT_BATCH_NOT_OPEN, RECONCILIATION_OVERRIDE_REQUIRED, VALIDATION_FAILED, INTERNAL, null]
+    created_at:
+      type: string
+      format: date-time
+    started_at:
+      type: [string, 'null']
+      format: date-time
+    finished_at:
+      type: [string, 'null']
+      format: date-time
+ImportCommitResult:
   type: object
   required:
     - batch_id

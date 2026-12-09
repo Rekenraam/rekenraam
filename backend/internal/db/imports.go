@@ -1538,6 +1538,16 @@ func (r *ImportRepository) PatchImportStagedRowResolutions(ctx context.Context, 
 		}
 	}()
 
+	// A queued or running commit applies the rows as the owner reviewed
+	// them; an edit now would change what was approved (#154).
+	active, err := importCommitRunActiveTx(ctx, tx, batchID)
+	if err != nil {
+		return err
+	}
+	if active {
+		return ErrImportCommitRunActive
+	}
+
 	for _, patch := range patches {
 		result, err := tx.ExecContext(ctx, `
 			UPDATE import_staged_rows

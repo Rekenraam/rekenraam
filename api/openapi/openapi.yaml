@@ -1454,8 +1454,12 @@ components:
       $ref: "./components/schemas/imports.yaml#/CorrectTrading212BuyRequest"
     CorrectTrading212SaleRequest:
       $ref: "./components/schemas/imports.yaml#/CorrectTrading212BuyRequest"
-    CommitImportBatchResponse:
-      $ref: "./components/schemas/imports.yaml#/CommitImportBatchResponse"
+    StartImportCommitResponse:
+      $ref: "./components/schemas/imports.yaml#/StartImportCommitResponse"
+    ImportCommitRun:
+      $ref: "./components/schemas/imports.yaml#/ImportCommitRun"
+    ImportCommitResult:
+      $ref: "./components/schemas/imports.yaml#/ImportCommitResult"
     ImportReconciliationIssue:
       $ref: "./components/schemas/imports.yaml#/ImportReconciliationIssue"
     PreviewCommitResponse:

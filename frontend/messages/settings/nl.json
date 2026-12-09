@@ -1838,5 +1838,6 @@
   "settings_reconciliation_save": "Opslaan",
   "settings_reconciliation_saving": "Opslaan…",
   "settings_reconciliation_saved": "Afstemmingsinstelling opgeslagen.",
-  "settings_reconciliation_invalid": "Voer een heel aantal dagen in van 1 tot 3650."
+  "settings_reconciliation_invalid": "Voer een heel aantal dagen in van 1 tot 3650.",
+  "api_error_import_commit_in_progress": "Deze import wordt al vastgelegd. Wacht tot dat klaar is en bekijk dan de resterende rijen."
 }
