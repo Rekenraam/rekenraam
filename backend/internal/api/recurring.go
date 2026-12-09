@@ -100,22 +100,15 @@ func toRecurringTemplateResponse(template app.RecurringTemplate) recurringTempla
 		TransactionKind: spec.TransactionKind, PayeeID: spec.PayeeID, PayeeName: spec.PayeeName, Description: spec.Description,
 		NoteMarkdown: spec.NoteMarkdown, Frequency: spec.Frequency, IntervalCount: spec.IntervalCount, ByWeekday: spec.ByWeekday,
 		DayOfMonth: spec.DayOfMonth, LastDayOfMonth: spec.LastDayOfMonth, MonthOfYear: spec.MonthOfYear, StartsOn: spec.StartsOn,
-		EndsOn: recurringOptionalText(spec.EndsOn), MaxOccurrences: spec.MaxOccurrences, LeadDays: spec.LeadDays,
-		GenerateFrom: spec.GenerateFrom, NextDueOn: recurringOptionalText(template.NextDueOn),
-		ArchivedAt: recurringOptionalText(template.ArchivedAt), CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt,
+		EndsOn: nonEmptyString(spec.EndsOn), MaxOccurrences: spec.MaxOccurrences, LeadDays: spec.LeadDays,
+		GenerateFrom: spec.GenerateFrom, NextDueOn: nonEmptyString(template.NextDueOn),
+		ArchivedAt: nonEmptyString(template.ArchivedAt), CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt,
 		TagIDs: append([]int64{}, spec.TagIDs...), Postings: make([]recurringPostingRequest, 0, len(spec.Postings))}
 	for _, posting := range spec.Postings {
 		result.Postings = append(result.Postings, recurringPostingRequest{LineKey: posting.LineKey, AccountID: posting.AccountID,
 			QuantityValue: posting.QuantityValue, QuantityScale: posting.QuantityScale, CommodityID: posting.CommodityID, Memo: posting.Memo})
 	}
 	return result
-}
-
-func recurringOptionalText(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
 }
 
 func listRecurringTemplates(logger *slog.Logger, auth *app.AuthService, service *app.RecurringService) http.HandlerFunc {

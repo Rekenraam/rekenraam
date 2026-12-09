@@ -97,7 +97,7 @@ func payeeDirectory(logger *slog.Logger, authService *app.AuthService, payeeServ
 		rows := make([]payeeDirectoryRow, 0, len(result.Rows))
 		for _, row := range result.Rows {
 			rows = append(rows, payeeDirectoryRow{ID: row.ID, Name: row.Name, Status: row.Status,
-				TransactionCount: row.TransactionCount, LastUsedOn: optionalNullString(row.LastUsedOn)})
+				TransactionCount: row.TransactionCount, LastUsedOn: nonEmptyNullString(row.LastUsedOn)})
 		}
 		writeJSON(w, http.StatusOK, payeeDirectoryResponse{Payees: rows, NextCursor: result.NextCursor})
 	}

@@ -86,7 +86,7 @@ func investmentSplitActivity(logger *slog.Logger, auth *app.AuthService, service
 		}
 		for _, record := range records {
 			response.Splits = append(response.Splits, splitActivityResponse{
-				OperationID: record.OperationID, TransactionID: splitTransactionRef(record.TransactionID), CorrectionOfOperationID: splitTransactionRef(record.CorrectionOfOperationID), SuccessorOperationID: splitTransactionRef(record.SuccessorOperationID),
+				OperationID: record.OperationID, TransactionID: nonZeroInt64(record.TransactionID), CorrectionOfOperationID: nonZeroInt64(record.CorrectionOfOperationID), SuccessorOperationID: nonZeroInt64(record.SuccessorOperationID),
 				HoldingAccountID: record.AccountID, CommodityID: record.CommodityID, AccountName: record.AccountName, InstrumentName: record.InstrumentName, EffectiveOn: record.EffectiveOn, RatioNumerator: record.RatioNumerator, RatioDenominator: record.RatioDenominator,
 				SourceEvidence: json.RawMessage(record.SourceEvidenceJSON), Memo: record.Memo, Reason: record.Reason, CreatedAt: record.CreatedAt, Standing: record.Standing, Settled: record.Settled, QuantityDeltaValue: record.JournalDeltaValue, QuantityDeltaScale: record.JournalDeltaScale})
 		}

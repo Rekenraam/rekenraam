@@ -139,7 +139,7 @@ func (s *InvestmentService) prepareDividendReplacementWrite(ctx context.Context,
 	replacement.WithholdingOnly = operation.WithholdingOnly
 	// Omission preserves; explicit null clears without changing payment shape.
 	if !replacement.CommodityID.Set {
-		replacement.CommodityID = NullablePatch[int64]{Set: true, Value: nullableSQLInt64Ptr(operation.CommodityID)}
+		replacement.CommodityID = NullablePatch[int64]{Set: true, Value: nullInt64Ptr(operation.CommodityID)}
 	}
 	if !replacement.ExDate.Set {
 		replacement.ExDate = NullablePatch[string]{Set: true}

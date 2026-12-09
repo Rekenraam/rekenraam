@@ -38,21 +38,21 @@ type foldedAccountReconciliationResponse struct {
 }
 
 func toReconciliationPolicyResponse(policy app.ReconciliationPolicy) reconciliationPolicyResponse {
-	return reconciliationPolicyResponse{OutOfDateAfterDays: policy.OutOfDateAfterDays, UpdatedAt: optionalHomeString(policy.UpdatedAt)}
+	return reconciliationPolicyResponse{OutOfDateAfterDays: policy.OutOfDateAfterDays, UpdatedAt: nonEmptyString(policy.UpdatedAt)}
 }
 
 func toAccountReconciliationResponse(age *app.AccountReconciliationAge) *accountReconciliationResponse {
 	if age == nil {
 		return nil
 	}
-	response := &accountReconciliationResponse{State: age.State, LastStatementDate: optionalHomeString(age.LastStatementDate), Commodities: toCommodityReconciliationResponses(age.Commodities)}
+	response := &accountReconciliationResponse{State: age.State, LastStatementDate: nonEmptyString(age.LastStatementDate), Commodities: toCommodityReconciliationResponses(age.Commodities)}
 	return response
 }
 
 func toCommodityReconciliationResponses(ages []app.CommodityReconciliationAge) []commodityReconciliationResponse {
 	response := make([]commodityReconciliationResponse, 0, len(ages))
 	for _, age := range ages {
-		response = append(response, commodityReconciliationResponse{CommodityID: age.CommodityID, CommodityCode: age.CommodityCode, State: age.State, LastStatementDate: optionalHomeString(age.LastStatementDate)})
+		response = append(response, commodityReconciliationResponse{CommodityID: age.CommodityID, CommodityCode: age.CommodityCode, State: age.State, LastStatementDate: nonEmptyString(age.LastStatementDate)})
 	}
 	return response
 }

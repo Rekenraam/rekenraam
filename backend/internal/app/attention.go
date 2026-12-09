@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"rekenraam/backend/internal/db"
@@ -277,7 +276,7 @@ func (s *AttentionService) status(ctx context.Context, now time.Time) AttentionS
 		StagedFileBatches: record.StagedFileBatches,
 	}
 	if saved := record.BackupPolicy; saved != nil {
-		status.Backups.Enabled, status.Backups.RetentionCount, status.Backups.RetentionMaxAgeDays = saved.Enabled, saved.RetentionCount, nullableInt64Pointer(saved.RetentionMaxAgeDays)
+		status.Backups.Enabled, status.Backups.RetentionCount, status.Backups.RetentionMaxAgeDays = saved.Enabled, saved.RetentionCount, nullInt64Ptr(saved.RetentionMaxAgeDays)
 	}
 	for _, source := range record.MarketSources {
 		key := source.ProviderKey
@@ -298,11 +297,4 @@ func (s *AttentionService) status(ctx context.Context, now time.Time) AttentionS
 
 func attentionRun(state db.AttentionRunState) AttentionRun {
 	return AttentionRun{LastSuccessAt: state.LastSuccessAt.String, LastFailureAt: state.LastFailureAt.String, LatestStatus: state.LatestStatus, Running: state.Running}
-}
-
-func nullableInt64Pointer(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	return &value.Int64
 }

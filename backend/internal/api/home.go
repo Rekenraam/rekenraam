@@ -309,7 +309,7 @@ func toHomeSpendingSummary(summary app.HomeSpendingSummary) homeSpendingSummaryR
 	response := homeSpendingSummaryResponse{ResolvedAccountIDs: summary.ResolvedAccountIDs, StartDate: summary.StartDate, EndDate: summary.EndDate, Total: toBalanceQuantityPointer(summary.Total),
 		CommodityTotals: toBalanceQuantityResponses(summary.CommodityTotals), Categories: []homeSpendingCategoryResponse{}, CategoryCount: summary.CategoryCount}
 	for _, category := range summary.Categories {
-		response.Categories = append(response.Categories, homeSpendingCategoryResponse{CategoryID: category.CategoryID, Code: category.Code, Name: category.Name, BuiltinKey: optionalHomeString(category.BuiltinKey),
+		response.Categories = append(response.Categories, homeSpendingCategoryResponse{CategoryID: category.CategoryID, Code: category.Code, Name: category.Name, BuiltinKey: nonEmptyString(category.BuiltinKey),
 			Converted: toBalanceQuantityPointer(category.Converted), Totals: toBalanceQuantityResponses(category.Totals)})
 	}
 	return response
@@ -327,7 +327,7 @@ func toHomeBudgetSummary(summary app.HomeBudgetSummary) homeBudgetSummaryRespons
 		response.Total = &total
 	}
 	for _, category := range summary.Categories {
-		response.Categories = append(response.Categories, homeBudgetCategoryResponse{CategoryID: category.CategoryID, Code: category.Code, Name: category.Name, BuiltinKey: optionalHomeString(category.BuiltinKey), Amount: toBudgetCategoryAmount(category.Amount)})
+		response.Categories = append(response.Categories, homeBudgetCategoryResponse{CategoryID: category.CategoryID, Code: category.Code, Name: category.Name, BuiltinKey: nonEmptyString(category.BuiltinKey), Amount: toBudgetCategoryAmount(category.Amount)})
 	}
 	return response
 }
@@ -336,7 +336,7 @@ func toHomeAccountsSummary(summary app.HomeAccountsSummary) homeAccountsSummaryR
 	response := homeAccountsSummaryResponse{AsOf: summary.AsOf, OpenCount: summary.OpenCount, Accounts: []homeAccountRowResponse{}}
 	for _, row := range summary.Accounts {
 		response.Accounts = append(response.Accounts, homeAccountRowResponse{AccountID: row.AccountID, Code: row.Code, Name: row.Name,
-			StarterKey: optionalHomeString(row.StarterKey), CurrencyCode: optionalHomeString(row.CurrencyCode), AccountClass: row.AccountClass,
+			StarterKey: nonEmptyString(row.StarterKey), CurrencyCode: nonEmptyString(row.CurrencyCode), AccountClass: row.AccountClass,
 			AccountKind: row.AccountKind, Balances: toBalanceQuantityResponses(row.Balances), Value: toBalanceQuantityPointer(row.Value)})
 	}
 	return response
@@ -371,7 +371,7 @@ func toHomeHoldingsSummary(summary app.HomeHoldingsSummary) homeHoldingsSummaryR
 		Missing: toHomeValuationInputs(summary.Missing), Stale: toHomeValuationInputs(summary.Stale)}
 	for _, row := range summary.Holdings {
 		item := homeHoldingRowResponse{AccountID: row.AccountID, BrokerageName: row.BrokerageName, BrokerageCode: row.BrokerageCode,
-			BrokerageStarterKey: optionalHomeString(row.BrokerageStarterKey), BrokerageCurrencyCode: optionalHomeString(row.BrokerageCurrencyCode),
+			BrokerageStarterKey: nonEmptyString(row.BrokerageStarterKey), BrokerageCurrencyCode: nonEmptyString(row.BrokerageCurrencyCode),
 			Balances: toBalanceQuantityResponses(row.Balances), Value: toBalanceQuantityPointer(row.Value)}
 		if row.BrokerageID != 0 {
 			id := row.BrokerageID
@@ -400,7 +400,7 @@ func toHomeAllocationSummary(summary app.HomeAllocationSummary) homeAllocationSu
 	}
 	id := summary.RunID
 	response.RunID, response.CapturedAt, response.Date = &id, &summary.CapturedAt, &summary.Date
-	response.Reason, response.Basis = optionalHomeString(summary.Reason), optionalHomeString(summary.Basis)
+	response.Reason, response.Basis = nonEmptyString(summary.Reason), nonEmptyString(summary.Basis)
 	for _, row := range summary.Rows {
 		response.Rows = append(response.Rows, homeAllocationRowResponse{AssetType: row.AssetType, Side: row.Side, Value: toBalanceQuantityPointer(row.Value), Weight: row.Weight})
 	}
@@ -416,8 +416,8 @@ func toHomeIncomeSummary(summary app.HomeIncomeSummary) homeIncomeSummaryRespons
 }
 
 func toHomeBackupsSummary(summary app.HomeBackupsSummary) homeBackupsSummaryResponse {
-	return homeBackupsSummaryResponse{Enabled: summary.Enabled, NextRunAt: optionalHomeString(summary.NextRunAt), LastSuccessAt: optionalHomeString(summary.LastSuccessAt),
-		LatestStatus: optionalHomeString(summary.LatestStatus), LatestWillRetry: summary.LatestWillRetry}
+	return homeBackupsSummaryResponse{Enabled: summary.Enabled, NextRunAt: nonEmptyString(summary.NextRunAt), LastSuccessAt: nonEmptyString(summary.LastSuccessAt),
+		LatestStatus: nonEmptyString(summary.LatestStatus), LatestWillRetry: summary.LatestWillRetry}
 }
 
 func toHomeReconciliationSummary(summary app.HomeReconciliationSummary) homeReconciliationSummaryResponse {
@@ -425,15 +425,8 @@ func toHomeReconciliationSummary(summary app.HomeReconciliationSummary) homeReco
 		OutOfDateCount: summary.OutOfDateCount, NeverReconciledCount: summary.NeverReconciledCount, Accounts: []homeReconciliationAccountResponse{}}
 	for _, account := range summary.Accounts {
 		response.Accounts = append(response.Accounts, homeReconciliationAccountResponse{AccountID: account.AccountID, Name: account.Name, Code: account.Code,
-			StarterKey: optionalHomeString(account.StarterKey), CurrencyCode: optionalHomeString(account.CurrencyCode), State: account.State,
-			LastStatementDate: optionalHomeString(account.LastStatementDate), Commodities: toCommodityReconciliationResponses(account.Commodities)})
+			StarterKey: nonEmptyString(account.StarterKey), CurrencyCode: nonEmptyString(account.CurrencyCode), State: account.State,
+			LastStatementDate: nonEmptyString(account.LastStatementDate), Commodities: toCommodityReconciliationResponses(account.Commodities)})
 	}
 	return response
-}
-
-func optionalHomeString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
 }

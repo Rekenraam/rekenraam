@@ -57,21 +57,14 @@ func statementAmountFields(amount *app.StatementAmount) (*moneyCoefficient, *int
 	return &value, &scale
 }
 
-func optionalText(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
 func toGainsStatementValuationResponse(valuation app.GainsStatementValuation) gainsStatementValuationResponse {
 	value, scale := statementAmountFields(valuation.Gain)
 	return gainsStatementValuationResponse{
 		ValuationAsOf: valuation.ValuationAsOf, UnrealizedGainValue: value, UnrealizedGainScale: scale,
 		PositionCount: valuation.PositionCount, UnpricedCount: valuation.UnpricedCount,
 		UnresolvedCount: valuation.UnresolvedCount, StaleCount: valuation.StaleCount,
-		UnavailableReason: optionalText(valuation.UnavailableReason),
-		EarliestPriceDate: optionalText(valuation.EarliestPriceDate), LatestPriceDate: optionalText(valuation.LatestPriceDate),
+		UnavailableReason: nonEmptyString(valuation.UnavailableReason),
+		EarliestPriceDate: nonEmptyString(valuation.EarliestPriceDate), LatestPriceDate: nonEmptyString(valuation.LatestPriceDate),
 	}
 }
 

@@ -772,13 +772,13 @@ func toPriceObservation(record db.PriceObservationRecord) PriceObservation {
 		ValuationDate:              record.ValuationDate,
 		ObservedAt:                 nullableString(record.ObservedAt),
 		SourcePublishedAt:          nullableString(record.SourcePublishedAt),
-		SourceID:                   nullableSQLInt64Ptr(record.SourceID),
+		SourceID:                   nullInt64Ptr(record.SourceID),
 		ProviderObservationID:      nullableString(record.ProviderObservationID),
 		IsManual:                   record.IsManual,
 		IsDerived:                  record.IsDerived,
 		IsApproximate:              record.IsApproximate,
-		SourceTransactionVersionID: nullableSQLInt64Ptr(record.SourceTransactionVersionID),
-		SupersedesObservationID:    nullableSQLInt64Ptr(record.SupersedesObservationID),
+		SourceTransactionVersionID: nullInt64Ptr(record.SourceTransactionVersionID),
+		SupersedesObservationID:    nullInt64Ptr(record.SupersedesObservationID),
 		DerivationJSON:             record.DerivationJSON,
 		MetadataJSON:               record.MetadataJSON,
 		VoidedAt:                   nullableString(record.VoidedAt),
@@ -796,7 +796,7 @@ func toPriceObservations(records []db.PriceObservationRecord) []PriceObservation
 }
 
 func toPricingPolicy(record db.PricingPolicyRecord) PricingPolicy {
-	return PricingPolicy{ID: record.ID, BookID: record.BookID, DefaultSourceID: nullableSQLInt64Ptr(record.DefaultSourceID), RefreshEnabled: record.RefreshEnabled, RefreshHourUTC: record.RefreshHourUTC, RefreshMinuteUTC: record.RefreshMinuteUTC, RefreshHourLocal: record.RefreshHourLocal, RefreshMinuteLocal: record.RefreshMinuteLocal, MaxBackfillDays: record.MaxBackfillDays, StalenessMaxDays: record.StalenessMaxDays, TriangulationMaxHops: record.TriangulationMaxHops, RoundingMode: record.RoundingMode, PreferOfficialFX: record.PreferOfficialFX, WeekendPolicy: record.WeekendPolicy, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
+	return PricingPolicy{ID: record.ID, BookID: record.BookID, DefaultSourceID: nullInt64Ptr(record.DefaultSourceID), RefreshEnabled: record.RefreshEnabled, RefreshHourUTC: record.RefreshHourUTC, RefreshMinuteUTC: record.RefreshMinuteUTC, RefreshHourLocal: record.RefreshHourLocal, RefreshMinuteLocal: record.RefreshMinuteLocal, MaxBackfillDays: record.MaxBackfillDays, StalenessMaxDays: record.StalenessMaxDays, TriangulationMaxHops: record.TriangulationMaxHops, RoundingMode: record.RoundingMode, PreferOfficialFX: record.PreferOfficialFX, WeekendPolicy: record.WeekendPolicy, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
 }
 
 func toPricingSourceAssignment(record db.PricingSourceAssignmentRecord) PricingSourceAssignment {

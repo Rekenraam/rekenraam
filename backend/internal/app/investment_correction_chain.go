@@ -336,7 +336,7 @@ func (s *InvestmentService) CorrectionChain(ctx context.Context, ownerUserID, tr
 			}
 			chain.EffectiveDividend, chain.CanCorrectDividend = dividendCorrectionTerms(transaction, operation.WithholdingOnly)
 			if chain.EffectiveDividend != nil {
-				chain.EffectiveDividend.CommodityID = nullableSQLInt64Ptr(operation.CommodityID)
+				chain.EffectiveDividend.CommodityID = nullInt64Ptr(operation.CommodityID)
 				chain.EffectiveDividend.ExDate = operation.ExDate
 				diagnostic, err := s.repository.DividendAttribution(ctx, BookID, transaction.ID)
 				if err != nil {

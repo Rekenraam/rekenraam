@@ -518,10 +518,10 @@ func toImportRule(record db.ImportRuleRecord) ImportRule {
 	return ImportRule{
 		ID: record.ID, BookID: record.BookID, Name: record.Name, Priority: record.Priority,
 		Enabled: record.Enabled, MatchField: record.MatchField, ContainsText: record.ContainsText,
-		CategoryID: int64Ptr(record.CategoryID), PayeeID: int64Ptr(record.PayeeID), TagIDs: record.TagIDs,
-		PayeeName: nullStringPointer(record.PayeeName), CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
-		CategoryName: nullStringPointer(record.CategoryName), CategoryCode: nullStringPointer(record.CategoryCode),
-		CategoryBuiltinKey: nullStringPointer(record.CategoryBuiltinKey), CategoryState: record.CategoryState,
+		CategoryID: nullInt64Ptr(record.CategoryID), PayeeID: nullInt64Ptr(record.PayeeID), TagIDs: record.TagIDs,
+		PayeeName: nonEmpty(nullStringPtr(record.PayeeName)), CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+		CategoryName: nonEmpty(nullStringPtr(record.CategoryName)), CategoryCode: nonEmpty(nullStringPtr(record.CategoryCode)),
+		CategoryBuiltinKey: nonEmpty(nullStringPtr(record.CategoryBuiltinKey)), CategoryState: record.CategoryState,
 		PayeeState: record.PayeeState, Tags: toImportRuleTags(record.Tags), Applicable: record.Applicable,
 	}
 }

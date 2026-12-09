@@ -44,11 +44,11 @@ func writePostingReentryRefusal(w http.ResponseWriter, err error) bool {
 			RepairDate:       refusal.RepairOn,
 			Account: postingReentryAccountLabel{
 				ID:           refusal.AccountID,
-				Name:         optionalText(refusal.Name.String),
-				Code:         optionalText(refusal.Code.String),
-				BuiltinKey:   optionalText(refusal.BuiltinKey.String),
-				StarterKey:   optionalText(refusal.StarterKey.String),
-				CurrencyCode: optionalText(refusal.CurrencyCode.String),
+				Name:         nonEmptyString(refusal.Name.String),
+				Code:         nonEmptyString(refusal.Code.String),
+				BuiltinKey:   nonEmptyString(refusal.BuiltinKey.String),
+				StarterKey:   nonEmptyString(refusal.StarterKey.String),
+				CurrencyCode: nonEmptyString(refusal.CurrencyCode.String),
 			},
 		},
 	}})

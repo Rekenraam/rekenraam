@@ -151,7 +151,7 @@ func (s *InvestmentService) splitInversePlan(ctx context.Context, ownerUserID, a
 		memo = original.JournalEntries[0].Memo
 	}
 	return operation, correctionInverseInput(ownerUserID, authSessionID, requestID, auditOperation,
-		splitPrimaryTransactionID(operation.TransactionID), TransactionInput{
+		optionalPositiveID(operation.TransactionID), TransactionInput{
 			Status: "posted", TransactionKind: "investment", TransactionDate: operation.EventDate,
 			Description: original.Description,
 			JournalEntries: []JournalEntryInput{{EntryDate: operation.EventDate, EntryKind: "investment", Memo: memo,
@@ -248,13 +248,6 @@ func (s *InvestmentService) prepareSplitReplacementWrite(ctx context.Context, in
 	replacement.CorrectionOfTransactionID = sql.NullInt64{Int64: operation.TransactionID, Valid: operation.TransactionID > 0}
 	linkCorrection(&replacement, operation.OperationID, "replace", plannedInverse.ChangeReason)
 	return operation, inverse, replacement, split, plan, nil
-}
-
-func splitPrimaryTransactionID(id int64) *int64 {
-	if id == 0 {
-		return nil
-	}
-	return &id
 }
 
 func (s *InvestmentService) prepareSplitInverseHeader(ctx context.Context, operation db.SplitOperationRecord, planned CreateTransactionInput) (db.CreateTransactionParams, error) {
