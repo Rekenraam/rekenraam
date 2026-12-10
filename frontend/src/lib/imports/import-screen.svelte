@@ -1207,7 +1207,11 @@
     // A commit can hold new dividend rows for the Dividends view.
     void invalidateImportReads(queryClient);
     await invalidateInvestmentReads(queryClient);
-    if (batchId === id && commitRun) showCommitOutcome(commitRun);
+    if (batchId !== id || !commitRun) return;
+    // Another tab may have started the next run by now: follow it to its
+    // own outcome instead of showing it as a settled one.
+    if (commitRunActive(commitRun)) followCommitRun(commitRun);
+    else showCommitOutcome(commitRun);
   }
 
   function showCommitOutcome(run: ImportCommitRun) {

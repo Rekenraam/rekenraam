@@ -229,10 +229,28 @@ test('a commit result survives a reload and shows in a second page', async ({ pa
   await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
   await page.getByLabel('Default category').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  // The run's final refresh can find a newer run another tab started: the
+  // screen follows that run to its outcome rather than stopping at queued.
+  // The refresh is answered once with such a run; the next status read
+  // shows the real, finished one.
+  let newerRunShown = false;
+  const fullBatchRead = /\/api\/v1\/imports\/\d+\?(.*&)?limit=200/;
+  await page.route(fullBatchRead, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (newerRunShown || body.commit_run?.status !== 'finished') return route.fulfill({ response, json: body });
+    newerRunShown = true;
+    await route.fulfill({ response, json: { ...body, commit_run: {
+      ...body.commit_run, id: body.commit_run.id + 1, status: 'queued', processed_rows: 0, result: null, started_at: null, finished_at: null
+    } } });
+  });
+  const followedNewerRun = page.waitForRequest((request) => newerRunShown && /\/api\/v1\/imports\/\d+\?(.*&)?limit=1(&|$)/.test(request.url()));
   const started = page.waitForResponse((response) => response.url().endsWith('/commit') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Commit to ledger' }).click();
   expect((await started).status()).toBe(202);
+  await followedNewerRun;
   await expect(page.getByText('3 transactions committed')).toBeVisible();
+  await page.unroute(fullBatchRead);
   const batchURL = page.url();
   expect(new URL(batchURL).searchParams.get('batch_id')).toBeTruthy();
 
