@@ -35,9 +35,14 @@ const perIconPath = /^@lucide\/svelte\/icons\/([a-z0-9-]+)$/;
 
 type Reference = { specifier: string } | { computedFrom: string };
 
+// Paraglide's compiled catalog: thousands of generated message modules that
+// never import an icon. Parsing them all took the scan past Vitest's timeout.
+const generated = new Set([path.join(src, 'lib', 'paraglide')]);
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
+    if (generated.has(full)) return [];
     if (statSync(full).isDirectory()) return sourceFiles(full);
     return /\.(svelte|ts|js)$/.test(entry) && !entry.endsWith('.test.ts') ? [full] : [];
   });
@@ -154,11 +159,15 @@ describe('Lucide icon imports', () => {
   });
 
   it('imports every icon from its own path, by its current name', () => {
-    const files = sourceFiles(src);
-    const lucideReferences = files.filter((file) => readFileSync(file, 'utf8').includes('@lucide/svelte/icons/'));
-    expect(lucideReferences.length).toBeGreaterThan(0);
-    const problems = files.flatMap((file) =>
-      lucideImportProblems(readFileSync(file, 'utf8'), file).map((problem) => `${path.relative(src, file)}: ${problem}`)
+    // Every reference the parser can report spells the package name in its
+    // source text (a computed path must start with it to be refused), so a
+    // file without that text has nothing to check and is not parsed.
+    const candidates = sourceFiles(src)
+      .map((file) => ({ file, text: readFileSync(file, 'utf8') }))
+      .filter(({ text }) => text.includes('@lucide/svelte'));
+    expect(candidates.some(({ text }) => text.includes('@lucide/svelte/icons/'))).toBe(true);
+    const problems = candidates.flatMap(({ file, text }) =>
+      lucideImportProblems(text, file).map((problem) => `${path.relative(src, file)}: ${problem}`)
     );
     expect(problems).toEqual([]);
   });
