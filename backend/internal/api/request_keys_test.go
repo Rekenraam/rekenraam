@@ -311,7 +311,7 @@ func TestRequestKeyRoutesMatchTheContract(t *testing.T) {
 		if !ok {
 			return true
 		}
-		if name, ok := wrapped.Fun.(*ast.Ident); ok && name.Name == "withRequestKey" {
+		if name, ok := wrapped.Fun.(*ast.Ident); ok && (name.Name == "withRequestKey" || name.Name == "withRecoverableRequestKey") {
 			pattern, err := strconv.Unquote(call.Args[0].(*ast.BasicLit).Value)
 			require.NoError(t, err)
 			registered = append(registered, pattern)

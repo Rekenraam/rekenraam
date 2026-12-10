@@ -191,6 +191,13 @@ func (r *ImportRepository) ImportCommitRunByID(ctx context.Context, id int64) (I
 		`SELECT `+importCommitRunColumns+` FROM import_commit_runs WHERE id = ?`, id).Scan)
 }
 
+// ImportCommitRunByAuditEvent returns the run the audit event started, or
+// ErrNotFound. A commit start's request key names that audit event.
+func (r *ImportRepository) ImportCommitRunByAuditEvent(ctx context.Context, auditEventID int64) (ImportCommitRunRecord, error) {
+	return scanImportCommitRun(r.database.QueryRowContext(ctx,
+		`SELECT `+importCommitRunColumns+` FROM import_commit_runs WHERE audit_event_id = ?`, auditEventID).Scan)
+}
+
 // LatestImportCommitRun returns the batch's most recent commit run, or
 // ErrNotFound when it was never committed through a run.
 func (r *ImportRepository) LatestImportCommitRun(ctx context.Context, batchID int64) (ImportCommitRunRecord, error) {
@@ -279,7 +286,27 @@ type FinishImportCommitRunParams struct {
 	ErrorCode  sql.NullString
 	// WorkError is the work item's last_error for a failed run.
 	WorkError string
-	Now       string
+	// BatchStatus, when set, is the batch's final transition, applied in the
+	// same transaction as the run's result.
+	BatchStatus *UpdateImportBatchStatusParams
+	Now         string
+}
+
+// CountLinkedImportStagedRows counts the batch's committed rows that settled
+// as links to postings already in the ledger (#485). It reads the durable
+// link, so a run resumed after an interruption counts the rows an earlier
+// attempt linked.
+func (r *ImportRepository) CountLinkedImportStagedRows(ctx context.Context, batchID int64) (int, error) {
+	var count int
+	if err := r.database.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM import_staged_rows row
+		WHERE row.batch_id = ? AND row.commit_status = 'committed'
+			AND EXISTS (SELECT 1 FROM import_posting_links link WHERE link.identity_id = row.committed_identity_id)
+	`, batchID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count linked import rows: %w", err)
+	}
+	return count, nil
 }
 
 // FinishImportCommitRun records the run's outcome and retires its work item
@@ -321,6 +348,14 @@ func (r *ImportRepository) FinishImportCommitRun(ctx context.Context, params Fin
 	}
 	if n != 1 {
 		return ErrImportCommitLeaseLost
+	}
+	// A finished run's batch transition commits with its result, so no
+	// interruption can leave a batch committed by a run that is still open
+	// (#154 review).
+	if params.BatchStatus != nil {
+		if err := updateImportBatchStatusTx(ctx, tx, *params.BatchStatus); err != nil {
+			return err
+		}
 	}
 
 	result, err = tx.ExecContext(ctx, `

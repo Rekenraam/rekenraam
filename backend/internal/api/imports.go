@@ -878,14 +878,36 @@ func commitImportBatch(logger *slog.Logger, authService *app.AuthService, import
 			return
 		}
 
-		statusURL := "/api/v1/imports/" + strconv.FormatInt(batchID, 10)
-		w.Header().Set("Location", statusURL)
-		writeJSON(w, http.StatusAccepted, startImportCommitResponse{
-			BatchID:   batchID,
-			StatusURL: statusURL,
-			CommitRun: toImportCommitRunResponse(run),
-		})
+		response := startImportCommitResponseFor(run)
+		w.Header().Set("Location", response.StatusURL)
+		writeJSON(w, http.StatusAccepted, response)
 	}))
+}
+
+func startImportCommitResponseFor(run app.ImportCommitRun) startImportCommitResponse {
+	return startImportCommitResponse{
+		BatchID:   run.BatchID,
+		StatusURL: "/api/v1/imports/" + strconv.FormatInt(run.BatchID, 10),
+		CommitRun: toImportCommitRunResponse(run),
+	}
+}
+
+// recoverImportCommitStart answers a repeated commit start whose stored
+// response was lost, with the run that start recorded, read as it stands
+// now (#154 review). The start's run and its request key commit together,
+// so a stored key always has its run.
+func recoverImportCommitStart(importService *app.ImportService) requestKeyRecovery {
+	return func(r *http.Request, auditEventID int64) (int, []byte, bool, error) {
+		run, found, err := importService.ImportCommitRunByAuditEvent(r.Context(), auditEventID)
+		if err != nil || !found {
+			return 0, nil, false, err
+		}
+		body, err := json.Marshal(startImportCommitResponseFor(run))
+		if err != nil {
+			return 0, nil, false, err
+		}
+		return http.StatusAccepted, body, true, nil
+	}
 }
 
 func toImportCommitRunResponse(run app.ImportCommitRun) importCommitRunResponse {

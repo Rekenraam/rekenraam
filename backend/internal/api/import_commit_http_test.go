@@ -234,3 +234,62 @@ func TestImportCommitHTTPRetryAfterALostStartRecoversTheSameRun(t *testing.T) {
 	assert.Equal(t, 1, runs)
 	f.assertEveryRowCommittedOnce(t)
 }
+
+// One key and body sent to another batch's commit is another request: the
+// fingerprint is the concrete path, not the route pattern (#154 review).
+func TestImportCommitHTTPKeyReusedOnAnotherBatchIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newImportCommitHTTPFixture(t, 3, nil)
+	other := startQIFImportForSession(t, f.handler, f.cookie, f.csrf, "other.qif",
+		qifRow("06/02/26", "-9.99", "Other shop"), http.StatusCreated)
+
+	first, err := f.server.Client().Do(f.commitRequest(t, context.Background(), "commit-key-1"))
+	require.NoError(t, err)
+	require.NoError(t, first.Body.Close())
+	require.Equal(t, http.StatusAccepted, first.StatusCode)
+
+	otherBatch := f
+	otherBatch.batchID = other.Batch.ID
+	res, err := f.server.Client().Do(otherBatch.commitRequest(t, context.Background(), "commit-key-1"))
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	var refused errorResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&refused))
+	assert.Equal(t, requestKeyReusedCode, refused.Error.Code)
+	assert.Empty(t, res.Header.Get(idempotentReplayedHeader))
+	assert.Nil(t, otherBatch.latestRun(t), "the other batch has no run")
+}
+
+// A start whose run committed but whose response was never stored (the
+// process stopped, or storing it failed) is answered from that run, not
+// refused as unavailable (#154 review).
+func TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun(t *testing.T) {
+	t.Parallel()
+	f := newImportCommitHTTPFixture(t, 5, nil)
+
+	first, err := f.server.Client().Do(f.commitRequest(t, context.Background(), "commit-key-1"))
+	require.NoError(t, err)
+	var started startImportCommitResponse
+	require.NoError(t, json.NewDecoder(first.Body).Decode(&started))
+	require.NoError(t, first.Body.Close())
+	require.Equal(t, http.StatusAccepted, first.StatusCode)
+	_, err = f.database.Exec(`UPDATE request_keys SET response_status = NULL, response_body = NULL`)
+	require.NoError(t, err)
+
+	retry, err := f.server.Client().Do(f.commitRequest(t, context.Background(), "commit-key-1"))
+	require.NoError(t, err)
+	defer retry.Body.Close()
+	require.Equal(t, http.StatusAccepted, retry.StatusCode)
+	assert.Equal(t, "true", retry.Header.Get(idempotentReplayedHeader))
+	var recovered startImportCommitResponse
+	require.NoError(t, json.NewDecoder(retry.Body).Decode(&recovered))
+	assert.Equal(t, started.CommitRun.ID, recovered.CommitRun.ID, "the retry names the run its start recorded")
+	assert.Equal(t, started.StatusURL, recovered.StatusURL)
+
+	waitForImportCommitRun(t, f.handler, f.cookie, f.batchID, started.CommitRun.ID)
+	var runs int
+	require.NoError(t, f.database.QueryRow(`SELECT COUNT(*) FROM import_commit_runs WHERE batch_id = ?`, f.batchID).Scan(&runs))
+	assert.Equal(t, 1, runs)
+	f.assertEveryRowCommittedOnce(t)
+}

@@ -123,7 +123,10 @@ func TestRequestKeyResponseIsRecordedOnceByTheClaimingRequest(t *testing.T) {
 	stored, found, err = repository.Lookup(ctx, 1, "entry-1")
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, StoredRequestKey{Route: "POST /api/v1/transactions", RequestHash: hashA, ResponseStatus: 201, ResponseBody: `{"id":1}`, HasResponse: true}, stored)
+	var auditEventID int64
+	require.NoError(t, database.QueryRowContext(ctx, `SELECT MAX(id) FROM audit_events`).Scan(&auditEventID))
+	assert.Equal(t, StoredRequestKey{Route: "POST /api/v1/transactions", RequestHash: hashA, ResponseStatus: 201, ResponseBody: `{"id":1}`, HasResponse: true, AuditEventID: auditEventID}, stored,
+		"the key names the audit event of the write that stored it")
 }
 
 func TestRequestKeysOlderThanTheRetentionArePrunedWhenAKeyIsClaimed(t *testing.T) {

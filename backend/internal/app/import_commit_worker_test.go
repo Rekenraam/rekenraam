@@ -263,6 +263,48 @@ func TestImportCommitRunResumesAfterAWorkerCrash(t *testing.T) {
 	assert.Equal(t, 2, reclaimed.Attempts)
 }
 
+// An interruption at the run's final write never leaves a committed batch
+// behind an open run (#154 review): the batch transition commits with the
+// run's result, so the next attempt finds the batch still open, has no row
+// left to post, and records the outcome instead of failing the run.
+func TestImportCommitRunInterruptedAtItsFinalWriteKeepsTheOutcome(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImportCommitWorkerFixture(t)
+	batchID := f.stageQIFRows(t, 4)
+	before := plainImportTransactionCount(t, f)
+	run := f.startCommit(t, batchID)
+
+	workerCtx, interrupt := context.WithCancel(ctx)
+	f.importService.beforeImportCommitFinishForTest = interrupt
+	f.importService.runDueImportCommits(workerCtx, discardLogger, "worker-1")
+	f.importService.beforeImportCommitFinishForTest = nil
+
+	require.Equal(t, map[string]int{"committed": 4}, f.commitStatusCounts(t, batchID), "every row posted before the interruption")
+	read, err := f.importService.GetImportBatch(ctx, GetImportBatchInput{BatchID: batchID, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, "previewing", read.Batch.Status, "the batch transition rolled back with the run's result")
+	require.NotNil(t, read.CommitRun)
+	assert.True(t, read.CommitRun.Active(), "the run is open for the next attempt")
+
+	f.importService.runDueImportCommits(ctx, discardLogger, "worker-2")
+
+	finished := f.latestRun(t, batchID)
+	assert.Equal(t, run.ID, finished.ID)
+	assert.Equal(t, ImportCommitRunFinished, finished.Status)
+	require.NotNil(t, finished.Result)
+	assert.Equal(t, "committed", finished.Result.Status)
+	assert.Equal(t, 4, finished.Result.CommittedCount)
+	read, err = f.importService.GetImportBatch(ctx, GetImportBatchInput{BatchID: batchID, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, "committed", read.Batch.Status)
+	assert.Equal(t, before+4, plainImportTransactionCount(t, f), "no row posted twice")
+	assert.Equal(t, 1, countRows(t, f.database, `SELECT COUNT(*) FROM import_batch_events WHERE batch_id = ? AND event_kind = 'committed'`, batchID),
+		"one committed transition")
+	status, _ := lastBackgroundWorkStatus(t, f.database, importCommitWorkKind)
+	assert.Equal(t, "completed", status)
+}
+
 // A worker whose lease was taken over stops at its next progress write and
 // never settles the run; the owner of the lease finishes it.
 func TestImportCommitRunStopsWhenItsLeaseIsLost(t *testing.T) {

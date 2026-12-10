@@ -176,6 +176,21 @@ func (s *ImportService) StartImportCommit(ctx context.Context, input CommitImpor
 	return toImportCommitRun(record)
 }
 
+// ImportCommitRunByAuditEvent returns the run a commit start's audit event
+// recorded; found is false when that event started no run. A start whose
+// stored response was lost is answered from it (#154 review).
+func (s *ImportService) ImportCommitRunByAuditEvent(ctx context.Context, auditEventID int64) (ImportCommitRun, bool, error) {
+	record, err := s.repository.ImportCommitRunByAuditEvent(ctx, auditEventID)
+	if errors.Is(err, db.ErrNotFound) {
+		return ImportCommitRun{}, false, nil
+	}
+	if err != nil {
+		return ImportCommitRun{}, false, fmt.Errorf("read import commit run by audit event: %w", err)
+	}
+	run, err := toImportCommitRun(record)
+	return run, err == nil, err
+}
+
 func (s *ImportService) latestImportCommitRun(ctx context.Context, batchID int64) (*ImportCommitRun, error) {
 	record, err := s.repository.LatestImportCommitRun(ctx, batchID)
 	if errors.Is(err, db.ErrNotFound) {
@@ -356,10 +371,30 @@ func (s *ImportService) processImportCommitWork(ctx context.Context, logger *slo
 			now.Add(importCommitLease).Format(time.RFC3339), now.Format(time.RFC3339))
 	}
 
-	result, err := s.CommitImportBatch(ctx, input)
+	// The batch's final transition commits with the run's result and the
+	// work item's completion, so an interruption leaves either an open run
+	// over an open batch, which the next attempt finishes, or both settled.
+	input.finalize = func(status db.UpdateImportBatchStatusParams, result CommitImportBatchResult) error {
+		encoded, err := encodeImportCommitRunResult(result)
+		if err != nil {
+			return err
+		}
+		if s.beforeImportCommitFinishForTest != nil {
+			s.beforeImportCommitFinishForTest()
+		}
+		return s.repository.FinishImportCommitRun(ctx, db.FinishImportCommitRunParams{
+			RunID:       payload.RunID,
+			Lease:       lease,
+			ResultJSON:  sql.NullString{String: encoded, Valid: true},
+			BatchStatus: &status,
+			Now:         s.now().UTC().Format(time.RFC3339),
+		})
+	}
+
+	_, err = s.CommitImportBatch(ctx, input)
 	switch {
 	case err == nil:
-		s.finishImportCommitRun(ctx, logger, payload.RunID, lease, result)
+		// Finished by finalize.
 	case errors.Is(err, db.ErrImportCommitLeaseLost):
 		// Another worker reclaimed the run after this one's lease expired;
 		// it resumes from the rows not yet committed.
@@ -421,7 +456,8 @@ func (s *ImportService) failImportCommitWork(ctx context.Context, logger *slog.L
 	}
 }
 
-func (s *ImportService) finishImportCommitRun(ctx context.Context, logger *slog.Logger, runID int64, lease db.ImportCommitWorkLease, result CommitImportBatchResult) {
+// encodeImportCommitRunResult is the stored form of a finished run's outcome.
+func encodeImportCommitRunResult(result CommitImportBatchResult) (string, error) {
 	encoded, err := json.Marshal(importCommitRunResult{
 		Status:                    result.Status,
 		TotalRows:                 result.TotalRows,
@@ -436,19 +472,9 @@ func (s *ImportService) finishImportCommitRun(ctx context.Context, logger *slog.
 		MatchReviewRowIDs:         sortedRowIDs(result.MatchReviewRowIDs),
 	})
 	if err != nil {
-		s.finishImportCommitRunFailed(ctx, logger, runID, lease, importCommitErrorInternal, err.Error())
-		return
+		return "", fmt.Errorf("encode import commit result: %w", err)
 	}
-	if err := s.repository.FinishImportCommitRun(ctx, db.FinishImportCommitRunParams{
-		RunID:      runID,
-		Lease:      lease,
-		ResultJSON: sql.NullString{String: string(encoded), Valid: true},
-		Now:        s.now().UTC().Format(time.RFC3339),
-	}); err != nil {
-		// The rows are committed; a reclaimed run finds nothing left to do
-		// and records the same outcome.
-		logger.WarnContext(ctx, "finish import commit run", slog.Int64("run_id", runID), slog.Any("err", err))
-	}
+	return string(encoded), nil
 }
 
 func (s *ImportService) finishImportCommitRunFailed(ctx context.Context, logger *slog.Logger, runID int64, lease db.ImportCommitWorkLease, code, detail string) {

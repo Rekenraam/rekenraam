@@ -950,9 +950,6 @@ func (r *ImportRepository) ListImportBatches(ctx context.Context, params ListImp
 }
 
 func (r *ImportRepository) UpdateImportBatchStatus(ctx context.Context, params UpdateImportBatchStatusParams) error {
-	if params.OccurredAt == "" {
-		return errors.New("update import batch status: occurred_at is required")
-	}
 	tx, err := r.database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin update import batch status: %w", err)
@@ -963,7 +960,22 @@ func (r *ImportRepository) UpdateImportBatchStatus(ctx context.Context, params U
 			rollbackTx(ctx, tx)
 		}
 	}()
+	if err := updateImportBatchStatusTx(ctx, tx, params); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit update import batch status: %w", err)
+	}
+	committed = true
+	return nil
+}
 
+// updateImportBatchStatusTx moves the batch to its new status and records the
+// transition's event and audit event in tx.
+func updateImportBatchStatusTx(ctx context.Context, tx *sql.Tx, params UpdateImportBatchStatusParams) error {
+	if params.OccurredAt == "" {
+		return errors.New("update import batch status: occurred_at is required")
+	}
 	query, args := `UPDATE import_batches SET status = ? WHERE id = ?`, []any{params.Status, params.BatchID}
 	if len(params.FromStatuses) > 0 {
 		query += ` AND status IN (?` + strings.Repeat(`, ?`, len(params.FromStatuses)-1) + `)`
@@ -1021,11 +1033,6 @@ func (r *ImportRepository) UpdateImportBatchStatus(ctx context.Context, params U
 	`, params.BatchID, params.EventKind, detailJSON, auditEventID, occurredAt); err != nil {
 		return fmt.Errorf("insert import batch event: %w", err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit update import batch status: %w", err)
-	}
-	committed = true
 	return nil
 }
 

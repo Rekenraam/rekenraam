@@ -368,6 +368,10 @@ type CommitImportBatchInput struct {
 	// progress, when set, is told before each row how many rows the commit
 	// has passed. An error stops the commit before that row (#154).
 	progress func(processed int) error
+	// finalize, when set, records the batch's final transition in place of a
+	// plain status update. The worker uses it to commit the transition with
+	// the run's result in one transaction (#154).
+	finalize func(status db.UpdateImportBatchStatusParams, result CommitImportBatchResult) error
 }
 
 type CommitImportBatchResult struct {

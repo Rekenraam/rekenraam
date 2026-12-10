@@ -71,6 +71,11 @@ type ImportService struct {
 	// window after staged rows are listed and before their identity lookup.
 	// Production callers leave it nil.
 	beforeImportCommitIdentityCheckForTest func()
+
+	// beforeImportCommitFinishForTest runs just before a commit run's final
+	// write, the batch transition with the run's result. Production callers
+	// leave it nil.
+	beforeImportCommitFinishForTest func()
 }
 
 func NewImportService(
@@ -1521,6 +1526,15 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		finalStatus = "partially_committed"
 	}
 
+	// Links are counted from the stored rows, like CommittedCount, so a run
+	// resumed after an interruption counts the rows an earlier attempt linked
+	// (#154 review).
+	linked, err := s.repository.CountLinkedImportStagedRows(ctx, input.BatchID)
+	if err != nil {
+		return result, err
+	}
+	result.LinkedCount = linked
+
 	detailJSON, _ := json.Marshal(map[string]any{
 		"committed":       result.CommittedCount,
 		"skipped":         result.SkippedCount,
@@ -1538,7 +1552,7 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		eventKind = "committed"
 	}
 
-	if err := s.repository.UpdateImportBatchStatus(ctx, db.UpdateImportBatchStatusParams{
+	statusParams := db.UpdateImportBatchStatusParams{
 		BatchID:    input.BatchID,
 		Status:     finalStatus,
 		EventKind:  eventKind,
@@ -1550,11 +1564,17 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		AuthSessionID: input.AuthSessionID,
 		RequestID:     input.RequestID,
 		OccurredAt:    nowStr,
-	}); err != nil {
+	}
+	result.Status = finalStatus
+	if input.finalize != nil {
+		if err := input.finalize(statusParams, result); err != nil {
+			return result, fmt.Errorf("finish batch commit: %w", err)
+		}
+		return result, nil
+	}
+	if err := s.repository.UpdateImportBatchStatus(ctx, statusParams); err != nil {
 		return result, fmt.Errorf("update batch status: %w", err)
 	}
-
-	result.Status = finalStatus
 	return result, nil
 }
 
