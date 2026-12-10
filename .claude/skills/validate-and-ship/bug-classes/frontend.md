@@ -587,4 +587,8 @@ update found two: `circle-alert` (now `circle-exclamation-point`) and
 component in the package. The package root exports the old names as aliases
 too (`import { CircleAlert } from '@lucide/svelte'`), where nothing tells an
 alias from a current name, so root, index and dynamic imports are refused
-(PR 151 review). Named check: `icon-imports.test.ts`.
+(PR 151 review). The guard reads module references from the syntax tree
+(TypeScript's for modules, Svelte's for components, markup included), not
+quoted text: a backtick `import(`…`)` is a reference, a comment naming the
+package is not, and a computed Lucide path is refused because it cannot be
+checked. Named check: `icon-imports.test.ts`.
