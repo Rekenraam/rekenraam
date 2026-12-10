@@ -573,8 +573,11 @@ exchange, cash-and-stock merger, spin-off, internal and external transfers) and
 
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger
-record. Its 202 is stored with the run's audit event, so a retry after a lost
-202 replays the same run and its original approvals. A batch has at most one
+record. Its key is stored by the run's audit event, so a retry after a lost
+202 replays the same run and its original approvals. If the 202 itself was
+never stored, the route rebuilds it from the run that audit event started
+(`withRecoverableRequestKey`), read as it stands, instead of answering
+`IDEMPOTENCY_KEY_RESULT_UNAVAILABLE`. A batch has at most one
 queued or running run; another start while one is active is refused with 409
 `IMPORT_COMMIT_IN_PROGRESS` and stores nothing. The screen replaces its key
 once it has adopted a run, so a later commit of repaired rows starts a new run.
@@ -602,13 +605,14 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   stores nothing, so the key can be sent again with a corrected body.
 - A keyed body must be exactly one JSON value in which no object names a
   member twice, compared case-insensitively as `encoding/json` matches field
-  names; otherwise 400. The fingerprint is the route and the exact body bytes,
-  so equal fingerprints always decode to the same request.
-- A repeat with the same key and the same request (route and byte-identical
+  names; otherwise 400. The fingerprint is the method, the concrete request
+  path (so `/imports/1/commit` and `/imports/2/commit` differ) and the exact
+  body bytes, so equal fingerprints always decode to the same request.
+- A repeat with the same key and the same request (path and byte-identical
   body) is answered before the service runs,
   with the stored status and body and `Idempotent-Replayed: true`. It writes
   nothing, even when the write would now be refused (a sale of units the first
-  sale already disposed). The same key with another route or body returns 409
+  sale already disposed). The same key with another path or body returns 409
   `IDEMPOTENCY_KEY_REUSED`. The form keeps its key, so no later save of that
   entry can record it a second time; a separate record is a new entry. A key whose write committed but whose
   response is not stored yet (the committing request is still finishing, or
