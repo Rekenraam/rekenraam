@@ -591,4 +591,6 @@ alias from a current name, so root, index and dynamic imports are refused
 (TypeScript's for modules, Svelte's for components, markup included), not
 quoted text: a backtick `import(`…`)` is a reference, a comment naming the
 package is not, and a computed Lucide path is refused because it cannot be
-checked. Named check: `icon-imports.test.ts`.
+checked. Escaped spellings (`'@lucide/\u0073velte'`) name the same module,
+so every hand-written file is parsed; only generated `src/lib/paraglide` is
+skipped. Named check: `icon-imports.test.ts`.

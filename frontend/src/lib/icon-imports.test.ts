@@ -23,8 +23,9 @@ import { describe, expect, it } from 'vitest';
  * Module references are read from the syntax tree, not from quoted text: an
  * import or `export … from` declaration, a dynamic `import()` (also with a
  * template literal, and also inside Svelte markup), and a type-level
- * `import('…')`. A comment or an ordinary string that names the package is not
- * a reference. A dynamic import whose path is computed from a Lucide prefix
+ * `import('…')`. Escaped spellings (`'@lucide/\u0073velte'`) are decoded by the
+ * parser, so every source file is parsed. A comment or an ordinary string that
+ * names the package is not a reference. A dynamic import whose path is computed from a Lucide prefix
  * cannot be checked, so it is refused too.
  */
 
@@ -134,7 +135,13 @@ describe('Lucide icon imports', () => {
       'const icons = await import(`@lucide/svelte`);',
       'const icon = await import(`@lucide/svelte/icons/${name}`);',
       "type Icons = typeof import('@lucide/svelte');",
-      "import * as icons from '@lucide/svelte/icons';"
+      "import * as icons from '@lucide/svelte/icons';",
+      // Escaped spellings name the same module (PR 151 review, round 4).
+      "export { CircleAlert } from '@lucide/\\u0073velte';",
+      "export { CircleAlert } from '\\x40lucide/svelte';",
+      "import { CircleAlert } from '@lucide/\\u{73}velte';",
+      'const icons = await import(`@lucide/\\u0073velte`);',
+      "import CircleAlert from '@lucide/svelte/icons/circle-\\u0061lert';"
     ];
     for (const code of refused) {
       expect(lucideImportProblems(code, 'probe.ts'), code).toHaveLength(1);
@@ -159,16 +166,16 @@ describe('Lucide icon imports', () => {
   });
 
   it('imports every icon from its own path, by its current name', () => {
-    // Every reference the parser can report spells the package name in its
-    // source text (a computed path must start with it to be refused), so a
-    // file without that text has nothing to check and is not parsed.
-    const candidates = sourceFiles(src)
-      .map((file) => ({ file, text: readFileSync(file, 'utf8') }))
-      .filter(({ text }) => text.includes('@lucide/svelte'));
-    expect(candidates.some(({ text }) => text.includes('@lucide/svelte/icons/'))).toBe(true);
-    const problems = candidates.flatMap(({ file, text }) =>
+    // Every file is parsed: a module name may be spelled with escapes
+    // ('@lucide/\u0073velte'), which only the parser decodes, so no text
+    // filter can safely skip a file.
+    const files = sourceFiles(src).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+    expect(files.some(({ text }) => text.includes('@lucide/svelte/icons/'))).toBe(true);
+    const problems = files.flatMap(({ file, text }) =>
       lucideImportProblems(text, file).map((problem) => `${path.relative(src, file)}: ${problem}`)
     );
     expect(problems).toEqual([]);
-  });
+    // Parsing all of src grows with the app (about 1.4 s for 412 files);
+    // keep the default 5 s limit from failing a correct tree on a slow runner.
+  }, 30_000);
 });
