@@ -75,12 +75,18 @@ runs as durable work: the request records what was reviewed and enqueues one
 run in one transaction, the worker renews its lease with its progress, and the
 outcome is stored where any tab reads it. Check a run is unique while active,
 resumes from what is not yet committed after a lost lease or crash, and that
-edits to its reviewed inputs are refused while it runs. The run's last step
+edits to its reviewed inputs are refused while it runs, including any other
+workflow that posts one of its rows or settles its batch (the Dividends
+review did). A check the request made up front refuses only what the owner
+could see then; what changes after acceptance (a checkpoint reconciled since)
+holds the rows it affects through the per-row guard, never the whole run. The
+run's last step
 (the batch transition) commits with its stored result, or an interruption
 between them leaves a committed batch that the next attempt refuses as not
 open; counts come from durable row state, not from the attempt's memory. A
 keyed start's fingerprint names the concrete path, and its answer can be
-rebuilt from the run when the stored one is missing. Named checks:
+rebuilt from the run when the stored one is missing; both replays repeat the
+first answer's `Location`. Named checks:
 `TestImportCommitHTTPClientThatDisconnectsAfterStartingStillCommitsEveryRow`,
 `TestImportCommitHTTPResponseDeadlineShorterThanTheCommitKeepsTheOutcome`,
 `TestImportCommitRunResumesAfterAWorkerCrash`,
@@ -88,4 +94,6 @@ rebuilt from the run when the stored one is missing. Named checks:
 `TestImportCommitRunInterruptedAtItsFinalWriteKeepsTheOutcome`,
 `TestImportMatchResumedCommitCountsTheRowsAnEarlierAttemptLinked`,
 `TestImportCommitHTTPKeyReusedOnAnotherBatchIsRefused`,
-`TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun`.
+`TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun`,
+`TestImportCommitRunRefusesADividendReviewUntilItFinishes`,
+`TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`.

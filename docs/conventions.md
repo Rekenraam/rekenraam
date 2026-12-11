@@ -577,7 +577,9 @@ record. Its key is stored by the run's audit event, so a retry after a lost
 202 replays the same run and its original approvals. If the 202 itself was
 never stored, the route rebuilds it from the run that audit event started
 (`withRecoverableRequestKey`), read as it stands, instead of answering
-`IDEMPOTENCY_KEY_RESULT_UNAVAILABLE`. A batch has at most one
+`IDEMPOTENCY_KEY_RESULT_UNAVAILABLE`. Only a response's status and body are
+stored, so a route whose answer carries a header rebuilds it for both replays
+(the start's `Location`, from its `status_url`). A batch has at most one
 queued or running run; another start while one is active is refused with 409
 `IMPORT_COMMIT_IN_PROGRESS` and stores nothing. The screen replaces its key
 once it has adopted a run, so a later commit of repaired rows starts a new run.
