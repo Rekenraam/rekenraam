@@ -1,7 +1,7 @@
 <script lang="ts">
   import { parseISO } from 'date-fns';
   import Loader from '@lucide/svelte/icons/loader-circle';
-  import Link2 from '@lucide/svelte/icons/link-2';
+  import LinkHorizontal from '@lucide/svelte/icons/link-horizontal';
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { parseNormalized, type ImportStagedRow } from '#lib/api/imports.ts';
@@ -79,7 +79,7 @@
 
 <Panel>
   <div class="flex items-center gap-2">
-    <Link2 size={16} class="shrink-0 text-muted" aria-hidden="true" />
+    <LinkHorizontal size={16} class="shrink-0 text-muted" aria-hidden="true" />
     <h2 class="text-sm font-semibold text-foreground">{m.import_match_title()}</h2>
   </div>
 

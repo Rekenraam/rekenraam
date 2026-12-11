@@ -1,7 +1,7 @@
 FROM node:26-trixie-slim AS frontend
 WORKDIR /src
 # Node 25+ no longer bundles Corepack; keep the bootstrap version explicit.
-RUN npm install --global corepack@0.36.0 && corepack enable
+RUN npm install --global corepack@0.37.0 && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY frontend/package.json ./frontend/package.json
 RUN pnpm install --filter ./frontend... --frozen-lockfile
@@ -10,7 +10,7 @@ COPY api ./api
 WORKDIR /src/frontend
 RUN pnpm run build
 
-FROM golang:1.27.4-trixie AS backend
+FROM golang:1.27.5-trixie AS backend
 WORKDIR /src
 COPY backend ./backend
 COPY scripts/native-sqlite-env.sh ./scripts/native-sqlite-env.sh

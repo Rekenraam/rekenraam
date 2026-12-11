@@ -19,7 +19,7 @@ services:
                 ipv4_address: 172.31.68.20
 
     proxy:
-        image: caddy:2.11.4-alpine
+        image: caddy:2.11.9-alpine
         depends_on:
             - rekenraam
         ports:
