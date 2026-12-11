@@ -1,0 +1,23 @@
+ImportArchiveImpactResponse:
+  type: object
+  required:
+    - newly_ineligible_rows
+    - may_need_review_rows
+    - affected_batches
+    - dividend_defaults_omitted
+  properties:
+    newly_ineligible_rows:
+      type: integer
+      minimum: 0
+      description: Bank rows whose current selections lose eligibility to post as new transactions.
+    may_need_review_rows:
+      type: integer
+      minimum: 0
+      description: Investment rows with a stored reference to the archived item.
+    affected_batches:
+      type: integer
+      minimum: 0
+      description: Distinct open batches across both counts.
+    dividend_defaults_omitted:
+      type: boolean
+      description: An active dividend default references the item. Imports that rely on the default are outside the count.

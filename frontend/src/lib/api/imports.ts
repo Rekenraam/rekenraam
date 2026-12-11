@@ -1,5 +1,5 @@
 import { APIClientError, toNetworkError } from '#lib/api/client.ts';
-import type { components } from '#lib/api/schema.js';
+import type { components, paths } from '#lib/api/schema.js';
 
 export type ImportBatch = components['schemas']['ImportBatchResponse'];
 export type NormalizedRow = components['schemas']['ImportNormalizedRow'];
@@ -432,4 +432,17 @@ export async function correctStatementLink(
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify(request)
   });
+}
+
+export type ImportArchiveReferenceKind = paths['/api/v1/import-archive-impact']['get']['parameters']['query']['kind'];
+
+export function getPendingImportArchiveImpact(
+  kind: ImportArchiveReferenceKind,
+  id: number,
+  effectiveFrom: string,
+  signal: AbortSignal
+): Promise<components['schemas']['ImportArchiveImpactResponse']> {
+  const params = new URLSearchParams({ kind, id: String(id) });
+  if (effectiveFrom) params.set('effective_from', effectiveFrom);
+  return apiFetch(`/api/v1/import-archive-impact?${params}`, { signal });
 }

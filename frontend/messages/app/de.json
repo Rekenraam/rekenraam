@@ -2155,5 +2155,13 @@
   "import_view_files": "Dateien",
   "import_view_rules": "Regeln und Profile",
   "import_view_dividends": "Dividenden",
-  "import_profiles_help": "Verwalten Sie gespeicherte CSV-Zuordnungen. Eine neue Zuordnung erstellen Sie durch Auswahl einer CSV-Datei unter Dateien."
+  "import_profiles_help": "Verwalten Sie gespeicherte CSV-Zuordnungen. Eine neue Zuordnung erstellen Sie durch Auswahl einer CSV-Datei unter Dateien.",
+  "import_archive_warning_loading": "Ausstehende Importzeilen werden geprüft…",
+  "import_archive_warning_error": "Ausstehende Zeilen konnten nicht geprüft werden. Prüfe die offenen Stapel unter Importe.",
+  "import_archive_warning_zero": "In den geprüften Importen wurden keine betroffenen ausstehenden Zeilen gefunden.",
+  "import_archive_warning_batches": "Betroffene offene Stapel: {count}",
+  "import_archive_warning_ineligible": "Zeilen, die mit der aktuellen Auswahl nicht mehr als neue Buchungen importiert werden können: {count}",
+  "import_archive_warning_review": "Anlagezeilen, die möglicherweise geprüft werden müssen: {count}",
+  "import_archive_warning_dividend_defaults": "Importierte Dividenden, die diese Kategorie über eine Voreinstellung verwenden, sind nicht mitgezählt.",
+  "import_archive_warning_open_imports": "Importe öffnen"
 }

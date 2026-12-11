@@ -1,0 +1,53 @@
+get:
+  summary: Count pending import rows affected by a proposed reference archive
+  parameters:
+    - in: query
+      name: kind
+      required: true
+      schema:
+        type: string
+        enum: [category, payee, tag]
+    - in: query
+      name: id
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    - in: query
+      name: effective_from
+      description: Category archive date. Defaults to the owner's current date.
+      schema:
+        type: string
+        format: date
+  responses:
+    "200":
+      description: Pending import rows affected by the archive
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ImportArchiveImpactResponse"
+    "400":
+      description: Invalid reference kind, ID or date
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "401":
+      description: Authentication is required
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "404":
+      description: Reference not found
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: The category archive date precedes the latest version
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"

@@ -2572,5 +2572,13 @@
         "countPlural=*": "{n} пакета ждут проверки."
       }
     }
-  ]
+  ],
+  "import_archive_warning_loading": "Проверяем необработанные строки импорта…",
+  "import_archive_warning_error": "Не удалось проверить необработанные строки. Проверьте открытые пакеты в разделе «Импорт».",
+  "import_archive_warning_zero": "В проверенных пакетах нет затронутых необработанных строк.",
+  "import_archive_warning_batches": "Затронуто открытых пакетов: {count}",
+  "import_archive_warning_ineligible": "Строки, которые с текущими настройками больше нельзя импортировать как новые операции: {count}",
+  "import_archive_warning_review": "Строки инвестиций, которые могут потребовать проверки: {count}",
+  "import_archive_warning_dividend_defaults": "Импортированные дивиденды, использующие эту категорию по умолчанию, не учтены.",
+  "import_archive_warning_open_imports": "Открыть импорт"
 }

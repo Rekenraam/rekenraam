@@ -2490,5 +2490,13 @@
         "countPlural=*": "{n} batches wachten op controle."
       }
     }
-  ]
+  ],
+  "import_archive_warning_loading": "Importregels die nog niet zijn verwerkt controleren…",
+  "import_archive_warning_error": "Kon niet controleren welke regels nog moeten worden verwerkt. Bekijk de open batches in Importeren.",
+  "import_archive_warning_zero": "Geen getroffen onverwerkte regels gevonden in de gecontroleerde imports.",
+  "import_archive_warning_batches": "Getroffen open batches: {count}",
+  "import_archive_warning_ineligible": "Regels die met de huidige keuzes niet meer als nieuwe transacties kunnen worden geïmporteerd: {count}",
+  "import_archive_warning_review": "Beleggingsregels die mogelijk moeten worden beoordeeld: {count}",
+  "import_archive_warning_dividend_defaults": "Geïmporteerde dividenden die deze categorie via een standaardinstelling gebruiken, zijn niet meegeteld.",
+  "import_archive_warning_open_imports": "Importeren openen"
 }
