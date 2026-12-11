@@ -71,7 +71,18 @@ func (r *ImportRepository) SaveDividendResolutionInTx(ctx context.Context, tx *s
 }
 
 // FinishDividendReviewInTx shares the named command's audit and rollback.
+// A queued or running commit of the batch refuses it with
+// ErrImportCommitRunActive: the run applies the batch's rows and settles its
+// status, so a review posting a row under it would settle the batch first
+// and leave the run to report a batch that is no longer open (#154 review).
 func (r *ImportRepository) FinishDividendReviewInTx(ctx context.Context, tx *sql.Tx, batchID, transactionID int64, now string) error {
+	active, err := importCommitRunActiveTx(ctx, tx, batchID)
+	if err != nil {
+		return err
+	}
+	if active {
+		return ErrImportCommitRunActive
+	}
 	var auditID int64
 	if err := tx.QueryRowContext(ctx, `SELECT change_audit_event_id FROM current_transaction_versions WHERE transaction_id=?`, transactionID).Scan(&auditID); err != nil {
 		return err
@@ -80,7 +91,7 @@ func (r *ImportRepository) FinishDividendReviewInTx(ctx context.Context, tx *sql
  WHERE id=? AND status IN ('previewing','partially_committed','failed')`, batchID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO import_batch_events(batch_id,event_kind,detail_json,audit_event_id,created_at) SELECT id,status,?,?,? FROM import_batches WHERE id=?`, fmt.Sprintf(`{"action":"dividend_reviewed","transaction_id":%d}`, transactionID), auditID, now, batchID)
+	_, err = tx.ExecContext(ctx, `INSERT INTO import_batch_events(batch_id,event_kind,detail_json,audit_event_id,created_at) SELECT id,status,?,?,? FROM import_batches WHERE id=?`, fmt.Sprintf(`{"action":"dividend_reviewed","transaction_id":%d}`, transactionID), auditID, now, batchID)
 	return err
 }
 

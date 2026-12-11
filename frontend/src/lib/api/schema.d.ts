@@ -11765,7 +11765,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Stale review, unavailable row or reconciliation override required; DIVIDEND_DEFAULT_CHANGED when an account marked as filled by the stored default is no longer the one it applies (#664) */
+                /** @description Stale review, unavailable row or reconciliation override required; DIVIDEND_DEFAULT_CHANGED when an account marked as filled by the stored default is no longer the one it applies (#664); IMPORT_COMMIT_IN_PROGRESS when a commit of the batch is queued or running, which applies or holds the row itself ([#154](https://github.com/Rekenraam/rekenraam/issues/154)) */
                 409: {
                     headers: {
                         [name: string]: unknown;

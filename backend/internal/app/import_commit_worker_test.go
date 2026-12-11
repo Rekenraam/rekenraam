@@ -465,4 +465,85 @@ func TestImportCommitRunHoldsAnAcquisitionWhoseGainChangedAfterTheStart(t *testi
 	assert.Equal(t, "committed", committed.Result.Status)
 }
 
+// A statement reconciled after the start covers one queued CSV dividend but
+// not the other: the covered row waits for review and the other posts, as
+// the per-row guard holds any row, instead of the whole run failing
+// (#154 review).
+func TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, _, _, profile := csvIncomeFixture(t)
+	staged := stageCSVIncome(t, f, profile, "2026-02-01;DIV;PAYER;85,00;100,00;15,00;feb\n2026-04-01;DIV;PAYER;85,00;100,00;15,00;apr\n")
+	_, err := f.importService.StartImportCommit(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+	require.NoError(t, err, "no checkpoint covers either row at the start")
+
+	fixture := &investmentsTestFixture{database: f.database, ownerUserID: f.ownerUserID, cashAccountID: f.cashAccountID, eurCommodityID: f.eurCommodityID, transactionService: f.importService.transactionService}
+	reconcileCash(t, fixture, "2026-03-01", 0)
+
+	f.importService.runDueImportCommits(ctx, discardLogger, "worker-1")
+	run, err := f.importService.latestImportCommitRun(ctx, staged.Batch.ID)
+	require.NoError(t, err)
+	require.Equal(t, ImportCommitRunFinished, run.Status, "error code %q", run.ErrorCode)
+	require.NotNil(t, run.Result)
+	february, april := staged.Rows[0].ID, staged.Rows[1].ID
+	assert.Equal(t, []int64{february}, run.Result.ReconciliationHoldRowIDs)
+	assert.Equal(t, 1, run.Result.CommittedCount)
+	assert.Equal(t, "partially_committed", run.Result.Status)
+	held, err := f.importRepo.ImportStagedRowByID(ctx, february)
+	require.NoError(t, err)
+	assert.Equal(t, "pending", held.CommitStatus)
+	posted, err := f.importRepo.ImportStagedRowByID(ctx, april)
+	require.NoError(t, err)
+	assert.Equal(t, "committed", posted.CommitStatus)
+	batch, err := f.importRepo.ImportBatchByID(ctx, BookID, staged.Batch.ID)
+	require.NoError(t, err)
+	assert.Equal(t, run.Result.Status, batch.Status)
+}
+
+// The Dividends workflow cannot post a row a queued or running commit will
+// apply: a review that settled the batch under the run made the run fail
+// with a batch that had committed (#154 review).
+func TestImportCommitRunRefusesADividendReviewUntilItFinishes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newInvestTestFixture(t)
+	conn := f.createConnection(t, &f.cashAccountID)
+	batchID, rowID := f.stageDividendRow(t, conn.ID, trading212Dividend{Reference: "in-flight", Ticker: "PAYER", Amount: "85.00", Currency: "EUR", PaidOn: "2026-03-01", Type: "DIVIDEND"})
+	_, err := f.importService.StartImportCommit(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: batchID})
+	require.NoError(t, err)
+
+	review := ReviewImportDividendInput{OwnerUserID: f.ownerUserID, BatchID: batchID, RowID: rowID, Resolution: reviewedDividendResolution(f, "85.00", "0")}
+	before := csvIncomeDurableCount(t, f)
+	_, err = f.importService.ReviewImportDividend(ctx, review)
+	require.ErrorIs(t, err, ErrImportCommitInProgress)
+	require.Equal(t, before, csvIncomeDurableCount(t, f), "a refused review writes nothing")
+
+	// A review whose run check passed before the start still refuses in its
+	// write transaction.
+	c, err := f.importService.importDividendContext(ctx, f.ownerUserID, batchID, rowID)
+	require.NoError(t, err)
+	dividend, res, err := f.importService.reviewedDividendInput(ctx, c, review.Resolution, dividendDefaultFill{}, f.ownerUserID, 0, "")
+	require.NoError(t, err)
+	_, err = f.importService.writeReviewedPendingDividend(ctx, c, dividend, res, f.importService.now().UTC().Format(time.RFC3339), true)
+	require.ErrorIs(t, err, db.ErrImportCommitRunActive)
+	require.Zero(t, transactionCount(t, f), "the refused write rolled back")
+
+	f.importService.runDueImportCommits(ctx, discardLogger, "worker-1")
+	run, err := f.importService.latestImportCommitRun(ctx, batchID)
+	require.NoError(t, err)
+	require.Equal(t, ImportCommitRunFinished, run.Status, "error code %q", run.ErrorCode)
+	require.NotNil(t, run.Result)
+	batch, err := f.importRepo.ImportBatchByID(ctx, BookID, batchID)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{rowID}, run.Result.DividendReviewRowIDs, "the run holds the row for the review it refused")
+	assert.Equal(t, "partially_committed", run.Result.Status)
+	assert.Equal(t, run.Result.Status, batch.Status, "the batch and the run report one outcome")
+
+	_, err = f.importService.ReviewImportDividend(ctx, review)
+	require.NoError(t, err, "the review is open again once the run finished")
+	batch, err = f.importRepo.ImportBatchByID(ctx, BookID, batchID)
+	require.NoError(t, err)
+	assert.Equal(t, "committed", batch.Status)
+}
+
 func must[T any](value T, _ int64) T { return value }

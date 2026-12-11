@@ -1241,7 +1241,10 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 	result := CommitImportBatchResult{BatchID: input.BatchID}
 	result.TotalRows = len(rows)
 
-	if err := s.checkCSVInvestmentDividends(ctx, batch, rows, input); err != nil {
+	// A checkpoint that covers a row only since the start holds that row
+	// through the per-row guard below; the start refused the impacts the
+	// owner could already see (#154 review).
+	if err := s.checkCSVInvestmentDividends(ctx, batch, rows, input, false); err != nil {
 		return result, err
 	}
 
@@ -1580,9 +1583,11 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 
 // checkCSVInvestmentDividends validates every CSV investment dividend with
 // the named dividend writer before any row commits: unresolved mappings and
-// mismatched amounts refuse the commit, as does a reconciliation impact
-// without an override.
-func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch db.ImportBatchRecord, rows []db.ImportStagedRowRecord, input CommitImportBatchInput) error {
+// mismatched amounts refuse the commit. With refuseReconciliationImpact, so
+// does a reconciliation impact without an override; the commit start sets it,
+// and the worker leaves a checkpoint reconciled since the start to the
+// per-row guard, which holds only the rows it covers (#154 review).
+func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch db.ImportBatchRecord, rows []db.ImportStagedRowRecord, input CommitImportBatchInput, refuseReconciliationImpact bool) error {
 	for _, row := range rows {
 		if !isCSVInvestmentRow(batch, row) || row.CommitStatus == "committed" || row.CommitStatus == "skipped" || row.DedupeStatus == "duplicate" || row.DedupeStatus == "excluded" {
 			continue
@@ -1590,6 +1595,9 @@ func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch d
 		dividend, err := s.csvInvestmentDividend(ctx, row, input.OwnerUserID, input.AuthSessionID, input.RequestID)
 		if err != nil {
 			return err
+		}
+		if !refuseReconciliationImpact {
+			continue
 		}
 		impact, err := s.investmentService.DividendReconciliationImpact(ctx, dividend)
 		if err != nil {
