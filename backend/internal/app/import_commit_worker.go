@@ -129,7 +129,7 @@ func (s *ImportService) StartImportCommit(ctx context.Context, input CommitImpor
 	}
 	// What can refuse the whole commit up front still refuses the request,
 	// with nothing enqueued. The worker checks again at commit.
-	if err := s.checkCSVInvestmentDividends(ctx, batch, rows, input, true); err != nil {
+	if err := s.checkCSVInvestmentDividends(ctx, batch, rows, input); err != nil {
 		return ImportCommitRun{}, err
 	}
 

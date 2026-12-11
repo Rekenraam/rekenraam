@@ -1241,12 +1241,10 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 	result := CommitImportBatchResult{BatchID: input.BatchID}
 	result.TotalRows = len(rows)
 
-	// A checkpoint that covers a row only since the start holds that row
-	// through the per-row guard below; the start refused the impacts the
-	// owner could already see (#154 review).
-	if err := s.checkCSVInvestmentDividends(ctx, batch, rows, input, false); err != nil {
-		return result, err
-	}
+	// The start refused what the owner could already see in any CSV
+	// dividend (checkCSVInvestmentDividends). A change since then to one
+	// row's references or checkpoints is met by that row's own writer below,
+	// which fails or holds only that row (#154 review).
 
 	for processed, row := range rows {
 		if input.progress != nil {
@@ -1582,12 +1580,12 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 }
 
 // checkCSVInvestmentDividends validates every CSV investment dividend with
-// the named dividend writer before any row commits: unresolved mappings and
-// mismatched amounts refuse the commit. With refuseReconciliationImpact, so
-// does a reconciliation impact without an override; the commit start sets it,
-// and the worker leaves a checkpoint reconciled since the start to the
-// per-row guard, which holds only the rows it covers (#154 review).
-func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch db.ImportBatchRecord, rows []db.ImportStagedRowRecord, input CommitImportBatchInput, refuseReconciliationImpact bool) error {
+// the named dividend writer when a commit starts: unresolved mappings,
+// mismatched amounts and a reconciliation impact without an override refuse
+// the start, with nothing queued. The worker does not repeat it: a row whose
+// references or checkpoints changed since the start fails or is held on its
+// own, so the other rows still post (#154 review).
+func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch db.ImportBatchRecord, rows []db.ImportStagedRowRecord, input CommitImportBatchInput) error {
 	for _, row := range rows {
 		if !isCSVInvestmentRow(batch, row) || row.CommitStatus == "committed" || row.CommitStatus == "skipped" || row.DedupeStatus == "duplicate" || row.DedupeStatus == "excluded" {
 			continue
@@ -1595,9 +1593,6 @@ func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch d
 		dividend, err := s.csvInvestmentDividend(ctx, row, input.OwnerUserID, input.AuthSessionID, input.RequestID)
 		if err != nil {
 			return err
-		}
-		if !refuseReconciliationImpact {
-			continue
 		}
 		impact, err := s.investmentService.DividendReconciliationImpact(ctx, dividend)
 		if err != nil {

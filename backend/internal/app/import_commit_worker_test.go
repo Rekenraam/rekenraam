@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -500,6 +501,58 @@ func TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart(t 
 	assert.Equal(t, run.Result.Status, batch.Status)
 }
 
+// A payee renamed after the start no longer resolves one queued CSV
+// dividend: that row fails on its own and the other posts, instead of the
+// whole run failing VALIDATION_FAILED (#154 review).
+func TestImportCommitRunFailsOnlyTheCSVDividendWhosePayeeChangedAfterTheStart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, _, _, profile := csvIncomeFixture(t)
+	var config map[string]any
+	require.NoError(t, json.Unmarshal([]byte(profile.ConfigJSON), &config))
+	config["payee_column"] = "Payee"
+	encoded, err := json.Marshal(config)
+	require.NoError(t, err)
+	mapped := string(encoded)
+	profile, err = f.importService.UpdateImportProfile(ctx, UpdateImportProfileInput{OwnerUserID: f.ownerUserID, ProfileID: profile.ID, ConfigJSON: &mapped})
+	require.NoError(t, err)
+	payees := NewPayeeService(db.NewPayeeRepository(f.database), db.NewAccountRepository(f.database))
+	for _, name := range []string{"First broker", "Second broker"} {
+		_, err = payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: name, EffectiveFrom: "2026-01-01", ChangeReason: "fixture"})
+		require.NoError(t, err)
+	}
+	staged, err := f.importService.StartImport(ctx, StartImportInput{OwnerUserID: f.ownerUserID, ProfileID: &profile.ID, Input: RawInput{Filename: "income.csv", Bytes: []byte(
+		"Date;Type;Code;Cash;Gross;Tax;Ref;Payee\n2026-03-01;DIV;PAYER;85,00;100,00;15,00;one;First broker\n2026-03-02;DIV;PAYER;85,00;100,00;15,00;two;Second broker\n")}})
+	require.NoError(t, err)
+	_, err = f.importService.StartImportCommit(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+	require.NoError(t, err, "both payees resolve at the start")
+
+	first, _, err := db.NewPayeeRepository(f.database).PayeeByNormalizedName(ctx, BookID, normalizePayeeNameForMatch("First broker"))
+	require.NoError(t, err)
+	renamed := "First broker plc"
+	_, err = payees.UpdatePayee(ctx, UpdatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.update", PayeeID: first, Name: &renamed})
+	require.NoError(t, err)
+
+	f.importService.runDueImportCommits(ctx, discardLogger, "worker-1")
+	run, err := f.importService.latestImportCommitRun(ctx, staged.Batch.ID)
+	require.NoError(t, err)
+	require.Equal(t, ImportCommitRunFinished, run.Status, "error code %q", run.ErrorCode)
+	require.NotNil(t, run.Result)
+	assert.Equal(t, 1, run.Result.CommittedCount)
+	assert.Equal(t, 1, run.Result.FailedCount)
+	assert.Equal(t, "partially_committed", run.Result.Status)
+	rows, err := f.importRepo.ListAllImportStagedRows(ctx, staged.Batch.ID)
+	require.NoError(t, err)
+	statuses := map[string]string{}
+	for _, row := range rows {
+		statuses[gjsonDate(t, row.NormalizedJSON)] = row.CommitStatus
+	}
+	assert.Equal(t, map[string]string{"2026-03-01": "failed", "2026-03-02": "committed"}, statuses, "the renamed payee's row fails, the other posts")
+	batch, err := f.importRepo.ImportBatchByID(ctx, BookID, staged.Batch.ID)
+	require.NoError(t, err)
+	assert.Equal(t, run.Result.Status, batch.Status)
+}
+
 // The Dividends workflow cannot post a row a queued or running commit will
 // apply: a review that settled the batch under the run made the run fail
 // with a batch that had committed (#154 review).
@@ -547,3 +600,13 @@ func TestImportCommitRunRefusesADividendReviewUntilItFinishes(t *testing.T) {
 }
 
 func must[T any](value T, _ int64) T { return value }
+
+// gjsonDate reads a staged row's normalized date.
+func gjsonDate(t *testing.T, normalized string) string {
+	t.Helper()
+	var row struct {
+		Date string `json:"date"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(normalized), &row))
+	return row.Date
+}
