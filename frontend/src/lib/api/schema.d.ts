@@ -10923,6 +10923,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reference-archive-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the impact of a proposed reference archive */
+        get: {
+            parameters: {
+                query: {
+                    kind: "category" | "payee" | "tag";
+                    id: number;
+                    /** @description Category archive date. Defaults to the owner's current date. */
+                    effective_from?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Impact on pending imports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReferenceArchiveImpactResponse"];
+                    };
+                };
+                /** @description Invalid reference kind, ID or date */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Reference not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The category archive date precedes the latest version */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/analyze": {
         parameters: {
             query?: never;
@@ -32670,6 +32747,19 @@ export interface components {
         ImportDedupeStatus: "new" | "duplicate" | "needs_attention" | "excluded";
         /** @enum {string} */
         ImportCommitStatus: "pending" | "committed" | "skipped" | "failed";
+        ReferenceArchiveImpactResponse: {
+            pending_imports: components["schemas"]["ImportArchiveImpactResponse"];
+        };
+        ImportArchiveImpactResponse: {
+            /** @description Bank rows whose current selections lose eligibility to post as new transactions. */
+            newly_ineligible_rows: number;
+            /** @description Investment rows with a stored reference to the archived item. */
+            may_need_review_rows: number;
+            /** @description Distinct open batches across both counts. */
+            affected_batches: number;
+            /** @description An active dividend default references the item. Imports that rely on the default are outside the count. */
+            dividend_defaults_omitted: boolean;
+        };
         ImportBatchResponse: {
             /** Format: int64 */
             id: number;

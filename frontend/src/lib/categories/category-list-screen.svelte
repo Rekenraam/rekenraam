@@ -26,6 +26,7 @@
     type CategoryResponse
   } from '#lib/api/categories.ts';
   import { setupStatusQueryOptions } from '#lib/api/setup.ts';
+  import PendingImportArchiveWarning from '#lib/imports/pending-import-archive-warning.svelte';
   import { importRulesPath } from '#lib/imports/views.ts';
   import { m } from '#lib/paraglide/messages.js';
   import CategoryIcon from './category-icon.svelte';
@@ -661,6 +662,7 @@
           : m.categories_action_restore({ name: categoryDisplayName(lifecycle.category) })}
       </h2>
       {#if lifecycle.action === 'archive'}
+        <PendingImportArchiveWarning kind="category" id={lifecycle.category.id} effectiveFrom={lifecycleDate} />
         <p class="text-sm text-muted">{m.categories_archive_import_rules()}</p>
         <a href={importRulesPath} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">{m.reference_archive_import_rules_link()}</a>
       {/if}

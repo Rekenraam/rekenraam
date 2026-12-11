@@ -2155,5 +2155,14 @@
   "import_view_files": "Fichiers",
   "import_view_rules": "Règles et profils",
   "import_view_dividends": "Dividendes",
-  "import_profiles_help": "Gérez les correspondances CSV enregistrées. Pour en créer une, choisissez un fichier CSV dans Fichiers."
+  "import_profiles_help": "Gérez les correspondances CSV enregistrées. Pour en créer une, choisissez un fichier CSV dans Fichiers.",
+  "import_archive_warning_loading": "Vérification des lignes d’importation en attente…",
+  "import_archive_warning_error": "Impossible de vérifier les lignes en attente. Consultez les lots ouverts dans Importations.",
+  "import_archive_warning_zero": "Aucune ligne en attente concernée dans les importations vérifiées.",
+  "import_archive_warning_batches": "Lots ouverts concernés : {count}",
+  "import_archive_warning_ineligible": "Lignes qui ne peuvent plus être importées comme nouvelles transactions avec les choix actuels : {count}",
+  "import_archive_warning_repair": "Modifiez les choix ou restaurez l’élément archivé avant d’importer ces lignes comme de nouvelles transactions.",
+  "import_archive_warning_review": "Lignes de placement à vérifier éventuellement : {count}",
+  "import_archive_warning_dividend_defaults": "Le décompte exclut les dividendes importés qui utilisent cette catégorie par défaut.",
+  "import_archive_warning_open_imports": "Ouvrir les importations"
 }

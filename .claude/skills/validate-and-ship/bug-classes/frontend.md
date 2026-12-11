@@ -574,3 +574,23 @@ its account again after a pick*, `reconcile-account-picker.spec.ts` → *Back
 and Forward over Reconcile entries keep the URL on the session shown* and
 *a session arriving while the owner leaves Reconcile lets that navigation
 finish*, and `reconcile-link.test.ts` → `pickedReconcileHref`.
+
+## 99. An icon imported by a name its library has renamed
+
+Lucide keeps a renamed icon's old path as a stub that re-exports the new
+component, so `import CircleAlert from '@lucide/svelte/icons/circle-alert'`
+still builds, type-checks and renders after the rename. Nothing warns, and
+the old name goes away in a later major release. The 2026-12-09 dependency
+update found two: `circle-alert` (now `circle-exclamation-point`) and
+`link-2` (now `link-horizontal`). Import every icon from its own path,
+`@lucide/svelte/icons/<name>`, by the name that has its own `.svelte`
+component in the package. The package root exports the old names as aliases
+too (`import { CircleAlert } from '@lucide/svelte'`), where nothing tells an
+alias from a current name, so root, index and dynamic imports are refused
+(PR 151 review). The guard reads module references from the syntax tree
+(TypeScript's for modules, Svelte's for components, markup included), not
+quoted text: a backtick `import(`…`)` is a reference, a comment naming the
+package is not, and a computed Lucide path is refused because it cannot be
+checked. Escaped spellings (`'@lucide/\u0073velte'`) name the same module,
+so every hand-written file is parsed; only generated `src/lib/paraglide` is
+skipped. Named check: `icon-imports.test.ts`.

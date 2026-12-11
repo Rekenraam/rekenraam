@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { importsPath } from '#lib/imports/views.ts';
   import { createInfiniteQuery, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { SvelteSet } from 'svelte/reactivity';
   import { page } from '$app/state';
@@ -40,7 +41,7 @@
   // does, so the staged batch and its unsaved choices stay (#567 review).
   const backHref = $derived.by(() => {
     if (embedded) return importViewURL(page.url, 'files');
-    const url = new URL('/app/ledger/import', page.url.origin);
+    const url = new URL(importsPath, page.url.origin);
     if (batchID) url.searchParams.set('batch_id', String(batchID));
     return importViewURL(url, 'files');
   });

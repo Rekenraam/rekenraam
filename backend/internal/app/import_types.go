@@ -301,6 +301,10 @@ type ImportRowResolution struct {
 	Match *ImportMatchChoice `json:"match,omitempty"`
 }
 
+func (resolution ImportRowResolution) linksToExistingPosting() bool {
+	return resolution.Match != nil && resolution.Match.Decision == ImportMatchDecisionLink
+}
+
 // --- Input types for service methods ---
 
 type StartImportInput struct {

@@ -1,3 +1,4 @@
+import { importsPath } from '#lib/imports/views.ts';
 import { parseISO } from 'date-fns';
 import type { Home, HomeValuationInput } from '#lib/api/home.ts';
 import type { AttentionState } from '#lib/attention/model.ts';
@@ -294,7 +295,7 @@ export function forecastWidget(home: Home, locale: string): WidgetView {
 
 export function importsWidget(home: Home, locale: string, attention: AttentionState): WidgetView {
   const title = m.home_imports_title();
-  const open = { text: m.home_imports_open(), href: '/app/ledger/import' };
+  const open = { text: m.home_imports_open(), href: importsPath };
   if (home.empty_book) return noData('imports', title, open);
   const source = attention.data?.sources.find(item => item.id === 'imports');
   if (attention.isError || source?.state === 'error') return { ...failed('imports', title, open), retry: attention.refetch };

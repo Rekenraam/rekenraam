@@ -1,3 +1,4 @@
+import { importsPath } from '#lib/imports/views.ts';
 import type { Attention, AttentionSource } from '#lib/api/attention.ts';
 import type { components } from '#lib/api/schema.js';
 import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
@@ -216,7 +217,7 @@ export function statusRows(data: Attention, locale: string): StatusRow[] {
   if (status.staged_file_batches !== null) {
     const waiting = status.staged_file_batches;
     rows.push({
-      key: 'imports', title: m.review_status_imports(), href: '/app/ledger/import', failed: false, running: false,
+      key: 'imports', title: m.review_status_imports(), href: importsPath, failed: false, running: false,
       lines: [{ text: waiting > 0 ? m.review_status_imports_waiting({ count: waiting, n: number(waiting, locale) }) : m.review_status_imports_none() }]
     });
   }

@@ -207,7 +207,7 @@ func (s *ImportService) importMatchReview(ctx context.Context, batch db.ImportBa
 func (s *ImportService) linkImportedRow(ctx context.Context, batch db.ImportBatchRecord, row db.ImportStagedRowRecord, resolution ImportRowResolution, commitKey string, input CommitImportBatchInput, nowStr string) error {
 	choice := resolution.Match
 	matchRow, ok := importMatchEligible(batch, row, resolution)
-	if !ok || choice == nil || choice.Decision != ImportMatchDecisionLink {
+	if !ok || !resolution.linksToExistingPosting() {
 		return db.ErrImportPostingLinkStale
 	}
 	return s.repository.LinkImportedPosting(ctx, db.LinkImportedPostingParams{
