@@ -2155,5 +2155,14 @@
   "import_view_files": "Archivos",
   "import_view_rules": "Reglas y perfiles",
   "import_view_dividends": "Dividendos",
-  "import_profiles_help": "Gestiona las asignaciones CSV guardadas. Para crear una, selecciona un archivo CSV en Archivos."
+  "import_profiles_help": "Gestiona las asignaciones CSV guardadas. Para crear una, selecciona un archivo CSV en Archivos.",
+  "import_archive_warning_loading": "Comprobando las filas pendientes de importación…",
+  "import_archive_warning_error": "No se pudieron comprobar las filas pendientes. Revisa los lotes abiertos en Importaciones.",
+  "import_archive_warning_zero": "No se encontraron filas pendientes afectadas en las importaciones comprobadas.",
+  "import_archive_warning_batches": "Lotes abiertos afectados: {count}",
+  "import_archive_warning_ineligible": "Filas que ya no se pueden importar como transacciones nuevas con la selección actual: {count}",
+  "import_archive_warning_repair": "Cambia la selección o restaura el elemento archivado antes de importar estas filas como transacciones nuevas.",
+  "import_archive_warning_review": "Filas de inversión que pueden requerir revisión: {count}",
+  "import_archive_warning_dividend_defaults": "El recuento no incluye los dividendos importados que usan esta categoría por defecto.",
+  "import_archive_warning_open_imports": "Abrir Importaciones"
 }

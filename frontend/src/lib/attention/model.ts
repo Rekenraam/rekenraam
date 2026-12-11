@@ -1,3 +1,4 @@
+import { importsPath } from '#lib/imports/views.ts';
 import type { Attention, AttentionSource, AttentionSourceID } from '#lib/api/attention.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -43,7 +44,7 @@ export const sourceDetails: Record<AttentionSourceID, { title: () => string; hre
   drafts: { title: m.attention_drafts, href: '/app/planning/recurring' },
   transaction_review: { title: m.attention_transactions, href: '/app/ledger/transactions?needs_review=true' },
   recurring_blocked: { title: m.attention_recurring, href: '/app/planning/recurring' },
-  imports: { title: m.attention_imports, href: '/app/ledger/import' },
+  imports: { title: m.attention_imports, href: importsPath },
   suggestions: { title: m.attention_suggestions, href: '/app/investments?tab=suggestions' },
   connections: { title: m.attention_connections, href: '/app/ledger/import?view=connections' },
   refresh: { title: m.attention_refresh, href: '/app/settings/currencies' },
