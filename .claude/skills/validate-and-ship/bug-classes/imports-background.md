@@ -77,9 +77,10 @@ outcome is stored where any tab reads it. Check a run is unique while active,
 resumes from what is not yet committed after a lost lease or crash, and that
 edits to its reviewed inputs are refused while it runs, including any other
 workflow that posts one of its rows or settles its batch (the Dividends
-review did). A check the request made up front refuses only what the owner
-could see then; what changes after acceptance (a checkpoint reconciled since)
-holds the rows it affects through the per-row guard, never the whole run. The
+review did). A batch-wide check runs once, at acceptance, and refuses only
+what the owner could see then; the worker does not repeat it. What changes
+after acceptance (a checkpoint reconciled, a payee renamed) fails or holds
+only the rows it affects through their own writers, never the whole run. The
 run's last step
 (the batch transition) commits with its stored result, or an interruption
 between them leaves a committed batch that the next attempt refuses as not
@@ -96,4 +97,5 @@ first answer's `Location`. Named checks:
 `TestImportCommitHTTPKeyReusedOnAnotherBatchIsRefused`,
 `TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun`,
 `TestImportCommitRunRefusesADividendReviewUntilItFinishes`,
-`TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`.
+`TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`,
+`TestImportCommitRunFailsOnlyTheCSVDividendWhosePayeeChangedAfterTheStart`.

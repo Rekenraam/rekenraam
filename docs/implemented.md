@@ -185,8 +185,10 @@ stored on the run, and `GET /imports/{batch_id}` returns the latest run as
 `commit_run`. While a run is active, row edits, a Dividends review of one of
 its rows and a second start return 409 `IMPORT_COMMIT_IN_PROGRESS`; a discard
 still wins (T-139) and ends the run as failed. The start refuses a CSV
-dividend whose reconciliation impact has no override, as before; a checkpoint
-reconciled after the start holds only the rows it covers. The import screen follows the run with a progress bar, reloads into it
+dividend batch with an unresolved reference, amounts that do not add up or a
+reconciliation impact without an override, as before. A change after the
+start (a checkpoint reconciled, a payee renamed) fails or holds only the rows
+it affects. The import screen follows the run with a progress bar, reloads into it
 or into its result, and re-reads the batch after any commit failure. Named
 cases: `TestImportCommitHTTP*` (1,000 rows with a client that disconnects, a
 response deadline shorter than the commit, concurrent starts, a retry after a
