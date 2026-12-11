@@ -239,8 +239,8 @@ paths:
     $ref: "./paths/transaction-reconciliation-impact.yaml"
   /api/v1/imports:
     $ref: "./paths/imports.yaml"
-  /api/v1/import-archive-impact:
-    $ref: "./paths/import-archive-impact.yaml"
+  /api/v1/reference-archive-impact:
+    $ref: "./paths/reference-archive-impact.yaml"
   /api/v1/imports/analyze:
     $ref: "./paths/imports-analyze.yaml"
   /api/v1/import-profiles:
@@ -1400,6 +1400,8 @@ components:
       $ref: "./components/schemas/imports.yaml#/ImportDedupeStatus"
     ImportCommitStatus:
       $ref: "./components/schemas/imports.yaml#/ImportCommitStatus"
+    ReferenceArchiveImpactResponse:
+      $ref: "./components/schemas/import-archive-impact.yaml#/ReferenceArchiveImpactResponse"
     ImportArchiveImpactResponse:
       $ref: "./components/schemas/import-archive-impact.yaml#/ImportArchiveImpactResponse"
     ImportBatchResponse:

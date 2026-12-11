@@ -2578,6 +2578,7 @@
   "import_archive_warning_zero": "В проверенных пакетах нет затронутых необработанных строк.",
   "import_archive_warning_batches": "Затронуто открытых пакетов: {count}",
   "import_archive_warning_ineligible": "Строки, которые с текущими настройками больше нельзя импортировать как новые операции: {count}",
+  "import_archive_warning_repair": "Измените выбор в этих строках или восстановите архивный элемент, прежде чем импортировать их как новые операции.",
   "import_archive_warning_review": "Строки инвестиций, которые могут потребовать проверки: {count}",
   "import_archive_warning_dividend_defaults": "Импортированные дивиденды, использующие эту категорию по умолчанию, не учтены.",
   "import_archive_warning_open_imports": "Открыть импорт"

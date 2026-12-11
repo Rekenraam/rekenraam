@@ -61,11 +61,14 @@ func (s *ImportService) PendingImportArchiveImpact(ctx context.Context, kind str
 		}
 		active = payee.Status == "active"
 	case "tag":
-		tags, err := s.transactionService.repository.ActiveTagIDs(ctx, BookID, []int64{id})
+		tag, err := s.repository.TagByID(ctx, BookID, id)
+		if errors.Is(err, db.ErrNotFound) {
+			return impact, ErrTagNotFound
+		}
 		if err != nil {
 			return impact, err
 		}
-		active = tags[id]
+		active = tag.Status == "active"
 	default:
 		return impact, ValidationError{Message: "archive reference kind is invalid"}
 	}
@@ -90,11 +93,11 @@ func (s *ImportService) PendingImportArchiveImpact(ctx context.Context, kind str
 		if resolution.Exclude || resolution.linksToExistingPosting() {
 			continue
 		}
-		if kind == "category" && resolution.TransferAccountID != nil {
-			continue
-		}
 		batch := db.ImportBatchRecord{SourceKind: candidate.SourceKind}
 		if !accountScopedImportIdentity(batch.SourceKind, isCSVInvestmentRow(batch, row)) {
+			if kind == "category" && resolution.TransferAccountID != nil {
+				continue
+			}
 			impact.MayNeedReviewRows++
 		} else {
 			// Use the very transaction commit would build for a row imported as

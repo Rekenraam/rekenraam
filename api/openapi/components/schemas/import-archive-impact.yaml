@@ -1,3 +1,11 @@
+ReferenceArchiveImpactResponse:
+  type: object
+  required:
+    - pending_imports
+  properties:
+    pending_imports:
+      $ref: "../../openapi.yaml#/components/schemas/ImportArchiveImpactResponse"
+
 ImportArchiveImpactResponse:
   type: object
   required:

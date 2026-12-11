@@ -13,14 +13,14 @@ import (
 
 func readImportArchiveImpactForTest(t *testing.T, handler http.Handler, cookie *http.Cookie, kind string, id int64, date string) importArchiveImpactResponse {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/import-archive-impact?kind=%s&id=%d&effective_from=%s", kind, id, date), nil)
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/reference-archive-impact?kind=%s&id=%d&effective_from=%s", kind, id, date), nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var impact importArchiveImpactResponse
+	var impact referenceArchiveImpactResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &impact))
-	return impact
+	return impact.PendingImports
 }
 
 func TestImportArchiveCategoryImpactFollowsCommitDateAndTransferOffset(t *testing.T) {
@@ -62,6 +62,7 @@ func TestImportArchiveCategoryImpactFollowsCommitDateAndTransferOffset(t *testin
 				got := getImportBatchForSession(t, handler, cookie, started.Batch.ID, "", http.StatusOK)
 				require.Len(t, got.Rows, 3)
 				assert.Equal(t, "failed", got.Rows[1].CommitStatus)
+				assert.Equal(t, "posting account is not active for postings", got.Rows[1].CommitError)
 				assert.Equal(t, "partially_committed", got.Batch.Status)
 			} else {
 				assert.Equal(t, 3, commit.CommittedCount)
@@ -146,4 +147,94 @@ func TestImportArchiveImpactReportsStoredInvestmentReferencesAndOmittedDefaults(
 	require.NoError(t, err)
 	assert.Equal(t, importArchiveImpactResponse{MayNeedReviewRows: 3, AffectedBatches: 3},
 		readImportArchiveImpactForTest(t, handler, cookie, "category", category.ID, ""))
+}
+
+func TestImportArchivePayeeImpactCountsUndecidedMatchAndSkipsTerminalRows(t *testing.T) {
+	t.Parallel()
+	for _, archive := range []bool{false, true} {
+		t.Run(fmt.Sprintf("archive_%t", archive), func(t *testing.T) {
+			handler, database := newSetupTestHandler(t)
+			cookie, csrf, commodity, checking, category := bootstrapImportAPITest(t, handler)
+			payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Pending shop"}`)
+			createTransactionForSession(t, handler, cookie, csrf, balancedBody("2026-06-03",
+				posting(checking.ID, -3456, 2, commodity), posting(category.ID, 3456, 2, commodity)), http.StatusCreated)
+
+			started := startQIFImportForSession(t, handler, cookie, csrf, "pending-payees.qif",
+				qifRow("06/01/26", "-12.34", "Explicit payee")+
+					qifRow("06/02/26", "-23.45", "Name only")+
+					qifRow("06/03/26", "-34.56", "Existing ledger posting")+
+					qifRow("06/04/26", "-45.67", "Duplicate")+
+					qifRow("06/05/26", "-56.78", "Skipped"), http.StatusCreated)
+			require.Len(t, started.Rows, 5)
+			base := fmt.Sprintf(`"account_id":%d,"commodity_id":%d,"category_id":%d`, checking.ID, commodity, category.ID)
+			byID := fmt.Sprintf("{%s,\"payee_id\":%d}", base, payee.ID)
+			patch, err := json.Marshal(patchImportBatchRequest{RowResolutions: []rowResolutionPatchRequest{
+				{RowID: started.Rows[0].ID, ResolutionJSON: byID},
+				{RowID: started.Rows[1].ID, ResolutionJSON: "{" + base + `,"payee_name":"Pending shop"}`},
+				{RowID: started.Rows[2].ID, ResolutionJSON: byID},
+				{RowID: started.Rows[3].ID, ResolutionJSON: byID},
+				{RowID: started.Rows[4].ID, ResolutionJSON: byID},
+			}})
+			require.NoError(t, err)
+			patchImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, string(patch), http.StatusNoContent)
+			_, err = database.ExecContext(t.Context(), `UPDATE import_staged_rows SET dedupe_status = 'duplicate' WHERE id = ?`, started.Rows[3].ID)
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), `UPDATE import_staged_rows SET commit_status = 'skipped' WHERE id = ?`, started.Rows[4].ID)
+			require.NoError(t, err)
+
+			assert.Equal(t, importArchiveImpactResponse{NewlyIneligibleRows: 2, AffectedBatches: 1},
+				readImportArchiveImpactForTest(t, handler, cookie, "payee", payee.ID, ""))
+			if archive {
+				mutatePayee(t, handler, cookie, csrf, http.MethodPost, fmt.Sprintf("/api/v1/payees/%d/archive", payee.ID), `{}`, http.StatusOK)
+			}
+			commit := commitImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, "", http.StatusOK)
+			assert.Equal(t, []int64{started.Rows[2].ID}, commit.MatchReviewRowIDs)
+			assert.Equal(t, 2, commit.SkippedCount)
+			got := getImportBatchForSession(t, handler, cookie, started.Batch.ID, "", http.StatusOK)
+			assert.Equal(t, "partially_committed", got.Batch.Status)
+			require.Len(t, got.Rows, 5)
+			assert.Equal(t, "committed", got.Rows[1].CommitStatus)
+			if archive {
+				assert.Equal(t, "failed", got.Rows[0].CommitStatus)
+				assert.Equal(t, "payee is archived", got.Rows[0].CommitError)
+			} else {
+				assert.Equal(t, "committed", got.Rows[0].CommitStatus)
+				assert.Equal(t, importArchiveImpactResponse{NewlyIneligibleRows: 1, AffectedBatches: 1},
+					readImportArchiveImpactForTest(t, handler, cookie, "payee", payee.ID, ""))
+			}
+		})
+	}
+}
+
+func TestImportArchiveCategoryImpactExcludesNonPostingCategoryAndUnusedBankField(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, commodity, checking, category := bootstrapImportAPITest(t, handler)
+	heading := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Heading","category_type":"expense","allows_postings":false}`)
+	other := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Offset","category_type":"expense"}`)
+	started := startQIFImportForSession(t, handler, cookie, csrf, "non-posting.qif",
+		qifRow("06/03/26", "-34.56", "Heading only")+qifRow("06/04/26", "-45.67", "Unused withholding field"), http.StatusCreated)
+	require.Len(t, started.Rows, 2)
+	patch, err := json.Marshal(patchImportBatchRequest{RowResolutions: []rowResolutionPatchRequest{
+		{RowID: started.Rows[0].ID, ResolutionJSON: fmt.Sprintf(`{"account_id":%d,"commodity_id":%d,"category_id":%d}`, checking.ID, commodity, heading.ID)},
+		{RowID: started.Rows[1].ID, ResolutionJSON: fmt.Sprintf(`{"account_id":%d,"commodity_id":%d,"category_id":%d,"withholding_account_id":%d}`, checking.ID, commodity, other.ID, category.ID)},
+	}})
+	require.NoError(t, err)
+	patchImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, string(patch), http.StatusNoContent)
+	assert.Equal(t, importArchiveImpactResponse{}, readImportArchiveImpactForTest(t, handler, cookie, "category", heading.ID, "2026-06-01"))
+	assert.Equal(t, importArchiveImpactResponse{}, readImportArchiveImpactForTest(t, handler, cookie, "category", category.ID, "2026-06-01"))
+	assert.Equal(t, importArchiveImpactResponse{NewlyIneligibleRows: 1, AffectedBatches: 1},
+		readImportArchiveImpactForTest(t, handler, cookie, "category", other.ID, "2026-06-01"))
+}
+
+func TestImportArchiveImpactUnknownTagReturnsNotFound(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, _, _ := setupAccountAPITest(t, handler)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/reference-archive-impact?kind=tag&id=1000000", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"code":"NOT_FOUND"`)
 }

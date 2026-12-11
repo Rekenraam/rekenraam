@@ -371,7 +371,7 @@ func RegisterRoutesWithAuth(mux *http.ServeMux, logger *slog.Logger, services Se
 	mux.HandleFunc("GET /api/v1/investments/gains/runs/{id}", getInvestmentGainsRun(logger, services.Auth, services.Investment))
 	mux.HandleFunc("POST /api/v1/imports", startImport(logger, services.Auth, services.Import, options))
 	mux.HandleFunc("POST /api/v1/imports/analyze", analyzeCSVImport(logger, services.Auth, services.Import, options))
-	mux.HandleFunc("GET /api/v1/import-archive-impact", pendingImportArchiveImpact(logger, services.Auth, services.Import))
+	mux.HandleFunc("GET /api/v1/reference-archive-impact", referenceArchiveImpact(logger, services.Auth, services.Import))
 	mux.HandleFunc("GET /api/v1/imports", listImportBatches(logger, services.Auth, services.Import))
 	mux.HandleFunc("GET /api/v1/imports/{batch_id}", getImportBatch(logger, services.Auth, services.Import))
 	mux.HandleFunc("PATCH /api/v1/imports/{batch_id}", patchImportBatch(logger, services.Auth, services.Import, options))

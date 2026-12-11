@@ -61,3 +61,7 @@ func (r *ImportRepository) HasActiveDividendDefaultForAccount(ctx context.Contex
 	}
 	return exists, nil
 }
+
+func (r *ImportRepository) TagByID(ctx context.Context, bookID, id int64) (TagRecord, error) {
+	return NewTagRepository(r.database).TagByID(ctx, bookID, id)
+}

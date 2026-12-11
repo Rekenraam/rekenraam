@@ -10923,14 +10923,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/import-archive-impact": {
+    "/api/v1/reference-archive-impact": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Count pending import rows affected by a proposed reference archive */
+        /** Read the impact of a proposed reference archive */
         get: {
             parameters: {
                 query: {
@@ -10945,13 +10945,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Pending import rows affected by the archive */
+                /** @description Impact on pending imports */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ImportArchiveImpactResponse"];
+                        "application/json": components["schemas"]["ReferenceArchiveImpactResponse"];
                     };
                 };
                 /** @description Invalid reference kind, ID or date */
@@ -32740,6 +32740,9 @@ export interface components {
         ImportDedupeStatus: "new" | "duplicate" | "needs_attention" | "excluded";
         /** @enum {string} */
         ImportCommitStatus: "pending" | "committed" | "skipped" | "failed";
+        ReferenceArchiveImpactResponse: {
+            pending_imports: components["schemas"]["ImportArchiveImpactResponse"];
+        };
         ImportArchiveImpactResponse: {
             /** @description Bank rows whose current selections lose eligibility to post as new transactions. */
             newly_ineligible_rows: number;

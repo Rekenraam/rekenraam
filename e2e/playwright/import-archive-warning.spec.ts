@@ -34,6 +34,7 @@ test('a tag archive warns about an open QIF row and leaves it reviewable after c
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Open batches affected: 1')).toBeVisible();
   await expect(dialog.getByText('Rows that can no longer be imported as new transactions with their current selections: 1')).toBeVisible();
+  await expect(dialog.getByText('Change their selections or restore the archived item before importing them as new transactions.')).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Open Imports' })).toHaveAttribute('href', '/app/ledger/import');
   await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -53,16 +54,18 @@ test('the category warning discards a count for the previous archive date and ex
   const earlier = new Promise<void>((resolve) => { releaseEarlier = resolve; });
   let finishEarlier!: () => void;
   const earlierFinished = new Promise<void>((resolve) => { finishEarlier = resolve; });
-  await page.route('**/api/v1/import-archive-impact?**', async (route) => {
+  await page.route('**/api/v1/reference-archive-impact?**', async (route) => {
     const date = new URL(route.request().url()).searchParams.get('effective_from');
     if (date === '2026-03-01') {
       await earlier;
-      await route.fulfill({ json: { newly_ineligible_rows: 9, may_need_review_rows: 0, affected_batches: 9, dividend_defaults_omitted: false } });
+      await route.fulfill({ json: { pending_imports: { newly_ineligible_rows: 9, may_need_review_rows: 0, affected_batches: 9, dividend_defaults_omitted: false } } });
       finishEarlier();
     } else if (date === '2026-03-03') {
       await route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'test failure' } } });
+    } else if (date === '2026-03-04') {
+      await route.fulfill({ status: 409, json: { error: { code: 'REFERENCE_VERSION_BACKDATED', message: 'date restriction', conflict_date: '2026-03-05' } } });
     } else {
-      await route.fulfill({ json: { newly_ineligible_rows: 2, may_need_review_rows: 0, affected_batches: 2, dividend_defaults_omitted: false } });
+      await route.fulfill({ json: { pending_imports: { newly_ineligible_rows: 2, may_need_review_rows: 0, affected_batches: 2, dividend_defaults_omitted: false } } });
     }
   });
 
@@ -87,4 +90,8 @@ test('the category warning discards a count for the previous archive date and ex
   await expect(dialog.getByText('Open batches affected: 2')).toHaveCount(0);
   await expect(dialog.getByRole('link', { name: 'Open Imports' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Archive', exact: true })).toBeEnabled();
+
+  await date.fill('2026-03-04');
+  await expect(dialog.getByText(/cannot take effect before.*the date of the latest version/)).toBeVisible();
+  await expect(dialog.getByText('Open batches affected: 2')).toHaveCount(0);
 });

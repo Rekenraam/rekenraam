@@ -2496,6 +2496,7 @@
   "import_archive_warning_zero": "No affected pending rows found in the checked imports.",
   "import_archive_warning_batches": "Open batches affected: {count}",
   "import_archive_warning_ineligible": "Rows that can no longer be imported as new transactions with their current selections: {count}",
+  "import_archive_warning_repair": "Change their selections or restore the archived item before importing them as new transactions.",
   "import_archive_warning_review": "Investment rows that may need review: {count}",
   "import_archive_warning_dividend_defaults": "The count does not include imported dividends that use this category through a default.",
   "import_archive_warning_open_imports": "Open Imports"

@@ -1,4 +1,4 @@
-import { APIClientError, toNetworkError } from '#lib/api/client.ts';
+import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
 import type { components, paths } from '#lib/api/schema.js';
 
 export type ImportBatch = components['schemas']['ImportBatchResponse'];
@@ -434,15 +434,23 @@ export async function correctStatementLink(
   });
 }
 
-export type ImportArchiveReferenceKind = paths['/api/v1/import-archive-impact']['get']['parameters']['query']['kind'];
+export type ImportArchiveReferenceKind = paths['/api/v1/reference-archive-impact']['get']['parameters']['query']['kind'];
 
-export function getPendingImportArchiveImpact(
+export async function getReferenceArchiveImpact(
   kind: ImportArchiveReferenceKind,
   id: number,
   effectiveFrom: string,
   signal: AbortSignal
-): Promise<components['schemas']['ImportArchiveImpactResponse']> {
-  const params = new URLSearchParams({ kind, id: String(id) });
-  if (effectiveFrom) params.set('effective_from', effectiveFrom);
-  return apiFetch(`/api/v1/import-archive-impact?${params}`, { signal });
+): Promise<components['schemas']['ReferenceArchiveImpactResponse']> {
+  try {
+    const { data, error, response } = await apiClient.GET('/api/v1/reference-archive-impact', {
+      params: { query: { kind, id, effective_from: effectiveFrom || undefined } },
+      signal
+    });
+    if (data !== undefined) return data;
+    throw toAPIClientError(response, error);
+  } catch (error) {
+    if (error instanceof APIClientError) throw error;
+    throw toNetworkError(error);
+  }
 }

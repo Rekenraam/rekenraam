@@ -1,5 +1,5 @@
 get:
-  summary: Count pending import rows affected by a proposed reference archive
+  summary: Read the impact of a proposed reference archive
   parameters:
     - in: query
       name: kind
@@ -22,11 +22,11 @@ get:
         format: date
   responses:
     "200":
-      description: Pending import rows affected by the archive
+      description: Impact on pending imports
       content:
         application/json:
           schema:
-            $ref: "../openapi.yaml#/components/schemas/ImportArchiveImpactResponse"
+            $ref: "../openapi.yaml#/components/schemas/ReferenceArchiveImpactResponse"
     "400":
       description: Invalid reference kind, ID or date
       content:

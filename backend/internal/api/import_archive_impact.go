@@ -16,7 +16,11 @@ type importArchiveImpactResponse struct {
 	DividendDefaultsOmitted bool `json:"dividend_defaults_omitted"`
 }
 
-func pendingImportArchiveImpact(logger *slog.Logger, authService *app.AuthService, importService *app.ImportService) http.HandlerFunc {
+type referenceArchiveImpactResponse struct {
+	PendingImports importArchiveImpactResponse `json:"pending_imports"`
+}
+
+func referenceArchiveImpact(logger *slog.Logger, authService *app.AuthService, importService *app.ImportService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := authenticatedOwner(w, r, logger, authService); !ok {
 			return
@@ -32,13 +36,13 @@ func pendingImportArchiveImpact(logger *slog.Logger, authService *app.AuthServic
 			if writeReferenceVersionError(w, err) {
 				return
 			}
-			if errors.Is(err, app.ErrCategoryNotFound) || errors.Is(err, app.ErrPayeeNotFound) {
+			if errors.Is(err, app.ErrCategoryNotFound) || errors.Is(err, app.ErrPayeeNotFound) || errors.Is(err, app.ErrTagNotFound) {
 				writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "reference not found")
 				return
 			}
 			writeImportServiceError(w, r, logger, "read pending import archive impact", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, importArchiveImpactResponse(result))
+		writeJSON(w, http.StatusOK, referenceArchiveImpactResponse{PendingImports: importArchiveImpactResponse(result)})
 	}
 }
