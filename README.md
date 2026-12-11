@@ -191,7 +191,7 @@ optional desktop host. [Self-hosting](docs/reviews/deployment-and-distribution-c
 keeps your records, backups and exports on a host you control, with no required
 cloud account.
 
-You'll need Go 1.27.4+ (with CGO and a C compiler, e.g.
+You'll need Go 1.27.5+ (with CGO and a C compiler, e.g.
 `sudo apt install build-essential`), Node 26 and the pnpm version pinned in
 `package.json`.
 

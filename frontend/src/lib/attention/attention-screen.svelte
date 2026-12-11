@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import CircleExclamationPoint from '@lucide/svelte/icons/circle-exclamation-point';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { useAttention } from './context.ts';
   import { attentionSummary } from './model.ts';
@@ -90,7 +90,7 @@
   <ul class="mt-3 divide-y divide-border" aria-label={label}>
     {#each lines as line (line.key)}
       <li class="flex items-start gap-3 py-3">
-        <CircleAlert size={18} aria-hidden="true" class="mt-3 shrink-0 {toneClass[line.tone]}" />
+        <CircleExclamationPoint size={18} aria-hidden="true" class="mt-3 shrink-0 {toneClass[line.tone]}" />
         <div class="min-w-0">
           <a href={line.href} class="inline-flex min-h-11 items-center text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground">{line.text}</a>
           {#if line.detail}<p class="text-sm text-muted">{line.detail}</p>{/if}
