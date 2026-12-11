@@ -375,7 +375,7 @@ func RegisterRoutesWithAuth(mux *http.ServeMux, logger *slog.Logger, services Se
 	mux.HandleFunc("GET /api/v1/imports/{batch_id}", getImportBatch(logger, services.Auth, services.Import))
 	mux.HandleFunc("PATCH /api/v1/imports/{batch_id}", patchImportBatch(logger, services.Auth, services.Import, options))
 	mux.HandleFunc("POST /api/v1/imports/{batch_id}/preview-commit", previewCommitImportBatch(logger, services.Auth, services.Import))
-	mux.HandleFunc("POST /api/v1/imports/{batch_id}/commit", withRecoverableRequestKey(services.RequestKey, recoverImportCommitStart(services.Import), commitImportBatch(logger, services.Auth, services.Import, options)))
+	mux.HandleFunc("POST /api/v1/imports/{batch_id}/commit", withRecoverableRequestKey(services.RequestKey, importCommitStartReplay(services.Import), commitImportBatch(logger, services.Auth, services.Import, options)))
 	mux.HandleFunc("GET /api/v1/transactions/{id}/statement-links", listTransactionStatementLinks(logger, services.Auth, services.Import))
 	mux.HandleFunc("GET /api/v1/import-identities/{identity_id}/link-candidates", statementLinkCandidates(logger, services.Auth, services.Import))
 	mux.HandleFunc("POST /api/v1/import-identities/{identity_id}/unlink", correctStatementLink(logger, services.Auth, services.Import, options, false))

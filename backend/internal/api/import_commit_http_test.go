@@ -228,6 +228,7 @@ func TestImportCommitHTTPRetryAfterALostStartRecoversTheSameRun(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(body, &replayed))
 	assert.Equal(t, started.CommitRun.ID, replayed.CommitRun.ID, "the retry names the run it started")
+	assert.Equal(t, replayed.StatusURL, retry.Header.Get("Location"), "a replay repeats the documented Location")
 
 	var runs int
 	require.NoError(t, f.database.QueryRow(`SELECT COUNT(*) FROM import_commit_runs WHERE batch_id = ?`, f.batchID).Scan(&runs))
@@ -286,6 +287,7 @@ func TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun(t *testing.
 	require.NoError(t, json.NewDecoder(retry.Body).Decode(&recovered))
 	assert.Equal(t, started.CommitRun.ID, recovered.CommitRun.ID, "the retry names the run its start recorded")
 	assert.Equal(t, started.StatusURL, recovered.StatusURL)
+	assert.Equal(t, started.StatusURL, retry.Header.Get("Location"), "a rebuilt answer carries the documented Location")
 
 	waitForImportCommitRun(t, f.handler, f.cookie, f.batchID, started.CommitRun.ID)
 	var runs int

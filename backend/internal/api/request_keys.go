@@ -32,24 +32,35 @@ type requestKeyRouteContextKey struct{}
 // there is nothing to rebuild it from.
 type requestKeyRecovery func(r *http.Request, auditEventID int64) (status int, body []byte, found bool, err error)
 
+// requestKeyReplay is what a route adds to the stored status and body when
+// it answers a repeat.
+type requestKeyReplay struct {
+	// recover rebuilds the answer when none was stored.
+	recover requestKeyRecovery
+	// headers returns the headers the first answer sent beside a body,
+	// such as Location; only the status and body are stored.
+	headers func(status int, body []byte) http.Header
+}
+
 // requestKeyRoute is what a keyed route hands the key middleware.
 type requestKeyRoute struct {
 	service *app.RequestKeyService
-	recover requestKeyRecovery
+	replay  requestKeyReplay
 }
 
 // withRequestKey marks a create route as accepting a request key. The key is
 // handled after authentication (requireAuthenticatedMutation), so a stored
 // result is only ever replayed to the signed-in owner.
 func withRequestKey(service *app.RequestKeyService, next http.HandlerFunc) http.HandlerFunc {
-	return withRecoverableRequestKey(service, nil, next)
+	return withRecoverableRequestKey(service, requestKeyReplay{}, next)
 }
 
 // withRecoverableRequestKey is withRequestKey for a route that can rebuild
 // its answer when the stored one is missing, so a repeat is answered rather
-// than refused as IDEMPOTENCY_KEY_RESULT_UNAVAILABLE.
-func withRecoverableRequestKey(service *app.RequestKeyService, recover requestKeyRecovery, next http.HandlerFunc) http.HandlerFunc {
-	route := requestKeyRoute{service: service, recover: recover}
+// than refused as IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, or whose answer carries
+// headers a replay repeats.
+func withRecoverableRequestKey(service *app.RequestKeyService, replay requestKeyReplay, next http.HandlerFunc) http.HandlerFunc {
+	route := requestKeyRoute{service: service, replay: replay}
 	return func(w http.ResponseWriter, r *http.Request) {
 		next(w, r.WithContext(context.WithValue(r.Context(), requestKeyRouteContextKey{}, route)))
 	}
@@ -160,25 +171,28 @@ func answerFromStoredKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 	case stored.RequestHash != requestHash:
 		writeAPIError(w, http.StatusConflict, requestKeyReusedCode, "this Idempotency-Key was already used for a different request")
 	case !stored.HasResponse:
-		if route.recover != nil {
-			status, body, recovered, err := route.recover(r, stored.AuditEventID)
+		if route.replay.recover != nil {
+			status, body, recovered, err := route.replay.recover(r, stored.AuditEventID)
 			if err != nil {
 				writeServiceInternalError(w, r, logger, "recover request key result", err)
 				return true
 			}
 			if recovered {
-				writeReplayedResponse(logger, w, r, status, body)
+				writeReplayedResponse(logger, w, r, route.replay, status, body)
 				return true
 			}
 		}
 		writeAPIError(w, http.StatusConflict, requestKeyUnavailableCode, "a request with this Idempotency-Key was already recorded, but its result is not available")
 	default:
-		writeReplayedResponse(logger, w, r, stored.ResponseStatus, []byte(stored.ResponseBody))
+		writeReplayedResponse(logger, w, r, route.replay, stored.ResponseStatus, []byte(stored.ResponseBody))
 	}
 	return true
 }
 
-func writeReplayedResponse(logger *slog.Logger, w http.ResponseWriter, r *http.Request, status int, body []byte) {
+func writeReplayedResponse(logger *slog.Logger, w http.ResponseWriter, r *http.Request, replay requestKeyReplay, status int, body []byte) {
+	if replay.headers != nil {
+		maps.Copy(w.Header(), replay.headers(status, body))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(idempotentReplayedHeader, "true")
 	w.WriteHeader(status)

@@ -884,6 +884,25 @@ func commitImportBatch(logger *slog.Logger, authService *app.AuthService, import
 	}))
 }
 
+// importCommitStartReplay answers a repeated commit start: from the stored
+// 202, or from the run when none was stored, with the Location the first
+// answer sent (#154 review).
+func importCommitStartReplay(importService *app.ImportService) requestKeyReplay {
+	return requestKeyReplay{recover: recoverImportCommitStart(importService), headers: importCommitStartHeaders}
+}
+
+// importCommitStartHeaders repeats a 202's Location from its status_url.
+func importCommitStartHeaders(status int, body []byte) http.Header {
+	header := http.Header{}
+	var started struct {
+		StatusURL string `json:"status_url"`
+	}
+	if status == http.StatusAccepted && json.Unmarshal(body, &started) == nil && started.StatusURL != "" {
+		header.Set("Location", started.StatusURL)
+	}
+	return header
+}
+
 func startImportCommitResponseFor(run app.ImportCommitRun) startImportCommitResponse {
 	return startImportCommitResponse{
 		BatchID:   run.BatchID,
