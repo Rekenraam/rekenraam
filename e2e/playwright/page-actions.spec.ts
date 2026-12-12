@@ -42,7 +42,7 @@ test.describe('on a phone', () => {
       .toHaveAttribute('href', '/app/ledger');
     await noSidewaysScroll();
     await pageHeader(page).getByRole('button', { name: 'New transaction', exact: true }).tap();
-    await expect(addForm(page).getByLabel('Account').locator('option:checked')).toHaveText(account.name);
+    await expect(addForm(page).getByRole('combobox', { name: 'Account', exact: true }).locator('option:checked')).toHaveText(account.name);
     await noSidewaysScroll();
     await addForm(page).getByRole('button', { name: 'Cancel', exact: true }).first().tap();
 
@@ -85,7 +85,7 @@ test('N and ? work from the keyboard and never while typing', async ({ page }) =
   await page.locator('#main-content').focus();
   await page.keyboard.press('n');
   const form = addForm(page);
-  await expect(form.getByLabel('Account').locator('option:checked')).toHaveText(account.name);
+  await expect(form.getByRole('combobox', { name: 'Account', exact: true }).locator('option:checked')).toHaveText(account.name);
   await expect(page).toHaveURL(`/app/ledger/accounts/${account.id}/register`);
 
   // Typing in a field types; neither key opens anything.

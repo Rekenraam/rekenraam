@@ -629,6 +629,26 @@
   "transactions_empty_title": "Keine Transaktionen",
   "transactions_error_copy": "Beim Laden der Transaktionen ist ein Fehler aufgetreten.",
   "transactions_error_title": "Transaktionen konnten nicht geladen werden",
+  "transactions_group_system_accounts": "Systemkonten",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} passender Eintrag",
+        "countPlural=*": "{n} passende Einträge"
+      }
+    }
+  ],
+  "transactions_filter_account_options": "Konten für „{field}“ filtern",
+  "transactions_filter_account_placeholder": "Konto, Institut oder Land",
+  "transactions_filter_institutions_unavailable": "Die Institutsdaten konnten nicht geladen werden. Die Suche nach Kontonamen ist weiterhin möglich.",
   "transactions_field_account": "Konto",
   "transactions_field_amount": "Betrag",
   "transactions_field_category": "Kategorie",

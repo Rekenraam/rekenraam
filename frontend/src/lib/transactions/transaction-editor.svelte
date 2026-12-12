@@ -63,6 +63,9 @@
   import { formatQuantity, formatRatio, joinCommodityAmount } from '#lib/money/format.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
+  import { institutionsQueryOptions } from '#lib/api/institutions.ts';
+  import EntryAccountSelect from './entry-account-select.svelte';
+  import { entryAccountGroups } from './entry-account-options.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
   import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, trimPayeeName, type PayeeInteraction } from './payee-matching.ts';
@@ -220,6 +223,11 @@
   // ── Queries ───────────────────────────────────────────────────────
   // Load accounts (asset/liability for the account leg; income/expense categories loaded separately)
   const accountsQuery = createQuery(() => accountsQueryOptions(false, mode === 'template' || preservePostings));
+  const institutionsQuery = createQuery(() => ({
+    ...institutionsQueryOptions(true),
+    enabled: accountsQuery.data?.accounts.some(account => account.institution_id !== undefined) ?? false
+  }));
+  const institutions = $derived(institutionsQuery.isError ? [] : institutionsQuery.data?.institutions ?? []);
   const categoriesQuery = createQuery(() => categoriesQueryOptions());
   const currenciesQuery = createQuery(() => currenciesQueryOptions());
 
@@ -1628,15 +1636,14 @@
     return category ? categoryDisplayName(category) : accountDisplayName(account);
   }
 
-  // The split lines' option labels: a line's held closed or archived account
-  // keeps its status and is numbered if even that reads like one of them.
-  const postingOptionTexts = $derived(allPostingAccounts.map((account: AccountResponse) => postingOptionLabel(account, allPostingAccounts)));
-
-  // An account or category offered among `list`, told apart from its
-  // namesakes there, a system account by its role's name (bug class 97).
-  function postingOptionLabel(account: AccountResponse, list: readonly AccountResponse[]): string {
-    return accountOptionLabel(account, list, accountsQuery.data?.accounts);
-  }
+  const cashAccountGroups = $derived(entryAccountGroups(assetLiabilityAccounts, accountsQuery.data?.accounts ?? [], institutions, getLocale()));
+  const postingAccountGroups = $derived(entryAccountGroups(allPostingAccounts, accountsQuery.data?.accounts ?? [], institutions, getLocale()));
+  const postingOptionTexts = $derived(postingAccountGroups.flatMap(group => group.options.map(option => option.label)));
+  const unavailableCashChoice = $derived(accountProblem && contextAccount ? {
+    label: apartFrom(accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts), contextAccount.id,
+      cashAccountGroups.flatMap(group => group.options.map(option => option.label))),
+    disabled: true
+  } : undefined);
 
   // Commodity from a specific account (for split legs).
   function commodityForAccount(accIDStr: string): string {
@@ -1673,8 +1680,7 @@
     splitLegs = legs;
   }
 
-  function onSplitAccountChange(i: number, e: Event) {
-    const val = (e.target as HTMLSelectElement).value;
+  function onSplitAccountChange(i: number, val: string) {
     const newLegs = [...splitLegs];
     const was = newLegs[i].accountID;
     newLegs[i] = { ...newLegs[i], accountID: val, commodityID: commodityForAccount(val) };
@@ -1832,6 +1838,14 @@
   {/if}
 
   <APIFormError error={formError} id="transaction-form-error" />
+  {#if tier !== 'locked' && institutionsQuery.isError}
+    <div>
+      <p role="status" class="text-sm text-foreground">{m.transactions_filter_institutions_unavailable()}</p>
+      <button type="button" class="min-h-10 text-sm text-accent underline" onclick={() => institutionsQuery.refetch()}>
+        {m.transactions_retry()}
+      </button>
+    </div>
+  {/if}
 
   <!-- ── Tier 1 / shared fields ───────────────────────────────────── -->
   <div class="grid gap-3 sm:grid-cols-2">
@@ -2032,27 +2046,11 @@
           <span>{transferMessage}</span>
         </p>
       {/if}
-      <div class="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
-        <label>
-          <span class={labelClass}>{m.transactions_transfer_from()}</span>
-          <select
-            value={accountID ?? ''}
-            onchange={(e) => { accountID = Number(e.currentTarget.value) || undefined; }}
-            class={inputClass}
-            required
-            aria-invalid={accountProblem ? true : undefined}
-            aria-describedby={accountProblem ? `${uid}-account-problem` : undefined}
-            disabled={isVoided && mode === 'edit'}
-          >
-            <option value="">—</option>
-            {#if accountProblem && contextAccount}
-              <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
-            {/if}
-            {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
-            {/each}
-          </select>
-        </label>
+      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
+        <EntryAccountSelect label={m.transactions_transfer_from()} groups={cashAccountGroups} value={String(accountID ?? '')}
+          held={unavailableCashChoice} onchange={(value) => { accountID = Number(value) || undefined; }}
+          {inputClass} {labelClass} required describedby={accountProblem ? `${uid}-account-problem` : undefined}
+          disabled={isVoided && mode === 'edit'} />
         <button
           type="button"
           class="inline-flex h-10 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-border bg-control px-3 text-sm text-foreground transition hover:bg-control-hover"
@@ -2063,21 +2061,9 @@
         >
           <span aria-hidden="true">⇄</span>
         </button>
-        <label>
-          <span class={labelClass}>{m.transactions_transfer_to()}</span>
-          <select
-            value={transferToID ?? ''}
-            onchange={(e) => { transferToID = Number(e.currentTarget.value) || undefined; transferToCommodityID = undefined; }}
-            class={inputClass}
-            required
-            disabled={isVoided && mode === 'edit'}
-          >
-            <option value="">—</option>
-            {#each assetLiabilityAccounts as a (a.id)}
-              <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
-            {/each}
-          </select>
-        </label>
+        <EntryAccountSelect label={m.transactions_transfer_to()} groups={cashAccountGroups} value={String(transferToID ?? '')}
+          onchange={(value) => { transferToID = Number(value) || undefined; transferToCommodityID = undefined; }}
+          {inputClass} {labelClass} required disabled={isVoided && mode === 'edit'} />
       </div>
 
       {#if accountProblem}
@@ -2225,27 +2211,10 @@
     {/if}
     <div class="grid gap-3 sm:grid-cols-2">
       <!-- Account (asset/liability leg). Changing it keeps every other field (#506). -->
-      <label>
-        <span class={labelClass}>{m.transactions_field_account()}</span>
-        <select
-          value={accountID ?? ''}
-          onchange={(e) => {
-            accountID = Number((e.target as HTMLSelectElement).value) || undefined;
-          }}
-          class={inputClass}
-          aria-invalid={accountProblem ? true : undefined}
-          aria-describedby={accountProblem ? `${uid}-account-problem` : undefined}
-          disabled={isVoided && mode === 'edit'}
-        >
-          <option value="">—</option>
-          {#if accountProblem && contextAccount}
-            <option value={contextAccount.id} disabled>{accountOptionLabel(contextAccount, assetLiabilityAccounts, accountsQuery.data?.accounts)}</option>
-          {/if}
-          {#each assetLiabilityAccounts as a (a.id)}
-            <option value={a.id}>{postingOptionLabel(a, assetLiabilityAccounts)}</option>
-          {/each}
-        </select>
-      </label>
+      <EntryAccountSelect label={m.transactions_field_account()} groups={cashAccountGroups} value={String(accountID ?? '')}
+        held={unavailableCashChoice} onchange={(value) => { accountID = Number(value) || undefined; }}
+        {inputClass} {labelClass} describedby={accountProblem ? `${uid}-account-problem` : undefined}
+        disabled={isVoided && mode === 'edit'} />
 
       <!-- Amount: positive; the tab or direction decides its sign (#506). -->
       <label>
@@ -2405,26 +2374,11 @@
       {#each splitLegs as leg, i (i)}
         {@const heldChoice = heldLineChoice(held, postingAccountIDs, leg.accountID)}
         <div class="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-3">
-          <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <!-- Account -->
-            <label>
-              <span class={labelClass}>{m.transactions_field_posting_account()}</span>
-              <select
-                value={leg.accountID}
-                onchange={(e) => onSplitAccountChange(i, e)}
-                class={inputClass}
-              >
-                <option value="">—</option>
-                <!-- The account or category this line already holds, closed or
-                     archived since: its own option, offered on no other line (https://github.com/Rekenraam/rekenraam/issues/83). -->
-                {#if heldChoice}
-                  <option value={leg.accountID}>{apartFrom(heldAccountLabel(heldChoice), Number(leg.accountID), postingOptionTexts)}</option>
-                {/if}
-                {#each allPostingAccounts as a (a.id)}
-                  <option value={String(a.id)}>{postingOptionLabel(a, allPostingAccounts)}</option>
-                {/each}
-              </select>
-            </label>
+          <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <!-- A closed or archived account is shown only on the line that already holds it. -->
+            <EntryAccountSelect label={m.transactions_field_posting_account()} groups={postingAccountGroups} value={leg.accountID}
+              held={heldChoice ? { label: apartFrom(heldAccountLabel(heldChoice), Number(leg.accountID), postingOptionTexts) } : undefined}
+              onchange={(value) => onSplitAccountChange(i, value)} {inputClass} {labelClass} />
 
             <!-- Amount -->
             <label>

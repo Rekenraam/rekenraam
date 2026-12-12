@@ -33,6 +33,7 @@
     deleteInstitution,
     archiveInstitution,
     restoreInstitution,
+    institutionsQueryKey,
     type InstitutionResponse
   } from '#lib/api/institutions.ts';
   import { m } from '#lib/paraglide/messages.js';
@@ -347,6 +348,7 @@
     await Promise.all([
       accountsQuery.refetch(),
       queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: institutionsQueryKey }),
       currenciesQuery.refetch(),
       currencyCatalogQuery.refetch(),
       currentBookQuery.refetch(),
