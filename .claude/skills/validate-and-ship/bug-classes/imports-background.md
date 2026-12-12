@@ -64,7 +64,7 @@ cancellation and replacement, repeated sweeps and new current demand while
 waiting. Include successor-publication rollback, other-currency chunk
 exhaustion and the eight-attempt provider retry cap (`TestFXFutureDemand*`).
 
-## 99. A long write bound to the request that started it
+## 100. A long write bound to the request that started it
 
 An import commit ran inside its HTTP request, on the request's context (#154).
 A client that went away (closed tab, sleeping phone, proxy timeout) cancelled
