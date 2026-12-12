@@ -186,14 +186,11 @@ func (f trading212APIFixture) previewCommit(t *testing.T, batchID int64) preview
 	return preview
 }
 
-func (f trading212APIFixture) commit(t *testing.T, batchID int64, acknowledgements []rowGainImpactAcknowledgementRequest) commitImportBatchResponse {
+func (f trading212APIFixture) commit(t *testing.T, batchID int64, acknowledgements []rowGainImpactAcknowledgementRequest) importCommitResultResponse {
 	t.Helper()
-	res := doInvestmentRequest(t, f.handler, f.sessionCookie, f.csrfToken, http.MethodPost,
-		"/api/v1/imports/"+strconv.FormatInt(batchID, 10)+"/commit",
-		commitImportBatchRequest{GainImpactAcknowledgements: acknowledgements}, http.StatusOK)
-	var result commitImportBatchResponse
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&result))
-	return result
+	body, err := json.Marshal(commitImportBatchRequest{GainImpactAcknowledgements: acknowledgements})
+	require.NoError(t, err)
+	return commitImportBatchForSession(t, f.handler, f.sessionCookie, f.csrfToken, batchID, string(body), http.StatusOK)
 }
 
 // realizedGains returns each realized gain for the account's sales as an

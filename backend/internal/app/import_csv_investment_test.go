@@ -156,9 +156,14 @@ func TestCSVInvestmentIncomeRefusesUnresolvedAndMismatchedRowsWithoutWrites(t *t
 			_, err := f.importService.PreviewCommit(context.Background(), PreviewCommitInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
 			var validation ValidationError
 			require.ErrorAs(t, err, &validation)
-			_, err = f.importService.CommitImportBatch(context.Background(), CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+			// The start refuses the whole commit; a row that becomes invalid
+			// after it fails on its own (#154 review).
+			_, err = f.importService.StartImportCommit(context.Background(), CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
 			require.ErrorAs(t, err, &validation)
 			require.Equal(t, before, csvIncomeDurableCount(t, f))
+			run, err := f.importService.latestImportCommitRun(context.Background(), staged.Batch.ID)
+			require.NoError(t, err)
+			require.Nil(t, run, "a refused start queues no run")
 			batch, err := f.importRepo.ImportBatchByID(context.Background(), BookID, staged.Batch.ID)
 			require.NoError(t, err)
 			require.Equal(t, "previewing", batch.Status)
@@ -222,9 +227,18 @@ func TestCSVInvestmentPreviewAndReconciliationRefusalLeaveNoWrites(t *testing.T)
 	require.Len(t, preview.ReconciliationIssues, 1)
 	require.Equal(t, []int64{checkpoint}, preview.ReconciliationIssues[0].CheckpointIDs)
 	require.Equal(t, before, csvIncomeDurableCount(t, f))
-	_, err = f.importService.CommitImportBatch(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
-	require.ErrorIs(t, err, ErrReconciliationOverrideRequired)
+	_, err = f.importService.StartImportCommit(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+	require.ErrorIs(t, err, ErrReconciliationOverrideRequired, "an impact the owner can see refuses the start")
 	require.Equal(t, before, csvIncomeDurableCount(t, f))
+	run, err := f.importService.latestImportCommitRun(ctx, staged.Batch.ID)
+	require.NoError(t, err)
+	require.Nil(t, run, "a refused start queues no run")
+	// The commit itself holds the row, as for any row a checkpoint covers
+	// only since the start (#154 review).
+	held, err := f.importService.CommitImportBatch(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+	require.NoError(t, err)
+	require.Equal(t, []int64{staged.Rows[0].ID}, held.ReconciliationHoldRowIDs)
+	require.Zero(t, held.CommittedCount)
 	result, err := f.importService.CommitImportBatch(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID, ReconciliationOverride: unboundOverride})
 	require.NoError(t, err)
 	require.Equal(t, 1, result.CommittedCount)
@@ -275,9 +289,9 @@ func TestCSVInvestmentMappedPayeeIsReviewedAndRetained(t *testing.T) {
 	staged, err := f.importService.StartImport(ctx, StartImportInput{OwnerUserID: f.ownerUserID, ProfileID: &profile.ID, Input: RawInput{Filename: "income.csv", Bytes: []byte("Date;Type;Code;Cash;Gross;Tax;Ref;Payee\n2026-03-01;DIV;PAYER;85,00;100,00;15,00;one;Payer broker\n")}})
 	require.NoError(t, err)
 	before := csvIncomeDurableCount(t, f)
-	_, err = f.importService.CommitImportBatch(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
+	_, err = f.importService.StartImportCommit(ctx, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: staged.Batch.ID})
 	var validation ValidationError
-	require.ErrorAs(t, err, &validation)
+	require.ErrorAs(t, err, &validation, "an unknown payee refuses the start")
 	require.Equal(t, before, csvIncomeDurableCount(t, f))
 	payee, err := NewPayeeService(db.NewPayeeRepository(f.database), db.NewAccountRepository(f.database)).CreatePayee(ctx, CreatePayeeInput{
 		OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "Payer broker", EffectiveFrom: "2026-01-01", ChangeReason: "fixture",

@@ -1177,7 +1177,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 
 	version, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
-	assert.Equal(t, int64(20), version, "the latest forward migration stores why a recurring occurrence is blocked (Rekenraam/rekenraam#76)")
+	assert.Equal(t, int64(21), version, "the latest forward migration stores import commit runs (Rekenraam/rekenraam#154)")
 
 	ctx := context.Background()
 	database, err := Open(ctx, SQLiteFileURL(filepath.Join(t.TempDir(), "schema.sqlite")))
@@ -1206,8 +1206,8 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 		objectCounts[kind]++
 	}
 	assert.Equal(t, map[string]int{
-		"index":   113,
-		"table":   123,
+		"index":   115,
+		"table":   124,
 		"trigger": 183,
 		"view":    17,
 	}, objectCounts, "the migrated head must retain every schema object")
@@ -1221,6 +1221,8 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 	assert.Equal(t, "table", objects["recurring_occurrence_blocked_tags"], "#76: an archived-tag block names the tags it refused")
 	assert.Equal(t, "trigger", objects["recurring_occurrence_blocked_tags_clear"], "#76: a new occurrence outcome clears the previous attempt's tags")
 	assert.Contains(t, readTableColumns(t, database, "recurring_occurrences"), "block_reason")
+	assert.Equal(t, "table", objects["import_commit_runs"], "#154: an import commit is durable background work with its outcome stored")
+	assert.Equal(t, "index", objects["import_commit_runs_one_active_idx"], "#154: one queued or running commit per batch")
 	assert.Equal(t, "table", objects["investment_allocation_revisions"])
 	assert.Equal(t, "trigger", objects["investment_allocation_revisions_no_update"])
 	assert.Equal(t, "trigger", objects["investment_allocation_revisions_no_delete"])

@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -92,17 +91,21 @@ func TestImportCommitGainReviewWireShape(t *testing.T) {
 	require.NoError(t, json.Unmarshal(previewRes.Body.Bytes(), &preview))
 	assert.JSONEq(t, `[]`, string(preview["gain_impacts"]))
 
-	commitReq := httptest.NewRequest(http.MethodPost, batchPath+"/commit",
-		strings.NewReader(`{"gain_impact_acknowledgements":[{"row_id":1,"acknowledgement":"unused"}]}`))
-	commitReq.Header.Set("Content-Type", "application/json")
-	commitReq.Header.Set(csrfTokenHeader, csrfToken)
-	setSameOrigin(commitReq)
-	commitReq.AddCookie(sessionCookie)
-	commitRes := httptest.NewRecorder()
-	handler.ServeHTTP(commitRes, commitReq)
-	require.Equal(t, http.StatusOK, commitRes.Code, commitRes.Body.String())
-	var commit map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(commitRes.Body.Bytes(), &commit))
+	startedRun := startImportCommitForSession(t, handler, sessionCookie, csrfToken, started.Batch.ID,
+		`{"gain_impact_acknowledgements":[{"row_id":1,"acknowledgement":"unused"}]}`, http.StatusOK)
+	waitForImportCommitRun(t, handler, sessionCookie, started.Batch.ID, startedRun.CommitRun.ID)
+	batchReq := httptest.NewRequest(http.MethodGet, batchPath+"?limit=1", nil)
+	batchReq.AddCookie(sessionCookie)
+	batchRes := httptest.NewRecorder()
+	handler.ServeHTTP(batchRes, batchReq)
+	require.Equal(t, http.StatusOK, batchRes.Code, batchRes.Body.String())
+	var batch struct {
+		CommitRun struct {
+			Result map[string]json.RawMessage `json:"result"`
+		} `json:"commit_run"`
+	}
+	require.NoError(t, json.Unmarshal(batchRes.Body.Bytes(), &batch))
+	commit := batch.CommitRun.Result
 	assert.JSONEq(t, `[]`, string(commit["gain_review_row_ids"]))
 	assert.JSONEq(t, `"committed"`, string(commit["status"]))
 }

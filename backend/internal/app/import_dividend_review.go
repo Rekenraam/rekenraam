@@ -520,6 +520,15 @@ func (s *ImportService) ReviewImportDividend(ctx context.Context, input ReviewIm
 		if input.ExpectedTransactionVersionID != 0 {
 			return Transaction{}, ErrTransactionVersionStale
 		}
+		// Refused before any payer is set up; the write checks again in
+		// its transaction (#154 review).
+		run, runErr := s.latestImportCommitRun(ctx, input.BatchID)
+		if runErr != nil {
+			return Transaction{}, runErr
+		}
+		if run != nil && run.Active() {
+			return Transaction{}, ErrImportCommitInProgress
+		}
 		dividend, res, prepareErr := s.reviewedDividendInput(ctx, c, input.Resolution, input.defaultMarks(), input.OwnerUserID, input.AuthSessionID, input.RequestID)
 		if prepareErr != nil {
 			return Transaction{}, mapImportDividendReviewError(prepareErr)
@@ -590,6 +599,9 @@ func mapImportDividendReviewError(err error) error {
 	}
 	if errors.Is(err, db.ErrImportDividendReviewUnavailable) {
 		return ErrImportDividendReviewUnavailable
+	}
+	if errors.Is(err, db.ErrImportCommitRunActive) {
+		return ErrImportCommitInProgress
 	}
 	return mapTransactionDBError(err)
 }

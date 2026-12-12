@@ -104,6 +104,9 @@ type getImportBatchResponse struct {
 	Rows       []importStagedRowResponse `json:"rows"`
 	Warnings   []parseWarningResponse    `json:"warnings"`
 	NextCursor *string                   `json:"next_cursor"`
+	// CommitRun is the batch's latest commit and its progress or outcome;
+	// null when the batch was never committed through a run (#154).
+	CommitRun *importCommitRunResponse `json:"commit_run"`
 }
 
 type listImportBatchesResponse struct {
@@ -140,7 +143,8 @@ type correctTrading212SourceRequest struct {
 	GainImpactAcknowledgement string `json:"gain_impact_acknowledgement,omitempty"`
 }
 
-type commitImportBatchResponse struct {
+// importCommitResultResponse is a finished commit run's outcome (#154).
+type importCommitResultResponse struct {
 	DividendReviewRowIDs []int64 `json:"dividend_review_row_ids"`
 	BatchID              int64   `json:"batch_id"`
 	Status               string  `json:"status"`
@@ -163,6 +167,26 @@ type commitImportBatchResponse struct {
 	// MatchReviewRowIDs match existing postings with no standing decision
 	// and stay pending until the owner decides (#485).
 	MatchReviewRowIDs []int64 `json:"match_review_row_ids"`
+}
+
+// importCommitRunResponse is one commit of a batch, read by any tab.
+type importCommitRunResponse struct {
+	ID            int64                       `json:"id"`
+	BatchID       int64                       `json:"batch_id"`
+	Status        string                      `json:"status"`
+	TotalRows     int                         `json:"total_rows"`
+	ProcessedRows int                         `json:"processed_rows"`
+	Result        *importCommitResultResponse `json:"result"`
+	ErrorCode     *string                     `json:"error_code"`
+	CreatedAt     string                      `json:"created_at"`
+	StartedAt     *string                     `json:"started_at"`
+	FinishedAt    *string                     `json:"finished_at"`
+}
+
+type startImportCommitResponse struct {
+	BatchID   int64                   `json:"batch_id"`
+	StatusURL string                  `json:"status_url"`
+	CommitRun importCommitRunResponse `json:"commit_run"`
 }
 
 type previewCommitResponse struct {
@@ -707,11 +731,17 @@ func getImportBatch(logger *slog.Logger, authService *app.AuthService, importSer
 			nextCursor = &result.NextCursor
 		}
 
+		var commitRun *importCommitRunResponse
+		if result.CommitRun != nil {
+			run := toImportCommitRunResponse(*result.CommitRun)
+			commitRun = &run
+		}
 		writeJSON(w, http.StatusOK, getImportBatchResponse{
 			Batch:      toImportBatchResponse(result.Batch),
 			Rows:       toImportStagedRowResponses(result.Rows),
 			Warnings:   toParseWarningResponses(result.Warnings),
 			NextCursor: nextCursor,
+			CommitRun:  commitRun,
 		})
 	}
 }
@@ -835,7 +865,7 @@ func commitImportBatch(logger *slog.Logger, authService *app.AuthService, import
 		for _, acknowledgement := range request.GainImpactAcknowledgements {
 			gainAcknowledgements[acknowledgement.RowID] = acknowledgement.Acknowledgement
 		}
-		result, err := importService.CommitImportBatch(r.Context(), app.CommitImportBatchInput{
+		run, err := importService.StartImportCommit(r.Context(), app.CommitImportBatchInput{
 			OwnerUserID:                owner.ID,
 			AuthSessionID:              authenticatedSessionID(r),
 			RequestID:                  RequestIDFromContext(r.Context()),
@@ -844,46 +874,90 @@ func commitImportBatch(logger *slog.Logger, authService *app.AuthService, import
 			GainImpactAcknowledgements: gainAcknowledgements,
 		})
 		if err != nil {
-			writeImportServiceError(w, r, logger, "commit import batch", err)
+			writeImportServiceError(w, r, logger, "start import commit", err)
 			return
 		}
 
-		gainReviewRowIDs := result.GainReviewRowIDs
-		if gainReviewRowIDs == nil {
-			gainReviewRowIDs = []int64{}
-		}
-		dividendReviewRowIDs := result.DividendReviewRowIDs
-		if dividendReviewRowIDs == nil {
-			dividendReviewRowIDs = []int64{}
-		}
-		reconciliationHoldRowIDs := result.ReconciliationHoldRowIDs
-		if reconciliationHoldRowIDs == nil {
-			reconciliationHoldRowIDs = []int64{}
-		}
-		reconciliationStaleRowIDs := result.ReconciliationStaleRowIDs
-		if reconciliationStaleRowIDs == nil {
-			reconciliationStaleRowIDs = []int64{}
-		}
-		matchReviewRowIDs := result.MatchReviewRowIDs
-		if matchReviewRowIDs == nil {
-			matchReviewRowIDs = []int64{}
-		}
-		writeJSON(w, http.StatusOK, commitImportBatchResponse{
-			BatchID:              result.BatchID,
-			Status:               result.Status,
-			TotalRows:            result.TotalRows,
-			CommittedCount:       result.CommittedCount,
-			SkippedCount:         result.SkippedCount,
-			FailedCount:          result.FailedCount,
-			GainReviewRowIDs:     gainReviewRowIDs,
-			DividendReviewRowIDs: dividendReviewRowIDs,
-
-			ReconciliationHoldRowIDs:  reconciliationHoldRowIDs,
-			ReconciliationStaleRowIDs: reconciliationStaleRowIDs,
-			LinkedCount:               result.LinkedCount,
-			MatchReviewRowIDs:         matchReviewRowIDs,
-		})
+		response := startImportCommitResponseFor(run)
+		w.Header().Set("Location", response.StatusURL)
+		writeJSON(w, http.StatusAccepted, response)
 	}))
+}
+
+// importCommitStartReplay answers a repeated commit start: from the stored
+// 202, or from the run when none was stored, with the Location the first
+// answer sent (#154 review).
+func importCommitStartReplay(importService *app.ImportService) requestKeyReplay {
+	return requestKeyReplay{recover: recoverImportCommitStart(importService), headers: importCommitStartHeaders}
+}
+
+// importCommitStartHeaders repeats a 202's Location from its status_url.
+func importCommitStartHeaders(status int, body []byte) http.Header {
+	header := http.Header{}
+	var started struct {
+		StatusURL string `json:"status_url"`
+	}
+	if status == http.StatusAccepted && json.Unmarshal(body, &started) == nil && started.StatusURL != "" {
+		header.Set("Location", started.StatusURL)
+	}
+	return header
+}
+
+func startImportCommitResponseFor(run app.ImportCommitRun) startImportCommitResponse {
+	return startImportCommitResponse{
+		BatchID:   run.BatchID,
+		StatusURL: "/api/v1/imports/" + strconv.FormatInt(run.BatchID, 10),
+		CommitRun: toImportCommitRunResponse(run),
+	}
+}
+
+// recoverImportCommitStart answers a repeated commit start whose stored
+// response was lost, with the run that start recorded, read as it stands
+// now (#154 review). The start's run and its request key commit together,
+// so a stored key always has its run.
+func recoverImportCommitStart(importService *app.ImportService) requestKeyRecovery {
+	return func(r *http.Request, auditEventID int64) (int, []byte, bool, error) {
+		run, found, err := importService.ImportCommitRunByAuditEvent(r.Context(), auditEventID)
+		if err != nil || !found {
+			return 0, nil, false, err
+		}
+		body, err := json.Marshal(startImportCommitResponseFor(run))
+		if err != nil {
+			return 0, nil, false, err
+		}
+		return http.StatusAccepted, body, true, nil
+	}
+}
+
+func toImportCommitRunResponse(run app.ImportCommitRun) importCommitRunResponse {
+	response := importCommitRunResponse{
+		ID:            run.ID,
+		BatchID:       run.BatchID,
+		Status:        run.Status,
+		TotalRows:     run.TotalRows,
+		ProcessedRows: run.ProcessedRows,
+		ErrorCode:     nonEmptyString(run.ErrorCode),
+		CreatedAt:     run.CreatedAt,
+		StartedAt:     nonEmptyString(run.StartedAt),
+		FinishedAt:    nonEmptyString(run.FinishedAt),
+	}
+	if result := run.Result; result != nil {
+		response.Result = &importCommitResultResponse{
+			BatchID:                   result.BatchID,
+			Status:                    result.Status,
+			TotalRows:                 result.TotalRows,
+			CommittedCount:            result.CommittedCount,
+			SkippedCount:              result.SkippedCount,
+			FailedCount:               result.FailedCount,
+			GainReviewRowIDs:          emptyIfNil(result.GainReviewRowIDs),
+			DividendReviewRowIDs:      emptyIfNil(result.DividendReviewRowIDs),
+			ReconciliationHoldRowIDs:  emptyIfNil(result.ReconciliationHoldRowIDs),
+			ReconciliationStaleRowIDs: emptyIfNil(result.ReconciliationStaleRowIDs),
+			LinkedCount:               result.LinkedCount,
+			MatchReviewRowIDs:         emptyIfNil(result.MatchReviewRowIDs),
+		}
+	}
+	return response
 }
 
 func trading212BuyCorrectionReconciliationImpact(logger *slog.Logger, authService *app.AuthService, importService *app.ImportService) http.HandlerFunc {
@@ -1136,6 +1210,8 @@ func writeImportServiceError(w http.ResponseWriter, r *http.Request, logger *slo
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import rule not found")
 	case errors.Is(err, app.ErrImportConnectionNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import connection not found")
+	case errors.Is(err, app.ErrImportCommitInProgress):
+		writeAPIError(w, http.StatusConflict, "IMPORT_COMMIT_IN_PROGRESS", "a commit of this import batch is already running")
 	case errors.Is(err, app.ErrImportFetchInProgress):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "an import fetch is already in progress for this connection")
 	case errors.Is(err, app.ErrSecretKeyMissing):

@@ -100,6 +100,8 @@ func writeImportDividendReviewError(w http.ResponseWriter, r *http.Request, logg
 	switch {
 	case errors.Is(err, app.ErrImportDividendReviewUnavailable):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "imported dividend review is no longer available")
+	case errors.Is(err, app.ErrImportCommitInProgress):
+		writeAPIError(w, http.StatusConflict, "IMPORT_COMMIT_IN_PROGRESS", "a commit of this import batch is already running")
 	case errors.Is(err, app.ErrImportBatchNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import batch not found")
 	case errors.Is(err, app.ErrInvestmentInstrumentNotFound):

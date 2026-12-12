@@ -26,6 +26,7 @@
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { APIClientError } from '#lib/api/client.ts';
+  import { RequestKey } from '#lib/api/request-key.ts';
   import { cryptoCSVSummary } from '#lib/imports/crypto-csv.ts';
   import PayeeResolutionPanel from '#lib/imports/payee-resolution-panel.svelte';
   import ImportRulesPanel from '#lib/imports/import-rules-panel.svelte';
@@ -76,7 +77,9 @@
     type StartImportResponse,
     type ImportBatch,
     type ImportStagedRow,
-    type CommitImportBatchResponse,
+    type ImportCommitResult,
+    type ImportCommitRun,
+    commitRunActive,
     type ImportResolution,
     type ParseWarning
   } from '#lib/api/imports.ts';
@@ -171,7 +174,11 @@
       } else {
         previewData = { ...result, meta: { account_hints: meta.account_hints ?? [], currency_hints: meta.currency_hints ?? [], date_from: meta.date_from, date_to: meta.date_to } };
         rowResolutions = new Map(result.rows.map(row => [row.id, parseResolution(row)]));
-        resetMatchReview(); step = 'preview';
+        resetMatchReview();
+        // A commit started in any tab is shown with its progress, and its
+        // outcome once it finished (#154).
+        if (result.commit_run) followCommitRun(result.commit_run, false);
+        else step = 'preview';
       }
     } catch (error) {
       if (request === restoreRequest) restoreError = error;
@@ -234,7 +241,7 @@
   }
 
   // ── Page state ─────────────────────────────────────────────────────
-  type Step = 'upload' | 'fetching' | 'preview' | 'result';
+  type Step = 'upload' | 'fetching' | 'preview' | 'committing' | 'result';
 
   let step = $state<Step>('upload');
 
@@ -301,7 +308,15 @@
   // Commit step
   let committing = $state(false);
   let commitError = $state<unknown>(undefined);
-  let commitResult = $state.raw<CommitImportBatchResponse | null>(null);
+  let commitResult = $state.raw<ImportCommitResult | null>(null);
+  // The batch's latest commit run, read from the batch (#154). A commit runs
+  // in the background: this tab, or any other, follows it to its outcome.
+  let commitRun = $state.raw<ImportCommitRun | null>(null);
+  let commitPollTimer: ReturnType<typeof setTimeout> | null = null;
+  let commitPollError = $state<unknown>(undefined);
+  // One key per commit start, so a retry after a lost answer names the same
+  // run instead of starting another.
+  let commitRequestKey = new RequestKey();
   let reconciliationOverride = $state(false);
   // The batch override names the checkpoints shown beside it: the preview's
   // union over the pending rows. A row reaching any other checkpoint is held
@@ -710,6 +725,7 @@
   onDestroy(() => {
     restoreRequest++;
     if (pollTimer) clearTimeout(pollTimer);
+    stopCommitPoll();
   });
 
   // ── Preview helpers ────────────────────────────────────────────────
@@ -1080,25 +1096,140 @@
 
   async function finishCommit(acknowledgements: { row_id: number; acknowledgement: string }[]) {
     if (!batchId) return;
-    const result = await commitImportBatch(
-      batchId,
-      {
-        ...(reconciliationOverride && reviewedCheckpoints
-          ? { reconciliation_override: true, reconciliation_override_checkpoint_ids: reviewedCheckpoints.map((checkpoint) => checkpoint.checkpoint_id) }
-          : {}),
-        gain_impact_acknowledgements: acknowledgements
-      },
-      csrfToken
-    );
-    commitResult = result;
-    // A commit can hold new dividend rows for the Dividends view.
-    void invalidateImportReads(queryClient);
+    const id = batchId;
+    const knownRunID = commitRun?.id ?? null;
+    const request = {
+      ...(reconciliationOverride && reviewedCheckpoints
+        ? { reconciliation_override: true, reconciliation_override_checkpoint_ids: reviewedCheckpoints.map((checkpoint) => checkpoint.checkpoint_id) }
+        : {}),
+      gain_impact_acknowledgements: acknowledgements
+    };
+    let started: ImportCommitRun;
+    try {
+      started = (await commitRequestKey.send({ batch: id, request }, (key) => commitImportBatch(id, request, csrfToken, key))).commit_run;
+    } catch (err) {
+      // The answer may be lost over a commit that started, or another tab's
+      // commit may be running: the batch says which, never a bare error.
+      if (batchId === id && await adoptCommitRunAfterFailure(id, knownRunID)) return;
+      throw err;
+    }
+    if (batchId !== id) return;
     // An override covers one reviewed commit; held rows are reviewed afresh.
     reconciliationOverride = false;
     reviewedCheckpoints = null;
     reviewedCheckpointsChanged = false;
+    followCommitRun(started);
+  }
+
+  // Re-reads the batch after a failed start. A run the owner did not know of
+  // (this request's, or another tab's) is followed and the failure dropped;
+  // otherwise the rows are re-read and the error stands.
+  async function adoptCommitRunAfterFailure(id: number, knownRunID: number | null): Promise<boolean> {
+    let run: ImportCommitRun | null;
+    try {
+      run = (await getImportBatch(id, { limit: 1 })).commit_run;
+    } catch {
+      return false;
+    }
+    if (batchId !== id) return true;
+    if (run && (run.id !== knownRunID || commitRunActive(run))) {
+      // Its outcome is known now; a later commit is a new start.
+      commitRequestKey = new RequestKey();
+      reconciliationOverride = false;
+      reviewedCheckpoints = null;
+      reviewedCheckpointsChanged = false;
+      followCommitRun(run);
+      return true;
+    }
+    void resyncBatch(id);
+    return false;
+  }
+
+  function stopCommitPoll() {
+    if (commitPollTimer) { clearTimeout(commitPollTimer); commitPollTimer = null; }
+  }
+
+  // Shows a run: its progress while it is queued or running, then its outcome.
+  // A run already settled when this tab first sees it is read as it stands.
+  function followCommitRun(run: ImportCommitRun, settleNow = true) {
+    stopCommitPoll();
+    commitRun = run;
+    commitPollError = undefined;
+    commitResult = null;
+    if (commitRunActive(run)) {
+      step = 'committing';
+      commitPollTimer = setTimeout(pollCommitRun, 1000);
+    } else if (settleNow && batchId) {
+      step = 'committing';
+      void settleCommitRun(batchId);
+    } else {
+      showCommitOutcome(run);
+    }
+  }
+
+  async function pollCommitRun() {
+    commitPollTimer = null;
+    if (!batchId || step !== 'committing') return;
+    const id = batchId;
+    try {
+      const run = (await getImportBatch(id, { limit: 1 })).commit_run;
+      if (batchId !== id || step !== 'committing') return;
+      commitPollError = undefined;
+      if (run) commitRun = run;
+      if (commitRunActive(run)) {
+        commitPollTimer = setTimeout(pollCommitRun, 1000);
+        return;
+      }
+      await settleCommitRun(id);
+    } catch (err) {
+      if (batchId !== id || step !== 'committing') return;
+      // Keep following: the run does not depend on this tab.
+      commitPollError = err;
+      commitPollTimer = setTimeout(pollCommitRun, 5000);
+    }
+  }
+
+  // The run settled: re-read the batch's rows and show its outcome.
+  async function settleCommitRun(id: number) {
+    try {
+      const refreshed = await getFullImportBatch(id);
+      if (batchId !== id || !previewData) return;
+      previewData = { ...previewData, batch: refreshed.batch, rows: refreshed.rows, warnings: refreshed.warnings };
+      rowResolutions = new Map(refreshed.rows.map((row) => [row.id, parseResolution(row)]));
+      resetMatchReview();
+      if (refreshed.commit_run) commitRun = refreshed.commit_run;
+    } catch (err) {
+      if (batchId !== id) return;
+      commitPollError = err;
+      commitPollTimer = setTimeout(pollCommitRun, 5000);
+      return;
+    }
+    // A commit can hold new dividend rows for the Dividends view.
+    void invalidateImportReads(queryClient);
     await invalidateInvestmentReads(queryClient);
-    step = 'result';
+    if (batchId !== id || !commitRun) return;
+    // Another tab may have started the next run by now: follow it to its
+    // own outcome instead of showing it as a settled one.
+    if (commitRunActive(commitRun)) followCommitRun(commitRun);
+    else showCommitOutcome(commitRun);
+  }
+
+  function showCommitOutcome(run: ImportCommitRun) {
+    if (run.status === 'finished' && run.result) {
+      commitResult = run.result;
+      step = 'result';
+    } else {
+      step = 'committing';
+    }
+  }
+
+  function commitFailureMessage(code: ImportCommitRun['error_code']): string {
+    switch (code) {
+      case 'IMPORT_BATCH_NOT_OPEN': return m.import_commit_failed_batch_not_open();
+      case 'RECONCILIATION_OVERRIDE_REQUIRED': return m.import_commit_failed_override();
+      case 'VALIDATION_FAILED': return m.import_commit_failed_validation();
+      default: return m.import_commit_failed_internal();
+    }
   }
 
   // Held rows stay pending in a partially committed batch. An earlier row in
@@ -1176,6 +1307,7 @@
 
   function handleImportAnother(updateURL = true) {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    stopCommitPoll(); commitRun = null; commitPollError = undefined;
     sourceCorrectionAcceptGains = false;
     // A re-read of the previous batch, in flight or failed, is not this one's.
     resyncRequest++; resyncing = false; resyncError = undefined; filesStale = false;
@@ -2420,6 +2552,49 @@
     {/if}
   </div>
 
+<!-- Committing step: the run's progress, or why it stopped (#154) -->
+{:else if step === 'committing' && commitRun}
+  <div class="max-w-2xl space-y-6">
+    <Panel>
+      {#if commitRun.status === 'failed'}
+        <div class="flex items-center gap-2">
+          <CircleExclamationPoint size={20} class="text-warning shrink-0" aria-hidden="true" />
+          <p class="text-sm font-semibold text-foreground">{m.import_commit_failed_title()}</p>
+        </div>
+        <p class="mt-2 text-sm leading-6 text-muted">{commitFailureMessage(commitRun.error_code)}</p>
+        <div class="mt-5 flex flex-wrap gap-3">
+          <button type="button" disabled={batchBusy} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2 disabled:opacity-60" onclick={() => void handleReviewRemainingRows()}>
+            {m.import_result_review_remaining()}
+          </button>
+        </div>
+        <APIFormError error={reviewRemainingError} id="commit-failed-review-error" />
+      {:else}
+        <div class="flex items-center gap-2">
+          <Loader size={20} class="shrink-0 animate-spin text-muted" aria-hidden="true" />
+          <p class="text-sm font-semibold text-foreground">{m.import_committing_title()}</p>
+        </div>
+        <div class="mt-4 space-y-2" aria-live="polite">
+          {#if commitRun.status === 'queued'}
+            <p class="text-sm text-muted">{m.import_committing_queued()}</p>
+          {:else}
+            <progress
+              class="h-2 w-full accent-[var(--color-accent)]"
+              max={Math.max(commitRun.total_rows, 1)}
+              value={commitRun.processed_rows}
+              aria-label={m.import_committing_progress_label()}
+            ></progress>
+            <p class="text-sm text-foreground">{m.import_committing_progress({
+              done: new Intl.NumberFormat(getLocale()).format(commitRun.processed_rows),
+              total: new Intl.NumberFormat(getLocale()).format(commitRun.total_rows)
+            })}</p>
+          {/if}
+        </div>
+        <p class="mt-3 text-sm leading-6 text-muted">{m.import_committing_copy()}</p>
+      {/if}
+      <APIFormError error={commitPollError} id="commit-progress-error" />
+    </Panel>
+  </div>
+
 <!-- Result step -->
 {:else if step === 'result' && commitResult}
   <div class="max-w-2xl space-y-6">
@@ -2458,6 +2633,11 @@
         {#if commitResult.failed_count > 0 || commitResult.reconciliation_hold_row_ids.length > 0 || commitResult.reconciliation_stale_row_ids.length > 0 || commitResult.match_review_row_ids.length > 0}
           <button type="button" disabled={batchBusy} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2 disabled:opacity-60" onclick={() => void handleReviewRemainingRows()}>
             {m.import_result_review_remaining()}
+          </button>
+          <APIFormError error={reviewRemainingError} id="review-remaining-error" />
+        {:else}
+          <button type="button" disabled={batchBusy} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2 disabled:opacity-60" onclick={() => void handleReviewRemainingRows()}>
+            {m.import_result_show_rows()}
           </button>
           <APIFormError error={reviewRemainingError} id="review-remaining-error" />
         {/if}

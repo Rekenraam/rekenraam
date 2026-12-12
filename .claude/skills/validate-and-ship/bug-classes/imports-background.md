@@ -63,3 +63,39 @@ the real outbox and worker through database reopen, local midnight/DST,
 cancellation and replacement, repeated sweeps and new current demand while
 waiting. Include successor-publication rollback, other-currency chunk
 exhaustion and the eight-attempt provider retry cap (`TestFXFutureDemand*`).
+
+## 99. A long write bound to the request that started it
+
+An import commit ran inside its HTTP request, on the request's context (#154).
+A client that went away (closed tab, sleeping phone, proxy timeout) cancelled
+it midway and left the batch partly committed but still `previewing`; a passed
+`WriteTimeout` let it finish and lost the response, so the owner saw a network
+error over committed rows. A write whose length grows with the owner's data
+runs as durable work: the request records what was reviewed and enqueues one
+run in one transaction, the worker renews its lease with its progress, and the
+outcome is stored where any tab reads it. Check a run is unique while active,
+resumes from what is not yet committed after a lost lease or crash, and that
+edits to its reviewed inputs are refused while it runs, including any other
+workflow that posts one of its rows or settles its batch (the Dividends
+review did). A batch-wide check runs once, at acceptance, and refuses only
+what the owner could see then; the worker does not repeat it. What changes
+after acceptance (a checkpoint reconciled, a payee renamed) fails or holds
+only the rows it affects through their own writers, never the whole run. The
+run's last step
+(the batch transition) commits with its stored result, or an interruption
+between them leaves a committed batch that the next attempt refuses as not
+open; counts come from durable row state, not from the attempt's memory. A
+keyed start's fingerprint names the concrete path, and its answer can be
+rebuilt from the run when the stored one is missing; both replays repeat the
+first answer's `Location`. Named checks:
+`TestImportCommitHTTPClientThatDisconnectsAfterStartingStillCommitsEveryRow`,
+`TestImportCommitHTTPResponseDeadlineShorterThanTheCommitKeepsTheOutcome`,
+`TestImportCommitRunResumesAfterAWorkerCrash`,
+`TestImportCommitRunStopsWhenItsLeaseIsLost`,
+`TestImportCommitRunInterruptedAtItsFinalWriteKeepsTheOutcome`,
+`TestImportMatchResumedCommitCountsTheRowsAnEarlierAttemptLinked`,
+`TestImportCommitHTTPKeyReusedOnAnotherBatchIsRefused`,
+`TestImportCommitHTTPRetryAfterAnUnstoredStartRecoversTheSameRun`,
+`TestImportCommitRunRefusesADividendReviewUntilItFinishes`,
+`TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`,
+`TestImportCommitRunFailsOnlyTheCSVDividendWhosePayeeChangedAfterTheStart`.

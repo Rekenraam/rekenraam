@@ -175,6 +175,7 @@ func openWith(ctx context.Context, cfg config.Config, logger *slog.Logger, deps 
 		authService.StartSessionCleanup(workerCtx, logger),
 		pricingService.StartBackgroundWorker(workerCtx, logger),
 		importService.StartBackgroundWorker(workerCtx, logger),
+		importService.StartCommitWorker(workerCtx, logger),
 		importService.StartScheduler(workerCtx, logger),
 		backupService.StartBackgroundWorker(workerCtx, logger),
 		backupService.StartScheduler(workerCtx, logger),

@@ -15,6 +15,12 @@ docs {
   nothing invalidated and listed in reconciliation_stale_row_ids; preview and
   commit again to review it. An override without the set answers 400
   VALIDATION_FAILED.
+
+  The commit runs as background work (#154): the request answers 202 with
+  commit_run and status_url, and GET /imports/{id} reports the run's progress
+  and its result once finished. An Idempotency-Key header replays the same run
+  after a lost 202; a second start while a run is active answers 409
+  IMPORT_COMMIT_IN_PROGRESS.
 }
 
 post {

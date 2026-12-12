@@ -2491,6 +2491,17 @@
       }
     }
   ],
+  "import_committing_title": "Committing the import…",
+  "import_committing_copy": "You can leave this page; the commit keeps running in the background. Open this batch again from Import history to see the result.",
+  "import_committing_queued": "Waiting to start…",
+  "import_committing_progress": "Rows processed: {done} of {total}",
+  "import_committing_progress_label": "Commit progress",
+  "import_commit_failed_title": "The commit stopped",
+  "import_commit_failed_batch_not_open": "The batch was discarded or closed while it was committing. Rows committed before that stay in your ledger.",
+  "import_commit_failed_override": "A row would change a reconciled period. Review the remaining rows and confirm the reconciliation override.",
+  "import_commit_failed_validation": "A row needs review before it can be committed. Review the remaining rows and commit again.",
+  "import_commit_failed_internal": "The commit kept failing and was stopped. Rows committed before that stay in your ledger; review the remaining rows and commit again.",
+  "import_result_show_rows": "Show the batch's rows",
   "import_archive_warning_loading": "Checking pending import rows…",
   "import_archive_warning_error": "Could not check pending rows. Review open batches in Imports.",
   "import_archive_warning_zero": "No affected pending rows found in the checked imports.",

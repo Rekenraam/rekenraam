@@ -1,12 +1,27 @@
 post:
-  summary: Commit import batch
+  summary: Start an import batch commit
   description: >-
-    Commits pending rows chronologically, each in its own transaction. An
+    Starts a commit as durable background work (#154) and returns 202 at
+    once, with the queued run and the batch read that reports its progress
+    and outcome (also sent as Location). The commit no longer depends on this
+    request: a client that goes away, or a response that is lost, leaves the
+    run committing, and any tab reads the result from GET
+    /imports/{batch_id} commit_run. The run records the
+    reconciliation_override, its reviewed checkpoint set and the gain
+    acknowledgements in the same transaction that enqueues it and applies
+    exactly those. While it is queued or running, a second start and a PATCH
+    of the batch are refused with 409 IMPORT_COMMIT_IN_PROGRESS; a discard
+    still wins and ends the run failed. A retry with the same
+    Idempotency-Key after a lost 202 is answered with the stored 202, naming
+    the same run.
+
+    The worker commits pending rows chronologically, each in its own
+    transaction. An
     imported acquisition whose replay changes committed disposal gains commits
     only with that row's current preview-commit acknowledgement; otherwise it
     stays pending, is listed in gain_review_row_ids, and the batch stays
     partially_committed (T-126). CSV investment rows are validated with the named
-    dividend writer before any row commits. Unresolved mappings or mismatched
+    dividend writer before the run starts. Unresolved mappings or mismatched
     gross/tax/net amounts return 400; an unacknowledged reconciliation impact
     returns 409, leaving the batch reviewable. Trading 212 dividends require
     explicit owner gross/withholding declarations; missing accounts or required
@@ -22,6 +37,7 @@ post:
     until it is (#301). Skipped duplicates and exclusions are final.
   parameters:
     - $ref: "../openapi.yaml#/components/parameters/ImportBatchID"
+    - $ref: "../openapi.yaml#/components/parameters/IdempotencyKey"
     - in: header
       name: X-CSRF-Token
       required: true
@@ -36,12 +52,21 @@ post:
   responses:
     "413":
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"
-    "200":
-      description: Import batch committed
+    "202":
+      description: Commit run queued; read its progress and outcome from status_url
+      headers:
+        Location:
+          description: The batch read that reports the run (status_url).
+          schema:
+            type: string
+        Idempotent-Replayed:
+          description: true when this is the stored answer to an earlier request with the same Idempotency-Key.
+          schema:
+            type: string
       content:
         application/json:
           schema:
-            $ref: "../openapi.yaml#/components/schemas/CommitImportBatchResponse"
+            $ref: "../openapi.yaml#/components/schemas/StartImportCommitResponse"
     "400":
       description: Invalid request or CSV investment row requiring review
       content:
@@ -67,7 +92,11 @@ post:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "409":
-      description: Import batch is not open, or reconciliation override required
+      description: >-
+        Import batch is not open, reconciliation override required,
+        IMPORT_COMMIT_IN_PROGRESS (a commit of this batch is already queued or
+        running; nothing new was started), IDEMPOTENCY_KEY_REUSED or
+        IDEMPOTENCY_KEY_RESULT_UNAVAILABLE.
       content:
         application/json:
           schema:

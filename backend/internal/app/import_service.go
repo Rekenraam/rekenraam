@@ -44,6 +44,12 @@ type ImportService struct {
 	// worker's next one-minute tick. Buffered 1: a pending wake already
 	// covers every fetch enqueued before the worker reads it.
 	fetchWake chan struct{}
+	// commitWake lets a newly started commit run now instead of on the
+	// commit worker's next tick, like fetchWake (#154).
+	commitWake chan struct{}
+	// commitProgressInterval is the least time between two progress writes
+	// of a running commit; each also renews the worker's lease.
+	commitProgressInterval time.Duration
 
 	// investmentService routes resolved Trading 212 order-fill/dividend rows
 	// to real Buy/Sell/Dividend calls at commit time (B-T212-INVST, Slice
@@ -65,6 +71,11 @@ type ImportService struct {
 	// window after staged rows are listed and before their identity lookup.
 	// Production callers leave it nil.
 	beforeImportCommitIdentityCheckForTest func()
+
+	// beforeImportCommitFinishForTest runs just before a commit run's final
+	// write, the batch transition with the run's result. Production callers
+	// leave it nil.
+	beforeImportCommitFinishForTest func()
 }
 
 func NewImportService(
@@ -85,7 +96,10 @@ func NewImportService(
 		backgroundWork:     backgroundWork,
 		httpClient:         &http.Client{Timeout: 30 * time.Second},
 		fetchWake:          make(chan struct{}, 1),
+		commitWake:         make(chan struct{}, 1),
 		investmentService:  investmentService,
+
+		commitProgressInterval: time.Second,
 	}
 }
 
@@ -846,11 +860,17 @@ func (s *ImportService) GetImportBatch(ctx context.Context, input GetImportBatch
 		nextCursor = fmt.Sprintf("%d:%d", last.RowIndex, last.ID)
 	}
 
+	commitRun, err := s.latestImportCommitRun(ctx, input.BatchID)
+	if err != nil {
+		return GetImportBatchResult{}, err
+	}
+
 	return GetImportBatchResult{
 		Batch:      toImportBatch(batch),
 		Rows:       toImportStagedRows(stagedRows),
 		Warnings:   storedParseWarnings(batch.SourceMetaJSON),
 		NextCursor: nextCursor,
+		CommitRun:  commitRun,
 	}, nil
 }
 
@@ -914,6 +934,8 @@ func (s *ImportService) PatchImportBatch(ctx context.Context, input PatchImportB
 			return ErrImportBatchNotFound
 		case errors.Is(err, db.ErrImportBatchNotPreviewing):
 			return ErrImportBatchNotOpen
+		case errors.Is(err, db.ErrImportCommitRunActive):
+			return ErrImportCommitInProgress
 		case errors.Is(err, db.ErrImportStagedRowNotReviewable):
 			return ErrImportStagedRowNotReviewable
 		case errors.Is(err, db.ErrNotFound):
@@ -1219,24 +1241,17 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 	result := CommitImportBatchResult{BatchID: input.BatchID}
 	result.TotalRows = len(rows)
 
-	for _, row := range rows {
-		if !isCSVInvestmentRow(batch, row) || row.CommitStatus == "committed" || row.CommitStatus == "skipped" || row.DedupeStatus == "duplicate" || row.DedupeStatus == "excluded" {
-			continue
-		}
-		dividend, err := s.csvInvestmentDividend(ctx, row, input.OwnerUserID, input.AuthSessionID, input.RequestID)
-		if err != nil {
-			return result, err
-		}
-		impact, err := s.investmentService.DividendReconciliationImpact(ctx, dividend)
-		if err != nil {
-			return result, err
-		}
-		if len(impact.AffectedCheckpoints) > 0 && !input.ReconciliationOverride.Allowed {
-			return result, ErrReconciliationOverrideRequired
-		}
-	}
+	// The start refused what the owner could already see in any CSV
+	// dividend (checkCSVInvestmentDividends). A change since then to one
+	// row's references or checkpoints is met by that row's own writer below,
+	// which fails or holds only that row (#154 review).
 
-	for _, row := range rows {
+	for processed, row := range rows {
+		if input.progress != nil {
+			if err := input.progress(processed); err != nil {
+				return result, err
+			}
+		}
 		if row.CommitStatus == "committed" || row.CommitStatus == "skipped" {
 			// Already committed or skipped in a prior partial-commit run — count
 			// and continue. A failed row is retried: the owner may have fixed
@@ -1512,6 +1527,15 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		finalStatus = "partially_committed"
 	}
 
+	// Links are counted from the stored rows, like CommittedCount, so a run
+	// resumed after an interruption counts the rows an earlier attempt linked
+	// (#154 review).
+	linked, err := s.repository.CountLinkedImportStagedRows(ctx, input.BatchID)
+	if err != nil {
+		return result, err
+	}
+	result.LinkedCount = linked
+
 	detailJSON, _ := json.Marshal(map[string]any{
 		"committed":       result.CommittedCount,
 		"skipped":         result.SkippedCount,
@@ -1529,7 +1553,7 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		eventKind = "committed"
 	}
 
-	if err := s.repository.UpdateImportBatchStatus(ctx, db.UpdateImportBatchStatusParams{
+	statusParams := db.UpdateImportBatchStatusParams{
 		BatchID:    input.BatchID,
 		Status:     finalStatus,
 		EventKind:  eventKind,
@@ -1541,12 +1565,44 @@ func (s *ImportService) commitImportBatch(ctx context.Context, input CommitImpor
 		AuthSessionID: input.AuthSessionID,
 		RequestID:     input.RequestID,
 		OccurredAt:    nowStr,
-	}); err != nil {
+	}
+	result.Status = finalStatus
+	if input.finalize != nil {
+		if err := input.finalize(statusParams, result); err != nil {
+			return result, fmt.Errorf("finish batch commit: %w", err)
+		}
+		return result, nil
+	}
+	if err := s.repository.UpdateImportBatchStatus(ctx, statusParams); err != nil {
 		return result, fmt.Errorf("update batch status: %w", err)
 	}
-
-	result.Status = finalStatus
 	return result, nil
+}
+
+// checkCSVInvestmentDividends validates every CSV investment dividend with
+// the named dividend writer when a commit starts: unresolved mappings,
+// mismatched amounts and a reconciliation impact without an override refuse
+// the start, with nothing queued. The worker does not repeat it: a row whose
+// references or checkpoints changed since the start fails or is held on its
+// own, so the other rows still post (#154 review).
+func (s *ImportService) checkCSVInvestmentDividends(ctx context.Context, batch db.ImportBatchRecord, rows []db.ImportStagedRowRecord, input CommitImportBatchInput) error {
+	for _, row := range rows {
+		if !isCSVInvestmentRow(batch, row) || row.CommitStatus == "committed" || row.CommitStatus == "skipped" || row.DedupeStatus == "duplicate" || row.DedupeStatus == "excluded" {
+			continue
+		}
+		dividend, err := s.csvInvestmentDividend(ctx, row, input.OwnerUserID, input.AuthSessionID, input.RequestID)
+		if err != nil {
+			return err
+		}
+		impact, err := s.investmentService.DividendReconciliationImpact(ctx, dividend)
+		if err != nil {
+			return err
+		}
+		if len(impact.AffectedCheckpoints) > 0 && !input.ReconciliationOverride.Allowed {
+			return ErrReconciliationOverrideRequired
+		}
+	}
+	return nil
 }
 
 // importBatchReviewable reports whether a batch's uncommitted rows can still
