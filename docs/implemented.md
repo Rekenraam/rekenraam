@@ -585,8 +585,14 @@ existing bank CSV journey.
 Home's headline, trend and account cards share a ledger fold on the read-only
 WAL pool. A transaction can commit during that fold. Home retries when its book
 change marker advances and discloses an inconsistent result if the book is
-still changing after three attempts. The authenticated overlap test covers the
-reader-pool path and a writer-pool control. [#160](https://github.com/Rekenraam/rekenraam/issues/160)
+still changing after three attempts. The authenticated overlap tests cover the
+reader-pool path, a writer-pool control and the ledger snapshot returned when
+all three attempts overlap a save. [#160](https://github.com/Rekenraam/rekenraam/issues/160)
+
+On 2026-12-12, the composed Home read in `./scripts/measure-large-book.sh`
+took 5.673 s and used 93 MiB of peak live heap at 250,000 postings with the
+WAL reader pool. This run records the cost of the read on that host. The
+earlier timings above describe their respective fixtures and runs.
 
 ## Foundation (Phase 0) — ✅ Complete
 

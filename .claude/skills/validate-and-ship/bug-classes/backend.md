@@ -307,3 +307,6 @@ keep all inputs to the fold on one transaction.
 Home read after its snapshot is established, saves and reads back a journal
 through the API, then checks the retried Home response against the ledger. Its
 writer-pool control waits for the save to join the occupied connection's queue.
+`TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut` saves during all three
+attempts and verifies that the final fold keeps its earlier balances while a
+fresh ledger read includes the last save.

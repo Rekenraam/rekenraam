@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,10 +31,8 @@ func TestHomeLedgerFoldAllowsConcurrentTransactionSave(t *testing.T) {
 	}
 }
 
-func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
+func openHomeTestRuntime(t *testing.T, ctx context.Context, writerControl bool) *Runtime {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
 	cfg, _ := runtimeTestConfig(t)
 	var r *Runtime
 	var err error
@@ -59,7 +56,7 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 		defer cancel()
 		require.NoError(t, r.Close(closeCtx))
 	})
-	// Quiesce workers so the API save is the only change during the read.
+	// Quiesce workers so the test controls every write during the read.
 	r.cancel()
 	for _, worker := range r.workers {
 		select {
@@ -68,40 +65,32 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 			t.Fatal("runtime worker did not stop", ctx.Err())
 		}
 	}
+	return r
+}
 
+func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	r := openHomeTestRuntime(t, ctx, writerControl)
 	client, saveBody, wantPostings := seedHomeOverlapBook(t, ctx, r.Handler())
 
-	barrier := &homeFoldBarrier{paused: make(chan struct{}), release: make(chan struct{})}
-	unpause := sync.OnceFunc(func() { close(barrier.release) })
-	defer unpause()
-	folds := barrier.watch(t, ctx, r.readOnly)
-	if r.readOnly != r.database {
-		// Watch the writer as well so a regression to the old wiring fails at
-		// the pool assertion instead of waiting for a barrier that never fires.
-		barrier.watch(t, ctx, r.database)
-	}
-
-	home := make(chan *httptest.ResponseRecorder, 1)
-	go func() { home <- client.request(ctx, http.MethodGet, "/api/v1/home", "") }()
-	select {
-	case <-barrier.paused:
-	case <-ctx.Done():
-		t.Fatal("Home did not reach the ledger barrier", ctx.Err())
-	}
+	barrier := watchHomeFolds(t, ctx, r.readOnly, 1)
+	home := client.startRequest(ctx, http.MethodGet, "/api/v1/home", "")
+	release := barrier.await(t, ctx, home)
 	require.Equal(t, 1, r.readOnly.Stats().InUse, "Home should hold the fold's snapshot on the read pool")
 	if !writerControl {
 		require.Zero(t, r.database.Stats().InUse, "Home should leave the writer available during the fold")
 	}
 	waits := r.database.Stats().WaitCount
 
-	save := make(chan *httptest.ResponseRecorder, 1)
-	go func() { save <- client.request(ctx, http.MethodPost, "/api/v1/transactions", saveBody) }()
+	save := client.startRequest(ctx, http.MethodPost, "/api/v1/transactions", saveBody)
 	if writerControl {
 		require.Eventually(t, func() bool {
 			return r.database.Stats().WaitCount > waits
 		}, 5*time.Second, time.Millisecond, "the save should join the occupied writer pool's queue")
 		require.Empty(t, save, "the save cannot respond while Home holds the writer")
-		unpause()
+		close(release)
 		saved := awaitRuntimeResponse(t, ctx, save)
 		require.Equal(t, http.StatusCreated, saved.Code, saved.Body.String())
 		finishedHome := awaitRuntimeResponse(t, ctx, home)
@@ -121,31 +110,75 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 	require.Equal(t, created.JournalEntries, readBack.JournalEntries)
 	require.Equal(t, wantPostings, readBack.JournalEntries[0].Postings)
 	require.Empty(t, home, "the save and read-back must finish while Home is still paused")
-	unpause()
+	close(release)
 
 	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
 	require.True(t, response.Consistent)
-	require.EqualValues(t, 2, folds.Load(), "Home should repeat the fold once after the lone commit")
-	checkHomeFoldValues(t, ctx, client, response, wantPostings[0].AccountID, wantPostings[0].CommodityID)
+	require.EqualValues(t, 2, barrier.folds.Load(), "Home should repeat the fold once after the lone commit")
+	posting := wantPostings[0]
+	want := runtimeBalance{CommodityID: posting.CommodityID, Value: "150"}
+	checkHomeFoldValues(t, response, posting.AccountID, want, "15000")
+	checkCanonicalLedgerValues(t, ctx, client, response.AsOf, posting.AccountID, want)
+}
+
+func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	r := openHomeTestRuntime(t, ctx, false)
+	client, saveBody, postings := seedHomeOverlapBook(t, ctx, r.Handler())
+
+	// Write after each snapshot starts so Home returns its final attempt
+	// with the consistency warning and exposes that attempt's fold.
+	const attempts = 3
+	barrier := watchHomeFolds(t, ctx, r.readOnly, attempts)
+	home := client.startRequest(ctx, http.MethodGet, "/api/v1/home", "")
+	for range attempts {
+		release := barrier.await(t, ctx, home)
+		saved := client.request(ctx, http.MethodPost, "/api/v1/transactions", saveBody)
+		require.Equal(t, http.StatusCreated, saved.Code, saved.Body.String())
+		close(release)
+	}
+
+	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
+	require.False(t, response.Consistent)
+	require.EqualValues(t, attempts, barrier.folds.Load())
+	posting := postings[0]
+	// The third fold sees the opening USD 100 and the first two USD 50
+	// deposits. A fresh ledger read also sees the deposit made during it.
+	checkHomeFoldValues(t, response, posting.AccountID,
+		runtimeBalance{CommodityID: posting.CommodityID, Value: "200"}, "20000")
+	checkCanonicalLedgerValues(t, ctx, client, response.AsOf, posting.AccountID,
+		runtimeBalance{CommodityID: posting.CommodityID, Value: "250"})
 }
 
 type homeFoldBarrier struct {
-	entered atomic.Bool
-	paused  chan struct{}
-	release chan struct{}
+	folds  atomic.Int32
+	paused chan chan struct{}
+}
+
+func (b *homeFoldBarrier) await(t *testing.T, ctx context.Context, home <-chan *httptest.ResponseRecorder) chan struct{} {
+	t.Helper()
+	select {
+	case release := <-b.paused:
+		return release
+	case res := <-home:
+		t.Fatalf("Home returned HTTP %d before reaching the ledger barrier on the expected pool", res.Code)
+	case <-ctx.Done():
+		t.Fatal("Home did not reach the ledger barrier", ctx.Err())
+	}
+	return nil
 }
 
 // Pause at preparation of the postings query after Home has consumed the
 // account versions query in the same deferred transaction. The first SELECT
 // has established a WAL snapshot by then. Count each matching transaction
 // once, even though the fold also queries postings for unsettled trades.
-func (b *homeFoldBarrier) watch(t *testing.T, ctx context.Context, pool *sql.DB) *atomic.Int32 {
+func watchHomeFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32) *homeFoldBarrier {
 	t.Helper()
-	folds := new(atomic.Int32)
+	b := &homeFoldBarrier{paused: make(chan chan struct{})}
 	conn, err := pool.Conn(ctx)
 	require.NoError(t, err)
-	defer conn.Close()
-	require.NoError(t, conn.Raw(func(raw any) error {
+	err = conn.Raw(func(raw any) error {
 		var inTx, readAccounts, readPostings bool
 		raw.(*sqlite.SQLiteConn).RegisterAuthorizer(func(op int, table, column, _ string) int {
 			if op == sqlite.SQLITE_TRANSACTION {
@@ -157,11 +190,15 @@ func (b *homeFoldBarrier) watch(t *testing.T, ctx context.Context, pool *sql.DB)
 				}
 				if readAccounts && !readPostings && table == "posting_versions" && column == "quantity_value" {
 					readPostings = true
-					folds.Add(1)
-					if b.entered.CompareAndSwap(false, true) {
-						close(b.paused)
+					if b.folds.Add(1) <= pauseCount {
+						release := make(chan struct{})
 						select {
-						case <-b.release:
+						case b.paused <- release:
+						case <-ctx.Done():
+							return sqlite.SQLITE_DENY
+						}
+						select {
+						case <-release:
 						case <-ctx.Done():
 							return sqlite.SQLITE_DENY
 						}
@@ -171,14 +208,26 @@ func (b *homeFoldBarrier) watch(t *testing.T, ctx context.Context, pool *sql.DB)
 			return sqlite.SQLITE_OK
 		})
 		return nil
-	}))
-	return folds
+	})
+	require.NoError(t, conn.Close())
+	require.NoError(t, err)
+	// The sole idle connection carries the authorizer. With workers stopped,
+	// the test controls checkouts and the fold can reuse it on each attempt.
+	require.Equal(t, 1, pool.Stats().Idle)
+	require.Equal(t, 1, pool.Stats().OpenConnections)
+	return b
 }
 
 type runtimeHomeClient struct {
 	handler http.Handler
 	cookies []*http.Cookie
 	csrf    string
+}
+
+func (c runtimeHomeClient) startRequest(ctx context.Context, method, path, body string) <-chan *httptest.ResponseRecorder {
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- c.request(ctx, method, path, body) }()
+	return done
 }
 
 func (c runtimeHomeClient) request(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
@@ -300,14 +349,10 @@ type runtimeHomeResponse struct {
 	}
 }
 
-func checkHomeFoldValues(t *testing.T, ctx context.Context, client runtimeHomeClient, home runtimeHomeResponse, accountID, commodityID int64) {
+func checkHomeFoldValues(t *testing.T, home runtimeHomeResponse, accountID int64, want runtimeBalance, wantConverted string) {
 	t.Helper()
-	netWorth := readRuntimeJSON[struct{ Totals []runtimeBalance }](t,
-		client.request(ctx, http.MethodGet, "/api/v1/ledger/net-worth?as_of="+home.AsOf, ""), http.StatusOK)
-	want := runtimeBalance{CommodityID: commodityID, Value: "150"}
-	require.Equal(t, []runtimeBalance{want}, netWorth.Totals)
 	// Converted values use the reporting currency's display scale.
-	converted := &runtimeBalance{CommodityID: commodityID, Value: "15000", Scale: 2}
+	converted := &runtimeBalance{CommodityID: want.CommodityID, Value: wantConverted, Scale: 2}
 	require.Len(t, home.Headlines, 2)
 	require.Equal(t, "net_worth", home.Headlines[0].ID)
 	require.Equal(t, converted, home.Headlines[0].Value)
@@ -321,17 +366,24 @@ func checkHomeFoldValues(t *testing.T, ctx context.Context, client runtimeHomeCl
 	require.Equal(t, home.AsOf, last.Date)
 	require.Equal(t, home.Headlines[0].Value, last.Value)
 
-	balances := readRuntimeJSON[struct {
-		Accounts []struct {
-			AccountID int64            `json:"account_id"`
-			Direct    []runtimeBalance `json:"direct_balances"`
-		}
-	}](t, client.request(ctx, http.MethodGet, "/api/v1/ledger/account-balances?as_of="+home.AsOf, ""), http.StatusOK)
 	require.Equal(t, "ok", home.Widgets.Accounts.Status)
 	require.Contains(t, home.Widgets.Accounts.Summary.Accounts, struct {
 		AccountID int64 `json:"account_id"`
 		Balances  []runtimeBalance
 	}{accountID, []runtimeBalance{want}})
+}
+
+func checkCanonicalLedgerValues(t *testing.T, ctx context.Context, client runtimeHomeClient, asOf string, accountID int64, want runtimeBalance) {
+	t.Helper()
+	netWorth := readRuntimeJSON[struct{ Totals []runtimeBalance }](t,
+		client.request(ctx, http.MethodGet, "/api/v1/ledger/net-worth?as_of="+asOf, ""), http.StatusOK)
+	require.Equal(t, []runtimeBalance{want}, netWorth.Totals)
+	balances := readRuntimeJSON[struct {
+		Accounts []struct {
+			AccountID int64            `json:"account_id"`
+			Direct    []runtimeBalance `json:"direct_balances"`
+		}
+	}](t, client.request(ctx, http.MethodGet, "/api/v1/ledger/account-balances?as_of="+asOf, ""), http.StatusOK)
 	require.Contains(t, balances.Accounts, struct {
 		AccountID int64            `json:"account_id"`
 		Direct    []runtimeBalance `json:"direct_balances"`
