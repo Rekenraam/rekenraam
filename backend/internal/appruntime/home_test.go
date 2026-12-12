@@ -104,7 +104,7 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 
 	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
 	require.True(t, response.Consistent)
-	require.EqualValues(t, 2, barrier.folds.Load(), "Home should repeat the fold once after the lone commit")
+	require.EqualValues(t, 2, barrier.matches.Load(), "Home should repeat the fold once after the lone commit")
 	posting := wantPostings[0]
 	want := runtimeBalance{CommodityID: posting.CommodityID, Value: "150"}
 	checkHomeFoldValues(t, response, posting.AccountID, want, "15000")
@@ -131,7 +131,7 @@ func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
 
 	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
 	require.False(t, response.Consistent)
-	require.EqualValues(t, attempts, barrier.folds.Load())
+	require.EqualValues(t, attempts, barrier.matches.Load())
 	posting := postings[0]
 	// The third fold sees the opening USD 100 and the first two USD 50
 	// deposits. A fresh ledger read also sees the deposit made during it.
@@ -141,20 +141,20 @@ func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
 		runtimeBalance{CommodityID: posting.CommodityID, Value: "250"})
 }
 
-type ledgerFoldBarrier struct {
-	folds  atomic.Int32
-	paused chan chan struct{}
+type snapshotBarrier struct {
+	matches atomic.Int32
+	paused  chan chan struct{}
 }
 
-func (b *ledgerFoldBarrier) await(t *testing.T, ctx context.Context, read <-chan *httptest.ResponseRecorder) chan struct{} {
+func (b *snapshotBarrier) await(t *testing.T, ctx context.Context, read <-chan *httptest.ResponseRecorder) chan struct{} {
 	t.Helper()
 	select {
 	case release := <-b.paused:
 		return release
 	case res := <-read:
-		t.Fatalf("read returned HTTP %d before reaching the ledger barrier on the expected pool: %s", res.Code, res.Body.String())
+		t.Fatalf("read returned HTTP %d before reaching the snapshot barrier on the expected pool: %s", res.Code, res.Body.String())
 	case <-ctx.Done():
-		t.Fatal("read did not reach the ledger barrier", ctx.Err())
+		t.Fatal("read did not reach the snapshot barrier", ctx.Err())
 	}
 	return nil
 }
@@ -162,24 +162,39 @@ func (b *ledgerFoldBarrier) await(t *testing.T, ctx context.Context, read <-chan
 // Pause at preparation of the postings query, after the account query has
 // established the WAL snapshot in the same deferred transaction. Count each
 // matching transaction once, even though the fold also queries unsettled trades.
-func watchLedgerFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32) *ledgerFoldBarrier {
+func watchLedgerFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32) *snapshotBarrier {
 	t.Helper()
-	b := &ledgerFoldBarrier{paused: make(chan chan struct{})}
+	return watchSnapshotReads(t, ctx, pool, pauseCount,
+		snapshotColumn{"account_versions", "effective_from"}, snapshotColumn{"posting_versions", "quantity_value"})
+}
+
+// snapshotColumn is a column a statement reads, as the SQLite authorizer
+// reports it while the statement is prepared.
+type snapshotColumn struct{ table, column string }
+
+// watchSnapshotReads pauses a deferred transaction while SQLite prepares the
+// first read of pauseAt that follows a read of after in the same transaction.
+// Choose after from an earlier statement: that statement has run by then, so
+// the transaction already holds its WAL snapshot. Each matching transaction
+// counts once, and only the first pauseCount matches pause.
+func watchSnapshotReads(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32, after, pauseAt snapshotColumn) *snapshotBarrier {
+	t.Helper()
+	b := &snapshotBarrier{paused: make(chan chan struct{})}
 	conn, err := pool.Conn(ctx)
 	require.NoError(t, err)
 	err = conn.Raw(func(raw any) error {
-		var inTx, readAccounts, readPostings bool
+		var inTx, readAfter, matched bool
 		raw.(*sqlite.SQLiteConn).RegisterAuthorizer(func(op int, table, column, _ string) int {
 			if op == sqlite.SQLITE_TRANSACTION {
-				inTx, readAccounts, readPostings = table == "BEGIN", false, false
+				inTx, readAfter, matched = table == "BEGIN", false, false
 			}
 			if op == sqlite.SQLITE_READ && inTx {
-				if table == "account_versions" && column == "effective_from" {
-					readAccounts = true
+				if (snapshotColumn{table, column}) == after {
+					readAfter = true
 				}
-				if readAccounts && !readPostings && table == "posting_versions" && column == "quantity_value" {
-					readPostings = true
-					if b.folds.Add(1) <= pauseCount {
+				if readAfter && !matched && (snapshotColumn{table, column}) == pauseAt {
+					matched = true
+					if b.matches.Add(1) <= pauseCount {
 						release := make(chan struct{})
 						select {
 						case b.paused <- release:
@@ -201,7 +216,7 @@ func watchLedgerFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCoun
 	require.NoError(t, conn.Close())
 	require.NoError(t, err)
 	// The sole idle connection carries the authorizer. With workers stopped,
-	// the test controls checkouts and the fold can reuse it on each attempt.
+	// the test controls checkouts and the read can reuse it on each attempt.
 	require.Equal(t, 1, pool.Stats().Idle)
 	require.Equal(t, 1, pool.Stats().OpenConnections)
 	return b
