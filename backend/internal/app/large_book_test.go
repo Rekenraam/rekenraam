@@ -317,7 +317,7 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	readOnly, err := db.OpenReadOnly(context.Background(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
-	transactions.SetHomeLedgerRepository(db.NewTransactionRepository(readOnly))
+	transactions.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnly))
 	homeService := NewHomeService(transactions, NewBudgetService(db.NewBudgetRepository(writer), settings),
 		NewRecurringService(db.NewRecurringRepository(writer), transactions, settings),
 		NewInvestmentService(db.NewInvestmentRepository(writer), nil, transactions, nil),
