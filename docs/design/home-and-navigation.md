@@ -557,6 +557,11 @@ the owner's accounts.
   *Shares out*, so they never read as the cash Transfer tab
 
 **Changing account**
+- The simple account, both transfer accounts and each split leg group their
+  choices by institution. An inline filter narrows the native picker by name,
+  institution or the institution's country. Typing leaves the current account
+  selected until the owner picks another. Accounts without an institution
+  appear together after the named institutions.
 - It changes labels and which roles need choosing, never the tab positions.
   If the current activity no longer fits, the entry says what to choose and
   keeps the unfinished work.

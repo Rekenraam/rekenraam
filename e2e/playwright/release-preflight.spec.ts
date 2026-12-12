@@ -18,7 +18,7 @@ test.describe.serial('release preflight journeys', () => {
     await form.getByLabel('Description').fill(`Preflight transfer ${suffix}`);
     await form.getByRole('button', { name: 'Use split entry' }).click();
 
-    const accounts = form.getByLabel('Account');
+    const accounts = form.getByRole('combobox', { name: 'Account', exact: true });
     const amounts = form.getByLabel('Amount');
     await accounts.nth(0).selectOption({ label: checking.name });
     await amounts.nth(0).fill('-25.00');
@@ -135,7 +135,7 @@ test.describe.serial('release preflight journeys', () => {
     const form = page.getByRole('region', { name: 'New transaction', exact: true });
     await form.getByLabel('Date', { exact: true }).fill(todayISO());
     await form.getByLabel('Description').fill(`Preflight mobile entry ${suffix}`);
-    await form.getByLabel('Account').selectOption(String(account.id));
+    await form.getByRole('combobox', { name: 'Account', exact: true }).selectOption(String(account.id));
     await form.getByLabel('Amount').fill('3.50');
     await form.getByPlaceholder('Search categories').click();
     await form.locator('ul[role="listbox"] button[role="option"]').first().click();
@@ -152,7 +152,7 @@ async function createSimpleTransaction(page: Page, accountID: number, descriptio
   await form.getByRole('tab', { name: 'Deposit', exact: true }).click();
   await form.getByLabel('Date', { exact: true }).fill(todayISO());
   await form.getByLabel('Description').fill(description);
-  await form.getByLabel('Account').selectOption(String(accountID));
+  await form.getByRole('combobox', { name: 'Account', exact: true }).selectOption(String(accountID));
   await form.getByLabel('Amount').fill(amount);
   await form.getByPlaceholder('Search categories').click();
   await form.locator('ul[role="listbox"] button[role="option"]').first().click();

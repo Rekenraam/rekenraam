@@ -26,5 +26,5 @@ test('a register and its account picker reach an account beyond the first accoun
   await expect(header.getByRole('heading', { level: 1, name: target.name })).toBeVisible();
   await header.getByRole('button', { name: 'New transaction', exact: true }).click();
   const entry = page.getByRole('region', { name: 'New transaction', exact: true });
-  await expect(entry.getByLabel('Account').locator('option:checked')).toHaveText(target.name);
+  await expect(entry.getByRole('combobox', { name: 'Account', exact: true }).locator('option:checked')).toHaveText(target.name);
 });
