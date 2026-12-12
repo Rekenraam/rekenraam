@@ -629,6 +629,23 @@
   "transactions_empty_title": "Aucune transaction",
   "transactions_error_copy": "Une erreur est survenue lors du chargement des transactions.",
   "transactions_error_title": "Les transactions n'ont pas pu être chargées",
+  "transactions_group_system_accounts": "Comptes système",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} choix correspondant",
+        "countPlural=*": "{n} choix correspondants"
+      }
+    }
+  ],
   "transactions_filter_account_options": "Filtrer les comptes pour « {field} »",
   "transactions_filter_account_placeholder": "Compte, établissement ou pays",
   "transactions_filter_institutions_unavailable": "Impossible de charger les données des établissements. La recherche par nom de compte reste disponible.",

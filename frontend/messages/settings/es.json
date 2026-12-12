@@ -629,6 +629,23 @@
   "transactions_empty_title": "Sin transacciones",
   "transactions_error_copy": "Se ha producido un error al cargar las transacciones.",
   "transactions_error_title": "No se han podido cargar las transacciones",
+  "transactions_group_system_accounts": "Cuentas del sistema",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} opción coincidente",
+        "countPlural=*": "{n} opciones coincidentes"
+      }
+    }
+  ],
   "transactions_filter_account_options": "Filtrar cuentas para «{field}»",
   "transactions_filter_account_placeholder": "Cuenta, entidad o país",
   "transactions_filter_institutions_unavailable": "No se pudieron cargar los datos de las entidades. Puedes seguir buscando por nombre de cuenta.",

@@ -1,16 +1,45 @@
-import { accountInstitutionLabel, accountOptionLabel, institutionCountryLabel } from '#lib/accounts/account-labels.ts';
+import { accountOptionLabel, institutionCountryLabel } from '#lib/accounts/account-labels.ts';
 import type { AccountResponse } from '#lib/api/accounts.ts';
 import type { InstitutionResponse } from '#lib/api/institutions.ts';
+import { categoryTypeLabel, categoryTypeRank } from '#lib/categories/category-labels.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { nameCollator } from '#lib/i18n/name-order.ts';
 import { normalizeSearch } from '#lib/search/search-model.ts';
 
 type AccountOption = { value: string; label: string };
 export type EntryAccountGroup = {
-  institutionID: number | undefined;
+  key: string;
   label: string;
   searchText: string;
   options: AccountOption[];
 };
+
+function accountGroup(account: AccountResponse, institutions: ReadonlyMap<number, InstitutionResponse>, countries: Intl.DisplayNames) {
+  if (account.is_system) {
+    return { key: 'system', label: m.transactions_group_system_accounts(), rank: 5 };
+  }
+  switch (account.account_class) {
+    case 'income':
+    case 'expense':
+      return { key: account.account_class, label: categoryTypeLabel(account.account_class), rank: 1 + categoryTypeRank(account.account_class) };
+    case 'equity':
+      return { key: 'equity', label: m.account_class_equity(), rank: 4 };
+  }
+  if (account.institution_id === undefined) {
+    return { key: 'no-institution', label: m.accounts_group_no_institution(), rank: 6 };
+  }
+  const institution = institutions.get(account.institution_id);
+  if (!institution) {
+    return { key: 'unknown-institution', label: m.accounts_group_unknown_institution(), rank: 1 };
+  }
+  const country = institution.country_code ? institutionCountryLabel(institution, countries) : undefined;
+  return {
+    key: `institution:${institution.id}`,
+    label: country ? `${institution.name} · ${country}` : institution.name,
+    keywords: [institution.name, country, institution.country_code].filter(Boolean).join(' '),
+    rank: 0
+  };
+}
 
 export function entryAccountGroups(
   accounts: readonly AccountResponse[],
@@ -20,26 +49,21 @@ export function entryAccountGroups(
 ): EntryAccountGroup[] {
   const institutionsByID = new Map(institutions.map(institution => [institution.id, institution]));
   const countries = new Intl.DisplayNames(locale, { type: 'region' });
-  const groups = new Map<number | undefined, EntryAccountGroup>();
+  const groups = new Map<string, EntryAccountGroup & { rank: number }>();
   // The label cache is keyed by list identity. Rebuild the list when its
   // catalog, institutions or locale changes, and share it across the options.
   const choices = [...accounts];
   for (const account of choices) {
-    const institutionID = account.institution_id;
-    let group = groups.get(institutionID);
+    const { key, label, rank, keywords } = accountGroup(account, institutionsByID, countries);
+    let group = groups.get(key);
     if (!group) {
-      const institution = institutionID === undefined ? undefined : institutionsByID.get(institutionID);
-      const name = accountInstitutionLabel(account, institutionsByID);
-      const country = institution?.country_code ? institutionCountryLabel(institution, countries) : undefined;
-      const label = country ? `${name} · ${country}` : name;
-      group = { institutionID, label, searchText: normalizeSearch(`${name} ${country ?? ''} ${institution?.country_code ?? ''}`), options: [] };
-      groups.set(institutionID, group);
+      group = { key, label, rank, searchText: normalizeSearch(keywords ?? label), options: [] };
+      groups.set(key, group);
     }
     group.options.push({ value: String(account.id), label: accountOptionLabel(account, choices, catalog, institutions) });
   }
   const names = nameCollator(locale);
-  return [...groups.values()].sort((a, b) => Number(a.institutionID === undefined) - Number(b.institutionID === undefined)
-    || names.compare(a.label, b.label));
+  return [...groups.values()].sort((a, b) => a.rank - b.rank || names.compare(a.label, b.label));
 }
 
 export function filterEntryAccountGroups(groups: readonly EntryAccountGroup[], query: string, value: string) {

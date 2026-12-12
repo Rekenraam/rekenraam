@@ -631,6 +631,25 @@
   "transactions_empty_title": "Транзакций нет",
   "transactions_error_copy": "При загрузке транзакций произошла ошибка.",
   "transactions_error_title": "Не удалось загрузить транзакции",
+  "transactions_group_system_accounts": "Системные счета",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} подходящий вариант",
+        "countPlural=few": "{n} подходящих варианта",
+        "countPlural=many": "{n} подходящих вариантов",
+        "countPlural=*": "{n} подходящих вариантов"
+      }
+    }
+  ],
   "transactions_filter_account_options": "Фильтр счетов для поля «{field}»",
   "transactions_filter_account_placeholder": "Счёт, организация или страна",
   "transactions_filter_institutions_unavailable": "Не удалось загрузить данные организаций. Поиск по названию счёта по-прежнему доступен.",

@@ -631,6 +631,23 @@
   "transactions_empty_title": "Geen transacties",
   "transactions_error_copy": "Er is een fout opgetreden bij het laden van de transacties.",
   "transactions_error_title": "Transacties konden niet worden geladen",
+  "transactions_group_system_accounts": "Systeemrekeningen",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} passende keuze",
+        "countPlural=*": "{n} passende keuzes"
+      }
+    }
+  ],
   "transactions_filter_account_options": "Rekeningen filteren voor {field}",
   "transactions_filter_account_placeholder": "Rekening, instelling of land",
   "transactions_filter_institutions_unavailable": "De gegevens van instellingen konden niet worden geladen. Je kunt nog steeds op rekeningnaam zoeken.",

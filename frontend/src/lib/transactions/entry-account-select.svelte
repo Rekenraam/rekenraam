@@ -3,6 +3,7 @@
   import { tick } from 'svelte';
   import { autofocus } from '#lib/components/autofocus.ts';
   import { m } from '#lib/paraglide/messages.js';
+  import { getLocale } from '#lib/paraglide/runtime.js';
   import { filterEntryAccountGroups, type EntryAccountGroup } from './entry-account-options.ts';
 
   let { label, groups, value, held, onchange, inputClass, labelClass, required, disabled, describedby }: {
@@ -25,6 +26,10 @@
   let select = $state<HTMLSelectElement>();
   const filterLabel = $derived(m.transactions_filter_account_options({ field: label }));
   const shown = $derived(filterEntryAccountGroups(groups, query, value));
+  const number = $derived(new Intl.NumberFormat(getLocale()));
+  const filterStatus = $derived(!filtering || disabled || !query.trim() ? '' : shown.matches === 0
+    ? m.accounts_no_results_title()
+    : m.transactions_filter_account_count({ count: shown.matches, n: number.format(shown.matches) }));
 
   function closeFilter() {
     filtering = false;
@@ -63,7 +68,7 @@
       {#if held}
         <option {value} disabled={held.disabled}>{held.label}</option>
       {/if}
-      {#each shown.groups as group (group.institutionID)}
+      {#each shown.groups as group (group.key)}
         <optgroup label={group.label}>
           {#each group.options as option (option.value)}
             <option value={option.value}>{option.label}</option>
@@ -80,9 +85,5 @@
       </button>
     {/if}
   </div>
-  {#if filtering && !disabled}
-    <p role="status" class="mt-1 text-xs text-muted">
-      {#if query.trim() && shown.matches === 0}{m.accounts_no_results_title()}{/if}
-    </p>
-  {/if}
+  <p role="status" class="text-xs text-muted" class:mt-1={filterStatus !== ''}>{filterStatus}</p>
 </div>

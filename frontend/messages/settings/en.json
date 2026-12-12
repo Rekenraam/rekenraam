@@ -631,6 +631,23 @@
   "transactions_empty_title": "No transactions",
   "transactions_error_copy": "An error occurred while loading transactions.",
   "transactions_error_title": "Could not load transactions",
+  "transactions_group_system_accounts": "System accounts",
+  "transactions_filter_account_count": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} matching choice",
+        "countPlural=*": "{n} matching choices"
+      }
+    }
+  ],
   "transactions_filter_account_options": "Filter accounts for {field}",
   "transactions_filter_account_placeholder": "Account, institution or country",
   "transactions_filter_institutions_unavailable": "Institution details couldn’t be loaded. You can still search by account name.",
