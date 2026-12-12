@@ -354,6 +354,9 @@ Goal: make daily transaction entry useful.
 - Transfers as ordinary balanced transactions.
 - Opening balances through explicit equity/opening-balance transactions.
 - Friendly category UI mapped to income/expense accounts.
+- In simple entry, transfers and split legs, group account choices by
+  institution and let the owner narrow them by account name, institution or
+  country on desktop and phone.
 - First-run setup extension for choosing default categories and optional additional categories.
 - Transaction create, edit, void, unvoid, soft-delete, restore, and list flows. Void keeps a transaction visible as a marked reference; soft-delete hides it from the table while keeping it recoverable.
 - Transaction list uses cursor-based pagination and supports server-side FTS5 search.

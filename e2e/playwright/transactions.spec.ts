@@ -18,7 +18,7 @@ test('creates a simple transaction through the browser form', async ({ page }) =
   const form = page.getByRole('region', { name: 'New transaction', exact: true });
   await form.getByLabel('Date', { exact: true }).fill(todayISO());
   await form.getByLabel('Description').fill(description);
-  await form.getByLabel('Account').selectOption({ label: accountName });
+  await form.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: accountName });
   await form.getByLabel('Amount').fill('4.50');
   await form.getByPlaceholder('Search categories').click();
   await form.locator('ul[role="listbox"] button[role="option"]').first().click();
@@ -70,7 +70,7 @@ test('offers an existing payee before creating a near-duplicate', async ({ page 
 
   await form.getByLabel('Date', { exact: true }).fill(todayISO());
   await form.getByLabel('Description').fill(description);
-  await form.getByLabel('Account').selectOption({ label: accountName });
+  await form.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: accountName });
   await form.getByLabel('Amount').fill('9.99');
   await form.getByPlaceholder('Search categories').click();
   await form.locator('ul[role="listbox"] button[role="option"]').first().click();

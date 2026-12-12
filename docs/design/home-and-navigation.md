@@ -563,6 +563,16 @@ the owner's accounts.
 - It never turns a Withdrawal into a Buy, never picks an activity, and never
   changes which account receives a posting without the owner's choice.
 
+**Finding an account**
+
+The simple account, both transfer accounts and each split leg group account
+choices by institution. Split legs also group income and expense categories,
+equity, and system accounts when those are available. The filter narrows the
+list by account name, institution or the institution's country and announces
+how many choices match. The current account stays selected until the owner
+picks another. Accounts without an institution appear after the institution
+groups and before the categories, equity, and system accounts.
+
 ### Account context is not a posting role
 
 A transaction involves accounts in roles:

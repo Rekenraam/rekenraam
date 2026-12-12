@@ -650,6 +650,16 @@ pnpm build
 Builds the frontend, copies it into `backend/internal/web/dist/`, runs the
 embed test, and compiles `dist/rekenraam`.
 
+If the native SQLite compile exhausts the quota for `/tmp`, set both Go's
+work directory and the C compiler's temporary directory to a filesystem
+with room. Run this from the repository root.
+
+```sh
+rekenraam_build_tmp="$PWD/backend/var/build-tmp"
+mkdir -p "$rekenraam_build_tmp"
+TMPDIR="$rekenraam_build_tmp" GOTMPDIR="$rekenraam_build_tmp" pnpm build
+```
+
 #### Reproducibility
 
 Native SQLite builds use `CGO_ENABLED=1`, `-trimpath` and the shared
