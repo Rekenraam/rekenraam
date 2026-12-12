@@ -16,17 +16,17 @@ export type EntryAccountGroup = {
 
 function accountGroup(account: AccountResponse, institutions: ReadonlyMap<number, InstitutionResponse>, countries: Intl.DisplayNames) {
   if (account.is_system) {
-    return { key: 'system', label: m.transactions_group_system_accounts(), rank: 5 };
+    return { key: 'system', label: m.transactions_group_system_accounts(), rank: 6 };
   }
   switch (account.account_class) {
     case 'income':
     case 'expense':
-      return { key: account.account_class, label: categoryTypeLabel(account.account_class), rank: 1 + categoryTypeRank(account.account_class) };
+      return { key: account.account_class, label: categoryTypeLabel(account.account_class), rank: 2 + categoryTypeRank(account.account_class) };
     case 'equity':
-      return { key: 'equity', label: m.account_class_equity(), rank: 4 };
+      return { key: 'equity', label: m.account_class_equity(), rank: 5 };
   }
   if (account.institution_id === undefined) {
-    return { key: 'no-institution', label: m.accounts_group_no_institution(), rank: 6 };
+    return { key: 'no-institution', label: m.accounts_group_no_institution(), rank: 2 };
   }
   const institution = institutions.get(account.institution_id);
   if (!institution) {

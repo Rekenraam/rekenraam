@@ -570,7 +570,8 @@ choices by institution. Split legs also group income and expense categories,
 equity, and system accounts when those are available. The filter narrows the
 list by account name, institution or the institution's country and announces
 how many choices match. The current account stays selected until the owner
-picks another. Accounts without an institution appear in their own group.
+picks another. Accounts without an institution appear after the institution
+groups and before the categories, equity, and system accounts.
 
 ### Account context is not a posting role
 

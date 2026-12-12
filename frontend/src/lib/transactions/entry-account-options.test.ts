@@ -42,16 +42,16 @@ describe('transaction entry account choices', () => {
   it('sorts institutions by name, distinguishes namesakes and groups other posting choices by type', () => {
     const choices = groups();
     expect(choices.map(group => group.label)).toEqual([
-      'Aster Bank · Netherlands', 'Boreal Bank · Canada', 'Income', 'Expenses', 'Equity', 'System accounts', 'No institution'
+      'Aster Bank · Netherlands', 'Boreal Bank · Canada', 'No institution', 'Income', 'Expenses', 'Equity', 'System accounts'
     ]);
     expect(optionLabels(choices)).toEqual({
       'Aster Bank · Netherlands': ['Checking (Aster Bank)'],
       'Boreal Bank · Canada': ['Checking (Boreal Bank)'],
+      'No institution': ['Cash'],
       Income: ['Salary'],
       Expenses: ['Groceries'],
       Equity: ['Owner contributions'],
-      'System accounts': ['Transfer'],
-      'No institution': ['Cash']
+      'System accounts': ['Transfer']
     });
     expect(optionLabels(filterEntryAccountGroups(choices, 'no institution', '').groups)).toEqual({
       'No institution': ['Cash']
