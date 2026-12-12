@@ -296,3 +296,17 @@ writes within one sequential run win in write order. Test the same-second tie
 and the many-writes-one-run case, not only well-separated times. Named checks:
 `TestAttentionStatusKeepsAProviderSuccessAfterAFailure` and
 `TestFXCoverageBackfillAdvancesSourceHealthToTheLastDayServed`.
+
+## 101. Long read snapshots holding the single writer connection
+
+Home opened its ledger snapshot on the single-connection writer pool, so a
+transaction save had to wait for the full fold even though SQLite WAL supports
+concurrent readers. Use the existing read-only pool for long read snapshots and
+keep all inputs to the fold on one transaction.
+`TestHomeLedgerFoldAllowsConcurrentTransactionSave` pauses an authenticated
+Home read after its snapshot is established, saves and reads back a journal
+through the API, then checks the retried Home response against the ledger. Its
+writer-pool control waits for the save to join the occupied connection's queue.
+`TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut` saves during all three
+attempts and verifies that the final fold keeps its earlier balances while a
+fresh ledger read includes the last save.

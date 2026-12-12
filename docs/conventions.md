@@ -473,7 +473,8 @@ When a feature introduces a durable new rule, update one of those documents in t
   write-path loop that runs the same SQL per row inside one transaction uses a
   `statementSet` (`internal/db/statement_reuse.go`), closed when the call
   returns; pool calls keep per-call preparation.
-- Early runtime uses one application `*sql.DB` pool with `SetMaxOpenConns(1)`; revisit only when real workload pressure justifies more concurrency.
+- Runtime uses a writer pool with `SetMaxOpenConns(1)` and a separate read-only
+  WAL pool with up to four open connections for long reads (ADR 0015).
 - Database access uses repository-style methods over raw `database/sql`. Introduce **`sqlc`** only when the query surface is large enough to justify code generation, and document the generation command before generated files land.
 - Partial updates must distinguish **omitted** from **set to zero**. Editable
   optional fields use pointer parameters end-to-end: `nil` keeps the stored

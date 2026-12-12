@@ -80,7 +80,7 @@ enum in the same change. Never return raw Go error strings to the client.
 - `db.Open` (`internal/db/sqlite.go`) installs PRAGMAs per connection and
   validates PRAGMA state. `db.Migrate` applies goose migrations at startup;
   ordinary tests copy the migrated template. Use these paths everywhere.
-- **The pool is `SetMaxOpenConns(1)`.** One `BeginTx` is a full mutual-exclusion
+- **The writer pool is `SetMaxOpenConns(1)`.** One `BeginTx` is a full mutual-exclusion
   lock — this is why single-transaction guard+insert patterns work (see
   `background-work` skill). Don't "fix" this without an ADR.
 - Runtime, migrations, tests and auxiliary connections use FULL synchronous

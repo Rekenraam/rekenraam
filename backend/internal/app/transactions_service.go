@@ -14,6 +14,7 @@ import (
 
 type TransactionService struct {
 	repository          *db.TransactionRepository
+	ledgerSnapshots     *db.TransactionRepository
 	payeeRepository     *db.PayeeRepository
 	accountRepository   *db.AccountRepository
 	commodityRepository *db.CommodityRepository
@@ -34,12 +35,19 @@ func NewTransactionService(
 ) *TransactionService {
 	return &TransactionService{
 		repository:          repository,
+		ledgerSnapshots:     repository,
 		payeeRepository:     payeeRepository,
 		accountRepository:   accountRepository,
 		commodityRepository: commodityRepository,
 		now:                 time.Now,
 		newLineKey:          uuid.NewString,
 	}
+}
+
+// SetLedgerSnapshotRepository configures a dedicated WAL reader for ledger
+// snapshots. Home uses it for the ledger fold. Call it before serving requests.
+func (s *TransactionService) SetLedgerSnapshotRepository(repository *db.TransactionRepository) {
+	s.ledgerSnapshots = repository
 }
 
 // SetPricingRepository enables the reporting-currency selector. It is a setter

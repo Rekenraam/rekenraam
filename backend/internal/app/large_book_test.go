@@ -314,6 +314,10 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	// Home loads with the shell. Both headlines come from one ledger read and
 	// one fold, not one per headline; each default widget is one canonical
 	// read (#478), never one per account, category or schedule.
+	readOnly, err := db.OpenReadOnly(context.Background(), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
+	transactions.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnly))
 	homeService := NewHomeService(transactions, NewBudgetService(db.NewBudgetRepository(writer), settings),
 		NewRecurringService(db.NewRecurringRepository(writer), transactions, settings),
 		NewInvestmentService(db.NewInvestmentRepository(writer), nil, transactions, nil),

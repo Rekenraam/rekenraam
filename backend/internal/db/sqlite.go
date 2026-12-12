@@ -94,8 +94,8 @@ func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
 	return database, nil
 }
 
-// OpenReadOnly opens a second pool over the same database file for long reads —
-// exports and the ledger self-check — that must not hold the writer.
+// OpenReadOnly opens a second pool over the same database file for long reads
+// such as exports, the ledger self-check and Home's ledger fold.
 //
 // The main pool is SetMaxOpenConns(1) (see Open), so a read transaction held
 // there for the length of an export would stall every other request. WAL

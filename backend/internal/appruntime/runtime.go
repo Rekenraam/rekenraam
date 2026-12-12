@@ -118,6 +118,7 @@ func openWith(ctx context.Context, cfg config.Config, logger *slog.Logger, deps 
 	payeeRepository := db.NewPayeeRepository(database)
 	payeeService := app.NewPayeeService(payeeRepository, accountRepository)
 	transactionService := app.NewTransactionService(db.NewTransactionRepository(database), payeeRepository, accountRepository, commodityRepository)
+	transactionService.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnlyDatabase))
 	providerRegistry := marketdata.DefaultRegistryAt(cfg.MarketDataBaseURL, cfg.OpenExchangeRatesAppID, cfg.CoinGeckoDemoAPIKey, cfg.TwelveDataAPIKey)
 	providerRegistry.Register(marketdata.NewMassiveProvider(nil, cfg.MarketDataBaseURL, cfg.MassiveAPIKey))
 	pricingService := app.NewPricingService(db.NewPricingRepository(database), providerRegistry)
