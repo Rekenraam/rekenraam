@@ -14,6 +14,7 @@ import (
 
 type TransactionService struct {
 	repository          *db.TransactionRepository
+	homeLedger          *db.TransactionRepository
 	payeeRepository     *db.PayeeRepository
 	accountRepository   *db.AccountRepository
 	commodityRepository *db.CommodityRepository
@@ -34,12 +35,19 @@ func NewTransactionService(
 ) *TransactionService {
 	return &TransactionService{
 		repository:          repository,
+		homeLedger:          repository,
 		payeeRepository:     payeeRepository,
 		accountRepository:   accountRepository,
 		commodityRepository: commodityRepository,
 		now:                 time.Now,
 		newLineKey:          uuid.NewString,
 	}
+}
+
+// SetHomeLedgerRepository gives Home's fold a separate WAL reader pool.
+// Configure it before serving requests.
+func (s *TransactionService) SetHomeLedgerRepository(repository *db.TransactionRepository) {
+	s.homeLedger = repository
 }
 
 // SetPricingRepository enables the reporting-currency selector. It is a setter

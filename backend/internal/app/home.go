@@ -253,7 +253,7 @@ func (s *TransactionService) foldHome(ctx context.Context, filters []ReportFilte
 		return homeFold{}, fmt.Errorf("home series has unexpected buckets")
 	}
 	fold := homeFold{bounds: bounds}
-	err = s.repository.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
+	err = s.homeLedger.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
 		var readErr error
 		fold.scoped, fold.running, readErr = netWorthScopedSeriesTotals(ctx, ledger, bounds, scopes)
 		return readErr

@@ -112,6 +112,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 84 — Date-shaped text mistaken for a calendar date in SQLite CHECKs
 - 89 — A NULL-valued SQL predicate composed under NOT
 - 91 — Overlapping writes ordered by whole-second timestamps
+- 101 — Long read snapshots holding the single writer connection
 
 **Auth, sessions and secrets** — `bug-classes/auth-security.md`
 
