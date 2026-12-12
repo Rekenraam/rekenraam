@@ -284,7 +284,7 @@ func (s *TransactionService) NetWorth(ctx context.Context, input NetWorthInput) 
 		return NetWorthResult{}, err
 	}
 	var bucket netWorthBucket
-	err = s.repository.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
+	err = s.ledgerSnapshots.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
 		var readErr error
 		bucket, readErr = netWorthTotals(ctx, ledger, asOf, status)
 		return readErr
@@ -332,7 +332,7 @@ func (s *TransactionService) NetWorthSeries(ctx context.Context, input NetWorthS
 		return NetWorthSeriesResult{}, err
 	}
 	var bucketTotals []netWorthBucket
-	err = s.repository.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
+	err = s.ledgerSnapshots.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
 		var readErr error
 		bucketTotals, readErr = netWorthSeriesTotals(ctx, ledger, bounds, normalizedFilters)
 		return readErr

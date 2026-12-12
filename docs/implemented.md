@@ -744,6 +744,12 @@ rules remain unchanged. See the
 
 ## Reports (Phase 3) — ✅ All three reports, filters, drill-down, export, print, charts, and the reporting currency shipped; R2 acceptance review closed 2026-08-19
 
+Ledger overview, point-in-time Net worth and the Net worth series open their
+posted-balance snapshots on the read-only WAL pool. A transaction can commit
+while any of those folds is in progress. The in-flight fold keeps its original
+ledger balances and a fresh request sees the new journal.
+[#166](https://github.com/Rekenraam/rekenraam/issues/166)
+
 | Capability | Status | Notes |
 |---|---|---|
 | Net worth read models | 🟦 | Single-point `GET /ledger/net-worth` plus exact calendar series `GET /reports/net-worth`; `/app/reports` consumes the date/bucket contract. Asset/liability split per bucket is still pending in the series response. |

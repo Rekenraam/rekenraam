@@ -116,7 +116,7 @@ func (s *LedgerService) Overview(ctx context.Context, input LedgerOverviewInput)
 	running := map[int64]map[int64]*exact.ScaledInt{}
 	var unsettled unsettledTrades
 	shorts := namedShortQuantities{}
-	err = s.transactions.repository.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
+	err = s.transactions.ledgerSnapshots.WithLedgerSnapshot(ctx, func(ledger *db.LedgerSnapshotReader) error {
 		var err error
 		accounts, err = ledger.LedgerAccountsAsOf(ctx, BookID, asOf)
 		if err != nil {
