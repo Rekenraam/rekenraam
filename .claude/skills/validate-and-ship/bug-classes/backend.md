@@ -319,3 +319,13 @@ its ledger snapshot is established and verifies that the save and journal
 read-back finish before release. The paused fold keeps its original balances
 and a fresh request sees the new journal. A writer-pool control for each
 route verifies that the save queues until release.
+
+The reconciliation-age facts read that Ledger overview, the Reconcile form's
+account lookup, Home and Attention share stayed on the writer after the folds
+moved (Rekenraam/rekenraam#169). A shared read reached through several callers
+moves once, at the service that opens its snapshot.
+`TestReconciliationAgeSnapshotAllowsConcurrentWrites` pauses each route once
+the facts transaction has enumerated eligible accounts, then saves and reads
+back a journal and finishes a reconciliation before release. The paused read
+keeps *never reconciled* and a fresh request sees the new checkpoint; a
+writer-pool control queues the save.
