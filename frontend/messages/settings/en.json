@@ -1841,5 +1841,6 @@
   "settings_reconciliation_save": "Save",
   "settings_reconciliation_saving": "Saving…",
   "settings_reconciliation_saved": "Reconciliation setting saved.",
-  "settings_reconciliation_invalid": "Enter a whole number of days from 1 to 3650."
+  "settings_reconciliation_invalid": "Enter a whole number of days from 1 to 3650.",
+  "api_error_import_commit_in_progress": "A commit of this import is already running. Wait for it to finish, then review the remaining rows."
 }

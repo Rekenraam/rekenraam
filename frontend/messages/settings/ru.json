@@ -1842,5 +1842,6 @@
   "settings_reconciliation_save": "Сохранить",
   "settings_reconciliation_saving": "Сохранение…",
   "settings_reconciliation_saved": "Параметр сверки сохранён.",
-  "settings_reconciliation_invalid": "Введите целое число дней от 1 до 3650."
+  "settings_reconciliation_invalid": "Введите целое число дней от 1 до 3650.",
+  "api_error_import_commit_in_progress": "Этот импорт уже проводится. Дождитесь окончания, затем просмотрите оставшиеся строки."
 }

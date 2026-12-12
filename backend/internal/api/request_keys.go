@@ -27,12 +27,42 @@ var errRequestKeysNotConfigured = errors.New("request key service is not configu
 
 type requestKeyRouteContextKey struct{}
 
+// requestKeyRecovery rebuilds the answer to a keyed write whose result was
+// never stored, from the record its audit event names. found is false when
+// there is nothing to rebuild it from.
+type requestKeyRecovery func(r *http.Request, auditEventID int64) (status int, body []byte, found bool, err error)
+
+// requestKeyReplay is what a route adds to the stored status and body when
+// it answers a repeat.
+type requestKeyReplay struct {
+	// recover rebuilds the answer when none was stored.
+	recover requestKeyRecovery
+	// headers returns the headers the first answer sent beside a body,
+	// such as Location; only the status and body are stored.
+	headers func(status int, body []byte) http.Header
+}
+
+// requestKeyRoute is what a keyed route hands the key middleware.
+type requestKeyRoute struct {
+	service *app.RequestKeyService
+	replay  requestKeyReplay
+}
+
 // withRequestKey marks a create route as accepting a request key. The key is
 // handled after authentication (requireAuthenticatedMutation), so a stored
 // result is only ever replayed to the signed-in owner.
 func withRequestKey(service *app.RequestKeyService, next http.HandlerFunc) http.HandlerFunc {
+	return withRecoverableRequestKey(service, requestKeyReplay{}, next)
+}
+
+// withRecoverableRequestKey is withRequestKey for a route that can rebuild
+// its answer when the stored one is missing, so a repeat is answered rather
+// than refused as IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, or whose answer carries
+// headers a replay repeats.
+func withRecoverableRequestKey(service *app.RequestKeyService, replay requestKeyReplay, next http.HandlerFunc) http.HandlerFunc {
+	route := requestKeyRoute{service: service, replay: replay}
 	return func(w http.ResponseWriter, r *http.Request) {
-		next(w, r.WithContext(context.WithValue(r.Context(), requestKeyRouteContextKey{}, service)))
+		next(w, r.WithContext(context.WithValue(r.Context(), requestKeyRouteContextKey{}, route)))
 	}
 }
 
@@ -44,7 +74,8 @@ func serveWithRequestKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 		next.ServeHTTP(w, r)
 		return
 	}
-	service, accepted := r.Context().Value(requestKeyRouteContextKey{}).(*app.RequestKeyService)
+	route, accepted := r.Context().Value(requestKeyRouteContextKey{}).(requestKeyRoute)
+	service := route.service
 	if !accepted {
 		// A client that believes a retry is safe must not be silently wrong.
 		writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", "Idempotency-Key is not accepted on this route")
@@ -84,9 +115,11 @@ func serveWithRequestKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 		writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
 		return
 	}
-	requestHash := app.RequestHash(r.Pattern, body)
+	// The concrete path, not the route pattern: one key and body sent to
+	// another batch's commit is another request (#154 review).
+	requestHash := app.RequestHash(r.Method+" "+r.URL.Path, body)
 
-	if answered := answerFromStoredKey(logger, w, r, service, key, requestHash); answered {
+	if answered := answerFromStoredKey(logger, w, r, route, key, requestHash); answered {
 		return
 	}
 
@@ -101,7 +134,7 @@ func serveWithRequestKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 	if claim.Repeated() {
 		// Another request committed the key while this one was being
 		// prepared; this write rolled back. Answer as a repeat.
-		if !answerFromStoredKey(logger, w, r, service, key, requestHash) {
+		if !answerFromStoredKey(logger, w, r, route, key, requestHash) {
 			writeAPIError(w, http.StatusConflict, requestKeyUnavailableCode, "a request with this Idempotency-Key was already recorded, but its result is not available")
 		}
 		return
@@ -112,9 +145,11 @@ func serveWithRequestKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 			// transaction; a success that stored no key would let a repeat
 			// write again.
 			logger.ErrorContext(r.Context(), "create succeeded without storing its request key", slog.String("route", r.Pattern))
-		} else if err := service.RecordResponse(r.Context(), claim, buffered.status, buffered.body.String()); err != nil {
+		} else if err := service.RecordResponse(context.WithoutCancel(r.Context()), claim, buffered.status, buffered.body.String()); err != nil {
 			// The write is committed and its key stored, so a repeat is
-			// still refused; it reports the result as unavailable.
+			// still refused; it reports the result as unavailable unless the
+			// route can rebuild it. A client that went away does not cancel
+			// this write: its retry is the one that needs the result.
 			logger.ErrorContext(r.Context(), "record request key response", slog.String("route", r.Pattern), slog.Any("err", err))
 		}
 	}
@@ -123,8 +158,8 @@ func serveWithRequestKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 
 // answerFromStoredKey answers a request whose key is already stored and
 // reports whether it did.
-func answerFromStoredKey(logger *slog.Logger, w http.ResponseWriter, r *http.Request, service *app.RequestKeyService, key, requestHash string) bool {
-	stored, found, err := service.Lookup(r.Context(), key)
+func answerFromStoredKey(logger *slog.Logger, w http.ResponseWriter, r *http.Request, route requestKeyRoute, key, requestHash string) bool {
+	stored, found, err := route.service.Lookup(r.Context(), key)
 	if err != nil {
 		writeServiceInternalError(w, r, logger, "read request key", err)
 		return true
@@ -136,16 +171,34 @@ func answerFromStoredKey(logger *slog.Logger, w http.ResponseWriter, r *http.Req
 	case stored.RequestHash != requestHash:
 		writeAPIError(w, http.StatusConflict, requestKeyReusedCode, "this Idempotency-Key was already used for a different request")
 	case !stored.HasResponse:
+		if route.replay.recover != nil {
+			status, body, recovered, err := route.replay.recover(r, stored.AuditEventID)
+			if err != nil {
+				writeServiceInternalError(w, r, logger, "recover request key result", err)
+				return true
+			}
+			if recovered {
+				writeReplayedResponse(logger, w, r, route.replay, status, body)
+				return true
+			}
+		}
 		writeAPIError(w, http.StatusConflict, requestKeyUnavailableCode, "a request with this Idempotency-Key was already recorded, but its result is not available")
 	default:
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set(idempotentReplayedHeader, "true")
-		w.WriteHeader(stored.ResponseStatus)
-		if _, err := io.WriteString(w, stored.ResponseBody); err != nil {
-			logger.ErrorContext(r.Context(), "write replayed response", slog.Any("err", err))
-		}
+		writeReplayedResponse(logger, w, r, route.replay, stored.ResponseStatus, []byte(stored.ResponseBody))
 	}
 	return true
+}
+
+func writeReplayedResponse(logger *slog.Logger, w http.ResponseWriter, r *http.Request, replay requestKeyReplay, status int, body []byte) {
+	if replay.headers != nil {
+		maps.Copy(w.Header(), replay.headers(status, body))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(idempotentReplayedHeader, "true")
+	w.WriteHeader(status)
+	if _, err := w.Write(body); err != nil {
+		logger.ErrorContext(r.Context(), "write replayed response", slog.Any("err", err))
+	}
 }
 
 // bufferedResponse holds a handler's response until its result is stored.

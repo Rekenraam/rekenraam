@@ -117,6 +117,8 @@ type StoredRequestKey struct {
 	ResponseStatus int
 	ResponseBody   string
 	HasResponse    bool
+	// AuditEventID is the audit event of the write that stored the key.
+	AuditEventID int64
 }
 
 type RequestKeyRepository struct {
@@ -133,10 +135,10 @@ func (r *RequestKeyRepository) Lookup(ctx context.Context, bookID int64, key str
 	var status sql.NullInt64
 	var body sql.NullString
 	err := r.db.QueryRowContext(ctx, `
-		SELECT route, request_hash, response_status, response_body
+		SELECT route, request_hash, response_status, response_body, audit_event_id
 		FROM request_keys
 		WHERE book_id = ? AND request_key = ?
-	`, bookID, key).Scan(&stored.Route, &stored.RequestHash, &status, &body)
+	`, bookID, key).Scan(&stored.Route, &stored.RequestHash, &status, &body, &stored.AuditEventID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return StoredRequestKey{}, false, nil
 	}

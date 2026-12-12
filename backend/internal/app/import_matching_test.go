@@ -473,6 +473,39 @@ func TestImportMatchKeptAsNewOrUnmatchedRowsCommitAsToday(t *testing.T) {
 	assert.Equal(t, before+2, f.transactionCount(t))
 }
 
+// A commit interrupted after a row linked counts that link when it resumes:
+// the count comes from the stored rows, not from the attempt that linked
+// them (#154 review).
+func TestImportMatchResumedCommitCountsTheRowsAnEarlierAttemptLinked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImportMatchFixture(t)
+	transfer := f.transfer(t, "2026-06-08", "2026-06-10")
+	batchID, rows := f.stageCSV(t, f.savingsAccountID, f.eurCommodityID,
+		statementRow{"2026-06-10", "100.00", "Transfer in"},
+		statementRow{"2026-06-20", "7.00", "Interest"},
+	)
+	f.resolve(t, batchID, rows[0], f.savingsAccountID, f.eurCommodityID, linkTo(transfer, lineKeyOn(t, transfer, f.savingsAccountID), "2026-06-10"))
+
+	interrupted, interrupt := context.WithCancel(ctx)
+	rowsSeen := 0
+	f.importService.beforeImportRowCommitForTest = func() {
+		rowsSeen++
+		if rowsSeen == 2 {
+			interrupt()
+		}
+	}
+	_, err := f.importService.CommitImportBatch(interrupted, CommitImportBatchInput{OwnerUserID: f.ownerUserID, BatchID: batchID})
+	require.Error(t, err)
+	f.importService.beforeImportRowCommitForTest = nil
+	require.Equal(t, 1, f.linkCount(t), "the first attempt linked its row")
+
+	result := f.commit(t, batchID)
+	assert.Equal(t, 2, result.CommittedCount)
+	assert.Equal(t, 1, result.LinkedCount, "the earlier attempt's link is counted")
+	assert.Equal(t, "committed", result.Status)
+}
+
 func TestImportMatchQIFSharesTheRule(t *testing.T) {
 	t.Parallel()
 	f := newImportMatchFixture(t)

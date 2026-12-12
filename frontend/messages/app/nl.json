@@ -2491,6 +2491,17 @@
       }
     }
   ],
+  "import_committing_title": "Import vastleggen…",
+  "import_committing_copy": "U kunt deze pagina verlaten; het vastleggen loopt op de achtergrond door. Open deze batch opnieuw via de importgeschiedenis om het resultaat te zien.",
+  "import_committing_queued": "Wacht op start…",
+  "import_committing_progress": "Verwerkte rijen: {done} van {total}",
+  "import_committing_progress_label": "Voortgang vastleggen",
+  "import_commit_failed_title": "Het vastleggen is gestopt",
+  "import_commit_failed_batch_not_open": "De batch is tijdens het vastleggen verwijderd of gesloten. Rijen die daarvoor zijn vastgelegd, blijven in uw grootboek.",
+  "import_commit_failed_override": "Een rij zou een afgestemde periode wijzigen. Bekijk de resterende rijen en bevestig het overschrijven van de afstemming.",
+  "import_commit_failed_validation": "Een rij moet worden bekeken voordat die kan worden vastgelegd. Bekijk de resterende rijen en leg opnieuw vast.",
+  "import_commit_failed_internal": "Het vastleggen bleef mislukken en is gestopt. Rijen die daarvoor zijn vastgelegd, blijven in uw grootboek; bekijk de resterende rijen en leg opnieuw vast.",
+  "import_result_show_rows": "Rijen van de batch tonen",
   "import_archive_warning_loading": "Importregels die nog niet zijn verwerkt controleren…",
   "import_archive_warning_error": "Kon niet controleren welke regels nog moeten worden verwerkt. Bekijk de open batches in Importeren.",
   "import_archive_warning_zero": "Geen getroffen onverwerkte regels gevonden in de gecontroleerde imports.",

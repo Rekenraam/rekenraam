@@ -86,7 +86,10 @@ patch:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "409":
-      description: Import batch is not open, or a patched row is already committed or skipped
+      description: >-
+        Import batch is not open, a patched row is already committed or
+        skipped, or IMPORT_COMMIT_IN_PROGRESS: a commit of the batch is queued
+        or running and applies the rows as they were reviewed (#154).
       content:
         application/json:
           schema:

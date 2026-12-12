@@ -347,7 +347,12 @@ Preview/commit is a two-phase flow; nothing is committed implicitly.
   `needs_review=true` transactions via the transaction service; set per-row
   `commit_status` and `committed_transaction_id`. Accepts a body with commit
   semantics and an optional `reconciliation_override` (see below). Idempotent:
-  re-running skips rows already in `import_commit_identities`.
+  re-running skips rows already in `import_commit_identities`. Since
+  [#154](https://github.com/Rekenraam/rekenraam/issues/154) the request only
+  records a commit run with those inputs and enqueues it as background work
+  (ADR 0010), answering `202` with the run and the batch status URL; a worker
+  commits the rows, and `GET /imports/{batch_id}` reports the run's progress
+  and final counts as `commit_run`. The route takes an `Idempotency-Key`.
 - `POST /api/v1/imports/{batch_id}/preview-commit` — dry-run that returns the
   reconciliation impact (affected checkpoints per account) and the new-vs-duplicate
   counts **without** writing, so the UI can warn before a real commit. Reuses the

@@ -207,3 +207,63 @@ test('the import override lists the checkpoints it will invalidate and commits a
   const after = await apiJSON<{ checkpoints: Array<{ id: number; status: string }> }>(page, 'GET', checkpointsPath);
   expect(after.checkpoints.find((checkpoint) => checkpoint.id === checkpointID)?.status).toBe('invalidated');
 });
+
+// #154: a commit runs in the background. Its result does not depend on the
+// page that started it: a reload, or a second page opened on the batch, reads
+// it from the batch, and the screen holds up at phone width.
+test('a commit result survives a reload and shows in a second page', async ({ page, context }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const account = await createCashAccount(page, csrfToken, `CSV background ${suffix}`, currencyID);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'background.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Transactiedatum;Begunstigde;Mutatie\n${todayDMY()};Bakker;-1,10\n${todayDMY()};Slager;-2,20\n${todayDMY()};Visboer;-3,30\n`)
+  });
+  await page.getByLabel('Mapping name').fill(`Background ${suffix}`);
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
+  await page.getByLabel('Currency', { exact: true }).selectOption(String(currencyID));
+  await page.getByLabel('Default category').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Apply to all rows' }).click();
+  // The run's final refresh can find a newer run another tab started: the
+  // screen follows that run to its outcome rather than stopping at queued.
+  // The refresh is answered once with such a run; the next status read
+  // shows the real, finished one.
+  let newerRunShown = false;
+  const fullBatchRead = /\/api\/v1\/imports\/\d+\?(.*&)?limit=200/;
+  await page.route(fullBatchRead, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (newerRunShown || body.commit_run?.status !== 'finished') return route.fulfill({ response, json: body });
+    newerRunShown = true;
+    await route.fulfill({ response, json: { ...body, commit_run: {
+      ...body.commit_run, id: body.commit_run.id + 1, status: 'queued', processed_rows: 0, result: null, started_at: null, finished_at: null
+    } } });
+  });
+  const followedNewerRun = page.waitForRequest((request) => newerRunShown && /\/api\/v1\/imports\/\d+\?(.*&)?limit=1(&|$)/.test(request.url()));
+  const started = page.waitForResponse((response) => response.url().endsWith('/commit') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Commit to ledger' }).click();
+  expect((await started).status()).toBe(202);
+  await followedNewerRun;
+  await expect(page.getByText('3 transactions committed')).toBeVisible();
+  await page.unroute(fullBatchRead);
+  const batchURL = page.url();
+  expect(new URL(batchURL).searchParams.get('batch_id')).toBeTruthy();
+
+  await page.reload();
+  await expect(page.getByText('3 transactions committed')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoAccessibilityViolations(page, 'import commit result');
+
+  const second = await context.newPage();
+  await second.setViewportSize({ width: 390, height: 844 });
+  await second.goto(batchURL);
+  await expect(second.getByText('3 transactions committed')).toBeVisible();
+  await second.getByRole('button', { name: "Show the batch's rows" }).click();
+  await expect(second.getByRole('row', { name: /Visboer/ })).toBeVisible();
+  await second.close();
+});

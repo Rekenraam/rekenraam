@@ -18,7 +18,9 @@ export type StartOnlineImportResponse = components['schemas']['StartOnlineImport
 export type GetImportBatchResponse = components['schemas']['GetImportBatchResponse'];
 export type ListImportBatchesResponse = components['schemas']['ListImportBatchesResponse'];
 export type CommitImportBatchRequest = components['schemas']['CommitImportBatchRequest'];
-export type CommitImportBatchResponse = components['schemas']['CommitImportBatchResponse'];
+export type StartImportCommitResponse = components['schemas']['StartImportCommitResponse'];
+export type ImportCommitRun = components['schemas']['ImportCommitRun'];
+export type ImportCommitResult = components['schemas']['ImportCommitResult'];
 export type CorrectTrading212BuyRequest = components['schemas']['CorrectTrading212BuyRequest'];
 export type CorrectTrading212SaleRequest = components['schemas']['CorrectTrading212SaleRequest'];
 export type InvestmentSaleReplacementResponse = components['schemas']['InvestmentSaleReplacementResponse'];
@@ -166,8 +168,10 @@ export async function getFullImportBatch(
 ): Promise<GetImportBatchResponse> {
   const rows: ImportStagedRow[] = [];
   let batch = initialPage?.batch;
-  // Every page carries the batch's stored parse warnings (#300).
+  // Every page carries the batch's stored parse warnings (#300) and its
+  // latest commit run (#154).
   let warnings = initialPage?.warnings ?? [];
+  let commitRun = initialPage?.commit_run ?? null;
   let cursor = initialPage?.next_cursor ?? undefined;
   let shouldFetch = initialPage === undefined;
 
@@ -183,6 +187,7 @@ export async function getFullImportBatch(
 
     batch = page.batch;
     warnings = page.warnings;
+    commitRun = page.commit_run;
     rows.push(...page.rows);
     cursor = page.next_cursor ?? undefined;
     shouldFetch = false;
@@ -192,7 +197,8 @@ export async function getFullImportBatch(
     batch: batch!,
     rows,
     warnings,
-    next_cursor: null
+    next_cursor: null,
+    commit_run: commitRun
   };
 }
 
@@ -230,16 +236,27 @@ export async function previewCommitImportBatch(batchId: number): Promise<Preview
   });
 }
 
+/**
+ * Starts a commit as background work (#154): the answer is the queued run,
+ * whose progress and outcome the batch read reports. The request key lets a
+ * retry after a lost answer name the same run instead of starting another.
+ */
 export async function commitImportBatch(
   batchId: number,
   options: CommitImportBatchRequest,
-  csrfToken: string
-): Promise<CommitImportBatchResponse> {
-  return apiFetch<CommitImportBatchResponse>(`/api/v1/imports/${batchId}/commit`, {
+  csrfToken: string,
+  requestKey: string
+): Promise<StartImportCommitResponse> {
+  return apiFetch<StartImportCommitResponse>(`/api/v1/imports/${batchId}/commit`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'Idempotency-Key': requestKey },
     body: JSON.stringify(options)
   });
+}
+
+/** Whether a commit run is still queued or running. */
+export function commitRunActive(run: ImportCommitRun | null | undefined): run is ImportCommitRun {
+  return run?.status === 'queued' || run?.status === 'running';
 }
 
 export type ReconciliationImpactResponse = components['schemas']['ReconciliationImpactResponse'];
