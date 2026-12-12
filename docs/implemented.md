@@ -647,6 +647,11 @@ rules remain unchanged. See the
 
 ## Ledger Transactions (Phase 2) — ✅ Complete
 
+Ledger overview and Ledger account detail share a posted-balance fold on the
+read-only WAL pool. A transaction can commit during the fold, which keeps its
+original balances until the next request.
+[#166](https://github.com/Rekenraam/rekenraam/issues/166)
+
 | Capability | Status | Notes |
 |---|---|---|
 | Transactions → versions → journal entries → postings model | ✅ | Immutable versioned ledger; debit-positive sign convention. |
@@ -743,6 +748,13 @@ rules remain unchanged. See the
 | Out-of-session mark-cleared UI | ⬜ | API exists; deferred beyond the R1 trust loop. |
 
 ## Reports (Phase 3) — ✅ All three reports, filters, drill-down, export, print, charts, and the reporting currency shipped; R2 acceptance review closed 2026-08-19
+
+Point-in-time Net worth and the Net worth series open their posted-balance
+snapshots on the read-only WAL pool. The Net worth card on Reports overview
+uses the same series fold as the standalone report. A transaction can commit
+during a fold. The in-flight result keeps its original balances and a fresh
+request sees the new journal.
+[#166](https://github.com/Rekenraam/rekenraam/issues/166)
 
 | Capability | Status | Notes |
 |---|---|---|

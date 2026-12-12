@@ -45,7 +45,7 @@ func NewTransactionService(
 }
 
 // SetLedgerSnapshotRepository configures a dedicated WAL reader for ledger
-// snapshots. Home uses it for the ledger fold. Call it before serving requests.
+// folds in Home, Ledger overview and Net worth. Call it before serving requests.
 func (s *TransactionService) SetLedgerSnapshotRepository(repository *db.TransactionRepository) {
 	s.ledgerSnapshots = repository
 }

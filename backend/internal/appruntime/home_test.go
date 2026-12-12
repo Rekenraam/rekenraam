@@ -31,7 +31,7 @@ func TestHomeLedgerFoldAllowsConcurrentTransactionSave(t *testing.T) {
 	}
 }
 
-func openHomeTestRuntime(t *testing.T, ctx context.Context, writerControl bool) *Runtime {
+func openLedgerSnapshotTestRuntime(t *testing.T, ctx context.Context, writerControl bool) *Runtime {
 	t.Helper()
 	cfg, _ := runtimeTestConfig(t)
 	var r *Runtime
@@ -72,10 +72,10 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	r := openHomeTestRuntime(t, ctx, writerControl)
-	client, saveBody, wantPostings := seedHomeOverlapBook(t, ctx, r.Handler())
+	r := openLedgerSnapshotTestRuntime(t, ctx, writerControl)
+	client, saveBody, wantPostings := seedLedgerOverlapBook(t, ctx, r.Handler())
 
-	barrier := watchHomeFolds(t, ctx, r.readOnly, 1)
+	barrier := watchLedgerFolds(t, ctx, r.readOnly, 1)
 	home := client.startRequest(ctx, http.MethodGet, "/api/v1/home", "")
 	release := barrier.await(t, ctx, home)
 	require.Equal(t, 1, r.readOnly.Stats().InUse, "Home should hold the fold's snapshot on the read pool")
@@ -98,17 +98,7 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 		return
 	}
 
-	// Both responses must arrive before release. The GET reads persisted
-	// postings by the ID returned by the normal create handler.
-	created := readRuntimeJSON[runtimeSavedJournal](t, awaitRuntimeResponse(t, ctx, save), http.StatusCreated)
-	require.Positive(t, created.ID)
-	path := "/api/v1/transactions/" + strconv.FormatInt(created.ID, 10)
-	readBack := readRuntimeJSON[runtimeSavedJournal](t, client.request(ctx, http.MethodGet, path, ""), http.StatusOK)
-	require.Equal(t, created.ID, readBack.ID)
-	require.Equal(t, "posted", readBack.Status)
-	require.Len(t, readBack.JournalEntries, 1)
-	require.Equal(t, created.JournalEntries, readBack.JournalEntries)
-	require.Equal(t, wantPostings, readBack.JournalEntries[0].Postings)
+	checkRuntimeSavedJournal(t, ctx, client, awaitRuntimeResponse(t, ctx, save), wantPostings)
 	require.Empty(t, home, "the save and read-back must finish while Home is still paused")
 	close(release)
 
@@ -124,13 +114,13 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	r := openHomeTestRuntime(t, ctx, false)
-	client, saveBody, postings := seedHomeOverlapBook(t, ctx, r.Handler())
+	r := openLedgerSnapshotTestRuntime(t, ctx, false)
+	client, saveBody, postings := seedLedgerOverlapBook(t, ctx, r.Handler())
 
 	// Write after each snapshot starts so Home returns its final attempt
 	// with the consistency warning and exposes that attempt's fold.
 	const attempts = 3
-	barrier := watchHomeFolds(t, ctx, r.readOnly, attempts)
+	barrier := watchLedgerFolds(t, ctx, r.readOnly, attempts)
 	home := client.startRequest(ctx, http.MethodGet, "/api/v1/home", "")
 	for range attempts {
 		release := barrier.await(t, ctx, home)
@@ -151,31 +141,30 @@ func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
 		runtimeBalance{CommodityID: posting.CommodityID, Value: "250"})
 }
 
-type homeFoldBarrier struct {
+type ledgerFoldBarrier struct {
 	folds  atomic.Int32
 	paused chan chan struct{}
 }
 
-func (b *homeFoldBarrier) await(t *testing.T, ctx context.Context, home <-chan *httptest.ResponseRecorder) chan struct{} {
+func (b *ledgerFoldBarrier) await(t *testing.T, ctx context.Context, read <-chan *httptest.ResponseRecorder) chan struct{} {
 	t.Helper()
 	select {
 	case release := <-b.paused:
 		return release
-	case res := <-home:
-		t.Fatalf("Home returned HTTP %d before reaching the ledger barrier on the expected pool", res.Code)
+	case res := <-read:
+		t.Fatalf("read returned HTTP %d before reaching the ledger barrier on the expected pool: %s", res.Code, res.Body.String())
 	case <-ctx.Done():
-		t.Fatal("Home did not reach the ledger barrier", ctx.Err())
+		t.Fatal("read did not reach the ledger barrier", ctx.Err())
 	}
 	return nil
 }
 
-// Pause at preparation of the postings query after Home has consumed the
-// account versions query in the same deferred transaction. The first SELECT
-// has established a WAL snapshot by then. Count each matching transaction
-// once, even though the fold also queries postings for unsettled trades.
-func watchHomeFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32) *homeFoldBarrier {
+// Pause at preparation of the postings query, after the account query has
+// established the WAL snapshot in the same deferred transaction. Count each
+// matching transaction once, even though the fold also queries unsettled trades.
+func watchLedgerFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount int32) *ledgerFoldBarrier {
 	t.Helper()
-	b := &homeFoldBarrier{paused: make(chan chan struct{})}
+	b := &ledgerFoldBarrier{paused: make(chan chan struct{})}
 	conn, err := pool.Conn(ctx)
 	require.NoError(t, err)
 	err = conn.Raw(func(raw any) error {
@@ -218,19 +207,19 @@ func watchHomeFolds(t *testing.T, ctx context.Context, pool *sql.DB, pauseCount 
 	return b
 }
 
-type runtimeHomeClient struct {
+type runtimeLedgerClient struct {
 	handler http.Handler
 	cookies []*http.Cookie
 	csrf    string
 }
 
-func (c runtimeHomeClient) startRequest(ctx context.Context, method, path, body string) <-chan *httptest.ResponseRecorder {
+func (c runtimeLedgerClient) startRequest(ctx context.Context, method, path, body string) <-chan *httptest.ResponseRecorder {
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- c.request(ctx, method, path, body) }()
 	return done
 }
 
-func (c runtimeHomeClient) request(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+func (c runtimeLedgerClient) request(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://"+req.Host)
@@ -262,11 +251,11 @@ func readRuntimeJSON[T any](t *testing.T, res *httptest.ResponseRecorder, status
 	return value
 }
 
-const homeJournalDay = "2026-01-02"
+const overlapJournalDay = "2026-01-02"
 
-func seedHomeOverlapBook(t *testing.T, ctx context.Context, handler http.Handler) (runtimeHomeClient, string, []runtimePosting) {
+func seedLedgerOverlapBook(t *testing.T, ctx context.Context, handler http.Handler) (runtimeLedgerClient, string, []runtimePosting) {
 	t.Helper()
-	c := runtimeHomeClient{handler: handler}
+	c := runtimeLedgerClient{handler: handler}
 	owner := c.request(ctx, http.MethodPost, "/api/v1/setup/owner", `{"username":"owner","password":"test-password"}`)
 	require.Equal(t, http.StatusCreated, owner.Code, owner.Body.String())
 	c.cookies = owner.Result().Cookies()
@@ -282,16 +271,16 @@ func seedHomeOverlapBook(t *testing.T, ctx context.Context, handler http.Handler
 	commodityID := currency.DefaultCurrency.ID
 	checking := readRuntimeJSON[struct{ ID int64 }](t, c.request(ctx, http.MethodPost, "/api/v1/accounts",
 		fmt.Sprintf(`{"name":"Checking","account_class":"asset","account_kind":"checking","default_commodity_id":%d,
-			"allows_postings":true,"opened_on":%q,"effective_from":%q}`, commodityID, homeJournalDay, homeJournalDay)), http.StatusCreated)
+			"allows_postings":true,"opened_on":%q,"effective_from":%q}`, commodityID, overlapJournalDay, overlapJournalDay)), http.StatusCreated)
 	income := readRuntimeJSON[struct{ ID int64 }](t, c.request(ctx, http.MethodPost, "/api/v1/accounts",
 		fmt.Sprintf(`{"name":"Income","account_class":"income","account_kind":"income","default_commodity_id":%d,
-			"allows_postings":true,"opened_on":%q,"effective_from":%q}`, commodityID, homeJournalDay, homeJournalDay)), http.StatusCreated)
+			"allows_postings":true,"opened_on":%q,"effective_from":%q}`, commodityID, overlapJournalDay, overlapJournalDay)), http.StatusCreated)
 
 	journal := func(amount int) string {
 		return fmt.Sprintf(`{"transaction_date":%q,"journal_entries":[{"entry_date":%q,"postings":[
 			{"account_id":%d,"commodity_id":%d,"quantity_value":"%d","quantity_scale":0},
 			{"account_id":%d,"commodity_id":%d,"quantity_value":"%d","quantity_scale":0}]}]}`,
-			homeJournalDay, homeJournalDay, checking.ID, commodityID, amount, income.ID, commodityID, -amount)
+			overlapJournalDay, overlapJournalDay, checking.ID, commodityID, amount, income.ID, commodityID, -amount)
 	}
 	seed := c.request(ctx, http.MethodPost, "/api/v1/transactions", journal(100))
 	require.Equal(t, http.StatusCreated, seed.Code, seed.Body.String())
@@ -312,6 +301,19 @@ type runtimeSavedJournal struct {
 	ID             int64
 	Status         string
 	JournalEntries []struct{ Postings []runtimePosting } `json:"journal_entries"`
+}
+
+func checkRuntimeSavedJournal(t *testing.T, ctx context.Context, client runtimeLedgerClient, saved *httptest.ResponseRecorder, wantPostings []runtimePosting) {
+	t.Helper()
+	created := readRuntimeJSON[runtimeSavedJournal](t, saved, http.StatusCreated)
+	require.Positive(t, created.ID)
+	path := "/api/v1/transactions/" + strconv.FormatInt(created.ID, 10)
+	readBack := readRuntimeJSON[runtimeSavedJournal](t, client.request(ctx, http.MethodGet, path, ""), http.StatusOK)
+	require.Equal(t, created.ID, readBack.ID)
+	require.Equal(t, "posted", readBack.Status)
+	require.Len(t, readBack.JournalEntries, 1)
+	require.Equal(t, created.JournalEntries, readBack.JournalEntries)
+	require.Equal(t, wantPostings, readBack.JournalEntries[0].Postings)
 }
 
 type runtimeBalance struct {
@@ -373,7 +375,7 @@ func checkHomeFoldValues(t *testing.T, home runtimeHomeResponse, accountID int64
 	}{accountID, []runtimeBalance{want}})
 }
 
-func checkCanonicalLedgerValues(t *testing.T, ctx context.Context, client runtimeHomeClient, asOf string, accountID int64, want runtimeBalance) {
+func checkCanonicalLedgerValues(t *testing.T, ctx context.Context, client runtimeLedgerClient, asOf string, accountID int64, want runtimeBalance) {
 	t.Helper()
 	netWorth := readRuntimeJSON[struct{ Totals []runtimeBalance }](t,
 		client.request(ctx, http.MethodGet, "/api/v1/ledger/net-worth?as_of="+asOf, ""), http.StatusOK)
