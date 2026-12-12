@@ -311,9 +311,11 @@ writer-pool control waits for the save to join the occupied connection's queue.
 attempts and verifies that the final fold keeps its earlier balances while a
 fresh ledger read includes the last save.
 
-Ledger overview and both Net worth reads had the same pool contention.
-`TestLedgerSnapshotsAllowConcurrentTransactionSave` pauses each authenticated
-read after its ledger snapshot is established. It verifies that the ordinary
-save and journal read-back finish before release, the paused fold keeps its
-original balances, and a fresh request sees the new journal. A writer-pool
-control for each route verifies that the save queues until release.
+The Ledger overview and Net worth folds had the same pool contention.
+`TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,
+Ledger account detail, point-in-time Net worth, the Net worth series, and the
+Net worth card on Reports overview. It pauses each authenticated read after
+its ledger snapshot is established and verifies that the save and journal
+read-back finish before release. The paused fold keeps its original balances
+and a fresh request sees the new journal. A writer-pool control for each
+route verifies that the save queues until release.
