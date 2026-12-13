@@ -156,7 +156,7 @@ func (s *TransactionService) Register(ctx context.Context, accountID int64, inpu
 	if err := s.enrichRegisterPostings(ctx, entries); err != nil {
 		return AccountRegisterResult{}, err
 	}
-	if err := s.attachRegisterCorrectionChains(ctx, accountID, entries); err != nil {
+	if err := attachRegisterCorrectionChains(read.CorrectionChains, entries); err != nil {
 		return AccountRegisterResult{}, err
 	}
 	statements, err := s.registerStatements(ctx, page.Statements, accountClass)

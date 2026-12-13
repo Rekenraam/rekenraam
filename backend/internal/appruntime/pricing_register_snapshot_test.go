@@ -19,8 +19,8 @@ import (
 // (https://github.com/Rekenraam/rekenraam/issues/171).
 func TestPricingAndRegisterSnapshotsAllowConcurrentWrites(t *testing.T) {
 	// The workspace pauses at its pair query, after streaming the postings
-	// whose balances need a rate; the register pauses at its statements,
-	// after reading its postings.
+	// whose balances need a rate; the register pauses at its statements and
+	// again at its correction chains, after reading its postings.
 	postingsRead := snapshotColumn{"posting_versions", "quantity_value"}
 	routes := []struct {
 		name    string
@@ -37,6 +37,8 @@ func TestPricingAndRegisterSnapshotsAllowConcurrentWrites(t *testing.T) {
 		{"attention", "/api/v1/attention", snapshotColumn{"price_series", "base_commodity_id"}, true,
 			attentionRates, "0 missing", "1 missing EUR"},
 		{"account_register", "/api/v1/accounts/{account_id}/register", snapshotColumn{"reconciliation_checkpoints", "statement_balance_value"}, false,
+			registerRows, "100 -> 100", "50 -> 150, 100 -> 100"},
+		{"account_register_correction_chains", "/api/v1/accounts/{account_id}/register", snapshotColumn{"investment_operations", "correction_reason"}, false,
 			registerRows, "100 -> 100", "50 -> 150, 100 -> 100"},
 	}
 	for _, route := range routes {

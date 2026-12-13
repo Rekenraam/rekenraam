@@ -339,7 +339,18 @@ the remaining cases by searching for `ReadOnly: true` transactions and checking
 which pool the runtime gives each repository; a short, bounded read may stay
 when its pull request records why.
 `TestPricingAndRegisterSnapshotsAllowConcurrentWrites` pauses each route after
-the posting read that fixes its snapshot. A journal is then saved and read back
-before release. The paused read keeps the old coverage, rate count, or register
-rows, and a fresh request shows the new ones. A writer-pool control verifies
-that the save queues.
+the posting read that fixes its snapshot, and the register again at its
+correction-chain read. A journal is then saved and read back before release.
+The paused read keeps the old coverage, rate count, or register rows, and a
+fresh request shows the new ones. A writer-pool control verifies that the save
+queues.
+
+Moving the snapshot is not enough when the read goes on to judge what it read.
+The workspace first judged coverage with rate tables read after its snapshot
+closed. A price boundary pinned by recording time does not exclude a later
+void, so a paused read could show a pair as *missing* beside the quote it had
+voided. Every read that annotates or judges the snapshot's rows belongs in the
+same transaction. For pricing, `PricingRepository.WithReadSnapshot` binds the
+rate-table reads to it.
+`TestPricingReadsKeepTheirSnapshotAcrossAVoid` voids the quote while the
+workspace and the price-impact preview are paused.
