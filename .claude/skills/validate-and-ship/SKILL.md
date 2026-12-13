@@ -113,6 +113,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 89 — A NULL-valued SQL predicate composed under NOT
 - 91 — Overlapping writes ordered by whole-second timestamps
 - 101 — Long read snapshots holding the single writer connection
+- 102 — A join the planner drives from the whole book instead of the page's rows
 
 **Auth, sessions and secrets** — `bug-classes/auth-security.md`
 

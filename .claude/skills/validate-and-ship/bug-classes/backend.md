@@ -364,3 +364,26 @@ transaction, including the owner time-zone fallback.
 boundary on a one-connection pool. A register page likewise reads running
 balances and correction chains only for the postings it shows
 (`TestRegisterStatementPageReadsNoBalancesOrChains`).
+
+## 102. A join the planner drives from the whole book instead of the page's rows
+
+An account register page took 1.3–2.0 s on the large book, almost all of it
+the correction-chain read
+([#174](https://github.com/Rekenraam/rekenraam/issues/174)). The recursive
+step `transactions t JOIN down ON t.correction_of_transaction_id = down.id
+WHERE t.book_id = ?` gave SQLite two equality lookups. It chose
+`transactions_book_idx (book_id=?)` over the partial
+`transactions_correction_idx`, so every chain member scanned the book. The
+final join likewise scanned every current transaction version and then probed
+the chain rows. Adding an index does not fix this: the index already existed.
+A unique column such as `correction_of_operation_id` is safe because the
+planner always prefers a unique lookup. A non-unique or partial index competes
+with `book_id` and can lose.
+
+Start a page-sized read from the page's rows: `FROM down CROSS JOIN
+transactions t ON ...` fixes the join order in SQLite (`instrument_splits.go`
+does the same). Pin the plan with a test: run `EXPLAIN QUERY PLAN` on the
+query constant and allow `SCAN` only of the requested IDs and the recursive
+queues. `TestRegisterCorrectionChainsDescendByCorrectionIndex` does this, and
+the large-book register ceiling (500 ms; 11 ms measured) catches a regression
+at size. Small test books do not: a whole-book scan of ten rows is free.

@@ -491,6 +491,15 @@ balances — stay per-account rather than per-posting. Ceilings: 60 s and
 256 MiB each, in `backend/internal/app/large_book_test.go`. Raise them only
 with a new measurement here.
 
+An account register page
+([#171](https://github.com/Rekenraam/rekenraam/issues/171)) reads its rows,
+statements, running balances and correction chains in one snapshot, within a
+500 ms ceiling. It took 1.3–2.0 s while the correction-chain descent searched
+transactions by `book_id` for every chain member, and 11 ms (2026-12-13,
+development container) once each step looked members up by
+`transactions_correction_idx`
+([#174](https://github.com/Rekenraam/rekenraam/issues/174)).
+
 #### Payment-in-lieu density measurement
 
 #389's read-only diagnostic has a separate bounded measurement using the
