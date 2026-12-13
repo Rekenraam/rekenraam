@@ -79,7 +79,7 @@ func (s *PricingService) Workspace(ctx context.Context, asOf string) (PricingWor
 		boundary.AsOf = asOf
 	}
 	balances := map[int64]map[int64]*exact.ScaledInt{}
-	snapshot, err := s.repository.PriceManagementSnapshot(ctx, BookID, asOf, baseID, func(account db.LedgerAccountRecord, posting db.LedgerPostingRecord) {
+	snapshot, err := s.snapshots.PriceManagementSnapshot(ctx, BookID, asOf, baseID, func(account db.LedgerAccountRecord, posting db.LedgerPostingRecord) {
 		if countsNetWorthAccount(account) {
 			foldPosting(balances, posting)
 		}

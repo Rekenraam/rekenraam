@@ -659,6 +659,13 @@ in-flight read keeps its snapshot and the next request sees the new checkpoint.
 Reconciliation changes still go through the writer.
 [#169](https://github.com/Rekenraam/rekenraam/issues/169)
 
+The Prices workspace, and the price and rate counts Attention takes from it,
+read their posting balances, pairs and candidate prices in one snapshot on the
+read-only pool. Account register pages read on the same pool. A transaction can
+commit while either read runs, and the next request shows it. Price changes
+still go through the writer.
+[#171](https://github.com/Rekenraam/rekenraam/issues/171)
+
 | Capability | Status | Notes |
 |---|---|---|
 | Transactions → versions → journal entries → postings model | ✅ | Immutable versioned ledger; debit-positive sign convention. |

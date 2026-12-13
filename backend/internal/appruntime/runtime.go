@@ -122,6 +122,7 @@ func openWith(ctx context.Context, cfg config.Config, logger *slog.Logger, deps 
 	providerRegistry := marketdata.DefaultRegistryAt(cfg.MarketDataBaseURL, cfg.OpenExchangeRatesAppID, cfg.CoinGeckoDemoAPIKey, cfg.TwelveDataAPIKey)
 	providerRegistry.Register(marketdata.NewMassiveProvider(nil, cfg.MarketDataBaseURL, cfg.MassiveAPIKey))
 	pricingService := app.NewPricingService(db.NewPricingRepository(database), providerRegistry)
+	pricingService.SetSnapshotRepository(db.NewPricingRepository(readOnlyDatabase))
 	transactionService.SetPricingRepository(db.NewPricingRepository(database))
 	investmentService := app.NewInvestmentService(db.NewInvestmentRepository(database), accountService, transactionService, pricingService)
 	// Owner-entered dates are bounded and defaulted by the owner's day (#339).

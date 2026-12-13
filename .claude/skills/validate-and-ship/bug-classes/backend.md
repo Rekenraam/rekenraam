@@ -329,3 +329,17 @@ the facts transaction has enumerated eligible accounts, then saves and reads
 back a journal and finishes a reconciliation before release. The paused read
 keeps *never reconciled* and a fresh request sees the new checkpoint; a
 writer-pool control queues the save.
+
+The Prices workspace (which Attention also reads) and the account register page
+still opened their snapshots on the writer
+([#171](https://github.com/Rekenraam/rekenraam/issues/171)). A service that
+writes through one repository needs a second, read-only one for its snapshot:
+`PricingService.SetSnapshotRepository` beside the ledger snapshot reader. Find
+the remaining cases by searching for `ReadOnly: true` transactions and checking
+which pool the runtime gives each repository; a short, bounded read may stay
+when its pull request records why.
+`TestPricingAndRegisterSnapshotsAllowConcurrentWrites` pauses each route after
+the posting read that fixes its snapshot. A journal is then saved and read back
+before release. The paused read keeps the old coverage, rate count, or register
+rows, and a fresh request shows the new ones. A writer-pool control verifies
+that the save queues.
