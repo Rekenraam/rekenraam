@@ -389,9 +389,12 @@ transactions t ON ...` or `FROM json_each(?) member CROSS JOIN ...` fixes the
 join order in SQLite (`instrument_splits.go` does the same). An `IN (SELECT
 value FROM json_each(?))` filter does not: the planner may still drive from a
 wider index. Pin the plan with a test: run `EXPLAIN QUERY PLAN` on every
-statement of the read and allow `SCAN` only of the requested IDs and the
-recursive queues. `TestRegisterCorrectionChainsDescendByCorrectionIndex` does
-this for both register chain statements. The large-book register ceiling
+statement of the read. Allow `SCAN` only of the requested IDs and the
+recursive queues, and reject any `SEARCH` by `book_id` alone: an index walk of
+the book passes a scan-only check (review of #176). Assert the lookup each
+join should make, not only the last one.
+`TestRegisterCorrectionChainsDescendByCorrectionIndex` does this for both
+register chain statements. The large-book register ceiling
 (500 ms; 11 ms measured) catches a book-wide walk at size, but not an
 account-wide one: the large book spreads its postings over 3,020 accounts.
 Small test books catch neither, since a scan of ten rows is free.

@@ -26,20 +26,25 @@ func TestRegisterCorrectionChainsDescendByCorrectionIndex(t *testing.T) {
 		details := explainQueryPlan(t, database, registerCorrectionChainsQuery, 1, "[1, 2]", 1)
 		plan := strings.Join(details, "\n")
 		assert.Contains(t, plan, "SEARCH t USING INDEX transactions_correction_idx (correction_of_transaction_id=?)", plan)
-		assert.NotContains(t, plan, "USING INDEX transactions_book_idx (book_id=?)", plan)
+		assert.Contains(t, plan, "SEARCH tv USING INDEX sqlite_autoindex_transaction_versions_1 (transaction_id=?)", plan)
 		// Only the page's own rows may be scanned: the requested IDs and the
 		// two recursive queues. Any other SCAN reads the whole book.
-		assertPlanScansOnly(t, details, "SCAN up", "SCAN down", "SCAN json_each VIRTUAL TABLE INDEX 1:")
+		assertPlanStaysOnPageRows(t, details, "SCAN up", "SCAN down", "SCAN json_each VIRTUAL TABLE INDEX 1:")
 	})
 
 	t.Run("member postings", func(t *testing.T) {
 		details := explainQueryPlan(t, database, registerCorrectionMemberPostingsQuery, "[1, 2]", 1, 1)
 		plan := strings.Join(details, "\n")
+		// The member IDs drive the read: each member's current version is
+		// found by its transaction ID, never among the book's versions.
+		require.NotEmpty(t, details)
+		assert.Equal(t, "SCAN member VIRTUAL TABLE INDEX 1:", details[0], plan)
+		assert.Contains(t, plan, "SEARCH tv USING INDEX sqlite_autoindex_transaction_versions_1 (transaction_id=?)", plan)
 		assert.Contains(t, plan, "SEARCH pv USING INDEX posting_versions_line_once_per_version_idx (transaction_version_id=?)", plan)
 		assert.NotContains(t, plan, "posting_versions_account_idx", plan)
 		// Only the member IDs may be scanned; a scan of postings, versions or
 		// journal entries reads the account's or the book's whole history.
-		assertPlanScansOnly(t, details, "SCAN member VIRTUAL TABLE INDEX 1:")
+		assertPlanStaysOnPageRows(t, details, "SCAN member VIRTUAL TABLE INDEX 1:")
 	})
 }
 
@@ -60,12 +65,17 @@ func explainQueryPlan(t *testing.T, database *sql.DB, query string, args ...any)
 	return details
 }
 
-// assertPlanScansOnly fails on any SCAN step of a plan that is not allowed.
-func assertPlanScansOnly(t *testing.T, details []string, allowed ...string) {
+// assertPlanStaysOnPageRows fails on any SCAN step of a plan that is not
+// allowed, and on any search by book_id alone, which reads the whole book
+// through an index (review of #176).
+func assertPlanStaysOnPageRows(t *testing.T, details []string, allowed ...string) {
 	t.Helper()
 	for _, detail := range details {
 		if strings.HasPrefix(detail, "SCAN ") {
 			assert.Contains(t, allowed, detail, strings.Join(details, "\n"))
+		}
+		if strings.HasPrefix(detail, "SEARCH ") {
+			assert.NotContains(t, detail, "(book_id=?)", strings.Join(details, "\n"))
 		}
 	}
 }
