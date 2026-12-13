@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math/big"
@@ -37,18 +38,14 @@ const (
 	homeTrendMonths = 12
 )
 
-// homeComposeAttempts bounds how often Home reads again when the book changed
-// while it was reading.
-const homeComposeAttempts = 3
-
 type HomeService struct {
 	transactions *TransactionService
 	budgets      *BudgetService
 	recurring    *RecurringService
 	investments  *InvestmentService
 	backups      *BackupService
-	// afterRead runs after each summary is read; tests use it to commit a
-	// write between two reads.
+	// afterRead runs after each summary is read, inside the snapshot; tests
+	// use it to commit a write between two reads.
 	afterRead func(summary string)
 }
 
@@ -75,10 +72,9 @@ type Home struct {
 	// Commodities describes every commodity any summary names, so Home needs no
 	// second read to label an amount.
 	Commodities []db.ReportingCurrencyRecord
-	// Consistent is true when no write committed while Home was reading, so
-	// every summary describes one state of the book. The summaries are separate
-	// reads; Home reads them again while the book keeps changing and says so
-	// when it could not settle.
+	// Consistent is true for every composed Home: the briefing and every
+	// summary are read from one snapshot of the book, so they describe one
+	// state of it however many writes commit meanwhile (#162).
 	Consistent bool
 }
 
@@ -194,31 +190,22 @@ type HomeTrendPoint struct {
 }
 
 // Home answers the whole composed Home read for owner-local today. The
-// briefing, trend and account balances share one ledger snapshot; spending,
-// budgets and recurring are their own reads. A change marker taken before and
-// after shows whether a write committed in between; if one did, Home reads
-// again, and after homeComposeAttempts it returns the last read marked
-// inconsistent rather than mixing states silently.
+// briefing and every summary are read once, from one read transaction on the
+// ledger snapshot pool (the WAL reader in the runtime), so the response
+// describes one committed state of the book and a save in another tab never
+// waits for it (#162).
 func (s *HomeService) Home(ctx context.Context, ownerUserID int64) (Home, error) {
-	marker, err := s.transactions.repository.BookChangeMarker(ctx)
+	var home Home
+	err := s.transactions.ledgerSnapshots.WithBookSnapshot(ctx, func(snapshot *sql.DB) error {
+		var err error
+		home, err = s.readingFrom(snapshot).compose(ctx, ownerUserID)
+		return err
+	})
 	if err != nil {
 		return Home{}, err
 	}
-	for attempt := 1; ; attempt++ {
-		home, err := s.compose(ctx, ownerUserID)
-		if err != nil {
-			return Home{}, err
-		}
-		after, err := s.transactions.repository.BookChangeMarker(ctx)
-		if err != nil {
-			return Home{}, err
-		}
-		home.Consistent = after == marker
-		if home.Consistent || attempt == homeComposeAttempts {
-			return home, nil
-		}
-		marker = after
-	}
+	home.Consistent = true
+	return home, nil
 }
 
 func (s *HomeService) read(summary string) {
@@ -227,7 +214,8 @@ func (s *HomeService) read(summary string) {
 	}
 }
 
-// compose reads the briefing and every summary on the same owner day.
+// compose reads the briefing and every summary on the same owner day. Home
+// calls it on services bound to its snapshot.
 func (s *HomeService) compose(ctx context.Context, ownerUserID int64) (Home, error) {
 	ctx, err := s.transactions.settings.referenceContext(ctx, s.transactions.now())
 	if err != nil {

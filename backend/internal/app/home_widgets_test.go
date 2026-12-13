@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,9 @@ import (
 // Home composes. Every figure below is derived on paper.
 type homeWidgetFixture struct {
 	homeFixture
+	// readOnly is Home's snapshot pool, as in the runtime: one connection, so
+	// a test can watch every statement Home prepares.
+	readOnly  *sql.DB
 	home      *HomeService
 	budgets   *BudgetService
 	recurring *RecurringService
@@ -40,12 +46,28 @@ func newHomeWidgetFixture(t *testing.T) homeWidgetFixture {
 	w := homeWidgetFixture{homeFixture: f, home: NewHomeService(f.transactionService, budgets, recurring, f.investmentService,
 		NewBackupService(db.NewBackupRepository(f.database), db.NewBackgroundWorkRepository(f.database), f.database, "", t.TempDir())), budgets: budgets, recurring: recurring,
 		usd: seedTestCurrencyCommodity(t, f.database, "USD")}
+	w.readOnly = openHomeReadPool(t, f.database)
+	f.transactionService.SetLedgerSnapshotRepository(db.NewTransactionRepository(w.readOnly))
 	nameHomeAccount(t, f, f.cashAccountID, "Checking")
 	w.groceries = w.category(t, "Groceries")
 	w.rent = w.category(t, "Rent")
 	w.dining = w.category(t, "Dining out")
 	w.transport = w.category(t, "Transport")
 	return w
+}
+
+// openHomeReadPool opens the runtime's read-only WAL pool over database's
+// file, capped at one connection.
+func openHomeReadPool(t *testing.T, database *sql.DB) *sql.DB {
+	t.Helper()
+	var seq int
+	var name, file string
+	require.NoError(t, database.QueryRow(`PRAGMA database_list`).Scan(&seq, &name, &file))
+	readOnly, err := db.OpenReadOnly(context.Background(), db.SQLiteFileURL(file))
+	require.NoError(t, err)
+	readOnly.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
+	return readOnly
 }
 
 // reviseHomeAccount appends a version (account versions are append-only) with
@@ -419,13 +441,13 @@ func TestHomeWidgetFailureStaysLocal(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
 	f.octoberSpending(t)
-	broken := openConnectionTestDatabase(t)
-	require.NoError(t, broken.Close())
-	f.home.recurring = NewRecurringService(db.NewRecurringRepository(broken), f.transactionService, NewSettingsService(db.NewSettingsRepository(broken)))
+	// Recurring's table is gone from the book Home reads; nothing else reads it.
+	_, err := f.database.Exec(`ALTER TABLE recurring_templates RENAME TO recurring_templates_moved`)
+	require.NoError(t, err)
 
 	home, err := f.home.Home(context.Background(), 1)
 	require.NoError(t, err)
-	require.Error(t, home.Recurring.Err)
+	require.ErrorContains(t, home.Recurring.Err, "recurring_templates")
 	assert.Nil(t, home.Recurring.Summary)
 	assert.NoError(t, home.Spending.Err)
 	requireHomeCents(t, 167000, home.Spending.Summary.Total, "spending still answers")
@@ -513,20 +535,25 @@ func TestHomeWidgetsShareThePinnedOwnerDay(t *testing.T) {
 	require.NotNil(t, home.Reconciliation.Summary)
 	assert.Empty(t, home.Reconciliation.Summary.Accounts, "tomorrow's posting is not yet in scope")
 
-	// A write during the first attempt causes a retry after midnight.
+	// A write during the read neither moves the pinned day nor composes the
+	// page again; the next read is on the owner's new day and sees it.
 	crossOwnerMidnight(f.transactionService.SetNowForTest)
-	attempts := 0
+	composed := 0
 	f.home.afterRead = func(summary string) {
 		if summary == "briefing" {
-			attempts++
-			if attempts == 1 {
-				f.move(t, tomorrow, accountID, f.eurCommodityID, 100)
-			}
+			composed++
+			f.move(t, tomorrow, accountID, f.eurCommodityID, 100)
 		}
 	}
 	home = f.read(t)
 	require.True(t, home.Consistent)
-	assert.Equal(t, 2, attempts)
+	assert.Equal(t, 1, composed)
+	assert.Equal(t, pinnedTestDay, home.Briefing.AsOf)
+	assert.False(t, slices.ContainsFunc(home.Briefing.Accounts, isTomorrowAccount))
+
+	f.home.afterRead = nil
+	home = f.read(t)
+	require.True(t, home.Consistent)
 	assert.Equal(t, tomorrow, home.Briefing.AsOf)
 	assert.True(t, slices.ContainsFunc(home.Briefing.Accounts, isTomorrowAccount))
 	require.NotNil(t, home.Reconciliation.Summary)
@@ -534,48 +561,191 @@ func TestHomeWidgetsShareThePinnedOwnerDay(t *testing.T) {
 	assert.Equal(t, accountID, home.Reconciliation.Summary.Accounts[0].AccountID)
 }
 
-// Spending and budgets are separate reads. An expense committed between them
-// would show €1,670 spent beside €1,675 of budget actuals; Home sees the book
-// change and reads again, so both cards describe the same state.
-func TestHomeRereadsWhenTheBookChangesBetweenSummaries(t *testing.T) {
+// Spending and budgets are separate reads of one snapshot. An expense
+// committed between them would show €1,670 spent beside €1,675 of budget
+// actuals if they read the live book; Home composes once and both cards keep
+// the state the read started on, while the save commits (#162).
+func TestHomeReadsEverySummaryFromOneSnapshot(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
 	f.octoberSpending(t)
 	f.target(t, f.groceries, f.eurCommodityID, 40000)
-	written := 0
+	composed, written := 0, 0
 	f.home.afterRead = func(summary string) {
-		if summary == "spending" && written == 0 {
+		switch {
+		case summary == "briefing":
+			composed++
+		case summary == "spending" && written == 0:
 			written++
+			// The normal transaction writer commits while Home is paused.
 			f.spend(t, "2026-10-14", f.cashAccountID, f.groceries, f.eurCommodityID, 500)
 		}
 	}
 
 	home := f.read(t)
 	assert.Equal(t, 1, written)
+	assert.Equal(t, 1, composed, "Home composes once")
 	assert.True(t, home.Consistent)
-	requireHomeCents(t, 167500, home.Spending.Summary.Total, "spending includes the expense")
-	requireBudgetCents(t, 167500, homeBudgetActual(t, home, f.eurCommodityID), "budget actuals agree")
+	requireHomeCents(t, 167000, home.Spending.Summary.Total, "spending keeps the snapshot")
+	requireBudgetCents(t, 167000, homeBudgetActual(t, home, f.eurCommodityID), "budget actuals keep the same snapshot")
+
+	f.home.afterRead = nil
+	fresh := f.read(t)
+	assert.True(t, fresh.Consistent)
+	requireHomeCents(t, 167500, fresh.Spending.Summary.Total, "a fresh read includes the expense")
+	requireBudgetCents(t, 167500, homeBudgetActual(t, fresh, f.eurCommodityID), "and so do its budget actuals")
 }
 
-// A book that changes on every read is never shown as one state: the last
-// read comes back marked inconsistent, for the page to say so.
-func TestHomeSaysWhenTheBookKeepsChanging(t *testing.T) {
+// A book that changes after every summary still reads as the state Home
+// started on: the whole response equals a read of the quiet book.
+func TestHomeKeepsItsSnapshotWhileTheBookKeepsChanging(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
 	f.octoberSpending(t)
+	f.target(t, f.groceries, f.eurCommodityID, 40000)
+	quiet := f.read(t)
 	writes := 0
-	f.home.afterRead = func(summary string) {
-		if summary == "spending" {
-			writes++
-			f.spend(t, "2026-10-14", f.cashAccountID, f.groceries, f.eurCommodityID, 500)
-		}
+	f.home.afterRead = func(string) {
+		writes++
+		f.spend(t, "2026-10-14", f.cashAccountID, f.groceries, f.eurCommodityID, 500)
 	}
 
 	home := f.read(t)
-	assert.Equal(t, homeComposeAttempts, writes)
-	assert.False(t, home.Consistent)
-	require.NotNil(t, home.Spending.Summary)
+	require.Greater(t, writes, 1)
+	assert.True(t, home.Consistent)
+	assert.Equal(t, quiet, home, "every card describes the state the read started on")
 
 	f.home.afterRead = nil
-	assert.True(t, f.read(t).Consistent, "a quiet book reads consistently")
+	fresh := f.read(t)
+	requireHomeCents(t, 167000+int64(writes)*500, fresh.Spending.Summary.Total, "a fresh read includes every write")
+	requireBudgetCents(t, 167000+int64(writes)*500, homeBudgetActual(t, fresh, f.eurCommodityID), "in both cards")
+}
+
+// The headline, the holdings card and the brokerage's account value all
+// value the holding from the snapshot's observations: a price entered or
+// withdrawn mid-read changes none of them until the next read (#162).
+func TestHomeValuesFromItsSnapshotWhenPricesChange(t *testing.T) {
+	t.Parallel()
+	f := newHomeWidgetFixture(t)
+	f.move(t, "2026-09-10", f.cashAccountID, f.eurCommodityID, 100000)
+	brokerage := f.account(t, "Brokerage", "asset", "brokerage")
+	reviseHomeAccount(t, f.homeFixture, f.holdingAccountID, "TEST holding", &brokerage)
+	f.buyTen(t)
+	f.price(t, f.stockCommodityID, "2026-10-13", "50")
+
+	// Cash €500.00 and 10 TEST at the price each read sees.
+	requireValues := func(home Home, holdingCents int64, label string) {
+		t.Helper()
+		requireHomeCents(t, 50000+holdingCents, homeHeadline(t, home.Briefing, HomeHeadlineNetWorth).Value, label+": net worth headline")
+		require.NotNil(t, home.Holdings.Summary, label)
+		require.Len(t, home.Holdings.Summary.Holdings, 1, label)
+		requireHomeCents(t, holdingCents, home.Holdings.Summary.Holdings[0].Value, label+": holdings card")
+		var brokerageValue *BalanceQuantity
+		for _, row := range home.Accounts.Summary.Accounts {
+			if row.AccountID == brokerage {
+				brokerageValue = row.Value
+			}
+		}
+		requireHomeCents(t, holdingCents, brokerageValue, label+": brokerage account value")
+	}
+
+	var entered PriceObservation
+	f.home.afterRead = func(summary string) {
+		if summary == "briefing" {
+			var err error
+			entered, err = f.pricing.CreateManualPrice(context.Background(), ManualPriceInput{OwnerUserID: 1,
+				BaseCommodityID: f.stockCommodityID, QuoteCommodityID: f.eurCommodityID, ValuationDate: "2026-10-14",
+				PriceValue: "60", PriceScale: 0, BaseQuantityValue: "1", Reason: "Home fixture"})
+			require.NoError(t, err)
+		}
+	}
+	requireValues(f.read(t), 50000, "a price entered mid-read")
+	require.Positive(t, entered.ID)
+	f.home.afterRead = nil
+	requireValues(f.read(t), 60000, "the next read")
+
+	f.home.afterRead = func(summary string) {
+		if summary == "briefing" {
+			_, err := f.pricing.VoidPrice(context.Background(), VoidPriceInput{OwnerUserID: 1, ObservationID: entered.ID,
+				VoidReason: "withdraw during the Home read"})
+			require.NoError(t, err)
+		}
+	}
+	requireValues(f.read(t), 60000, "a price withdrawn mid-read")
+	f.home.afterRead = nil
+	requireValues(f.read(t), 50000, "the read after the withdrawal")
+}
+
+// A cancelled read ends the request and hands its connection back outside
+// any transaction: the next read sees what committed meanwhile.
+func TestHomeCancelledReadReleasesItsSnapshot(t *testing.T) {
+	t.Parallel()
+	f := newHomeWidgetFixture(t)
+	f.octoberSpending(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.home.afterRead = func(summary string) {
+		if summary == "spending" {
+			assert.Equal(t, 1, f.readOnly.Stats().InUse, "Home holds its snapshot connection")
+			f.spend(t, "2026-10-14", f.cashAccountID, f.groceries, f.eurCommodityID, 500)
+			cancel()
+		}
+	}
+
+	_, err := f.home.Home(ctx, 1)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, f.readOnly.Stats().InUse, "the snapshot connection is released")
+
+	f.home.afterRead = nil
+	requireHomeCents(t, 167500, f.read(t).Spending.Summary.Total, "the next read starts a new snapshot")
+}
+
+// Every database handle Home's bound services can reach is the snapshot, so
+// no summary reads the live book or waits for the writer. A field added to
+// one of these services with a repository of its own fails here until
+// readingFrom rebinds it.
+func TestHomeSnapshotServicesReadOnlyTheSnapshot(t *testing.T) {
+	t.Parallel()
+	f := newHomeWidgetFixture(t)
+	snapshot := openHomeReadPool(t, f.database)
+	view := f.home.readingFrom(snapshot)
+	require.NotNil(t, view.budgets)
+	require.NotNil(t, view.recurring)
+	require.NotNil(t, view.investments)
+	require.NotNil(t, view.backups)
+
+	handles := 0
+	visited := map[uintptr]bool{}
+	var walk func(value reflect.Value, path string)
+	walk = func(value reflect.Value, path string) {
+		switch value.Kind() {
+		case reflect.Pointer:
+			if value.IsNil() {
+				return
+			}
+			switch value.Type() {
+			case reflect.TypeFor[*sql.DB]():
+				handles++
+				assert.Equal(t, reflect.ValueOf(snapshot).Pointer(), value.Pointer(), "%s reads another pool", path)
+				return
+			case reflect.TypeFor[*sql.Tx]():
+				assert.Fail(t, "a bound service holds a transaction", path)
+				return
+			}
+			if visited[value.Pointer()] {
+				return
+			}
+			visited[value.Pointer()] = true
+			walk(value.Elem(), path)
+		case reflect.Struct:
+			if !strings.HasPrefix(value.Type().PkgPath(), "rekenraam/backend/internal/") {
+				return
+			}
+			for index := range value.NumField() {
+				walk(value.Field(index), path+"."+value.Type().Field(index).Name)
+			}
+		}
+	}
+	walk(reflect.ValueOf(view), "home")
+	assert.Greater(t, handles, 10, "the walk reaches the repositories")
 }

@@ -305,11 +305,22 @@ concurrent readers. Use the existing read-only pool for long read snapshots and
 keep all inputs to the fold on one transaction.
 `TestHomeLedgerFoldAllowsConcurrentTransactionSave` pauses an authenticated
 Home read after its snapshot is established, saves and reads back a journal
-through the API, then checks the retried Home response against the ledger. Its
-writer-pool control waits for the save to join the occupied connection's queue.
-`TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut` saves during all three
-attempts and verifies that the final fold keeps its earlier balances while a
-fresh ledger read includes the last save.
+through the API, then checks that the paused response keeps its balances and a
+fresh one agrees with the ledger. Its writer-pool control waits for the save to
+join the occupied connection's queue.
+`TestHomeKeepsItsSnapshotThroughSeveralSaves` saves three times during one
+paused read.
+
+A page composed from several services' reads needs one snapshot for all of
+them, not one per fold
+([#162](https://github.com/Rekenraam/rekenraam/issues/162)): Home read each
+summary on its own and retried when a change marker moved. `WithBookSnapshot`
+gives a composed read a `*sql.DB` pinned to one read transaction, and the
+service builds copies of its dependencies over it (`HomeService.readingFrom`).
+`TestHomeSnapshotServicesReadOnlyTheSnapshot` walks the copies and fails on any
+database handle that is not the snapshot. A reader that leaves rows open keeps
+SQLite's snapshot after `ROLLBACK`, so the helper discards that connection
+(`TestBookSnapshotReleasesItsConnectionOnCancellationAndOpenRows`).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,

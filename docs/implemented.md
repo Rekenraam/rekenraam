@@ -583,11 +583,25 @@ existing bank CSV journey.
 | Review page | ✅ | [#22](https://github.com/Rekenraam/rekenraam/issues/22), 2026-11-30: `/app/review` has *Needs action*, *Notes* and *Status* from the one attention read, so the header count, Home's line and the page agree. Each kind is one line in Home's words, a lone item named; missing prices and rates (which block totals, including one older than the reports' valuation window) and out-of-date ones (used at their last value, with the oldest date) are separate lines linking to Prices `?status=unusable` / `?status=stale` or Currencies. Notes report out-of-date and never-reconciled accounts from #482's judgement without counting them. Status shows backups with retention, the self-check, price and rate refresh, each provider source the book uses (credited only with pairs it served itself) and each connection (last success, a newer failure, a download in flight) in the owner's time zone, plus staged file imports; a fresh book reads as setup prompts. Each source and connection row refreshes itself and *Refresh all* runs a general refresh then each connection; a failed refresh stays on its row. `POST /pricing/quotes/refresh` takes an optional `source_id`, and `POST /pricing/refresh/run` with a `source_id` asks that provider alone. A note or status that cannot be read shows `!` and never "All clear", keeping known counts; a failed attention refresh hides cached sections. The shared Connections count now sees a download in flight, which is recorded on its batch. [Contract](design/home-and-navigation.md#review-page-contract). Named checks: `TestAttentionSplitsMissingFromOutOfDateWithTheOldestDate`, `TestAttentionNamesASingleMissingOrOutOfDateValue`, `TestFXRefreshForOneSourceNeverFallsBackToAnother`, `TestRealConnectionRefreshShowsRunningInAttention`, `TestAttentionReconciliationNoteIsInformational`, `TestAttentionStatusListsRefreshableSourcesAndDefaultBackupPolicy`, db `TestAttentionStatusReadsLatestOutcomesPerKindOfWork`, API `TestAttentionAuthenticationEmptyReadPurityAndPartialFailure`, `review.test.ts`, `attention.spec.ts` (Home → Review → resolving page → Back, real refresh, failed refresh and phone axe in both themes). |
 
 Home's headline, trend and account cards share a ledger fold on the read-only
-WAL pool. A transaction can commit during that fold. Home retries when its book
-change marker advances and discloses an inconsistent result if the book is
-still changing after three attempts. The authenticated overlap tests cover the
-reader-pool path, a writer-pool control and the ledger snapshot returned when
-all three attempts overlap a save. [#160](https://github.com/Rekenraam/rekenraam/issues/160)
+WAL pool, so a transaction save commits while the fold runs, with a writer-pool
+control that queues the save. [#160](https://github.com/Rekenraam/rekenraam/issues/160)
+
+Since [#162](https://github.com/Rekenraam/rekenraam/issues/162), the whole
+composed Home read is one read transaction on that pool: `db.WithBookSnapshot`
+pins one connection and hands Home a handle every repository reads through,
+and `HomeService.readingFrom` rebinds each summary's service to it. The book
+change marker and its three attempts are gone; a successful response is
+`consistent: true` and composes once. `TestHomeReadsEverySummaryFromOneSnapshot`
+(€1,670 in Spending and Budget actuals while a €5 expense commits, €1,675 on
+the next read), `TestHomeKeepsItsSnapshotWhileTheBookKeepsChanging`,
+`TestHomeValuesFromItsSnapshotWhenPricesChange` (a price entered or withdrawn
+mid-read moves neither the headline, the holdings card nor the brokerage's
+value), `TestHomeCancelledReadReleasesItsSnapshot`,
+`TestHomeSnapshotServicesReadOnlyTheSnapshot` (no bound service reaches
+another pool), the db `TestBookSnapshot*` cases (read-only, nested
+transactions, cancellation, rows left open) and the runtime overlap tests
+`TestHomeLedgerFoldAllowsConcurrentTransactionSave` and
+`TestHomeKeepsItsSnapshotThroughSeveralSaves` cover it.
 
 On 2026-12-12, the composed Home read in `./scripts/measure-large-book.sh`
 took 5.673 s and used 93 MiB of peak live heap at 250,000 postings with the

@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"rekenraam/backend/internal/db"
 )
 
 // More to explore (#479): each summary is its canonical read for the same
@@ -139,14 +138,14 @@ func TestHomeExploreFailureStaysLocal(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
 	f.octoberSpending(t)
-	broken := openConnectionTestDatabase(t)
-	require.NoError(t, broken.Close())
-	f.home.backups = NewBackupService(db.NewBackupRepository(broken), db.NewBackgroundWorkRepository(broken), broken, "", t.TempDir())
+	// Backup history is gone from the book Home reads; nothing else reads it.
+	_, err := f.database.Exec(`ALTER TABLE backup_runs RENAME TO backup_runs_moved`)
+	require.NoError(t, err)
 	f.home.investments = nil
 
 	home, err := f.home.Home(context.Background(), 1)
 	require.NoError(t, err)
-	assert.Error(t, home.Backups.Err)
+	assert.ErrorContains(t, home.Backups.Err, "backup_runs")
 	assert.Error(t, home.Returns.Err)
 	assert.Error(t, home.Allocation.Err)
 	assert.Error(t, home.Income.Err)
