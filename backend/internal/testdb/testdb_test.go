@@ -30,6 +30,10 @@ func TestOpenEscapesFixturePaths(t *testing.T) {
 func TestTemplateAndFixturesEscapeTemporaryRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "sqlite #?%23 space ü")
 	require.NoError(t, os.Mkdir(root, 0o700))
+	// SQLite reports database paths with symlinks resolved; compare against
+	// the resolved root so a symlinked temporary directory still matches.
+	root, err := filepath.EvalSymlinks(root)
+	require.NoError(t, err)
 	// t.TempDir follows GOTMPDIR, os.MkdirTemp follows TMPDIR (TMP and TEMP
 	// on Windows); point all of them at the root so a caller's GOTMPDIR
 	// cannot move the fixture copies outside it.

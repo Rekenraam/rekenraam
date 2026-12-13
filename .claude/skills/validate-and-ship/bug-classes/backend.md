@@ -86,7 +86,8 @@ adding query options, including template and auxiliary test connections.
 Exercise unnamed subtests (`#00`) and punctuation in the temporary root;
 assert migration, copy isolation and reopening the returned URL. Point
 `GOTMPDIR` at that root as well as `TMPDIR`, `TMP` and `TEMP`, since
-`t.TempDir` follows `GOTMPDIR`, and assert each fixture path lies under it.
+`t.TempDir` follows `GOTMPDIR`, and assert each fixture path lies under it. Resolve the root with
+`filepath.EvalSymlinks` first: SQLite reports paths with symlinks resolved.
 Without both, a caller's `GOTMPDIR` moves the files out and the test fails
 or passes without exercising the root ([#172](https://github.com/Rekenraam/rekenraam/issues/172)). Named
 regressions: `TestOpenEscapesFixturePaths`,
