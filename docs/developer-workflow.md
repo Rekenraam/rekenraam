@@ -311,6 +311,12 @@ CI's integrated build runs independently of other checks; all jobs still
 must pass. [ADR 0016](adrs/0016-native-backend-test-resources.md) and the
 [native gate review](reviews/native-test-gate-2026-10-12.md) govern these limits.
 
+If `/tmp` runs out of quota, set `TMPDIR` and `GOTMPDIR` to a directory with
+room, as for the [integrated build](#integrated-build). The suite passes with
+either both set or neither set. `t.TempDir` follows `GOTMPDIR`, so a test that
+points temporary files at a directory of its own sets `GOTMPDIR` as well as
+`TMPDIR`.
+
 [T-111 #126](https://github.com/sergeyfarin/rekenraam/issues/126) reviewed the
 complete suite after the 2026-09-30 gate took 598.347 seconds against the old
 600-second limit. The race profile and duplication review are recorded in

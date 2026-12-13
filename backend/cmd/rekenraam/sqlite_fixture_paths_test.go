@@ -18,9 +18,19 @@ import (
 func TestRecoveryAndRestoreHelpersEscapeTemporaryRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "sqlite #?%23 space ü")
 	require.NoError(t, os.Mkdir(root, 0o700))
-	t.Setenv("TMPDIR", root)
-	t.Setenv("TMP", root)
-	t.Setenv("TEMP", root)
+	// SQLite reports absolute database paths with symlinks resolved; compare
+	// against that form of the root so a relative or symlinked temporary
+	// directory still matches.
+	root, err := filepath.Abs(root)
+	require.NoError(t, err)
+	root, err = filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	// t.TempDir follows GOTMPDIR, os.MkdirTemp follows TMPDIR (TMP and TEMP
+	// on Windows); point all of them at the root so a caller's GOTMPDIR
+	// cannot move the helpers' files outside it.
+	for _, name := range []string{"GOTMPDIR", "TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, root)
+	}
 	t.Setenv("APP_ENV", "development")
 	ctx := context.Background()
 

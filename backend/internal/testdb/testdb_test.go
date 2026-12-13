@@ -30,15 +30,31 @@ func TestOpenEscapesFixturePaths(t *testing.T) {
 func TestTemplateAndFixturesEscapeTemporaryRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "sqlite #?%23 space ü")
 	require.NoError(t, os.Mkdir(root, 0o700))
-	t.Setenv("TMPDIR", root)
-	t.Setenv("TMP", root)
-	t.Setenv("TEMP", root)
+	// SQLite reports absolute database paths with symlinks resolved; compare
+	// against that form of the root so a relative or symlinked temporary
+	// directory still matches.
+	root, err := filepath.Abs(root)
+	require.NoError(t, err)
+	root, err = filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	// t.TempDir follows GOTMPDIR, os.MkdirTemp follows TMPDIR (TMP and TEMP
+	// on Windows); point all of them at the root so a caller's GOTMPDIR
+	// cannot move the fixture copies outside it.
+	for _, name := range []string{"GOTMPDIR", "TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, root)
+	}
 
 	// Exercise template construction even if another test populated the cache.
 	data, err := buildTemplate()
 	require.NoError(t, err)
 	require.NotEmpty(t, data)
-	t.Run("", assertMigratedFixturesIsolated)
+	t.Run("", func(t *testing.T) {
+		assertMigratedFixturesIsolated(t)
+		_, databaseURL := Open(t)
+		path, err := db.ResolveSQLiteFilePath(databaseURL)
+		require.NoError(t, err)
+		require.Contains(t, path, root+string(filepath.Separator))
+	})
 }
 
 func assertMigratedFixturesIsolated(t *testing.T) {
