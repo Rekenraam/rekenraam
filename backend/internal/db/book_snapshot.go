@@ -32,7 +32,9 @@ import (
 //     statement or transaction it left open is closed natively before the
 //     rollback: a running statement keeps its WAL read mark after ROLLBACK,
 //     and on a discarded connection it could never be finalized, so the WAL
-//     could not be checkpointed. Anything kept past read is refused.
+//     could not be checkpointed. This also runs while a panic in read
+//     unwinds. Anything kept past read, including a prepared statement, is
+//     refused with an error.
 //
 // read runs on the calling goroutine and must not share the handle with
 // another goroutine: the pinned connection is one SQLite connection.
@@ -47,7 +49,7 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 	}
 	defer func() { _ = conn.Close() }()
 	var readErr error
-	err = conn.Raw(func(raw any) error {
+	err = conn.Raw(func(raw any) (cleanupErr error) {
 		native, ok := raw.(*sqlite.SQLiteConn)
 		if !ok {
 			return fmt.Errorf("book snapshot needs a native SQLite connection, got %T", raw)
@@ -62,6 +64,10 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 		}
 		pinned := &pinnedSnapshot{native: native}
 		snapshot := sql.OpenDB(snapshotConnector{conn: snapshotConn{pinned: pinned}})
+		// Deferred so it also runs while a panic in read unwinds, before Raw
+		// discards the connection: a statement left running on a discarded
+		// connection could never be finalized and would pin the WAL.
+		defer func() { cleanupErr = releaseBookSnapshot(ctx, native, pinned, snapshot, restore) }()
 		// A deferred transaction takes its WAL snapshot at its first read; take
 		// it here so the state read sees is the state when read starts.
 		var tables int
@@ -71,23 +77,27 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 		} else {
 			readErr = read(snapshot)
 		}
-		// Closing the handle finalizes what database/sql still owns. Rows, a
-		// prepared statement or a transaction a reader left open keep their
-		// statement running, and a running statement holds the WAL read mark
-		// even after ROLLBACK; on a closed connection it could never be
-		// finalized. finish closes them natively first.
-		closeErr := snapshot.Close()
-		leaked := snapshot.Stats().OpenConnections > 0
-		finishErr := pinned.finish()
-		if leaked {
-			slog.Default().ErrorContext(ctx, "db: book snapshot reader left rows, a statement or a transaction open; closed them")
-		}
-		// A connection still inside the transaction, still query_only or with a
-		// statement it could not finalize must not return to its pool.
-		_, rollbackErr := native.ExecContext(context.Background(), `ROLLBACK`, nil)
-		return errors.Join(closeErr, discardOnFailure(finishErr), discardOnFailure(rollbackErr), discardOnFailure(restore()))
+		return nil
 	})
 	return errors.Join(readErr, err)
+}
+
+// releaseBookSnapshot ends a snapshot. Closing the handle finalizes what
+// database/sql still owns. Rows, a prepared statement or a transaction a
+// reader left open keep their statement running, and a running statement holds
+// the WAL read mark even after ROLLBACK; on a closed connection it could never
+// be finalized. finish closes them natively first. A connection still inside
+// the transaction, still query_only or with a statement it could not finalize
+// must not return to its pool.
+func releaseBookSnapshot(ctx context.Context, native *sqlite.SQLiteConn, pinned *pinnedSnapshot, snapshot *sql.DB, restore func() error) error {
+	closeErr := snapshot.Close()
+	leaked := snapshot.Stats().OpenConnections > 0
+	finishErr := pinned.finish()
+	if leaked {
+		slog.Default().ErrorContext(ctx, "db: book snapshot reader left rows, a statement or a transaction open; closed them")
+	}
+	_, rollbackErr := native.ExecContext(context.Background(), `ROLLBACK`, nil)
+	return errors.Join(closeErr, discardOnFailure(finishErr), discardOnFailure(rollbackErr), discardOnFailure(restore()))
 }
 
 // pinQueryOnly makes the connection refuse writes and returns how to restore
@@ -215,7 +225,11 @@ func (c snapshotConn) Prepare(query string) (driver.Stmt, error) {
 	return c.PrepareContext(context.Background(), query)
 }
 func (c snapshotConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	return use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Stmt, error) { return native.PrepareContext(ctx, query) })
+	statement, err := use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Stmt, error) { return native.PrepareContext(ctx, query) })
+	if err != nil {
+		return nil, err
+	}
+	return snapshotStmt{pinned: c.pinned, native: statement}, nil
 }
 func (c snapshotConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	return use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Rows, error) { return native.QueryContext(ctx, query, args) })
@@ -248,6 +262,67 @@ func (c snapshotConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.T
 		return nil, err
 	}
 	return nestedSnapshotTx{}, nil
+}
+
+// snapshotStmt is a statement prepared on the pinned connection. database/sql
+// keeps a statement prepared inside a reader's transaction for as long as the
+// reader holds it, but finish finalizes the native statement when the
+// snapshot ends, and running a finalized native statement crashes the process.
+// Each run therefore checks, under the lock finish takes, that the snapshot is
+// still live.
+type snapshotStmt struct {
+	pinned *pinnedSnapshot
+	native driver.Stmt
+}
+
+var (
+	_ driver.StmtExecContext  = snapshotStmt{}
+	_ driver.StmtQueryContext = snapshotStmt{}
+)
+
+func (s snapshotStmt) Close() error { return s.native.Close() }
+func (s snapshotStmt) NumInput() int {
+	if s.pinned.live() != nil {
+		// Unknown: database/sql leaves the count to the run, which refuses.
+		return -1
+	}
+	return s.native.NumInput()
+}
+func (s snapshotStmt) Exec(args []driver.Value) (driver.Result, error) {
+	return s.ExecContext(context.Background(), valuesToNamed(args))
+}
+func (s snapshotStmt) Query(args []driver.Value) (driver.Rows, error) {
+	return s.QueryContext(context.Background(), valuesToNamed(args))
+}
+func (s snapshotStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	return whileLive(s.pinned, func() (driver.Result, error) {
+		return s.native.(driver.StmtExecContext).ExecContext(ctx, args)
+	})
+}
+func (s snapshotStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	return whileLive(s.pinned, func() (driver.Rows, error) {
+		return s.native.(driver.StmtQueryContext).QueryContext(ctx, args)
+	})
+}
+
+// whileLive runs fn only while the snapshot is live, holding the lock finish
+// takes, so the native statement cannot be finalized mid-call.
+func whileLive[T any](p *pinnedSnapshot, fn func() (T, error)) (T, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.finished {
+		var zero T
+		return zero, errors.Join(driver.ErrBadConn, errBookSnapshotFinished)
+	}
+	return fn()
+}
+
+func valuesToNamed(args []driver.Value) []driver.NamedValue {
+	named := make([]driver.NamedValue, len(args))
+	for index, value := range args {
+		named[index] = driver.NamedValue{Ordinal: index + 1, Value: value}
+	}
+	return named
 }
 
 // nestedSnapshotTx is a reader's own transaction inside the book snapshot: it

@@ -325,7 +325,13 @@ zombie that the late `Rows.Close` can no longer finalize, so the WAL can never
 be truncated. The helper tracks every native rows and statement it hands out,
 closes those still open before the rollback, and refuses later use
 (`TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen` checks
-`wal_checkpoint(TRUNCATE)` afterwards).
+`wal_checkpoint(TRUNCATE)` afterwards). The cleanup is deferred inside
+`Conn.Raw`, so a panicking reader releases the WAL too
+(`TestBookSnapshotReleasesTheWALWhenAReaderPanics`). A statement prepared in a
+reader's transaction outlives the read in `database/sql`, and running its
+finalized native statement crashes the process with SIGSEGV; the driver
+wrapper checks the snapshot is live under the lock `finish` takes
+(`TestBookSnapshotRefusesAStatementKeptPastTheRead`).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,

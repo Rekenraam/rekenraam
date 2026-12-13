@@ -167,3 +167,59 @@ func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T)
 		})
 	}
 }
+
+// A statement a reader prepared inside its own transaction and kept past the
+// read is refused with an error: its native statement was finalized when the
+// snapshot ended, and running it would crash the process.
+func TestBookSnapshotRefusesAStatementKeptPastTheRead(t *testing.T) {
+	t.Parallel()
+	_, reader := openBookSnapshotPools(t)
+	var kept *sql.Stmt
+	err := withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+		tx, err := snapshot.Begin()
+		require.NoError(t, err)
+		kept, err = tx.Prepare(`SELECT count(*) FROM snapshot_probe`)
+		require.NoError(t, err)
+		var count int
+		require.NoError(t, kept.QueryRow().Scan(&count), "the statement works inside the read")
+		return nil
+	})
+	require.NoError(t, err)
+
+	_, err = kept.Query()
+	require.ErrorIs(t, err, errBookSnapshotFinished)
+	_, err = kept.Exec()
+	require.ErrorIs(t, err, errBookSnapshotFinished)
+	assert.NoError(t, kept.Close())
+}
+
+// A reader that panics with rows open still releases the WAL: the cleanup
+// runs while the panic unwinds, before the pool discards the connection.
+func TestBookSnapshotReleasesTheWALWhenAReaderPanics(t *testing.T) {
+	t.Parallel()
+	writer, reader := openBookSnapshotPools(t)
+	insertProbeRow(t, writer)
+	insertProbeRow(t, writer)
+
+	var leaked *sql.Rows
+	recovered := func() (value any) {
+		defer func() { value = recover() }()
+		_ = withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+			rows, err := snapshot.Query(`SELECT id FROM snapshot_probe`)
+			require.NoError(t, err)
+			require.True(t, rows.Next())
+			leaked = rows
+			panic("reader failed mid-row")
+		})
+		return nil
+	}()
+	require.Equal(t, "reader failed mid-row", recovered, "the panic still reaches the caller")
+
+	insertProbeRow(t, writer)
+	var busy, logFrames, checkpointed int
+	require.NoError(t, writer.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed))
+	assert.Zero(t, busy, "no reader still holds the snapshot's WAL read mark")
+	assert.Zero(t, logFrames, "the WAL was truncated")
+	assert.NoError(t, leaked.Close())
+	assert.Equal(t, 3, countProbeRows(t, reader))
+}
