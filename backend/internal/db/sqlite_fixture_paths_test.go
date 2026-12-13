@@ -15,9 +15,12 @@ import (
 func TestFreshDatabaseHelpersEscapeTemporaryRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "sqlite #?%23 space ü")
 	require.NoError(t, os.Mkdir(root, 0o700))
-	// SQLite reports database paths with symlinks resolved; compare against
-	// the resolved root so a symlinked temporary directory still matches.
-	root, err := filepath.EvalSymlinks(root)
+	// SQLite reports absolute database paths with symlinks resolved; compare
+	// against that form of the root so a relative or symlinked temporary
+	// directory still matches.
+	root, err := filepath.Abs(root)
+	require.NoError(t, err)
+	root, err = filepath.EvalSymlinks(root)
 	require.NoError(t, err)
 	// t.TempDir follows GOTMPDIR, os.MkdirTemp follows TMPDIR (TMP and TEMP
 	// on Windows); point all of them at the root so a caller's GOTMPDIR

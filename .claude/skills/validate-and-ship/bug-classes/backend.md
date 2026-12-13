@@ -89,8 +89,8 @@ assert migration, copy isolation and reopening the returned URL. Point
 `t.TempDir` follows `GOTMPDIR`, and assert each fixture path lies under it.
 Without both, a caller's `GOTMPDIR` moves the files out and the test fails
 or passes without exercising the root ([#172](https://github.com/Rekenraam/rekenraam/issues/172)).
-Resolve the root with `filepath.EvalSymlinks` before comparing: SQLite
-reports paths with symlinks resolved. Named
+Pass the root through `filepath.Abs` and `filepath.EvalSymlinks` before
+comparing: SQLite reports absolute paths with symlinks resolved. Named
 regressions: `TestOpenEscapesFixturePaths`,
 `TestTemplateAndFixturesEscapeTemporaryRoot`,
 `TestFreshDatabaseHelpersEscapeTemporaryRoot`,
