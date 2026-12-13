@@ -40,7 +40,8 @@ import (
 //   - read gets a context that ends with the snapshot. A transaction it
 //     begins with that context and forgets to end is then rolled back by
 //     database/sql, whose waiter would otherwise run until the caller's
-//     context ends. Readers use that context, not the caller's.
+//     context ends. A nested transaction begun with any other context,
+//     including Begin's background one, is refused.
 //
 // read runs on the calling goroutine and must not share the handle with
 // another goroutine: the pinned connection is one SQLite connection.
@@ -74,6 +75,7 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(context.Conte
 		// any transaction read began with it and forgot to end, instead of
 		// leaving its waiter running until the caller's context ends.
 		readCtx, endRead := context.WithCancel(ctx)
+		readCtx = context.WithValue(readCtx, bookSnapshotKey{}, pinned)
 		// Deferred so it also runs while a panic in read unwinds, before Raw
 		// discards the connection: a statement left running on a discarded
 		// connection could never be finalized and would pin the WAL.
@@ -280,7 +282,14 @@ func (c snapshotConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.T
 	if err := c.pinned.live(); err != nil {
 		return nil, err
 	}
-	return nestedSnapshotTx{}, nil
+	// database/sql watches a transaction until its context ends. Only read's
+	// context, or one derived from it that can still be cancelled, ends with
+	// the snapshot; a transaction begun with any other context would keep its
+	// watcher running and could be committed after the snapshot ended.
+	if ctx.Value(bookSnapshotKey{}) != c.pinned || ctx.Done() == nil {
+		return nil, errBookSnapshotForeignContext
+	}
+	return nestedSnapshotTx{pinned: c.pinned}, nil
 }
 
 // snapshotStmt is a statement prepared on the pinned connection. database/sql
@@ -394,7 +403,13 @@ func valuesToNamed(args []driver.Value) []driver.NamedValue {
 
 // nestedSnapshotTx is a reader's own transaction inside the book snapshot: it
 // already reads one state, so there is nothing to begin, commit or roll back.
-type nestedSnapshotTx struct{}
+// A commit after the snapshot ended is refused rather than reported as done.
+type nestedSnapshotTx struct{ pinned *pinnedSnapshot }
 
-func (nestedSnapshotTx) Commit() error   { return nil }
+func (t nestedSnapshotTx) Commit() error { return t.pinned.live() }
 func (nestedSnapshotTx) Rollback() error { return nil }
+
+// bookSnapshotKey marks read's context with the snapshot it belongs to.
+type bookSnapshotKey struct{}
+
+var errBookSnapshotForeignContext = errors.New("a book snapshot transaction must begin with the context read received")

@@ -336,7 +336,10 @@ metadata reads the same finalized statement, so it is guarded the same way
 (`TestBookSnapshotKeptRowsAnswerColumnTypes`). `read` receives a context that
 ends with the snapshot, so `database/sql` rolls back a nested transaction a
 reader forgot to end instead of keeping its waiter goroutine alive
-(`TestBookSnapshotEndsForgottenNestedTransactions`).
+(`TestBookSnapshotEndsForgottenNestedTransactions`). A nested transaction begun
+with any other context, including plain `Begin()`, is refused, and a commit
+after the snapshot ended errors
+(`TestBookSnapshotRefusesTransactionsOutsideItsContext`).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,

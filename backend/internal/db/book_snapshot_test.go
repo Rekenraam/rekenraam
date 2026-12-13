@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -51,13 +52,13 @@ func TestBookSnapshotReadsOneStateWhileTheWriterCommits(t *testing.T) {
 	writer, reader := openBookSnapshotPools(t)
 	insertProbeRow(t, writer)
 
-	err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
+	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
 		assert.Equal(t, 1, countProbeRows(t, snapshot))
 		insertProbeRow(t, writer)
 		assert.Equal(t, 1, countProbeRows(t, snapshot), "a commit after the snapshot started is not seen")
 		assert.Equal(t, 2, countProbeRows(t, reader), "another reader sees the commit")
 
-		nested, err := snapshot.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+		nested, err := snapshot.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		require.NoError(t, err)
 		assert.Equal(t, 1, countProbeRows(t, nested), "a reader's own transaction keeps the snapshot")
 		assert.Equal(t, 1, countProbeRows(t, snapshot), "beside it, the handle reads the same state")
@@ -130,7 +131,7 @@ func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T)
 
 			var leaked interface{ Close() error }
 			var keptTx *sql.Tx
-			err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
+			err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
 				var rows *sql.Rows
 				var err error
 				switch leak {
@@ -143,7 +144,7 @@ func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T)
 					rows, err = statement.Query()
 				case "nested transaction":
 					var tx *sql.Tx
-					tx, err = snapshot.Begin()
+					tx, err = snapshot.BeginTx(ctx, nil)
 					require.NoError(t, err)
 					keptTx = tx
 					rows, err = tx.Query(`SELECT id FROM snapshot_probe`)
@@ -163,36 +164,66 @@ func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T)
 			assert.NoError(t, leaked.Close(), "closing the abandoned rows later is harmless")
 			assert.Equal(t, 3, countProbeRows(t, reader), "the pool reads the current state")
 			if keptTx != nil {
-				_, err := keptTx.Query(`SELECT id FROM snapshot_probe`)
-				assert.Error(t, err, "a transaction kept past the read cannot reach the pooled connection")
+				// The snapshot's end rolls the kept transaction back.
+				require.Eventually(t, func() bool {
+					_, err := keptTx.Query(`SELECT id FROM snapshot_probe`)
+					return errors.Is(err, sql.ErrTxDone)
+				}, 5*time.Second, time.Millisecond, "a transaction kept past the read cannot reach the pooled connection")
 			}
 		})
 	}
 }
 
-// A statement a reader prepared inside its own transaction and kept past the
-// read is refused with an error: its native statement was finalized when the
-// snapshot ended, and running it would crash the process.
+// A statement kept past the read is refused with an error: its native
+// statement was finalized when the snapshot ended, and running it would crash
+// the process. database/sql closes a statement itself once it has rolled
+// back the transaction it was prepared on, but that rollback runs
+// asynchronously; the driver statement, kept here directly, is the guard that
+// holds either way.
 func TestBookSnapshotRefusesAStatementKeptPastTheRead(t *testing.T) {
 	t.Parallel()
 	_, reader := openBookSnapshotPools(t)
-	var kept *sql.Stmt
-	err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
-		tx, err := snapshot.Begin()
+	var keptDriver driver.Stmt
+	var keptDriverTx driver.Tx
+	var keptTx *sql.Stmt
+	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
+		conn, err := snapshot.Conn(ctx)
 		require.NoError(t, err)
-		kept, err = tx.Prepare(`SELECT count(*) FROM snapshot_probe`)
+		require.NoError(t, conn.Raw(func(raw any) error {
+			keptDriver, err = raw.(driver.ConnPrepareContext).PrepareContext(ctx, `SELECT count(*) FROM snapshot_probe`)
+			if err != nil {
+				return err
+			}
+			keptDriverTx, err = raw.(driver.ConnBeginTx).BeginTx(ctx, driver.TxOptions{})
+			return err
+		}))
+		require.NoError(t, conn.Close())
+		tx, err := snapshot.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		keptTx, err = tx.Prepare(`SELECT count(*) FROM snapshot_probe`)
 		require.NoError(t, err)
 		var count int
-		require.NoError(t, kept.QueryRow().Scan(&count), "the statement works inside the read")
+		require.NoError(t, keptTx.QueryRow().Scan(&count), "the statement works inside the read")
 		return nil
 	})
 	require.NoError(t, err)
 
-	_, err = kept.Query()
+	assert.Equal(t, -1, keptDriver.NumInput())
+	_, err = keptDriver.(driver.StmtQueryContext).QueryContext(context.Background(), nil)
 	require.ErrorIs(t, err, errBookSnapshotFinished)
-	_, err = kept.Exec()
+	_, err = keptDriver.(driver.StmtExecContext).ExecContext(context.Background(), nil)
 	require.ErrorIs(t, err, errBookSnapshotFinished)
-	assert.NoError(t, kept.Close())
+	assert.NoError(t, keptDriver.Close())
+	require.ErrorIs(t, keptDriverTx.Commit(), errBookSnapshotFinished, "a late commit is not reported as done")
+	assert.NoError(t, keptDriverTx.Rollback())
+
+	// database/sql or the driver refuses, depending on whether the rollback
+	// has run yet; either way the call errors instead of crashing.
+	_, err = keptTx.Query()
+	assert.Error(t, err)
+	_, err = keptTx.Exec()
+	assert.Error(t, err)
+	assert.NoError(t, keptTx.Close())
 }
 
 // A reader that panics with rows open still releases the WAL: the cleanup
@@ -257,6 +288,35 @@ func TestBookSnapshotKeptRowsAnswerColumnTypes(t *testing.T) {
 		assert.False(t, rows.Next(), "the finalized statement has no more rows")
 		assert.NoError(t, rows.Close())
 	}
+}
+
+// A nested transaction must begin with read's context, which ends with the
+// snapshot: Begin and a foreign context are refused, because database/sql would
+// keep their waiter running and accept a commit after the snapshot ended.
+func TestBookSnapshotRefusesTransactionsOutsideItsContext(t *testing.T) {
+	t.Parallel()
+	_, reader := openBookSnapshotPools(t)
+	foreign, cancelForeign := context.WithCancel(context.Background())
+	defer cancelForeign()
+	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
+		for name, begin := range map[string]func() (*sql.Tx, error){
+			"Begin":                         snapshot.Begin,
+			"a foreign context":             func() (*sql.Tx, error) { return snapshot.BeginTx(foreign, nil) },
+			"read's context without cancel": func() (*sql.Tx, error) { return snapshot.BeginTx(context.WithoutCancel(ctx), nil) },
+		} {
+			tx, err := begin()
+			if tx != nil {
+				require.NoError(t, tx.Rollback(), name)
+			}
+			require.ErrorIs(t, err, errBookSnapshotForeignContext, name)
+		}
+		derived, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		tx, err := snapshot.BeginTx(derived, nil)
+		require.NoError(t, err, "a context derived from read's is accepted")
+		return tx.Commit()
+	})
+	require.NoError(t, err)
 }
 
 // A nested transaction a reader forgets to end is rolled back when the
