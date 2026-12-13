@@ -133,7 +133,8 @@ func (s *TransactionService) SaveReconciliationPolicy(ctx context.Context, input
 // already pinned the owner day (the ledger overview) shares it, rather than
 // reading the clock again after midnight (#605). The facts snapshot runs on
 // the ledger snapshot reader, the read-only WAL pool in the runtime, so a save
-// in another tab never waits for it (#169).
+// in another tab never waits for it
+// (https://github.com/Rekenraam/rekenraam/issues/169).
 func (s *TransactionService) AccountReconciliationAges(ctx context.Context, ownerUserID int64) (ReconciliationAges, error) {
 	ctx, err := s.settings.referenceContext(ctx, s.now())
 	if err != nil {

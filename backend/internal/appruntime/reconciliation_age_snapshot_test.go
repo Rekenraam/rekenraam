@@ -15,7 +15,7 @@ import (
 
 // The reconciliation-age facts read runs in its own snapshot after the ledger
 // fold. Ledger overview, the Reconcile form's account lookup and Attention
-// share it (#169).
+// share it (https://github.com/Rekenraam/rekenraam/issues/169).
 func TestReconciliationAgeSnapshotAllowsConcurrentWrites(t *testing.T) {
 	routes := []struct {
 		name string

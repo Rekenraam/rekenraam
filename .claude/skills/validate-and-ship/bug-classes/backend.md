@@ -322,7 +322,7 @@ route verifies that the save queues until release.
 
 The reconciliation-age facts read that Ledger overview, the Reconcile form's
 account lookup, Home and Attention share stayed on the writer after the folds
-moved (Rekenraam/rekenraam#169). A shared read reached through several callers
+moved ([#169](https://github.com/Rekenraam/rekenraam/issues/169)). A shared read reached through several callers
 moves once, at the service that opens its snapshot.
 `TestReconciliationAgeSnapshotAllowsConcurrentWrites` pauses each route once
 the facts transaction has enumerated eligible accounts, then saves and reads
