@@ -318,9 +318,14 @@ summary on its own and retried when a change marker moved. `WithBookSnapshot`
 gives a composed read a `*sql.DB` pinned to one read transaction, and the
 service builds copies of its dependencies over it (`HomeService.readingFrom`).
 `TestHomeSnapshotServicesReadOnlyTheSnapshot` walks the copies and fails on any
-database handle that is not the snapshot. A reader that leaves rows open keeps
-SQLite's snapshot after `ROLLBACK`, so the helper discards that connection
-(`TestBookSnapshotReleasesItsConnectionOnCancellationAndOpenRows`).
+database handle that is not the snapshot. A reader that leaves rows, a prepared
+statement or a transaction open keeps SQLite's WAL read mark after `ROLLBACK`.
+Discarding the connection does not release it: `sqlite3_close_v2` leaves a
+zombie that the late `Rows.Close` can no longer finalize, so the WAL can never
+be truncated. The helper tracks every native rows and statement it hands out,
+closes those still open before the rollback, and refuses later use
+(`TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen` checks
+`wal_checkpoint(TRUNCATE)` afterwards).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,

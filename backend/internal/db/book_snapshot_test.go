@@ -88,9 +88,9 @@ func TestBookSnapshotRefusesWritesOnAnyPool(t *testing.T) {
 	assert.Zero(t, queryOnly)
 }
 
-// A cancelled read or one that leaves rows open returns its connection to the
-// pool outside any transaction, so the next snapshot is a new state.
-func TestBookSnapshotReleasesItsConnectionOnCancellationAndOpenRows(t *testing.T) {
+// A cancelled read returns its connection to the pool outside any
+// transaction, so the next snapshot is a new state.
+func TestBookSnapshotReleasesItsConnectionOnCancellation(t *testing.T) {
 	t.Parallel()
 	writer, reader := openBookSnapshotPools(t)
 	reader.SetMaxOpenConns(1)
@@ -105,20 +105,65 @@ func TestBookSnapshotReleasesItsConnectionOnCancellationAndOpenRows(t *testing.T
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Zero(t, reader.Stats().InUse)
 	insertProbeRow(t, writer)
-
 	err = withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
 		assert.Equal(t, 1, countProbeRows(t, snapshot), "the connection left no transaction behind")
-		rows, err := snapshot.Query(`SELECT id FROM snapshot_probe`)
-		require.NoError(t, err)
-		require.True(t, rows.Next())
-		return nil // rows left open
-	})
-	require.NoError(t, err)
-	insertProbeRow(t, writer)
-	assert.Equal(t, 2, countProbeRows(t, reader), "open rows did not keep the snapshot alive")
-	err = withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
-		assert.Equal(t, 2, countProbeRows(t, snapshot))
 		return nil
 	})
 	require.NoError(t, err)
+}
+
+// A reader that leaves rows, a prepared statement or its own transaction
+// open does not pin the WAL after the snapshot returns: a running statement
+// keeps SQLite's read mark even after ROLLBACK, and on a discarded connection
+// it could never be finalized. The writer can truncate the WAL afterwards and
+// the abandoned objects close cleanly.
+func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T) {
+	t.Parallel()
+	for _, leak := range []string{"rows", "prepared statement", "nested transaction"} {
+		t.Run(leak, func(t *testing.T) {
+			t.Parallel()
+			writer, reader := openBookSnapshotPools(t)
+			insertProbeRow(t, writer)
+			insertProbeRow(t, writer)
+
+			var leaked interface{ Close() error }
+			var keptTx *sql.Tx
+			err := withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+				var rows *sql.Rows
+				var err error
+				switch leak {
+				case "rows":
+					rows, err = snapshot.Query(`SELECT id FROM snapshot_probe`)
+				case "prepared statement":
+					var statement *sql.Stmt
+					statement, err = snapshot.Prepare(`SELECT id FROM snapshot_probe`)
+					require.NoError(t, err)
+					rows, err = statement.Query()
+				case "nested transaction":
+					var tx *sql.Tx
+					tx, err = snapshot.Begin()
+					require.NoError(t, err)
+					keptTx = tx
+					rows, err = tx.Query(`SELECT id FROM snapshot_probe`)
+				}
+				require.NoError(t, err)
+				require.True(t, rows.Next(), "the reader stops after one row")
+				leaked = rows
+				return nil
+			})
+			require.NoError(t, err)
+
+			insertProbeRow(t, writer)
+			var busy, logFrames, checkpointed int
+			require.NoError(t, writer.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed))
+			assert.Zero(t, busy, "no reader still holds the snapshot's WAL read mark")
+			assert.Zero(t, logFrames, "the WAL was truncated")
+			assert.NoError(t, leaked.Close(), "closing the abandoned rows later is harmless")
+			assert.Equal(t, 3, countProbeRows(t, reader), "the pool reads the current state")
+			if keptTx != nil {
+				_, err := keptTx.Query(`SELECT id FROM snapshot_probe`)
+				assert.Error(t, err, "a transaction kept past the read cannot reach the pooled connection")
+			}
+		})
+	}
 }

@@ -6,7 +6,9 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"sync"
 
 	sqlite "github.com/mattn/go-sqlite3"
 )
@@ -26,7 +28,11 @@ import (
 //     outer one.
 //   - The connection is query_only while pinned, so a write through the handle
 //     fails instead of joining a transaction that is rolled back.
-//   - The handle is valid only inside read; it is closed when read returns.
+//   - The handle is valid only inside read. When read returns, every rows,
+//     statement or transaction it left open is closed natively before the
+//     rollback: a running statement keeps its WAL read mark after ROLLBACK,
+//     and on a discarded connection it could never be finalized, so the WAL
+//     could not be checkpointed. Anything kept past read is refused.
 //
 // read runs on the calling goroutine and must not share the handle with
 // another goroutine: the pinned connection is one SQLite connection.
@@ -41,7 +47,6 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 	}
 	defer func() { _ = conn.Close() }()
 	var readErr error
-	leaked := false
 	err = conn.Raw(func(raw any) error {
 		native, ok := raw.(*sqlite.SQLiteConn)
 		if !ok {
@@ -55,7 +60,8 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 		if _, err := native.ExecContext(ctx, `BEGIN DEFERRED`, nil); err != nil {
 			return errors.Join(fmt.Errorf("begin book snapshot: %w", err), discardOnFailure(restore()))
 		}
-		snapshot := sql.OpenDB(snapshotConnector{conn: snapshotConn{native: native}})
+		pinned := &pinnedSnapshot{native: native}
+		snapshot := sql.OpenDB(snapshotConnector{conn: snapshotConn{pinned: pinned}})
 		// A deferred transaction takes its WAL snapshot at its first read; take
 		// it here so the state read sees is the state when read starts.
 		var tables int
@@ -65,25 +71,22 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 		} else {
 			readErr = read(snapshot)
 		}
-		// Closing the handle finalizes every statement it prepared. Rows or a
-		// transaction a reader left open keep their statement running, and a
-		// running statement holds the WAL snapshot even after ROLLBACK.
+		// Closing the handle finalizes what database/sql still owns. Rows, a
+		// prepared statement or a transaction a reader left open keep their
+		// statement running, and a running statement holds the WAL read mark
+		// even after ROLLBACK; on a closed connection it could never be
+		// finalized. finish closes them natively first.
 		closeErr := snapshot.Close()
-		leaked = snapshot.Stats().OpenConnections > 0
-		// A connection still inside the transaction or still query_only must
-		// not return to its pool.
-		_, rollbackErr := native.ExecContext(context.Background(), `ROLLBACK`, nil)
-		err = errors.Join(closeErr, discardOnFailure(rollbackErr), discardOnFailure(restore()))
-		if err == nil && leaked {
-			return driver.ErrBadConn
+		leaked := snapshot.Stats().OpenConnections > 0
+		finishErr := pinned.finish()
+		if leaked {
+			slog.Default().ErrorContext(ctx, "db: book snapshot reader left rows, a statement or a transaction open; closed them")
 		}
-		return err
+		// A connection still inside the transaction, still query_only or with a
+		// statement it could not finalize must not return to its pool.
+		_, rollbackErr := native.ExecContext(context.Background(), `ROLLBACK`, nil)
+		return errors.Join(closeErr, discardOnFailure(finishErr), discardOnFailure(rollbackErr), discardOnFailure(restore()))
 	})
-	if leaked && err == driver.ErrBadConn {
-		// The read itself finished; only its connection is retired.
-		slog.Default().ErrorContext(ctx, "db: book snapshot reader left rows or a transaction open; connection discarded")
-		err = nil
-	}
 	return errors.Join(readErr, err)
 }
 
@@ -138,11 +141,64 @@ func (snapshotDriver) Open(string) (driver.Conn, error) {
 	return nil, errors.New("a book snapshot handle opens no connections of its own")
 }
 
+// pinnedSnapshot is the pinned connection and every native statement the
+// handle has handed out on it, so none outlives the snapshot.
+type pinnedSnapshot struct {
+	native *sqlite.SQLiteConn
+
+	mu       sync.Mutex
+	finished bool
+	open     []io.Closer
+}
+
+var errBookSnapshotFinished = errors.New("book snapshot handle used after its read returned")
+
+// use runs open on the native connection while the snapshot is live and
+// remembers what it returns. Closing it twice is harmless: the native rows
+// and statement ignore a second Close.
+func use[T io.Closer](p *pinnedSnapshot, open func(*sqlite.SQLiteConn) (T, error)) (T, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var zero T
+	if p.finished {
+		return zero, errors.Join(driver.ErrBadConn, errBookSnapshotFinished)
+	}
+	opened, err := open(p.native)
+	if err != nil {
+		return zero, err
+	}
+	p.open = append(p.open, opened)
+	return opened, nil
+}
+
+// finish closes every rows and statement still open, newest first, and
+// refuses any later use of the handle.
+func (p *pinnedSnapshot) finish() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.finished = true
+	var errs []error
+	for index := len(p.open) - 1; index >= 0; index-- {
+		errs = append(errs, p.open[index].Close())
+	}
+	p.open = nil
+	return errors.Join(errs...)
+}
+
+func (p *pinnedSnapshot) live() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.finished {
+		return errors.Join(driver.ErrBadConn, errBookSnapshotFinished)
+	}
+	return nil
+}
+
 // snapshotConn is the pinned connection as the snapshot handle sees it. The
 // handle may hold several of these at once (a reader's nested transaction
 // beside another query); they are the same SQLite connection, used in turn by
 // the one goroutine that reads.
-type snapshotConn struct{ native *sqlite.SQLiteConn }
+type snapshotConn struct{ pinned *pinnedSnapshot }
 
 var (
 	_ driver.Conn               = snapshotConn{}
@@ -155,25 +211,40 @@ var (
 	_ driver.Validator          = snapshotConn{}
 )
 
-func (c snapshotConn) Prepare(query string) (driver.Stmt, error) { return c.native.Prepare(query) }
+func (c snapshotConn) Prepare(query string) (driver.Stmt, error) {
+	return c.PrepareContext(context.Background(), query)
+}
 func (c snapshotConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	return c.native.PrepareContext(ctx, query)
+	return use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Stmt, error) { return native.PrepareContext(ctx, query) })
 }
 func (c snapshotConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	return c.native.QueryContext(ctx, query, args)
+	return use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Rows, error) { return native.QueryContext(ctx, query, args) })
 }
 func (c snapshotConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	return c.native.ExecContext(ctx, query, args)
+	if err := c.pinned.live(); err != nil {
+		return nil, err
+	}
+	return c.pinned.native.ExecContext(ctx, query, args)
 }
-func (c snapshotConn) Ping(ctx context.Context) error { return c.native.Ping(ctx) }
+func (c snapshotConn) Ping(ctx context.Context) error {
+	if err := c.pinned.live(); err != nil {
+		return err
+	}
+	return c.pinned.native.Ping(ctx)
+}
 
 // Close leaves the pinned connection to withBookSnapshot.
 func (snapshotConn) Close() error                       { return nil }
 func (snapshotConn) ResetSession(context.Context) error { return nil }
-func (snapshotConn) IsValid() bool                      { return true }
-func (snapshotConn) Begin() (driver.Tx, error)          { return nestedSnapshotTx{}, nil }
-func (snapshotConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.Tx, error) {
+func (c snapshotConn) IsValid() bool                    { return c.pinned.live() == nil }
+func (c snapshotConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
+func (c snapshotConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.Tx, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := c.pinned.live(); err != nil {
 		return nil, err
 	}
 	return nestedSnapshotTx{}, nil

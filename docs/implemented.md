@@ -599,7 +599,8 @@ mid-read moves neither the headline, the holdings card nor the brokerage's
 value), `TestHomeCancelledReadReleasesItsSnapshot`,
 `TestHomeSnapshotServicesReadOnlyTheSnapshot` (no bound service reaches
 another pool), the db `TestBookSnapshot*` cases (read-only, nested
-transactions, cancellation, rows left open) and the runtime overlap tests
+transactions, cancellation, and rows, statements or transactions left open
+still letting the writer truncate the WAL) and the runtime overlap tests
 `TestHomeLedgerFoldAllowsConcurrentTransactionSave` and
 `TestHomeKeepsItsSnapshotThroughSeveralSaves` cover it.
 
