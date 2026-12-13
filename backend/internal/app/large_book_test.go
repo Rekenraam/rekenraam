@@ -387,16 +387,16 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 
 	// A register page reads its postings, statements, running-balance inputs
 	// and correction chains in one snapshot on the read-only pool (#595
-	// review, https://github.com/Rekenraam/rekenraam/issues/171). Almost all
-	// of its time here is the correction-chain query
-	// (https://github.com/Rekenraam/rekenraam/issues/174).
+	// review, https://github.com/Rekenraam/rekenraam/issues/171). The chain
+	// query took 1.3 s here while it searched transactions by book_id for every
+	// chain member (https://github.com/Rekenraam/rekenraam/issues/174).
 	probe = startResourceProbe()
 	register, err := transactions.Register(context.Background(), reconcilable, ListTransactionsInput{})
 	registerUsage := probe.finish()
 	require.NoError(t, err)
 	require.NotEmpty(t, register.Entries)
 	t.Logf("account register page: wall=%s allocated=%dMiB peak-heap=%dMiB", registerUsage.Wall.Round(time.Millisecond), registerUsage.Allocated>>20, registerUsage.PeakHeap>>20)
-	assert.Less(t, registerUsage.Wall, 5*time.Second, "account register page wall time")
+	assert.Less(t, registerUsage.Wall, 500*time.Millisecond, "account register page wall time")
 
 	// Entry account choices are complete beyond the ordinary account-list cap
 	// (#507). Reading hierarchy and command eligibility must not scan holdings

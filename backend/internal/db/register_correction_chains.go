@@ -35,20 +35,14 @@ type RegisterCorrectionPostingRecord struct {
 	QuantityScale int
 }
 
-// registerCorrectionChains returns every member of each correction chain that
-// any of the given transactions belongs to, in creation order per chain. A
-// transaction outside any chain returns only itself as its root. The page's
-// whole chains are read in one round trip, so a member on another register
-// page is still named (linked evidence survives pagination).
-func registerCorrectionChains(ctx context.Context, source queryer, bookID, accountID int64, transactionIDs []int64) ([]RegisterCorrectionMemberRecord, error) {
-	if len(transactionIDs) == 0 {
-		return nil, nil
-	}
-	encoded, err := json.Marshal(transactionIDs)
-	if err != nil {
-		return nil, fmt.Errorf("encode register transaction IDs: %w", err)
-	}
-	rows, err := source.QueryContext(ctx, `
+// registerCorrectionChainsQuery reads the whole correction chain of each
+// given transaction: up to its root, then down to every correction of it.
+// Every join starts from the chain rows (CROSS JOIN fixes SQLite's join order),
+// so each step is an index lookup and the read is proportional to the page's
+// chains, not to the book. Left to the planner, the descent searched
+// transactions by book_id alone for every member, and the final join scanned
+// every current version (#174).
+const registerCorrectionChainsQuery = `
 		WITH RECURSIVE
 		up(id, parent) AS (
 			SELECT t.id, t.correction_of_transaction_id
@@ -56,13 +50,13 @@ func registerCorrectionChains(ctx context.Context, source queryer, bookID, accou
 			WHERE t.book_id = ? AND t.id IN (SELECT value FROM json_each(?))
 			UNION
 			SELECT t.id, t.correction_of_transaction_id
-			FROM transactions t JOIN up ON t.id = up.parent
+			FROM up CROSS JOIN transactions t ON t.id = up.parent
 		),
 		down(id, root) AS (
 			SELECT id, id FROM up WHERE parent IS NULL
 			UNION
 			SELECT t.id, down.root
-			FROM transactions t JOIN down ON t.correction_of_transaction_id = down.id
+			FROM down CROSS JOIN transactions t ON t.correction_of_transaction_id = down.id
 			WHERE t.book_id = ?
 		)
 		SELECT down.root, t.id, t.correction_of_transaction_id,
@@ -86,10 +80,40 @@ func registerCorrectionChains(ctx context.Context, source queryer, bookID, accou
 				ORDER BY o.id LIMIT 1
 			)
 		FROM down
-		JOIN transactions t ON t.id = down.id
-		JOIN current_transaction_versions tv ON tv.transaction_id = t.id
+		CROSS JOIN transactions t ON t.id = down.id
+		CROSS JOIN current_transaction_versions tv ON tv.transaction_id = t.id
 		ORDER BY down.root, t.id
-	`, bookID, string(encoded), bookID)
+	`
+
+// registerCorrectionMemberPostingsQuery reads the current postings of the
+// given chain members in the register's account. It starts from the member IDs:
+// left to the planner, it walked the account's whole posting history by
+// posting_versions_account_idx and filtered by member afterwards (#174
+// review). Arguments: member IDs as a JSON array, book_id, account_id.
+const registerCorrectionMemberPostingsQuery = `
+	SELECT tv.transaction_id, pv.commodity_id, je.entry_date, pv.quantity_value, pv.quantity_scale
+	FROM json_each(?) member
+	CROSS JOIN current_transaction_versions tv ON tv.transaction_id = member.value
+	CROSS JOIN posting_versions pv ON pv.transaction_version_id = tv.id
+	CROSS JOIN journal_entries je ON je.id = pv.journal_entry_id
+	WHERE tv.book_id = ? AND pv.account_id = ?
+	ORDER BY tv.transaction_id, je.entry_date, pv.id
+`
+
+// registerCorrectionChains returns every member of each correction chain that
+// any of the given transactions belongs to, in creation order per chain. A
+// transaction outside any chain returns only itself as its root. The page's
+// whole chains are read in one round trip, so a member on another register
+// page is still named (linked evidence survives pagination).
+func registerCorrectionChains(ctx context.Context, source queryer, bookID, accountID int64, transactionIDs []int64) ([]RegisterCorrectionMemberRecord, error) {
+	if len(transactionIDs) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(transactionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode register transaction IDs: %w", err)
+	}
+	rows, err := source.QueryContext(ctx, registerCorrectionChainsQuery, bookID, string(encoded), bookID)
 	if err != nil {
 		return nil, fmt.Errorf("read register correction chains: %w", err)
 	}
@@ -120,15 +144,7 @@ func registerCorrectionChains(ctx context.Context, source queryer, bookID, accou
 	if err != nil {
 		return nil, fmt.Errorf("encode correction member IDs: %w", err)
 	}
-	postings, err := source.QueryContext(ctx, `
-		SELECT tv.transaction_id, pv.commodity_id, je.entry_date, pv.quantity_value, pv.quantity_scale
-		FROM current_transaction_versions tv
-		JOIN posting_versions pv ON pv.transaction_version_id = tv.id
-		JOIN journal_entries je ON je.id = pv.journal_entry_id
-		WHERE tv.book_id = ? AND pv.account_id = ?
-			AND tv.transaction_id IN (SELECT value FROM json_each(?))
-		ORDER BY tv.transaction_id, je.entry_date, pv.id
-	`, bookID, accountID, string(encoded))
+	postings, err := source.QueryContext(ctx, registerCorrectionMemberPostingsQuery, string(encoded), bookID, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("read correction member postings: %w", err)
 	}
