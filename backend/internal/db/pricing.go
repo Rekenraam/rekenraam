@@ -50,12 +50,27 @@ func (r *PricingRepository) reads() pricingReader {
 	return r.database
 }
 
+// PricingSnapshot is what a WithReadSnapshot callback may read. Each method
+// reads only through the bound transaction, including the owner-day fallback
+// when no observation boundary is given: a read on the pool would wait for the
+// connection the snapshot holds when the pool has only one.
+type PricingSnapshot interface {
+	PriceManagementSnapshot(ctx context.Context, bookID int64, asOf string, fxBaseID int64, visitPosting func(LedgerAccountRecord, LedgerPostingRecord), boundaries ...ObservationBoundary) (PricingWorkspaceRecord, error)
+	ReportingCurrency(ctx context.Context, bookID int64, commodityID int64) (ReportingCurrencyRecord, error)
+	ReportingChainQuotes(ctx context.Context, bookID int64, reportingCommodityID int64, baseCommodityIDs []int64, fromDate string, toDate string, boundary ObservationBoundary) ([]ReportingRateRecord, error)
+	ReportingRates(ctx context.Context, bookID int64, quoteCommodityID int64, baseCommodityIDs []int64, fromDate string, toDate string, boundaries ...ObservationBoundary) ([]ReportingRateRecord, error)
+	ObservationDiagnostics(ctx context.Context, bookID int64, pairs [][2]int64, boundary ObservationBoundary) (map[[2]int64]string, error)
+	InstrumentSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) ([]InstrumentSplit, error)
+	TradeQuotePendingSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) (map[int64]TradeQuoteBasis, error)
+	TotalReturnSecurities() bool
+}
+
 // WithReadSnapshot runs read against a copy of the repository bound to one
 // read-only transaction, so every read it makes sees the same committed
 // state: a void that commits meanwhile cannot drop a price from one read but
-// not another (https://github.com/Rekenraam/rekenraam/issues/171). read must
-// only read, and only through the repository it is given.
-func (r *PricingRepository) WithReadSnapshot(ctx context.Context, read func(*PricingRepository) error) error {
+// not another (https://github.com/Rekenraam/rekenraam/issues/171). read sees
+// only the PricingSnapshot reads.
+func (r *PricingRepository) WithReadSnapshot(ctx context.Context, read func(PricingSnapshot) error) error {
 	tx, err := r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return fmt.Errorf("begin pricing snapshot: %w", err)
@@ -1284,7 +1299,7 @@ func (r *PricingRepository) UserTimeZone(ctx context.Context, userID int64) (str
 
 func (r *PricingRepository) BookOwnerTimeZone(ctx context.Context, bookID int64) (string, error) {
 	var timeZone string
-	if err := r.database.QueryRowContext(ctx, `
+	if err := r.reads().QueryRowContext(ctx, `
 		SELECT COALESCE(up.time_zone, 'UTC')
 		FROM books b
 		LEFT JOIN user_preferences up ON up.user_id = b.owner_user_id

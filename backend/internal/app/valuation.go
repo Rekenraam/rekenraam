@@ -202,6 +202,12 @@ func newRateTableAtBoundary(ctx context.Context, pricing *db.PricingRepository, 
 	if pricing == nil {
 		return nil, fmt.Errorf("reporting currency requires pricing data")
 	}
+	return newRateTableFrom(ctx, pricing, reporting, commodityIDs, fromDate, toDate, boundary)
+}
+
+// newRateTableFrom builds the rate table from any pricing reader, such as a
+// PricingRepository.WithReadSnapshot snapshot.
+func newRateTableFrom(ctx context.Context, pricing db.PricingSnapshot, reporting ReportingCurrencyInput, commodityIDs []int64, fromDate, toDate string, boundary db.ObservationBoundary) (*RateTable, error) {
 
 	staleness := reporting.MaxStalenessDay
 	if staleness <= 0 {

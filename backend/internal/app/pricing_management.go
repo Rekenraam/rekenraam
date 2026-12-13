@@ -86,7 +86,7 @@ func (s *PricingService) Workspace(ctx context.Context, asOf string) (PricingWor
 	// state on the snapshot reader: a void that commits meanwhile cannot leave
 	// a pair "missing" beside the quote it voided
 	// (https://github.com/Rekenraam/rekenraam/issues/171).
-	err = s.snapshots.WithReadSnapshot(ctx, func(reader *db.PricingRepository) error {
+	err = s.snapshots.WithReadSnapshot(ctx, func(reader db.PricingSnapshot) error {
 		balances := map[int64]map[int64]*exact.ScaledInt{}
 		snapshot, err := reader.PriceManagementSnapshot(ctx, BookID, asOf, baseID, func(account db.LedgerAccountRecord, posting db.LedgerPostingRecord) {
 			if countsNetWorthAccount(account) {
@@ -197,11 +197,11 @@ func (s *PricingService) Workspace(ctx context.Context, asOf string) (PricingWor
 // account or balance puts that currency's pair in Prices. The report's own
 // rate table (RateTable.MissingChainLeg) decides, exactly as Home's gaps do;
 // a holding a direct price values asks for no rate (#531).
-func (s *PricingService) missingChainedRateLegs(ctx context.Context, reader *db.PricingRepository, baseID int64, held []int64, asOf string, boundary db.ObservationBoundary) ([]int64, error) {
+func (s *PricingService) missingChainedRateLegs(ctx context.Context, reader db.PricingSnapshot, baseID int64, held []int64, asOf string, boundary db.ObservationBoundary) ([]int64, error) {
 	if len(held) == 0 {
 		return nil, nil
 	}
-	table, err := newRateTableAtBoundary(ctx, reader, ReportingCurrencyInput{CommodityID: baseID}, held, asOf, asOf, boundary)
+	table, err := newRateTableFrom(ctx, reader, ReportingCurrencyInput{CommodityID: baseID}, held, asOf, asOf, boundary)
 	if err != nil {
 		return nil, fmt.Errorf("judge chained price coverage: %w", err)
 	}
@@ -223,7 +223,7 @@ func (s *PricingService) missingChainedRateLegs(ctx context.Context, reader *db.
 // judged too: valuation would use it, unless the rate table refuses it, and
 // Review says an out-of-date price is used at its last value
 // (Rekenraam/rekenraam#22 review). Beyond the window a pair stays stale here.
-func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, reader *db.PricingRepository, coverage []PricingCoverage, kinds map[int64]string, asOf string, boundary db.ObservationBoundary) error {
+func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, reader db.PricingSnapshot, coverage []PricingCoverage, kinds map[int64]string, asOf string, boundary db.ObservationBoundary) error {
 	judged := func(item PricingCoverage) bool {
 		return item.Status == "usable" || (item.Status == "stale" && item.AgeDays != nil && *item.AgeDays <= DefaultRateStalenessDays)
 	}
@@ -235,7 +235,7 @@ func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, reader *d
 	}
 	tables := map[int64]*RateTable{}
 	for quoteID, bases := range byQuote {
-		table, err := newRateTableAtBoundary(ctx, reader, ReportingCurrencyInput{CommodityID: quoteID}, bases, asOf, asOf, boundary)
+		table, err := newRateTableFrom(ctx, reader, ReportingCurrencyInput{CommodityID: quoteID}, bases, asOf, asOf, boundary)
 		if err != nil {
 			return fmt.Errorf("judge price coverage: %w", err)
 		}

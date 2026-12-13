@@ -354,3 +354,13 @@ same transaction. For pricing, `PricingRepository.WithReadSnapshot` binds the
 rate-table reads to it.
 `TestPricingReadsKeepTheirSnapshotAcrossAVoid` voids the quote while the
 workspace and the price-impact preview are paused.
+
+A repository bound to a transaction must read only through it. On a
+single-connection pool, one fallback read on the pool waits forever for the
+connection the snapshot holds. `WithReadSnapshot` therefore hands its callback
+the narrow `PricingSnapshot` interface, whose methods all read through the
+transaction, including the owner time-zone fallback.
+`TestPricingReadSnapshotReadsOnlyThroughItsTransaction` runs them without a
+boundary on a one-connection pool. A register page likewise reads running
+balances and correction chains only for the postings it shows
+(`TestRegisterStatementPageReadsNoBalancesOrChains`).
