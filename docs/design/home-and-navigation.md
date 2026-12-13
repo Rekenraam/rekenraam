@@ -867,14 +867,17 @@ composed Home read model are specified in the design review.
 widget, each `{status, summary}`: `failed` (summary null) when that summary
 could not be read, which never fails the briefing or another widget; a
 cancelled request is not a widget failure. The trend and the accounts'
-balances are the exception: they come from the briefing's own fold, so they
-share its snapshot and fail with it. Spending, budgets and recurring are
-separate reads, so Home takes a book change marker (the highest audit event,
-transaction version, price observation and recurring occurrence) before and
-after composing; if a write committed in between, it reads again, and after
-three tries returns `consistent: false`, which the page discloses above the
-widgets while it reads again. Two cards never show different states of the
-book without saying so. Spending bars compare rows only when every row is in
+balances are the exception: they come from the briefing's own fold and fail
+with it. The briefing and every summary are read once, in one read
+transaction on the read-only WAL pool with the owner-local day pinned once
+([#162](https://github.com/Rekenraam/rekenraam/issues/162)): the ledger fold,
+spending, budgets, recurring, cashflow, holdings, saved returns and
+allocation, income coverage, reconciliation and backup status, with the layout,
+rates, observations and labels they use. A successful response therefore
+describes one committed state of the book (`consistent` is always `true`),
+however many saves commit while Home reads, and none of them waits for it; the
+next read sees them. Attention and Forecast are separate reads. Two cards
+never show different states of the book. Spending bars compare rows only when every row is in
 one currency; otherwise rows are listed without bars, as in the report. `commodities` labels every amount
 any summary names, so Home needs no second read. Each summary is its canonical
 read for the same dates, scope and currency, and Home adds no arithmetic

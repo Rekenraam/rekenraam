@@ -30778,7 +30778,7 @@ export interface components {
             empty_book: boolean;
             headlines: components["schemas"]["HomeHeadline"][];
             widgets: components["schemas"]["HomeWidgets"];
-            /** @description True when no write committed while Home was reading, so every summary describes one state of the book. The briefing, trend and account balances share one snapshot; spending, budgets and recurring are separate reads, read again while the book changes. False after three tries; the page then says so and reads again. */
+            /** @description True for every successful response. The briefing and every widget summary are read from one snapshot of the book, so they describe one committed state of it even while saves commit; the next read sees those saves. Kept for clients that still check it. */
             consistent: boolean;
             /** @description Every commodity any widget names, so no second read labels an amount. */
             commodities: components["schemas"]["HomeReportingCurrency"][];

@@ -13,8 +13,10 @@ import (
 )
 
 // countSelectCompilations counts how often SQLite compiles a SELECT on the
-// pool's single connection. The authorizer runs while a statement is prepared,
-// never while it executes, so the count measures query shape, not row count.
+// pool's single connection; for Home that is its read pool, which holds the
+// snapshot every summary reads. The authorizer runs while a statement is
+// prepared, never while it executes, so the count measures query shape, not
+// row count.
 func countSelectCompilations(t *testing.T, database *sql.DB) *atomic.Int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -50,7 +52,7 @@ func TestHomeReadDoesNotCompileQueriesPerRow(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
 	ctx := context.Background()
-	counter := countSelectCompilations(t, f.database)
+	counter := countSelectCompilations(t, f.readOnly)
 
 	_, err := f.home.Home(ctx, 1)
 	require.NoError(t, err)
