@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 
 	"rekenraam/backend/internal/db"
@@ -46,21 +45,9 @@ type RegisterCorrectionAmount struct {
 }
 
 // attachRegisterCorrectionChains annotates every row whose transaction belongs
-// to a chain of more than one transaction, reading all chains on the page in
-// one repository call.
-func (s *TransactionService) attachRegisterCorrectionChains(ctx context.Context, accountID int64, entries []AccountRegisterEntry) error {
-	ids := make([]int64, 0, len(entries))
-	seen := map[int64]bool{}
-	for _, entry := range entries {
-		if !seen[entry.TransactionID] {
-			seen[entry.TransactionID] = true
-			ids = append(ids, entry.TransactionID)
-		}
-	}
-	records, err := s.repository.RegisterCorrectionChains(ctx, BookID, accountID, ids)
-	if err != nil {
-		return fmt.Errorf("read register correction chains: %w", err)
-	}
+// to a chain of more than one transaction, from the chains the register page's
+// snapshot read.
+func attachRegisterCorrectionChains(records []db.RegisterCorrectionMemberRecord, entries []AccountRegisterEntry) error {
 	chains := map[int64][]db.RegisterCorrectionMemberRecord{}
 	rootOf := map[int64]int64{}
 	for _, record := range records {

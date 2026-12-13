@@ -45,8 +45,9 @@ func NewTransactionService(
 }
 
 // SetLedgerSnapshotRepository configures a dedicated WAL reader for ledger
-// folds in Home, Ledger overview and Net worth, and for the reconciliation-age
-// facts they and Attention share. Call it before serving requests.
+// folds in Home, Ledger overview and Net worth, for the reconciliation-age
+// facts they and Attention share, and for account register pages. Call it
+// before serving requests.
 func (s *TransactionService) SetLedgerSnapshotRepository(repository *db.TransactionRepository) {
 	s.ledgerSnapshots = repository
 }
@@ -132,8 +133,13 @@ func (s *TransactionService) Register(ctx context.Context, accountID int64, inpu
 
 	// Statements are reconciled checkpoints, which only the posted register
 	// shows; the voided register lists voided transactions alone. Postings,
-	// statements and running-balance inputs come from one snapshot.
-	read, err := s.repository.AccountRegisterPage(ctx, params, params.Status == "posted")
+	// statements and running-balance inputs come from one snapshot, on the
+	// ledger snapshot reader so a save never waits for it
+	// (https://github.com/Rekenraam/rekenraam/issues/171).
+	read, err := s.ledgerSnapshots.AccountRegisterPage(ctx, params, params.Status == "posted",
+		func(postings []db.AccountRegisterEntryRecord, statements []db.RegisterStatementRecord) int {
+			return len(mergeRegisterPage(postings, statements, params.Limit).Postings)
+		})
 	if err != nil {
 		return AccountRegisterResult{}, fmt.Errorf("list register: %w", err)
 	}
@@ -153,7 +159,7 @@ func (s *TransactionService) Register(ctx context.Context, accountID int64, inpu
 	if err := s.enrichRegisterPostings(ctx, entries); err != nil {
 		return AccountRegisterResult{}, err
 	}
-	if err := s.attachRegisterCorrectionChains(ctx, accountID, entries); err != nil {
+	if err := attachRegisterCorrectionChains(read.CorrectionChains, entries); err != nil {
 		return AccountRegisterResult{}, err
 	}
 	statements, err := s.registerStatements(ctx, page.Statements, accountClass)

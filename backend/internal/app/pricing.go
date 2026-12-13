@@ -203,7 +203,12 @@ type PricingSourceHealth struct {
 }
 
 type PricingService struct {
-	repository       *db.PricingRepository
+	repository *db.PricingRepository
+	// snapshots opens the Prices workspace snapshot and reads the
+	// price-impact preview. The runtime points it at the read-only WAL pool,
+	// so neither holds the writer
+	// (https://github.com/Rekenraam/rekenraam/issues/171).
+	snapshots        *db.PricingRepository
 	providerRegistry *marketdata.Registry
 	settings         *SettingsService
 	now              func() time.Time
@@ -218,7 +223,14 @@ func NewPricingService(repository *db.PricingRepository, registries ...*marketda
 	if len(registries) > 0 && registries[0] != nil {
 		registry = registries[0]
 	}
-	return &PricingService{repository: repository, providerRegistry: registry, now: time.Now, wake: make(chan struct{}, 1)}
+	return &PricingService{repository: repository, snapshots: repository, providerRegistry: registry, now: time.Now, wake: make(chan struct{}, 1)}
+}
+
+// SetSnapshotRepository reads the Prices workspace, and so Attention's price
+// and rate counts, and the price-impact preview from repository. Price writes
+// stay on the writer.
+func (s *PricingService) SetSnapshotRepository(repository *db.PricingRepository) {
+	s.snapshots = repository
 }
 
 func (s *PricingService) SetNowForTest(now func() time.Time) {

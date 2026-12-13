@@ -35,12 +35,12 @@ type RegisterCorrectionPostingRecord struct {
 	QuantityScale int
 }
 
-// RegisterCorrectionChains returns every member of each correction chain that
+// registerCorrectionChains returns every member of each correction chain that
 // any of the given transactions belongs to, in creation order per chain. A
 // transaction outside any chain returns only itself as its root. The page's
 // whole chains are read in one round trip, so a member on another register
 // page is still named (linked evidence survives pagination).
-func (r *TransactionRepository) RegisterCorrectionChains(ctx context.Context, bookID, accountID int64, transactionIDs []int64) ([]RegisterCorrectionMemberRecord, error) {
+func registerCorrectionChains(ctx context.Context, source queryer, bookID, accountID int64, transactionIDs []int64) ([]RegisterCorrectionMemberRecord, error) {
 	if len(transactionIDs) == 0 {
 		return nil, nil
 	}
@@ -48,7 +48,7 @@ func (r *TransactionRepository) RegisterCorrectionChains(ctx context.Context, bo
 	if err != nil {
 		return nil, fmt.Errorf("encode register transaction IDs: %w", err)
 	}
-	rows, err := r.database.QueryContext(ctx, `
+	rows, err := source.QueryContext(ctx, `
 		WITH RECURSIVE
 		up(id, parent) AS (
 			SELECT t.id, t.correction_of_transaction_id
@@ -120,7 +120,7 @@ func (r *TransactionRepository) RegisterCorrectionChains(ctx context.Context, bo
 	if err != nil {
 		return nil, fmt.Errorf("encode correction member IDs: %w", err)
 	}
-	postings, err := r.database.QueryContext(ctx, `
+	postings, err := source.QueryContext(ctx, `
 		SELECT tv.transaction_id, pv.commodity_id, je.entry_date, pv.quantity_value, pv.quantity_scale
 		FROM current_transaction_versions tv
 		JOIN posting_versions pv ON pv.transaction_version_id = tv.id

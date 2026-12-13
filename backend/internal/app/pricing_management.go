@@ -78,107 +78,114 @@ func (s *PricingService) Workspace(ctx context.Context, asOf string) (PricingWor
 		// Diagnostics allow an explicit date beyond the current owner day.
 		boundary.AsOf = asOf
 	}
-	balances := map[int64]map[int64]*exact.ScaledInt{}
-	snapshot, err := s.repository.PriceManagementSnapshot(ctx, BookID, asOf, baseID, func(account db.LedgerAccountRecord, posting db.LedgerPostingRecord) {
-		if countsNetWorthAccount(account) {
-			foldPosting(balances, posting)
-		}
-	}, boundary)
-	if err != nil {
-		return result, err
-	}
-	// Keep obligations per account: equal and opposite balances in separate
-	// accounts still need a rate when either account is valued on its own.
-	// A non-currency balance joins only when nothing already prices it (no
-	// series, instrument quote currency or lot cost): a quoted instrument is
-	// valued by chaining its own pair, and a second base pair would be noise.
-	pairs := map[[2]int64]bool{}
-	priced := map[int64]bool{}
-	for _, pair := range snapshot.Pairs {
-		pairs[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}] = true
-		priced[pair.BaseCommodityID] = true
-	}
-	kinds := map[int64]string{}
-	for _, commodity := range snapshot.Commodities {
-		kinds[commodity.ID] = commodity.Kind
-	}
-	if baseID > 0 {
-		held := []int64{}
-		addBasePair := func(commodityID int64) {
-			key := [2]int64{commodityID, baseID}
-			if !pairs[key] {
-				pairs[key] = true
-				snapshot.Pairs = append(snapshot.Pairs, db.PricingPairRecord{BaseCommodityID: commodityID, QuoteCommodityID: baseID})
-			}
-		}
-		for _, amounts := range balances {
-			for commodityID, amount := range amounts {
-				if commodityID == baseID || amount.Sign() == 0 {
-					continue
-				}
-				held = append(held, commodityID)
-				if kinds[commodityID] != "currency" && priced[commodityID] {
-					continue
-				}
-				addBasePair(commodityID)
-			}
-		}
-		legs, err := s.missingChainedRateLegs(ctx, baseID, held, asOf, boundary)
-		if err != nil {
-			return result, err
-		}
-		for _, currencyID := range legs {
-			addBasePair(currencyID)
-		}
-	}
-	slices.SortFunc(snapshot.Pairs, func(a, b db.PricingPairRecord) int {
-		if a.BaseCommodityID < b.BaseCommodityID || (a.BaseCommodityID == b.BaseCommodityID && a.QuoteCommodityID < b.QuoteCommodityID) {
-			return -1
-		}
-		if a == b {
-			return 0
-		}
-		return 1
-	})
 	sources, err := s.ListSources(ctx)
 	if err != nil {
 		return result, err
 	}
-	result.AsOf = asOf
-	result.StalenessMaxDays = policy.StalenessMaxDays
-	result.ValuationWindowDays = DefaultRateStalenessDays
-	result.Commodities = make([]PricingCommodity, 0, len(snapshot.Commodities))
-	for _, commodity := range snapshot.Commodities {
-		result.Commodities = append(result.Commodities, PricingCommodity{
-			ID: commodity.ID, Code: commodity.Code, Name: commodity.Name, Kind: commodity.Kind, Status: commodity.Status,
-		})
-	}
-	result.Sources = sources
-	candidates := map[[2]int64]PriceObservation{}
-	for _, record := range snapshot.Candidates {
-		candidates[[2]int64{record.BaseCommodityID, record.QuoteCommodityID}] = toPriceObservation(record)
-	}
-	requestedDate, _ := time.Parse(time.DateOnly, asOf)
-	for _, pair := range snapshot.Pairs {
-		if pair.BaseCommodityID == pair.QuoteCommodityID {
-			continue
+	// Pairs, candidates and the rate tables that judge them read one committed
+	// state on the snapshot reader: a void that commits meanwhile cannot leave
+	// a pair "missing" beside the quote it voided
+	// (https://github.com/Rekenraam/rekenraam/issues/171).
+	err = s.snapshots.WithReadSnapshot(ctx, func(reader db.PricingSnapshot) error {
+		balances := map[int64]map[int64]*exact.ScaledInt{}
+		snapshot, err := reader.PriceManagementSnapshot(ctx, BookID, asOf, baseID, func(account db.LedgerAccountRecord, posting db.LedgerPostingRecord) {
+			if countsNetWorthAccount(account) {
+				foldPosting(balances, posting)
+			}
+		}, boundary)
+		if err != nil {
+			return err
 		}
-		coverage := PricingCoverage{Reason: snapshot.Reasons[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}], BaseCommodityID: pair.BaseCommodityID, QuoteCommodityID: pair.QuoteCommodityID, Status: "missing"}
-		if price, ok := candidates[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}]; ok {
-			date, _ := time.Parse(time.DateOnly, price.ValuationDate)
-			age := int((requestedDate.Unix() - date.Unix()) / 86400)
-			coverage.AgeDays = &age
-			coverage.Observation = &price
-			coverage.Status = "usable"
-			// A policy longer than the report's window still cannot call
-			// usable a price that reports, and so Home, cannot value with.
-			if age > policy.StalenessMaxDays || age > result.ValuationWindowDays {
-				coverage.Status = "stale"
+		// Keep obligations per account: equal and opposite balances in separate
+		// accounts still need a rate when either account is valued on its own.
+		// A non-currency balance joins only when nothing already prices it (no
+		// series, instrument quote currency or lot cost): a quoted instrument is
+		// valued by chaining its own pair, and a second base pair would be noise.
+		pairs := map[[2]int64]bool{}
+		priced := map[int64]bool{}
+		for _, pair := range snapshot.Pairs {
+			pairs[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}] = true
+			priced[pair.BaseCommodityID] = true
+		}
+		kinds := map[int64]string{}
+		for _, commodity := range snapshot.Commodities {
+			kinds[commodity.ID] = commodity.Kind
+		}
+		if baseID > 0 {
+			held := []int64{}
+			addBasePair := func(commodityID int64) {
+				key := [2]int64{commodityID, baseID}
+				if !pairs[key] {
+					pairs[key] = true
+					snapshot.Pairs = append(snapshot.Pairs, db.PricingPairRecord{BaseCommodityID: commodityID, QuoteCommodityID: baseID})
+				}
+			}
+			for _, amounts := range balances {
+				for commodityID, amount := range amounts {
+					if commodityID == baseID || amount.Sign() == 0 {
+						continue
+					}
+					held = append(held, commodityID)
+					if kinds[commodityID] != "currency" && priced[commodityID] {
+						continue
+					}
+					addBasePair(commodityID)
+				}
+			}
+			legs, err := s.missingChainedRateLegs(ctx, reader, baseID, held, asOf, boundary)
+			if err != nil {
+				return err
+			}
+			for _, currencyID := range legs {
+				addBasePair(currencyID)
 			}
 		}
-		result.Coverage = append(result.Coverage, coverage)
-	}
-	if err := s.refuseUnvaluableCoverage(ctx, result.Coverage, kinds, asOf, boundary); err != nil {
+		slices.SortFunc(snapshot.Pairs, func(a, b db.PricingPairRecord) int {
+			if a.BaseCommodityID < b.BaseCommodityID || (a.BaseCommodityID == b.BaseCommodityID && a.QuoteCommodityID < b.QuoteCommodityID) {
+				return -1
+			}
+			if a == b {
+				return 0
+			}
+			return 1
+		})
+		result.AsOf = asOf
+		result.StalenessMaxDays = policy.StalenessMaxDays
+		result.ValuationWindowDays = DefaultRateStalenessDays
+		result.Commodities = make([]PricingCommodity, 0, len(snapshot.Commodities))
+		for _, commodity := range snapshot.Commodities {
+			result.Commodities = append(result.Commodities, PricingCommodity{
+				ID: commodity.ID, Code: commodity.Code, Name: commodity.Name, Kind: commodity.Kind, Status: commodity.Status,
+			})
+		}
+		result.Sources = sources
+		candidates := map[[2]int64]PriceObservation{}
+		for _, record := range snapshot.Candidates {
+			candidates[[2]int64{record.BaseCommodityID, record.QuoteCommodityID}] = toPriceObservation(record)
+		}
+		requestedDate, _ := time.Parse(time.DateOnly, asOf)
+		for _, pair := range snapshot.Pairs {
+			if pair.BaseCommodityID == pair.QuoteCommodityID {
+				continue
+			}
+			coverage := PricingCoverage{Reason: snapshot.Reasons[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}], BaseCommodityID: pair.BaseCommodityID, QuoteCommodityID: pair.QuoteCommodityID, Status: "missing"}
+			if price, ok := candidates[[2]int64{pair.BaseCommodityID, pair.QuoteCommodityID}]; ok {
+				date, _ := time.Parse(time.DateOnly, price.ValuationDate)
+				age := int((requestedDate.Unix() - date.Unix()) / 86400)
+				coverage.AgeDays = &age
+				coverage.Observation = &price
+				coverage.Status = "usable"
+				// A policy longer than the report's window still cannot call
+				// usable a price that reports, and so Home, cannot value with.
+				if age > policy.StalenessMaxDays || age > result.ValuationWindowDays {
+					coverage.Status = "stale"
+				}
+			}
+			result.Coverage = append(result.Coverage, coverage)
+		}
+		return s.refuseUnvaluableCoverage(ctx, reader, result.Coverage, kinds, asOf, boundary)
+	})
+	if err != nil {
 		return result, err
 	}
 	return result, nil
@@ -190,11 +197,11 @@ func (s *PricingService) Workspace(ctx context.Context, asOf string) (PricingWor
 // account or balance puts that currency's pair in Prices. The report's own
 // rate table (RateTable.MissingChainLeg) decides, exactly as Home's gaps do;
 // a holding a direct price values asks for no rate (#531).
-func (s *PricingService) missingChainedRateLegs(ctx context.Context, baseID int64, held []int64, asOf string, boundary db.ObservationBoundary) ([]int64, error) {
+func (s *PricingService) missingChainedRateLegs(ctx context.Context, reader db.PricingSnapshot, baseID int64, held []int64, asOf string, boundary db.ObservationBoundary) ([]int64, error) {
 	if len(held) == 0 {
 		return nil, nil
 	}
-	table, err := newRateTableAtBoundary(ctx, s.repository, ReportingCurrencyInput{CommodityID: baseID}, held, asOf, asOf, boundary)
+	table, err := newRateTableFrom(ctx, reader, ReportingCurrencyInput{CommodityID: baseID}, held, asOf, asOf, boundary)
 	if err != nil {
 		return nil, fmt.Errorf("judge chained price coverage: %w", err)
 	}
@@ -216,7 +223,7 @@ func (s *PricingService) missingChainedRateLegs(ctx context.Context, baseID int6
 // judged too: valuation would use it, unless the rate table refuses it, and
 // Review says an out-of-date price is used at its last value
 // (Rekenraam/rekenraam#22 review). Beyond the window a pair stays stale here.
-func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, coverage []PricingCoverage, kinds map[int64]string, asOf string, boundary db.ObservationBoundary) error {
+func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, reader db.PricingSnapshot, coverage []PricingCoverage, kinds map[int64]string, asOf string, boundary db.ObservationBoundary) error {
 	judged := func(item PricingCoverage) bool {
 		return item.Status == "usable" || (item.Status == "stale" && item.AgeDays != nil && *item.AgeDays <= DefaultRateStalenessDays)
 	}
@@ -228,7 +235,7 @@ func (s *PricingService) refuseUnvaluableCoverage(ctx context.Context, coverage 
 	}
 	tables := map[int64]*RateTable{}
 	for quoteID, bases := range byQuote {
-		table, err := newRateTableAtBoundary(ctx, s.repository, ReportingCurrencyInput{CommodityID: quoteID}, bases, asOf, asOf, boundary)
+		table, err := newRateTableFrom(ctx, reader, ReportingCurrencyInput{CommodityID: quoteID}, bases, asOf, asOf, boundary)
 		if err != nil {
 			return fmt.Errorf("judge price coverage: %w", err)
 		}
@@ -355,7 +362,11 @@ func (s *PricingService) PreviewPriceImpact(ctx context.Context, observationID i
 	if observationID <= 0 {
 		return PriceImpact{}, ValidationError{Message: "price observation id is required"}
 	}
-	result, err := s.repository.PriceImpact(ctx, BookID, observationID)
+	// A cascade is bounded in depth but not in width, so the preview reads on
+	// the snapshot reader. Void and correction recompute the impact inside
+	// their write transaction and refuse a stale token
+	// (https://github.com/Rekenraam/rekenraam/issues/171).
+	result, err := s.snapshots.PriceImpact(ctx, BookID, observationID)
 	if err != nil {
 		return PriceImpact{}, priceManagementError(err)
 	}

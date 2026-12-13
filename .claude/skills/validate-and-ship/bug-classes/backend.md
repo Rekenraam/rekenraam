@@ -329,3 +329,38 @@ the facts transaction has enumerated eligible accounts, then saves and reads
 back a journal and finishes a reconciliation before release. The paused read
 keeps *never reconciled* and a fresh request sees the new checkpoint; a
 writer-pool control queues the save.
+
+The Prices workspace (which Attention also reads) and the account register page
+still opened their snapshots on the writer
+([#171](https://github.com/Rekenraam/rekenraam/issues/171)). A service that
+writes through one repository needs a second, read-only one for its snapshot:
+`PricingService.SetSnapshotRepository` beside the ledger snapshot reader. Find
+the remaining cases by searching for `ReadOnly: true` transactions and checking
+which pool the runtime gives each repository; a short, bounded read may stay
+when its pull request records why.
+`TestPricingAndRegisterSnapshotsAllowConcurrentWrites` pauses each route after
+the posting read that fixes its snapshot, and the register again at its
+correction-chain read. A journal is then saved and read back before release.
+The paused read keeps the old coverage, rate count, or register rows, and a
+fresh request shows the new ones. A writer-pool control verifies that the save
+queues.
+
+Moving the snapshot is not enough when the read goes on to judge what it read.
+The workspace first judged coverage with rate tables read after its snapshot
+closed. A price boundary pinned by recording time does not exclude a later
+void, so a paused read could show a pair as *missing* beside the quote it had
+voided. Every read that annotates or judges the snapshot's rows belongs in the
+same transaction. For pricing, `PricingRepository.WithReadSnapshot` binds the
+rate-table reads to it.
+`TestPricingReadsKeepTheirSnapshotAcrossAVoid` voids the quote while the
+workspace and the price-impact preview are paused.
+
+A repository bound to a transaction must read only through it. On a
+single-connection pool, one fallback read on the pool waits forever for the
+connection the snapshot holds. `WithReadSnapshot` therefore hands its callback
+the narrow `PricingSnapshot` interface, whose methods all read through the
+transaction, including the owner time-zone fallback.
+`TestPricingReadSnapshotReadsOnlyThroughItsTransaction` runs them without a
+boundary on a one-connection pool. A register page likewise reads running
+balances and correction chains only for the postings it shows
+(`TestRegisterStatementPageReadsNoBalancesOrChains`).

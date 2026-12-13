@@ -31,6 +31,54 @@ type PricingRepository struct {
 	// selection is the observation-selection CTE the reporting-rate reads use;
 	// empty is live_raw_v1.
 	selection string
+	// snapshot, when set, is the read-only transaction WithReadSnapshot bound
+	// this copy to. The Prices workspace and the rate tables that judge its
+	// coverage read through it.
+	snapshot *sql.Tx
+}
+
+type pricingReader interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// reads is the bound snapshot, or the pool when there is none.
+func (r *PricingRepository) reads() pricingReader {
+	if r.snapshot != nil {
+		return r.snapshot
+	}
+	return r.database
+}
+
+// PricingSnapshot is what a WithReadSnapshot callback may read. Each method
+// reads only through the bound transaction, including the owner-day fallback
+// when no observation boundary is given: a read on the pool would wait for the
+// connection the snapshot holds when the pool has only one.
+type PricingSnapshot interface {
+	PriceManagementSnapshot(ctx context.Context, bookID int64, asOf string, fxBaseID int64, visitPosting func(LedgerAccountRecord, LedgerPostingRecord), boundaries ...ObservationBoundary) (PricingWorkspaceRecord, error)
+	ReportingCurrency(ctx context.Context, bookID int64, commodityID int64) (ReportingCurrencyRecord, error)
+	ReportingChainQuotes(ctx context.Context, bookID int64, reportingCommodityID int64, baseCommodityIDs []int64, fromDate string, toDate string, boundary ObservationBoundary) ([]ReportingRateRecord, error)
+	ReportingRates(ctx context.Context, bookID int64, quoteCommodityID int64, baseCommodityIDs []int64, fromDate string, toDate string, boundaries ...ObservationBoundary) ([]ReportingRateRecord, error)
+	ObservationDiagnostics(ctx context.Context, bookID int64, pairs [][2]int64, boundary ObservationBoundary) (map[[2]int64]string, error)
+	InstrumentSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) ([]InstrumentSplit, error)
+	TradeQuotePendingSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) (map[int64]TradeQuoteBasis, error)
+	TotalReturnSecurities() bool
+}
+
+// WithReadSnapshot runs read against a copy of the repository bound to one
+// read-only transaction, so every read it makes sees the same committed
+// state: a void that commits meanwhile cannot drop a price from one read but
+// not another (https://github.com/Rekenraam/rekenraam/issues/171). read sees
+// only the PricingSnapshot reads.
+func (r *PricingRepository) WithReadSnapshot(ctx context.Context, read func(PricingSnapshot) error) error {
+	tx, err := r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin pricing snapshot: %w", err)
+	}
+	defer rollbackTx(ctx, tx)
+	bound := *r
+	bound.snapshot = tx
+	return read(&bound)
 }
 
 // WithTotalReturnSecurities reads reporting rates that price securities and
@@ -1251,7 +1299,7 @@ func (r *PricingRepository) UserTimeZone(ctx context.Context, userID int64) (str
 
 func (r *PricingRepository) BookOwnerTimeZone(ctx context.Context, bookID int64) (string, error) {
 	var timeZone string
-	if err := r.database.QueryRowContext(ctx, `
+	if err := r.reads().QueryRowContext(ctx, `
 		SELECT COALESCE(up.time_zone, 'UTC')
 		FROM books b
 		LEFT JOIN user_preferences up ON up.user_id = b.owner_user_id
@@ -1550,7 +1598,7 @@ func (r *PricingRepository) ReportingRates(ctx context.Context, bookID int64, qu
 	queryArgs := append([]any{bookID, boundary.AsOf, boundary.RecordedAt, quoteCommodityID}, args...)
 	queryArgs = append(queryArgs, fromDate, toDate, fromDate)
 
-	rows, err := r.database.QueryContext(ctx, r.selectionCTE()+`
+	rows, err := r.reads().QueryContext(ctx, r.selectionCTE()+`
   SELECT po.base_commodity_id, po.quote_commodity_id, po.price_value, po.price_scale,
    po.base_quantity_value, po.base_quantity_scale, po.valuation_date, po.is_derived,
    po.id, po.is_approximate
@@ -1583,7 +1631,7 @@ func (r *PricingRepository) ReportingChainQuotes(ctx context.Context, bookID int
 	queryArgs := append([]any{bookID, boundary.AsOf, boundary.RecordedAt, reportingCommodityID}, args...)
 	queryArgs = append(queryArgs, fromDate, toDate, fromDate)
 
-	rows, err := r.database.QueryContext(ctx, r.selectionCTE()+`
+	rows, err := r.reads().QueryContext(ctx, r.selectionCTE()+`
   SELECT po.base_commodity_id, po.quote_commodity_id, po.price_value, po.price_scale,
    po.base_quantity_value, po.base_quantity_scale, po.valuation_date, po.is_derived,
    po.id, po.is_approximate
@@ -1697,7 +1745,7 @@ func (r *PricingRepository) ReportingCurrencies(ctx context.Context, bookID int6
 
 func (r *PricingRepository) ReportingCurrency(ctx context.Context, bookID int64, commodityID int64) (ReportingCurrencyRecord, error) {
 	var record ReportingCurrencyRecord
-	err := r.database.QueryRowContext(ctx, `
+	err := r.reads().QueryRowContext(ctx, `
 		SELECT c.id, c.code, c.kind, cv.standard_scale, cv.display_symbol
 		FROM commodities c
 		JOIN `+CurrentReferenceVersions(ctx, "commodity")+` cv ON cv.commodity_id = c.id

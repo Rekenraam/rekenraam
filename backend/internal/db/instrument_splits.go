@@ -61,7 +61,7 @@ func (r *PricingRepository) TotalReturnSecurities() bool {
 // own day, so valuation reads these to bring a stale quote to a later day's
 // units (#407).
 func (r *PricingRepository) InstrumentSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) ([]InstrumentSplit, error) {
-	return instrumentSplits(ctx, r.database, bookID, commodityIDs, after, through)
+	return instrumentSplits(ctx, r.reads(), bookID, commodityIDs, after, through)
 }
 
 func instrumentSplits(ctx context.Context, queryer rowsQueryer, bookID int64, commodityIDs []int64, after, through string) ([]InstrumentSplit, error) {
@@ -218,7 +218,7 @@ type TradeQuoteBasis struct {
 // operation's own holding instead (PendingSplitFactor): units are a
 // holding's, a price is the instrument's.
 func (r *PricingRepository) TradeQuotePendingSplits(ctx context.Context, bookID int64, commodityIDs []int64, after, through string) (map[int64]TradeQuoteBasis, error) {
-	return tradeQuotePendingSplits(ctx, r.database, bookID, commodityIDs, after, through)
+	return tradeQuotePendingSplits(ctx, r.reads(), bookID, commodityIDs, after, through)
 }
 
 func tradeQuotePendingSplits(ctx context.Context, queryer rowsQueryer, bookID int64, commodityIDs []int64, after, through string) (map[int64]TradeQuoteBasis, error) {

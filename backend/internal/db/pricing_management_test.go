@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -175,6 +176,26 @@ func TestPriceImpactOverDepthRefusesReadAndCorrection(t *testing.T) {
 	p, err := f.repository.PriceObservationByID(ctx, 1, root)
 	require.NoError(t, err)
 	assert.False(t, p.VoidedAt.Valid)
+}
+
+// A WithReadSnapshot callback reads only through its transaction. Without an
+// explicit observation boundary the owner-day fallback reads the owner's time
+// zone; on the pool it would wait for the one connection the snapshot holds
+// (https://github.com/Rekenraam/rekenraam/issues/171 review).
+func TestPricingReadSnapshotReadsOnlyThroughItsTransaction(t *testing.T) {
+	t.Parallel()
+	f := newVoidCascadeFixture(t)
+	require.Equal(t, 1, f.database.Stats().MaxOpenConnections)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := f.repository.WithReadSnapshot(ctx, func(snapshot PricingSnapshot) error {
+		if _, err := snapshot.PriceManagementSnapshot(ctx, 1, "2026-06-12", f.quoteID, nil); err != nil {
+			return err
+		}
+		_, err := snapshot.ReportingRates(ctx, 1, f.quoteID, []int64{f.baseID}, "2026-06-01", "2026-06-12")
+		return err
+	})
+	require.NoError(t, err)
 }
 
 func TestPriceWorkspaceIncludesUnpricedConfiguredInstrumentAndRanksTrust(t *testing.T) {

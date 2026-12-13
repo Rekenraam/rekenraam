@@ -296,6 +296,7 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
 	transactions.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnly))
+	pricing.SetSnapshotRepository(db.NewPricingRepository(readOnly))
 	attention := NewAttentionService(db.NewAttentionRepository(writer), pricing, transactions)
 	probe = startResourceProbe()
 	counts := attention.Read(context.Background(), 1)
@@ -383,6 +384,19 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	require.NotNil(t, accountAge)
 	t.Logf("account reconciliation lookup: wall=%s allocated=%dMiB peak-heap=%dMiB", lookupUsage.Wall.Round(time.Millisecond), lookupUsage.Allocated>>20, lookupUsage.PeakHeap>>20)
 	assert.Less(t, lookupUsage.Wall, 500*time.Millisecond, "account reconciliation lookup wall time")
+
+	// A register page reads its postings, statements, running-balance inputs
+	// and correction chains in one snapshot on the read-only pool (#595
+	// review, https://github.com/Rekenraam/rekenraam/issues/171). Almost all
+	// of its time here is the correction-chain query
+	// (https://github.com/Rekenraam/rekenraam/issues/174).
+	probe = startResourceProbe()
+	register, err := transactions.Register(context.Background(), reconcilable, ListTransactionsInput{})
+	registerUsage := probe.finish()
+	require.NoError(t, err)
+	require.NotEmpty(t, register.Entries)
+	t.Logf("account register page: wall=%s allocated=%dMiB peak-heap=%dMiB", registerUsage.Wall.Round(time.Millisecond), registerUsage.Allocated>>20, registerUsage.PeakHeap>>20)
+	assert.Less(t, registerUsage.Wall, 5*time.Second, "account register page wall time")
 
 	// Entry account choices are complete beyond the ordinary account-list cap
 	// (#507). Reading hierarchy and command eligibility must not scan holdings

@@ -32,7 +32,9 @@ type PricingWorkspaceRecord struct {
 
 // PriceManagementSnapshot returns full reference and candidate sets, never a
 // silently capped observation list. One read transaction keeps pair discovery
-// and candidates together; no provider or durable write participates.
+// and candidates together: the WithReadSnapshot transaction when the
+// repository is bound to one, else its own. No provider or durable write
+// participates.
 //
 // visitPosting folds posted amounts, currency and otherwise, without
 // materializing the ledger: an unpriced instrument balance is an exposure as
@@ -46,11 +48,14 @@ func (r *PricingRepository) PriceManagementSnapshot(ctx context.Context, bookID 
 	}
 	boundary.AsOf = asOf
 
-	tx, err := r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return result, fmt.Errorf("begin price workspace: %w", err)
+	tx := r.snapshot
+	if tx == nil {
+		tx, err = r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return result, fmt.Errorf("begin price workspace: %w", err)
+		}
+		defer rollbackTx(ctx, tx)
 	}
-	defer rollbackTx(ctx, tx)
 	if visitPosting != nil {
 		if err := streamPricingPostings(ctx, tx, bookID, asOf, visitPosting); err != nil {
 			return result, err

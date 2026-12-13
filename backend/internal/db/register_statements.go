@@ -100,14 +100,21 @@ type AccountRegisterPageRecord struct {
 	Postings        []AccountRegisterEntryRecord
 	Statements      []RegisterStatementRecord
 	RunningPostings []LedgerPostingRecord
+	// CorrectionChains are the whole chains of the page's transactions.
+	CorrectionChains []RegisterCorrectionMemberRecord
 }
 
-// AccountRegisterPage reads a register page in one read transaction (#595
-// review). Read separately, a reconciliation finished between the reads put a
+// AccountRegisterPage reads a register page, with its rows' correction
+// chains, in one read transaction (#595 review). Read separately, a reconciliation finished between the reads put a
 // new "Reconciled" statement row beside the old uncleared posting version,
 // whose running balance was then missing because the running-balance read
 // had already moved to the new version.
-func (r *TransactionRepository) AccountRegisterPage(ctx context.Context, params ListTransactionsParams, withStatements bool) (AccountRegisterPageRecord, error) {
+//
+// shown says how many of the read postings, a prefix in register order, the
+// page keeps once merged with its statements; it must not do I/O. Running
+// balances and correction chains are read for those postings only, so a page
+// of statements reads neither.
+func (r *TransactionRepository) AccountRegisterPage(ctx context.Context, params ListTransactionsParams, withStatements bool, shown func([]AccountRegisterEntryRecord, []RegisterStatementRecord) int) (AccountRegisterPageRecord, error) {
 	var page AccountRegisterPageRecord
 	tx, err := r.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -124,8 +131,24 @@ func (r *TransactionRepository) AccountRegisterPage(ctx context.Context, params 
 		}
 	}
 	r.registerPageStage("statements")
-	if len(page.Postings) > 0 {
+	visible := page.Postings[:shown(page.Postings, page.Statements)]
+	if len(visible) > 0 {
+		r.registerPageStage("running")
 		if page.RunningPostings, err = queryLedgerPostings(ctx, tx, accountRegisterRunningQuery(params)); err != nil {
+			return page, err
+		}
+		// The chains annotate these rows, so they read the same state, on
+		// the same reader (https://github.com/Rekenraam/rekenraam/issues/171).
+		ids := make([]int64, 0, len(visible))
+		seen := map[int64]bool{}
+		r.registerPageStage("chains")
+		for _, posting := range visible {
+			if !seen[posting.Transaction.ID] {
+				seen[posting.Transaction.ID] = true
+				ids = append(ids, posting.Transaction.ID)
+			}
+		}
+		if page.CorrectionChains, err = registerCorrectionChains(ctx, tx, params.BookID, params.AccountID, ids); err != nil {
 			return page, err
 		}
 	}
