@@ -84,7 +84,11 @@ Concatenating `file:` with a path lets `#`, `?` and percent escapes select a
 different file (#128, #239). Build file URIs with `db.SQLiteFileURL` before
 adding query options, including template and auxiliary test connections.
 Exercise unnamed subtests (`#00`) and punctuation in the temporary root;
-assert migration, copy isolation and reopening the returned URL. Named
+assert migration, copy isolation and reopening the returned URL. Point
+`GOTMPDIR` at that root as well as `TMPDIR`, `TMP` and `TEMP`, since
+`t.TempDir` follows `GOTMPDIR`, and assert each fixture path lies under it.
+Without both, a caller's `GOTMPDIR` moves the files out and the test fails
+or passes without exercising the root ([#172](https://github.com/Rekenraam/rekenraam/issues/172)). Named
 regressions: `TestOpenEscapesFixturePaths`,
 `TestTemplateAndFixturesEscapeTemporaryRoot`,
 `TestFreshDatabaseHelpersEscapeTemporaryRoot`,
