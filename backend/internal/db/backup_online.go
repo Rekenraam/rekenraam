@@ -24,6 +24,10 @@ type OnlineBackupOptions struct {
 	PagesPerStep int32
 	// Deadline bounds the whole copy.
 	Deadline time.Duration
+	// afterStepForTest runs after each step that leaves pages to copy, while
+	// the source connection is still checked out
+	// (https://github.com/Rekenraam/rekenraam/issues/161).
+	afterStepForTest func(remaining int)
 }
 
 // OnlineBackupResult describes what was copied.
@@ -45,8 +49,8 @@ var ErrOnlineBackupDeadline = errors.New("online backup did not complete within 
 // that callback's lifetime; keeping it beyond that is a use-after-free waiting
 // for an unlucky schedule.
 //
-// The source should be the read-only pool: a nightly copy of a large book must
-// not hold the single write connection.
+// The source should be the read-only pool: a nightly copy of a large book, or
+// a report's input image, must not hold the single write connection.
 func OnlineBackupSQLiteDatabase(ctx context.Context, source *sql.DB, backupPath string, options OnlineBackupOptions) (OnlineBackupResult, error) {
 	backupPath = filepath.Clean(strings.TrimSpace(backupPath))
 	if backupPath == "" {
@@ -121,7 +125,7 @@ func OnlineBackupSQLiteDatabase(ctx context.Context, source *sql.DB, backupPath 
 			if err != nil {
 				return fmt.Errorf("start online backup: %w", err)
 			}
-			return copyBackupPages(copyCtx, backup, int(options.PagesPerStep), &result)
+			return copyBackupPages(copyCtx, backup, int(options.PagesPerStep), options.afterStepForTest, &result)
 		})
 	})
 	_ = destinationConn.Close()
@@ -171,7 +175,7 @@ type backupPageCopier interface {
 	Finish() error
 }
 
-func copyBackupPages(ctx context.Context, backup backupPageCopier, pages int, result *OnlineBackupResult) (err error) {
+func copyBackupPages(ctx context.Context, backup backupPageCopier, pages int, afterStep func(remaining int), result *OnlineBackupResult) (err error) {
 	defer func() {
 		if finishErr := backup.Finish(); finishErr != nil {
 			err = errors.Join(err, fmt.Errorf("finish online backup: %w", finishErr))
@@ -189,6 +193,9 @@ func copyBackupPages(ctx context.Context, backup backupPageCopier, pages int, re
 		if done {
 			result.PageCount = backup.PageCount()
 			return nil
+		}
+		if afterStep != nil && backup.Remaining() > 0 {
+			afterStep(backup.Remaining())
 		}
 		// A contended step makes no progress. Pause rather than spin while
 		// retaining a bounded response to cancellation and the copy deadline.

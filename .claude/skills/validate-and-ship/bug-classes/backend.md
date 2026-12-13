@@ -365,6 +365,21 @@ boundary on a one-connection pool. A register page likewise reads running
 balances and correction chains only for the postings it shows
 (`TestRegisterStatementPageReadsNoBalancesOrChains`).
 
+A copy through SQLite's online backup API is a long read too: it holds its
+source connection from the first step to the last. The investment reports'
+private input image was copied from the writer pool
+([#161](https://github.com/Rekenraam/rekenraam/issues/161)), so a save waited
+for the whole copy. `InvestmentRepository.SetSnapshotSource` gives the copy the
+read-only pool. Search for `OnlineBackupSQLiteDatabase` callers as well as
+`ReadOnly: true` transactions. A concurrent write makes the copy restart, so
+assert that the report matches one committed state, not which one.
+`TestInvestmentReportCaptureAllowsConcurrentTransactionSave` pauses each
+report between native steps with pages still to copy (pausing after the copy
+would miss the bug), saves and reads back a journal, and checks the report
+against the states before and after the save. Its writer-pool control queues
+the save. `TestInvestmentReportCaptureCancellationRemovesPrivateCopy` and
+`TestInvestmentSavedRunsCaptureOnTheReader` cover cancellation and saved runs.
+
 ## 102. A join the planner drives from the whole book instead of the page's rows
 
 An account register page took 1.3–2.0 s on the large book, almost all of it

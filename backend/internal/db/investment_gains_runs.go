@@ -89,6 +89,22 @@ func (r *InvestmentRepository) LiveGainsSnapshot(ctx context.Context) (*sql.DB, 
 	return snapshot, cleanup, err
 }
 
+// SetSnapshotSource copies report input images from source, the read-only
+// WAL pool in the running app, so a report never holds the single writer
+// connection while its image is copied
+// (https://github.com/Rekenraam/rekenraam/issues/161). Replay still writes only to
+// the private copy, and saved runs still write through database.
+func (r *InvestmentRepository) SetSnapshotSource(source *sql.DB) {
+	r.snapshotSource = source
+}
+
+// SetSnapshotCopyStepForTest copies the image pagesPerStep pages at a time
+// and calls hook between steps, while the source connection is checked out
+// and pages remain. Set it before serving requests; production leaves it unset.
+func (r *InvestmentRepository) SetSnapshotCopyStepForTest(pagesPerStep int32, hook func(remaining int)) {
+	r.snapshotCopyForTest = OnlineBackupOptions{PagesPerStep: pagesPerStep, afterStepForTest: hook}
+}
+
 func (r *InvestmentRepository) gainsSnapshot(ctx context.Context, fingerprint bool) (*sql.DB, string, func(), error) {
 	dir, err := os.MkdirTemp("", "rekenraam-gains-")
 	if err != nil {
@@ -96,7 +112,13 @@ func (r *InvestmentRepository) gainsSnapshot(ctx context.Context, fingerprint bo
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	path := filepath.Join(dir, "snapshot.sqlite")
-	if _, err = OnlineBackupSQLiteDatabase(ctx, r.database, path, OnlineBackupOptions{Deadline: 30 * time.Second}); err != nil {
+	source := r.snapshotSource
+	if source == nil {
+		source = r.database
+	}
+	options := r.snapshotCopyForTest
+	options.Deadline = 30 * time.Second
+	if _, err = OnlineBackupSQLiteDatabase(ctx, source, path, options); err != nil {
 		cleanup()
 		return nil, "", nil, err
 	}

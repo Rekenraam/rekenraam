@@ -40,6 +40,11 @@ func (e InvestmentInstrumentVersionBackdatedError) Error() string {
 
 type InvestmentRepository struct {
 	database *sql.DB
+	// snapshotSource is the pool the report input image is copied from;
+	// nil copies from database.
+	snapshotSource *sql.DB
+	// snapshotCopyForTest pauses the image copy between native steps.
+	snapshotCopyForTest OnlineBackupOptions
 }
 
 type InvestmentInstrumentRecord struct {
