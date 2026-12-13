@@ -375,15 +375,23 @@ WHERE t.book_id = ?` gave SQLite two equality lookups. It chose
 `transactions_book_idx (book_id=?)` over the partial
 `transactions_correction_idx`, so every chain member scanned the book. The
 final join likewise scanned every current transaction version and then probed
-the chain rows. Adding an index does not fix this: the index already existed.
-A unique column such as `correction_of_operation_id` is safe because the
-planner always prefers a unique lookup. A non-unique or partial index competes
-with `book_id` and can lose.
+the chain rows. The member-postings read that follows started from
+`posting_versions_account_idx (account_id=?)` and filtered by member
+afterwards, so it walked the register account's whole posting history (review
+of [#176](https://github.com/Rekenraam/rekenraam/pull/176)). Adding an index
+does not fix either: the indexes already existed. A unique column such as
+`correction_of_operation_id` is safe because the planner always prefers a
+unique lookup. A non-unique or partial index competes with `book_id` or
+`account_id` and can lose.
 
 Start a page-sized read from the page's rows: `FROM down CROSS JOIN
-transactions t ON ...` fixes the join order in SQLite (`instrument_splits.go`
-does the same). Pin the plan with a test: run `EXPLAIN QUERY PLAN` on the
-query constant and allow `SCAN` only of the requested IDs and the recursive
-queues. `TestRegisterCorrectionChainsDescendByCorrectionIndex` does this, and
-the large-book register ceiling (500 ms; 11 ms measured) catches a regression
-at size. Small test books do not: a whole-book scan of ten rows is free.
+transactions t ON ...` or `FROM json_each(?) member CROSS JOIN ...` fixes the
+join order in SQLite (`instrument_splits.go` does the same). An `IN (SELECT
+value FROM json_each(?))` filter does not: the planner may still drive from a
+wider index. Pin the plan with a test: run `EXPLAIN QUERY PLAN` on every
+statement of the read and allow `SCAN` only of the requested IDs and the
+recursive queues. `TestRegisterCorrectionChainsDescendByCorrectionIndex` does
+this for both register chain statements. The large-book register ceiling
+(500 ms; 11 ms measured) catches a book-wide walk at size, but not an
+account-wide one: the large book spreads its postings over 3,020 accounts.
+Small test books catch neither, since a scan of ten rows is free.

@@ -85,6 +85,21 @@ const registerCorrectionChainsQuery = `
 		ORDER BY down.root, t.id
 	`
 
+// registerCorrectionMemberPostingsQuery reads the current postings of the
+// given chain members in the register's account. It starts from the member IDs:
+// left to the planner, it walked the account's whole posting history by
+// posting_versions_account_idx and filtered by member afterwards (#174
+// review). Arguments: member IDs as a JSON array, book_id, account_id.
+const registerCorrectionMemberPostingsQuery = `
+	SELECT tv.transaction_id, pv.commodity_id, je.entry_date, pv.quantity_value, pv.quantity_scale
+	FROM json_each(?) member
+	CROSS JOIN current_transaction_versions tv ON tv.transaction_id = member.value
+	CROSS JOIN posting_versions pv ON pv.transaction_version_id = tv.id
+	CROSS JOIN journal_entries je ON je.id = pv.journal_entry_id
+	WHERE tv.book_id = ? AND pv.account_id = ?
+	ORDER BY tv.transaction_id, je.entry_date, pv.id
+`
+
 // registerCorrectionChains returns every member of each correction chain that
 // any of the given transactions belongs to, in creation order per chain. A
 // transaction outside any chain returns only itself as its root. The page's
@@ -129,15 +144,7 @@ func registerCorrectionChains(ctx context.Context, source queryer, bookID, accou
 	if err != nil {
 		return nil, fmt.Errorf("encode correction member IDs: %w", err)
 	}
-	postings, err := source.QueryContext(ctx, `
-		SELECT tv.transaction_id, pv.commodity_id, je.entry_date, pv.quantity_value, pv.quantity_scale
-		FROM current_transaction_versions tv
-		JOIN posting_versions pv ON pv.transaction_version_id = tv.id
-		JOIN journal_entries je ON je.id = pv.journal_entry_id
-		WHERE tv.book_id = ? AND pv.account_id = ?
-			AND tv.transaction_id IN (SELECT value FROM json_each(?))
-		ORDER BY tv.transaction_id, je.entry_date, pv.id
-	`, bookID, accountID, string(encoded))
+	postings, err := source.QueryContext(ctx, registerCorrectionMemberPostingsQuery, string(encoded), bookID, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("read correction member postings: %w", err)
 	}

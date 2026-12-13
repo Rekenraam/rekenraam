@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -8,17 +9,44 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// https://github.com/Rekenraam/rekenraam/issues/174. Each step down a
-// correction chain looks up the corrections of one member by
-// transactions_correction_idx, and the final join reaches each member's
-// current version by its transaction ID. Searching transactions by book_id
-// alone scanned the whole book for every member of the page, which made a
-// register page take over a second on the large book.
+// https://github.com/Rekenraam/rekenraam/issues/174. A register page's
+// correction-chain reads cost what the page's chains cost, not what the book
+// or the account costs. Each step down a chain looks up the corrections of one
+// member by transactions_correction_idx, the final join reaches each member's
+// current version by its transaction ID, and the member postings start from
+// the member IDs. Searching transactions by book_id alone scanned the whole
+// book for every member, which made a register page take over a second on the
+// large book. Starting the member postings from posting_versions_account_idx
+// walked the account's whole posting history (review of #176).
 func TestRegisterCorrectionChainsDescendByCorrectionIndex(t *testing.T) {
 	t.Parallel()
 	database := newRecurringTestDatabase(t)
 
-	rows, err := database.Query("EXPLAIN QUERY PLAN "+registerCorrectionChainsQuery, 1, "[1, 2]", 1)
+	t.Run("chains", func(t *testing.T) {
+		details := explainQueryPlan(t, database, registerCorrectionChainsQuery, 1, "[1, 2]", 1)
+		plan := strings.Join(details, "\n")
+		assert.Contains(t, plan, "SEARCH t USING INDEX transactions_correction_idx (correction_of_transaction_id=?)", plan)
+		assert.NotContains(t, plan, "USING INDEX transactions_book_idx (book_id=?)", plan)
+		// Only the page's own rows may be scanned: the requested IDs and the
+		// two recursive queues. Any other SCAN reads the whole book.
+		assertPlanScansOnly(t, details, "SCAN up", "SCAN down", "SCAN json_each VIRTUAL TABLE INDEX 1:")
+	})
+
+	t.Run("member postings", func(t *testing.T) {
+		details := explainQueryPlan(t, database, registerCorrectionMemberPostingsQuery, "[1, 2]", 1, 1)
+		plan := strings.Join(details, "\n")
+		assert.Contains(t, plan, "SEARCH pv USING INDEX posting_versions_line_once_per_version_idx (transaction_version_id=?)", plan)
+		assert.NotContains(t, plan, "posting_versions_account_idx", plan)
+		// Only the member IDs may be scanned; a scan of postings, versions or
+		// journal entries reads the account's or the book's whole history.
+		assertPlanScansOnly(t, details, "SCAN member VIRTUAL TABLE INDEX 1:")
+	})
+}
+
+// explainQueryPlan returns the detail column of EXPLAIN QUERY PLAN for query.
+func explainQueryPlan(t *testing.T, database *sql.DB, query string, args ...any) []string {
+	t.Helper()
+	rows, err := database.Query("EXPLAIN QUERY PLAN "+query, args...)
 	require.NoError(t, err)
 	var details []string
 	for rows.Next() {
@@ -29,16 +57,15 @@ func TestRegisterCorrectionChainsDescendByCorrectionIndex(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
-	plan := strings.Join(details, "\n")
+	return details
+}
 
-	assert.Contains(t, plan, "SEARCH t USING INDEX transactions_correction_idx (correction_of_transaction_id=?)", plan)
-	assert.NotContains(t, plan, "USING INDEX transactions_book_idx (book_id=?)", plan)
-	// Only the page's own rows may be scanned: the requested IDs and the two
-	// recursive queues. Any other SCAN reads the whole book.
+// assertPlanScansOnly fails on any SCAN step of a plan that is not allowed.
+func assertPlanScansOnly(t *testing.T, details []string, allowed ...string) {
+	t.Helper()
 	for _, detail := range details {
-		if !strings.HasPrefix(detail, "SCAN ") {
-			continue
+		if strings.HasPrefix(detail, "SCAN ") {
+			assert.Contains(t, allowed, detail, strings.Join(details, "\n"))
 		}
-		assert.Contains(t, []string{"SCAN up", "SCAN down", "SCAN json_each VIRTUAL TABLE INDEX 1:"}, detail, plan)
 	}
 }
