@@ -311,11 +311,43 @@ concurrent readers. Use the existing read-only pool for long read snapshots and
 keep all inputs to the fold on one transaction.
 `TestHomeLedgerFoldAllowsConcurrentTransactionSave` pauses an authenticated
 Home read after its snapshot is established, saves and reads back a journal
-through the API, then checks the retried Home response against the ledger. Its
-writer-pool control waits for the save to join the occupied connection's queue.
-`TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut` saves during all three
-attempts and verifies that the final fold keeps its earlier balances while a
-fresh ledger read includes the last save.
+through the API, then checks that the paused response keeps its balances and a
+fresh one agrees with the ledger. Its writer-pool control waits for the save to
+join the occupied connection's queue.
+`TestHomeKeepsItsSnapshotThroughSeveralSaves` saves three times during one
+paused read.
+
+A page composed from several services' reads needs one snapshot for all of
+them, not one per fold
+([#162](https://github.com/Rekenraam/rekenraam/issues/162)): Home read each
+summary on its own and retried when a change marker moved. `WithBookSnapshot`
+gives a composed read a `*sql.DB` pinned to one read transaction, and the
+service builds copies of its dependencies over it (`HomeService.readingFrom`).
+`TestHomeSnapshotServicesReadOnlyTheSnapshot` walks the copies and fails on any
+database handle that is not the snapshot. A reader that leaves rows, a prepared
+statement or a transaction open keeps SQLite's WAL read mark after `ROLLBACK`.
+Discarding the connection does not release it: `sqlite3_close_v2` leaves a
+zombie that the late `Rows.Close` can no longer finalize, so the WAL can never
+be truncated. The helper tracks every native rows and statement it hands out,
+closes those still open before the rollback, and refuses later use
+(`TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen` checks
+`wal_checkpoint(TRUNCATE)` afterwards). The cleanup is deferred inside
+`Conn.Raw`, so a panicking reader releases the WAL too
+(`TestBookSnapshotReleasesTheWALWhenAReaderPanics`). A statement prepared in a
+reader's transaction outlives the read in `database/sql`, and running its
+finalized native statement crashes the process with SIGSEGV; the driver
+wrapper checks the snapshot is live under the lock `finish` takes
+(`TestBookSnapshotRefusesAStatementKeptPastTheRead`). Kept rows' column
+metadata reads the same finalized statement, so it is guarded the same way
+(`TestBookSnapshotKeptRowsAnswerColumnTypes`). `read` receives a context that
+ends with the snapshot, so `database/sql` rolls back a nested transaction a
+reader forgot to end instead of keeping its waiter goroutine alive
+(`TestBookSnapshotEndsForgottenNestedTransactions`). A nested transaction must
+begin with a context sharing that context's `Done` channel, the only proof Go
+offers that it ends with the snapshot; anything else is refused, including
+plain `Begin()` and `WithCancel(WithoutCancel(ctx))`, which keeps context
+values but not cancellation, and a commit after the snapshot ended errors
+(`TestBookSnapshotRefusesTransactionsOutsideItsContext`).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,

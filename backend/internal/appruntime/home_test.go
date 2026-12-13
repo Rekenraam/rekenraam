@@ -102,41 +102,47 @@ func testHomeLedgerFoldAndSave(t *testing.T, writerControl bool) {
 	require.Empty(t, home, "the save and read-back must finish while Home is still paused")
 	close(release)
 
+	// Home composed once, from the snapshot it held before the save (#162).
 	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
 	require.True(t, response.Consistent)
-	require.EqualValues(t, 2, barrier.matches.Load(), "Home should repeat the fold once after the lone commit")
+	require.EqualValues(t, 1, barrier.matches.Load(), "Home should fold once")
 	posting := wantPostings[0]
+	checkHomeFoldValues(t, response, posting.AccountID, runtimeBalance{CommodityID: posting.CommodityID, Value: "100"}, "10000")
+
+	// The next read sees the save, and agrees with the canonical ledger read.
 	want := runtimeBalance{CommodityID: posting.CommodityID, Value: "150"}
-	checkHomeFoldValues(t, response, posting.AccountID, want, "15000")
-	checkCanonicalLedgerValues(t, ctx, client, response.AsOf, posting.AccountID, want)
+	fresh := readRuntimeJSON[runtimeHomeResponse](t, client.request(ctx, http.MethodGet, "/api/v1/home", ""), http.StatusOK)
+	require.True(t, fresh.Consistent)
+	checkHomeFoldValues(t, fresh, posting.AccountID, want, "15000")
+	checkCanonicalLedgerValues(t, ctx, client, fresh.AsOf, posting.AccountID, want)
 }
 
-func TestHomeLedgerFoldKeepsItsSnapshotWhenRetriesRunOut(t *testing.T) {
+func TestHomeKeepsItsSnapshotThroughSeveralSaves(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	r := openLedgerSnapshotTestRuntime(t, ctx, false)
 	client, saveBody, postings := seedLedgerOverlapBook(t, ctx, r.Handler())
 
-	// Write after each snapshot starts so Home returns its final attempt
-	// with the consistency warning and exposes that attempt's fold.
-	const attempts = 3
-	barrier := watchLedgerFolds(t, ctx, r.readOnly, attempts)
+	// Three saves commit while Home is paused inside its snapshot.
+	barrier := watchLedgerFolds(t, ctx, r.readOnly, 1)
 	home := client.startRequest(ctx, http.MethodGet, "/api/v1/home", "")
-	for range attempts {
-		release := barrier.await(t, ctx, home)
+	release := barrier.await(t, ctx, home)
+	const saves = 3
+	for range saves {
 		saved := client.request(ctx, http.MethodPost, "/api/v1/transactions", saveBody)
 		require.Equal(t, http.StatusCreated, saved.Code, saved.Body.String())
-		close(release)
 	}
+	require.Empty(t, home, "the saves must finish while Home is still paused")
+	close(release)
 
 	response := readRuntimeJSON[runtimeHomeResponse](t, awaitRuntimeResponse(t, ctx, home), http.StatusOK)
-	require.False(t, response.Consistent)
-	require.EqualValues(t, attempts, barrier.matches.Load())
+	require.True(t, response.Consistent, "one snapshot is consistent however many saves commit meanwhile")
+	require.EqualValues(t, 1, barrier.matches.Load())
 	posting := postings[0]
-	// The third fold sees the opening USD 100 and the first two USD 50
-	// deposits. A fresh ledger read also sees the deposit made during it.
+	// Home keeps the opening USD 100; a fresh ledger read sees all three
+	// USD 50 deposits.
 	checkHomeFoldValues(t, response, posting.AccountID,
-		runtimeBalance{CommodityID: posting.CommodityID, Value: "200"}, "20000")
+		runtimeBalance{CommodityID: posting.CommodityID, Value: "100"}, "10000")
 	checkCanonicalLedgerValues(t, ctx, client, response.AsOf, posting.AccountID,
 		runtimeBalance{CommodityID: posting.CommodityID, Value: "250"})
 }
@@ -216,7 +222,7 @@ func watchSnapshotReads(t *testing.T, ctx context.Context, pool *sql.DB, pauseCo
 	require.NoError(t, conn.Close())
 	require.NoError(t, err)
 	// The sole idle connection carries the authorizer. With workers stopped,
-	// the test controls checkouts and the read can reuse it on each attempt.
+	// the test controls checkouts, so each paused read reuses it.
 	require.Equal(t, 1, pool.Stats().Idle)
 	require.Equal(t, 1, pool.Stats().OpenConnections)
 	return b
