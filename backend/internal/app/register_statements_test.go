@@ -308,6 +308,28 @@ func TestRegisterPageStatesBalancesOnlyForItsPostings(t *testing.T) {
 	require.ErrorAs(t, err, &overflow)
 }
 
+// A page that shows only a statement reads neither running balances nor
+// correction chains: both are read for the postings the page keeps, inside
+// its snapshot (https://github.com/Rekenraam/rekenraam/issues/171 review).
+func TestRegisterStatementPageReadsNoBalancesOrChains(t *testing.T) {
+	t.Parallel()
+	f := newInvestmentsTestFixture(t)
+	postEUR(t, f, "2026-01-10", 5)
+	reconcileCash(t, f, "2026-01-31", 5)
+	var stages []string
+	f.transactionService.repository.SetRegisterPageStageForTest(func(stage string) { stages = append(stages, stage) })
+
+	page := readCashRegister(t, f, ListTransactionsInput{Limit: 1})
+	require.Empty(t, page.Entries)
+	require.Len(t, page.Statements, 1)
+	assert.Equal(t, []string{"postings", "statements"}, stages)
+
+	stages = nil
+	next := readCashRegister(t, f, ListTransactionsInput{Limit: 1, Cursor: page.NextCursor})
+	require.Len(t, next.Entries, 1)
+	assert.Equal(t, []string{"postings", "statements", "running", "chains"}, stages)
+}
+
 // #598. The register's running balance and statement rows are class-normalized
 // like every other balance read: a card owing 500 reads 500 in the register,
 // beside the Ledger screens' 500, not the raw debit-positive −500. Asset

@@ -136,7 +136,10 @@ func (s *TransactionService) Register(ctx context.Context, accountID int64, inpu
 	// statements and running-balance inputs come from one snapshot, on the
 	// ledger snapshot reader so a save never waits for it
 	// (https://github.com/Rekenraam/rekenraam/issues/171).
-	read, err := s.ledgerSnapshots.AccountRegisterPage(ctx, params, params.Status == "posted")
+	read, err := s.ledgerSnapshots.AccountRegisterPage(ctx, params, params.Status == "posted",
+		func(postings []db.AccountRegisterEntryRecord, statements []db.RegisterStatementRecord) int {
+			return len(mergeRegisterPage(postings, statements, params.Limit).Postings)
+		})
 	if err != nil {
 		return AccountRegisterResult{}, fmt.Errorf("list register: %w", err)
 	}
