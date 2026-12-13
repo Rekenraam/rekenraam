@@ -196,7 +196,7 @@ type HomeTrendPoint struct {
 // waits for it (#162).
 func (s *HomeService) Home(ctx context.Context, ownerUserID int64) (Home, error) {
 	var home Home
-	err := s.transactions.ledgerSnapshots.WithBookSnapshot(ctx, func(snapshot *sql.DB) error {
+	err := s.transactions.ledgerSnapshots.WithBookSnapshot(ctx, func(ctx context.Context, snapshot *sql.DB) error {
 		var err error
 		home, err = s.readingFrom(snapshot).compose(ctx, ownerUserID)
 		return err

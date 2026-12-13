@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"sync"
 
 	sqlite "github.com/mattn/go-sqlite3"
@@ -34,15 +35,20 @@ import (
 //     and on a discarded connection it could never be finalized, so the WAL
 //     could not be checkpointed. This also runs while a panic in read
 //     unwinds. Anything kept past read, including a prepared statement, is
-//     refused with an error.
+//     refused with an error, and kept rows answer their column types without
+//     the finalized statement.
+//   - read gets a context that ends with the snapshot. A transaction it
+//     begins with that context and forgets to end is then rolled back by
+//     database/sql, whose waiter would otherwise run until the caller's
+//     context ends. Readers use that context, not the caller's.
 //
 // read runs on the calling goroutine and must not share the handle with
 // another goroutine: the pinned connection is one SQLite connection.
-func (r *TransactionRepository) WithBookSnapshot(ctx context.Context, read func(snapshot *sql.DB) error) error {
+func (r *TransactionRepository) WithBookSnapshot(ctx context.Context, read func(ctx context.Context, snapshot *sql.DB) error) error {
 	return withBookSnapshot(ctx, r.database, read)
 }
 
-func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) error) error {
+func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(context.Context, *sql.DB) error) error {
 	conn, err := pool.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("open book snapshot connection: %w", err)
@@ -64,18 +70,27 @@ func withBookSnapshot(ctx context.Context, pool *sql.DB, read func(*sql.DB) erro
 		}
 		pinned := &pinnedSnapshot{native: native}
 		snapshot := sql.OpenDB(snapshotConnector{conn: snapshotConn{pinned: pinned}})
+		// read's context ends with the snapshot, so database/sql rolls back
+		// any transaction read began with it and forgot to end, instead of
+		// leaving its waiter running until the caller's context ends.
+		readCtx, endRead := context.WithCancel(ctx)
 		// Deferred so it also runs while a panic in read unwinds, before Raw
 		// discards the connection: a statement left running on a discarded
 		// connection could never be finalized and would pin the WAL.
-		defer func() { cleanupErr = releaseBookSnapshot(ctx, native, pinned, snapshot, restore) }()
+		defer func() {
+			cleanupErr = releaseBookSnapshot(ctx, native, pinned, snapshot, restore)
+			// Last, once nothing native is left: the rollbacks this starts
+			// reach only the finished handle's no-op transactions.
+			endRead()
+		}()
 		// A deferred transaction takes its WAL snapshot at its first read; take
 		// it here so the state read sees is the state when read starts.
 		var tables int
-		readErr = snapshot.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema`).Scan(&tables)
+		readErr = snapshot.QueryRowContext(readCtx, `SELECT count(*) FROM sqlite_schema`).Scan(&tables)
 		if readErr != nil {
 			readErr = fmt.Errorf("establish book snapshot: %w", readErr)
 		} else {
-			readErr = read(snapshot)
+			readErr = read(readCtx, snapshot)
 		}
 		return nil
 	})
@@ -232,7 +247,11 @@ func (c snapshotConn) PrepareContext(ctx context.Context, query string) (driver.
 	return snapshotStmt{pinned: c.pinned, native: statement}, nil
 }
 func (c snapshotConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	return use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Rows, error) { return native.QueryContext(ctx, query, args) })
+	rows, err := use(c.pinned, func(native *sqlite.SQLiteConn) (driver.Rows, error) { return native.QueryContext(ctx, query, args) })
+	if err != nil {
+		return nil, err
+	}
+	return snapshotRows{pinned: c.pinned, native: rows}, nil
 }
 func (c snapshotConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	if err := c.pinned.live(); err != nil {
@@ -300,9 +319,57 @@ func (s snapshotStmt) ExecContext(ctx context.Context, args []driver.NamedValue)
 	})
 }
 func (s snapshotStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	return whileLive(s.pinned, func() (driver.Rows, error) {
+	rows, err := whileLive(s.pinned, func() (driver.Rows, error) {
 		return s.native.(driver.StmtQueryContext).QueryContext(ctx, args)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return snapshotRows{pinned: s.pinned, native: rows}, nil
+}
+
+// snapshotRows are rows read on the pinned connection. database/sql keeps
+// rows a reader did not close open after the read, but finish closes their
+// native rows, and the native column metadata reads the finalized statement.
+// Columns, Next and Close are safe on closed native rows; the column types
+// answer from the live statement only.
+type snapshotRows struct {
+	pinned *pinnedSnapshot
+	native driver.Rows
+}
+
+type nativeColumnTypes interface {
+	driver.RowsColumnTypeDatabaseTypeName
+	driver.RowsColumnTypeNullable
+	driver.RowsColumnTypeScanType
+}
+
+var _ nativeColumnTypes = snapshotRows{}
+
+func (r snapshotRows) Columns() []string              { return r.native.Columns() }
+func (r snapshotRows) Close() error                   { return r.native.Close() }
+func (r snapshotRows) Next(dest []driver.Value) error { return r.native.Next(dest) }
+func (r snapshotRows) ColumnTypeDatabaseTypeName(index int) string {
+	name, _ := whileLive(r.pinned, func() (string, error) {
+		return r.native.(nativeColumnTypes).ColumnTypeDatabaseTypeName(index), nil
+	})
+	return name
+}
+func (r snapshotRows) ColumnTypeNullable(index int) (nullable, ok bool) {
+	_, _ = whileLive(r.pinned, func() (struct{}, error) {
+		nullable, ok = r.native.(nativeColumnTypes).ColumnTypeNullable(index)
+		return struct{}{}, nil
+	})
+	return nullable, ok
+}
+func (r snapshotRows) ColumnTypeScanType(index int) reflect.Type {
+	scanType, err := whileLive(r.pinned, func() (reflect.Type, error) {
+		return r.native.(nativeColumnTypes).ColumnTypeScanType(index), nil
+	})
+	if err != nil {
+		return reflect.TypeFor[any]()
+	}
+	return scanType
 }
 
 // whileLive runs fn only while the snapshot is live, holding the lock finish

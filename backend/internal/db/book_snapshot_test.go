@@ -3,8 +3,10 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,7 +51,7 @@ func TestBookSnapshotReadsOneStateWhileTheWriterCommits(t *testing.T) {
 	writer, reader := openBookSnapshotPools(t)
 	insertProbeRow(t, writer)
 
-	err := withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+	err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
 		assert.Equal(t, 1, countProbeRows(t, snapshot))
 		insertProbeRow(t, writer)
 		assert.Equal(t, 1, countProbeRows(t, snapshot), "a commit after the snapshot started is not seen")
@@ -73,7 +75,7 @@ func TestBookSnapshotRefusesWritesOnAnyPool(t *testing.T) {
 	t.Parallel()
 	writer, reader := openBookSnapshotPools(t)
 	for name, pool := range map[string]*sql.DB{"reader": reader, "writer": writer} {
-		err := withBookSnapshot(context.Background(), pool, func(snapshot *sql.DB) error {
+		err := withBookSnapshot(context.Background(), pool, func(_ context.Context, snapshot *sql.DB) error {
 			_, err := snapshot.Exec(`INSERT INTO snapshot_probe DEFAULT VALUES`)
 			require.Error(t, err, name)
 			assert.Contains(t, err.Error(), "readonly", name)
@@ -96,7 +98,7 @@ func TestBookSnapshotReleasesItsConnectionOnCancellation(t *testing.T) {
 	reader.SetMaxOpenConns(1)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	err := withBookSnapshot(ctx, reader, func(snapshot *sql.DB) error {
+	err := withBookSnapshot(ctx, reader, func(_ context.Context, snapshot *sql.DB) error {
 		assert.Equal(t, 1, reader.Stats().InUse)
 		cancel()
 		var count int
@@ -105,7 +107,7 @@ func TestBookSnapshotReleasesItsConnectionOnCancellation(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Zero(t, reader.Stats().InUse)
 	insertProbeRow(t, writer)
-	err = withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+	err = withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
 		assert.Equal(t, 1, countProbeRows(t, snapshot), "the connection left no transaction behind")
 		return nil
 	})
@@ -128,7 +130,7 @@ func TestBookSnapshotReleasesTheWALWhenAReaderLeavesStatementsOpen(t *testing.T)
 
 			var leaked interface{ Close() error }
 			var keptTx *sql.Tx
-			err := withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+			err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
 				var rows *sql.Rows
 				var err error
 				switch leak {
@@ -175,7 +177,7 @@ func TestBookSnapshotRefusesAStatementKeptPastTheRead(t *testing.T) {
 	t.Parallel()
 	_, reader := openBookSnapshotPools(t)
 	var kept *sql.Stmt
-	err := withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+	err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
 		tx, err := snapshot.Begin()
 		require.NoError(t, err)
 		kept, err = tx.Prepare(`SELECT count(*) FROM snapshot_probe`)
@@ -204,7 +206,7 @@ func TestBookSnapshotReleasesTheWALWhenAReaderPanics(t *testing.T) {
 	var leaked *sql.Rows
 	recovered := func() (value any) {
 		defer func() { value = recover() }()
-		_ = withBookSnapshot(context.Background(), reader, func(snapshot *sql.DB) error {
+		_ = withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
 			rows, err := snapshot.Query(`SELECT id FROM snapshot_probe`)
 			require.NoError(t, err)
 			require.True(t, rows.Next())
@@ -222,4 +224,59 @@ func TestBookSnapshotReleasesTheWALWhenAReaderPanics(t *testing.T) {
 	assert.Zero(t, logFrames, "the WAL was truncated")
 	assert.NoError(t, leaked.Close())
 	assert.Equal(t, 3, countProbeRows(t, reader))
+}
+
+// Rows kept past the read answer their column metadata without touching the
+// finalized native statement, whether they came from the handle or from a
+// prepared statement.
+func TestBookSnapshotKeptRowsAnswerColumnTypes(t *testing.T) {
+	t.Parallel()
+	writer, reader := openBookSnapshotPools(t)
+	insertProbeRow(t, writer)
+	insertProbeRow(t, writer)
+	var kept []*sql.Rows
+	err := withBookSnapshot(context.Background(), reader, func(_ context.Context, snapshot *sql.DB) error {
+		rows, err := snapshot.Query(`SELECT id FROM snapshot_probe`)
+		require.NoError(t, err)
+		statement, err := snapshot.Prepare(`SELECT id FROM snapshot_probe`)
+		require.NoError(t, err)
+		prepared, err := statement.Query()
+		require.NoError(t, err)
+		for _, open := range []*sql.Rows{rows, prepared} {
+			require.True(t, open.Next())
+			kept = append(kept, open)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	for _, rows := range kept {
+		types, err := rows.ColumnTypes()
+		require.NoError(t, err)
+		require.Len(t, types, 1)
+		assert.Equal(t, "id", types[0].Name())
+		assert.False(t, rows.Next(), "the finalized statement has no more rows")
+		assert.NoError(t, rows.Close())
+	}
+}
+
+// A nested transaction a reader forgets to end is rolled back when the
+// snapshot ends, so database/sql's transaction waiter does not outlive it.
+func TestBookSnapshotEndsForgottenNestedTransactions(t *testing.T) {
+	t.Parallel()
+	_, reader := openBookSnapshotPools(t)
+	var forgotten *sql.Tx
+	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
+		var err error
+		forgotten, err = snapshot.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		require.NoError(t, err)
+		assert.Equal(t, 0, countProbeRows(t, forgotten))
+		return nil
+	})
+	require.NoError(t, err)
+	// A query probes without ending the transaction: database/sql answers
+	// ErrTxDone only once its waiter has rolled the transaction back.
+	require.Eventually(t, func() bool {
+		_, err := forgotten.Query(`SELECT 1`)
+		return errors.Is(err, sql.ErrTxDone)
+	}, 5*time.Second, time.Millisecond, "the snapshot's end rolls the transaction back")
 }

@@ -601,7 +601,8 @@ value), `TestHomeCancelledReadReleasesItsSnapshot`,
 another pool), the db `TestBookSnapshot*` cases (read-only, nested
 transactions, cancellation, and rows, statements or transactions left open,
 or a panicking reader, still letting the writer truncate the WAL; a statement
-kept past the read is refused, not run) and the runtime overlap tests
+kept past the read is refused, not run; kept rows answer column types; a
+forgotten nested transaction ends with the snapshot) and the runtime overlap tests
 `TestHomeLedgerFoldAllowsConcurrentTransactionSave` and
 `TestHomeKeepsItsSnapshotThroughSeveralSaves` cover it.
 

@@ -331,7 +331,12 @@ closes those still open before the rollback, and refuses later use
 reader's transaction outlives the read in `database/sql`, and running its
 finalized native statement crashes the process with SIGSEGV; the driver
 wrapper checks the snapshot is live under the lock `finish` takes
-(`TestBookSnapshotRefusesAStatementKeptPastTheRead`).
+(`TestBookSnapshotRefusesAStatementKeptPastTheRead`). Kept rows' column
+metadata reads the same finalized statement, so it is guarded the same way
+(`TestBookSnapshotKeptRowsAnswerColumnTypes`). `read` receives a context that
+ends with the snapshot, so `database/sql` rolls back a nested transaction a
+reader forgot to end instead of keeping its waiter goroutine alive
+(`TestBookSnapshotEndsForgottenNestedTransactions`).
 
 The Ledger overview and Net worth folds had the same pool contention.
 `TestLedgerSnapshotsAllowConcurrentTransactionSave` covers Ledger overview,
