@@ -375,9 +375,11 @@ read-only pool. Search for `OnlineBackupSQLiteDatabase` callers as well as
 assert that the report matches one committed state, not which one.
 `TestInvestmentReportCaptureAllowsConcurrentTransactionSave` pauses each
 report between native steps with pages still to copy (pausing after the copy
-would miss the bug), saves and reads back a journal, and checks the report
-against the states before and after the save. Its writer-pool control queues
-the save. `TestInvestmentReportCaptureCancellationRemovesPrivateCopy` and
+would miss the bug), saves and reads back a journal, then records a sale so
+the gains figures move too (a cash journal cannot reach them). The report must
+equal one committed state, and the no-write baseline is taken before release,
+so a commit the report makes after its copy is caught. Its writer-pool control
+queues the save. `TestInvestmentReportCaptureCancellationRemovesPrivateCopy` and
 `TestInvestmentSavedRunsCaptureOnTheReader` cover cancellation and saved runs.
 
 ## 102. A join the planner drives from the whole book instead of the page's rows
