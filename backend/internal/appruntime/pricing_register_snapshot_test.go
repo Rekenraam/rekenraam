@@ -33,7 +33,7 @@ func TestPricingAndRegisterSnapshotsAllowConcurrentWrites(t *testing.T) {
 		before, after string
 	}{
 		{"pricing_workspace", "/api/v1/pricing/workspace", snapshotColumn{"price_series", "base_commodity_id"}, true,
-			workspaceMissingRates, "", "EUR/USD missing"},
+			workspaceCoverage, "", "EUR/USD missing"},
 		{"attention", "/api/v1/attention", snapshotColumn{"price_series", "base_commodity_id"}, true,
 			attentionRates, "0 missing", "1 missing EUR"},
 		{"account_register", "/api/v1/accounts/{account_id}/register", snapshotColumn{"reconciliation_checkpoints", "statement_balance_value"}, false,
@@ -91,6 +91,89 @@ func TestPricingAndRegisterSnapshotsAllowConcurrentWrites(t *testing.T) {
 	}
 }
 
+// A void that commits while a Prices read is paused must not reach the paused
+// read. The workspace judges coverage in the same snapshot as its quotes, so
+// it keeps "usable" beside the quote it shows and a fresh read says "missing"
+// without one; the impact preview, bounded in depth but not width, reads on
+// the snapshot reader too
+// (https://github.com/Rekenraam/rekenraam/issues/171 review).
+func TestPricingReadsKeepTheirSnapshotAcrossAVoid(t *testing.T) {
+	routes := []struct {
+		name           string
+		path           string
+		after, pauseAt snapshotColumn
+		observe        func(*testing.T, *httptest.ResponseRecorder) string
+		before, fresh  string
+	}{
+		{"pricing_workspace", "/api/v1/pricing/workspace?as_of=2026-06-30",
+			snapshotColumn{"posting_versions", "quantity_value"}, snapshotColumn{"price_series", "base_commodity_id"},
+			workspaceCoverage, "EUR/USD usable with quote", "EUR/USD missing"},
+		{"price_impact", "/api/v1/pricing/prices/{price_id}/impact",
+			snapshotColumn{"price_observations", "price_value"}, snapshotColumn{"price_observation_dependencies", "source_observation_id"},
+			priceImpact, "1 price", "HTTP 409"},
+	}
+	for _, route := range routes {
+		t.Run(route.name, func(t *testing.T) {
+			for _, mode := range []struct {
+				name          string
+				writerControl bool
+			}{{"runtime", false}, {"writer_pool_control", true}} {
+				t.Run(mode.name, func(t *testing.T) {
+					ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+					defer cancel()
+					r := openLedgerSnapshotTestRuntime(t, ctx, mode.writerControl)
+					client, _, dollars := seedLedgerOverlapBook(t, ctx, r.Handler())
+					euroBody, euros := euroJournal(t, ctx, client)
+					readRuntimeJSON[struct{ ID int64 }](t, client.request(ctx, http.MethodPost, "/api/v1/transactions", euroBody), http.StatusCreated)
+					quote := readRuntimeJSON[struct{ ID int64 }](t, client.request(ctx, http.MethodPost, "/api/v1/pricing/prices",
+						fmt.Sprintf(`{"base_commodity_id":%d,"quote_commodity_id":%d,"quote_type":"manual","adjustment_basis":"raw",
+							"valuation_date":"2026-06-30","price_value":110,"price_scale":2,"base_quantity_value":1,"base_quantity_scale":0,
+							"derivation":{},"series_metadata":{},"metadata":{}}`, euros[0].CommodityID, dollars[0].CommodityID)), http.StatusCreated)
+					path := strings.ReplaceAll(route.path, "{price_id}", strconv.FormatInt(quote.ID, 10))
+					require.Equal(t, route.before, route.observe(t, client.request(ctx, http.MethodGet, path, "")))
+					barrier := watchSnapshotReads(t, ctx, r.readOnly, 1, route.after, route.pauseAt)
+
+					read := client.startRequest(ctx, http.MethodGet, path, "")
+					release := barrier.await(t, ctx, read)
+					if !mode.writerControl {
+						require.Zero(t, r.database.Stats().InUse, "the snapshot should leave the writer available")
+					}
+					waits := r.database.Stats().WaitCount
+					void := client.startRequest(ctx, http.MethodPost, "/api/v1/pricing/prices/"+strconv.FormatInt(quote.ID, 10)+"/void",
+						`{"void_reason":"wrong rate","change_reason":"wrong rate"}`)
+					if mode.writerControl {
+						require.Eventually(t, func() bool {
+							return r.database.Stats().WaitCount > waits
+						}, 5*time.Second, time.Millisecond, "the void should join the occupied writer pool's queue")
+						require.Empty(t, void, "the void must wait for the snapshot to release the writer")
+						close(release)
+					}
+					readRuntimeJSON[struct{ Prices []struct{ ID int64 } }](t, awaitRuntimeResponse(t, ctx, void), http.StatusOK)
+					if !mode.writerControl {
+						require.Empty(t, read, "the void must finish while the snapshot is paused")
+						close(release)
+					}
+
+					require.Equal(t, route.before, route.observe(t, awaitRuntimeResponse(t, ctx, read)),
+						"the paused read keeps the snapshot from before the void")
+					require.Equal(t, route.fresh, route.observe(t, client.request(ctx, http.MethodGet, path, "")),
+						"a fresh read sees the void")
+				})
+			}
+		})
+	}
+}
+
+// priceImpact counts the prices a void would retire, or names the refusal.
+func priceImpact(t *testing.T, res *httptest.ResponseRecorder) string {
+	t.Helper()
+	if res.Code != http.StatusOK {
+		return fmt.Sprintf("HTTP %d", res.Code)
+	}
+	impact := readRuntimeJSON[struct{ Prices []struct{ ID int64 } }](t, res, http.StatusOK)
+	return fmt.Sprintf("%d price", len(impact.Prices))
+}
+
 // euroJournal adds EUR to the book and returns a balanced euro journal, with
 // its expected postings, between two accounts that have no default currency
 // (a receivable may omit one):
@@ -114,8 +197,9 @@ func euroJournal(t *testing.T, ctx context.Context, client runtimeLedgerClient) 
 		overlapJournalDay, overlapJournalDay, postings[0].AccountID, euro.ID, postings[1].AccountID, euro.ID), postings
 }
 
-// workspaceMissingRates lists the workspace's pairs with their coverage.
-func workspaceMissingRates(t *testing.T, res *httptest.ResponseRecorder) string {
+// workspaceCoverage lists the workspace's pairs with their coverage, and
+// whether each shows a quote.
+func workspaceCoverage(t *testing.T, res *httptest.ResponseRecorder) string {
 	t.Helper()
 	workspace := readRuntimeJSON[struct {
 		Commodities []struct {
@@ -126,17 +210,22 @@ func workspaceMissingRates(t *testing.T, res *httptest.ResponseRecorder) string 
 			BaseCommodityID  int64 `json:"base_commodity_id"`
 			QuoteCommodityID int64 `json:"quote_commodity_id"`
 			Status           string
+			Observation      *struct{ ID int64 }
 		}
 	}](t, res, http.StatusOK)
 	codes := map[int64]string{}
 	for _, commodity := range workspace.Commodities {
 		codes[commodity.ID] = commodity.Code
 	}
-	missing := []string{}
+	pairs := []string{}
 	for _, coverage := range workspace.Coverage {
-		missing = append(missing, fmt.Sprintf("%s/%s %s", codes[coverage.BaseCommodityID], codes[coverage.QuoteCommodityID], coverage.Status))
+		pair := fmt.Sprintf("%s/%s %s", codes[coverage.BaseCommodityID], codes[coverage.QuoteCommodityID], coverage.Status)
+		if coverage.Observation != nil {
+			pair += " with quote"
+		}
+		pairs = append(pairs, pair)
 	}
-	return strings.Join(missing, ", ")
+	return strings.Join(pairs, ", ")
 }
 
 // attentionRates is Attention's count of currency pairs that need a rate.

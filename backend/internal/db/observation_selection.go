@@ -109,7 +109,7 @@ func (r *PricingRepository) ObservationDiagnostics(ctx context.Context, bookID i
 	}
 	clause, args := observationPairClause(pairs)
 	params := append([]any{bookID, boundary.AsOf, boundary.RecordedAt}, args...)
-	rows, err := r.database.QueryContext(ctx, r.selectionCTE()+`SELECT base_commodity_id, quote_commodity_id, reason FROM selection_diagnostics WHERE `+clause, params...)
+	rows, err := r.reads().QueryContext(ctx, r.selectionCTE()+`SELECT base_commodity_id, quote_commodity_id, reason FROM selection_diagnostics WHERE `+clause, params...)
 	if err != nil {
 		return nil, fmt.Errorf("read observation diagnostics: %w", err)
 	}
