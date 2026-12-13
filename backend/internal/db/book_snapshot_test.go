@@ -290,19 +290,27 @@ func TestBookSnapshotKeptRowsAnswerColumnTypes(t *testing.T) {
 	}
 }
 
-// A nested transaction must begin with read's context, which ends with the
-// snapshot: Begin and a foreign context are refused, because database/sql would
-// keep their waiter running and accept a commit after the snapshot ended.
+// A nested transaction must begin with a context sharing read's Done channel,
+// the only proof that it ends with the snapshot. Anything else is refused,
+// because database/sql would keep its waiter running past the snapshot: Begin,
+// a foreign context, a detached one, and a child with its own cancellation,
+// which Go cannot tell apart from a detached cancel.
 func TestBookSnapshotRefusesTransactionsOutsideItsContext(t *testing.T) {
 	t.Parallel()
 	_, reader := openBookSnapshotPools(t)
 	foreign, cancelForeign := context.WithCancel(context.Background())
 	defer cancelForeign()
 	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
+		detached, cancelDetached := context.WithCancel(context.WithoutCancel(ctx))
+		defer cancelDetached()
+		timed, cancelTimed := context.WithTimeout(ctx, time.Minute)
+		defer cancelTimed()
 		for name, begin := range map[string]func() (*sql.Tx, error){
-			"Begin":                         snapshot.Begin,
-			"a foreign context":             func() (*sql.Tx, error) { return snapshot.BeginTx(foreign, nil) },
-			"read's context without cancel": func() (*sql.Tx, error) { return snapshot.BeginTx(context.WithoutCancel(ctx), nil) },
+			"Begin":                     snapshot.Begin,
+			"a foreign context":         func() (*sql.Tx, error) { return snapshot.BeginTx(foreign, nil) },
+			"read's context, detached":  func() (*sql.Tx, error) { return snapshot.BeginTx(context.WithoutCancel(ctx), nil) },
+			"a detached cancel":         func() (*sql.Tx, error) { return snapshot.BeginTx(detached, nil) },
+			"a child with its own time": func() (*sql.Tx, error) { return snapshot.BeginTx(timed, nil) },
 		} {
 			tx, err := begin()
 			if tx != nil {
@@ -310,10 +318,9 @@ func TestBookSnapshotRefusesTransactionsOutsideItsContext(t *testing.T) {
 			}
 			require.ErrorIs(t, err, errBookSnapshotForeignContext, name)
 		}
-		derived, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		tx, err := snapshot.BeginTx(derived, nil)
-		require.NoError(t, err, "a context derived from read's is accepted")
+		type traceKey struct{}
+		tx, err := snapshot.BeginTx(context.WithValue(ctx, traceKey{}, "home"), nil)
+		require.NoError(t, err, "a context that only adds values to read's is accepted")
 		return tx.Commit()
 	})
 	require.NoError(t, err)
