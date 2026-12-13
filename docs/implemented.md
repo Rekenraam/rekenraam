@@ -652,6 +652,13 @@ read-only WAL pool. A transaction can commit during the fold, which keeps its
 original balances until the next request.
 [#166](https://github.com/Rekenraam/rekenraam/issues/166)
 
+The reconciliation-age judgement that Ledger overview, Reconcile's account
+lookup, Home and Attention share reads its facts in one snapshot on the same
+read-only pool. A transaction or reconciliation can commit while it runs; the
+in-flight read keeps its snapshot and the next request sees the new checkpoint.
+Reconciliation changes still go through the writer.
+[#169](https://github.com/Rekenraam/rekenraam/issues/169)
+
 | Capability | Status | Notes |
 |---|---|---|
 | Transactions → versions → journal entries → postings model | ✅ | Immutable versioned ledger; debit-positive sign convention. |

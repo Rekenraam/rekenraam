@@ -290,6 +290,12 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	pricing.SetSettings(settings)
 	transactions := NewTransactionService(db.NewTransactionRepository(writer), db.NewPayeeRepository(writer), db.NewAccountRepository(writer), db.NewCommodityRepository(writer))
 	transactions.SetPricingRepository(db.NewPricingRepository(writer))
+	// As in the runtime, ledger folds and reconciliation-age facts read on the
+	// read-only WAL pool, so Attention and Home are measured on that path.
+	readOnly, err := db.OpenReadOnly(context.Background(), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
+	transactions.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnly))
 	attention := NewAttentionService(db.NewAttentionRepository(writer), pricing, transactions)
 	probe = startResourceProbe()
 	counts := attention.Read(context.Background(), 1)
@@ -314,10 +320,6 @@ func TestLargeBookExportAndSelfCheckStayBounded(t *testing.T) {
 	// Home loads with the shell. Both headlines come from one ledger read and
 	// one fold, not one per headline; each default widget is one canonical
 	// read (#478), never one per account, category or schedule.
-	readOnly, err := db.OpenReadOnly(context.Background(), databaseURL)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, readOnly.Close()) })
-	transactions.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnly))
 	homeService := NewHomeService(transactions, NewBudgetService(db.NewBudgetRepository(writer), settings),
 		NewRecurringService(db.NewRecurringRepository(writer), transactions, settings),
 		NewInvestmentService(db.NewInvestmentRepository(writer), nil, transactions, nil),

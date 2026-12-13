@@ -131,7 +131,10 @@ func (s *TransactionService) SaveReconciliationPolicy(ctx context.Context, input
 // AccountReconciliationAges is the one judgement of every reconcilable
 // account's reconciliation age, on the owner's local today. A caller that
 // already pinned the owner day (the ledger overview) shares it, rather than
-// reading the clock again after midnight (#605).
+// reading the clock again after midnight (#605). The facts snapshot runs on
+// the ledger snapshot reader, the read-only WAL pool in the runtime, so a save
+// in another tab never waits for it
+// (https://github.com/Rekenraam/rekenraam/issues/169).
 func (s *TransactionService) AccountReconciliationAges(ctx context.Context, ownerUserID int64) (ReconciliationAges, error) {
 	ctx, err := s.settings.referenceContext(ctx, s.now())
 	if err != nil {
@@ -145,7 +148,7 @@ func (s *TransactionService) AccountReconciliationAges(ctx context.Context, owne
 	if err != nil {
 		return ReconciliationAges{}, err
 	}
-	facts, err := s.repository.ReconciliationAccountFacts(ctx, BookID, today, 0)
+	facts, err := s.ledgerSnapshots.ReconciliationAccountFacts(ctx, BookID, today, 0)
 	if err != nil {
 		return ReconciliationAges{}, err
 	}
@@ -176,7 +179,7 @@ func (s *TransactionService) AccountReconciliationAge(ctx context.Context, owner
 	if err != nil {
 		return nil, 0, err
 	}
-	facts, err := s.repository.ReconciliationAccountFacts(ctx, BookID, today, accountID)
+	facts, err := s.ledgerSnapshots.ReconciliationAccountFacts(ctx, BookID, today, accountID)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -45,7 +45,8 @@ func NewTransactionService(
 }
 
 // SetLedgerSnapshotRepository configures a dedicated WAL reader for ledger
-// folds in Home, Ledger overview and Net worth. Call it before serving requests.
+// folds in Home, Ledger overview and Net worth, and for the reconciliation-age
+// facts they and Attention share. Call it before serving requests.
 func (s *TransactionService) SetLedgerSnapshotRepository(repository *db.TransactionRepository) {
 	s.ledgerSnapshots = repository
 }
