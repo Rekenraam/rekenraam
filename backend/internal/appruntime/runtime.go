@@ -27,8 +27,10 @@ type Runtime struct {
 	lock     *lockfile.Lock
 	database *sql.DB
 	readOnly *sql.DB
-	cancel   context.CancelFunc
-	workers  []<-chan struct{}
+	// investments is kept so tests can pause its report image copy.
+	investments *db.InvestmentRepository
+	cancel      context.CancelFunc
+	workers     []<-chan struct{}
 
 	closeOnce sync.Once
 	closed    chan struct{}
@@ -124,7 +126,12 @@ func openWith(ctx context.Context, cfg config.Config, logger *slog.Logger, deps 
 	pricingService := app.NewPricingService(db.NewPricingRepository(database), providerRegistry)
 	pricingService.SetSnapshotRepository(db.NewPricingRepository(readOnlyDatabase))
 	transactionService.SetPricingRepository(db.NewPricingRepository(database))
-	investmentService := app.NewInvestmentService(db.NewInvestmentRepository(database), accountService, transactionService, pricingService)
+	// Report input images are copied from the WAL reader, so a save in another
+	// tab never waits for a gains, returns or allocation capture
+	// (https://github.com/Rekenraam/rekenraam/issues/161).
+	r.investments = db.NewInvestmentRepository(database)
+	r.investments.SetSnapshotSource(readOnlyDatabase)
+	investmentService := app.NewInvestmentService(r.investments, accountService, transactionService, pricingService)
 	// Owner-entered dates are bounded and defaulted by the owner's day (#339).
 	currencyService.SetSettings(settingsService)
 	institutionService.SetSettings(settingsService)

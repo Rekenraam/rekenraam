@@ -670,6 +670,15 @@ commit while any of these reads runs, and the next request shows it. Price
 changes still go through the writer.
 [#171](https://github.com/Rekenraam/rekenraam/issues/171)
 
+Live gains, the gains statement, returns and allocation copy their private
+input image from the read-only pool, as do saved gains and returns runs. The
+copy holds its source connection between native backup steps, so it no longer
+holds the writer: a transaction can commit while the image is being copied.
+SQLite then restarts the copy, and the report uses one committed state,
+before or after the save. Replay still writes only to the private image, and a
+saved run still writes its document and audit through the writer.
+[#161](https://github.com/Rekenraam/rekenraam/issues/161)
+
 | Capability | Status | Notes |
 |---|---|---|
 | Transactions → versions → journal entries → postings model | ✅ | Immutable versioned ledger; debit-positive sign convention. |

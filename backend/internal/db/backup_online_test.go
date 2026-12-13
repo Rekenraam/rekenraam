@@ -84,7 +84,7 @@ func TestNativeBackupStepCompletionAndFinishErrors(t *testing.T) {
 				wanted = context.DeadlineExceeded
 			}
 			var result OnlineBackupResult
-			err := copyBackupPages(ctx, backup, 1, &result)
+			err := copyBackupPages(ctx, backup, 1, nil, &result)
 			if wanted == nil {
 				require.NoError(t, err)
 				assert.Equal(t, 7, result.PageCount)
