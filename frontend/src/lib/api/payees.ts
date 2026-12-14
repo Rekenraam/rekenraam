@@ -11,6 +11,12 @@ export type PayeeDirectoryStatus = PayeeDirectoryRow['status'] | 'all';
 
 export const payeesQueryKey = ['api', 'payees'] as const;
 export const payeeDirectoryQueryKey = ['api', 'payee-directory'] as const;
+/**
+ * Typed and recent payee suggestions. Their order follows use, which any
+ * transaction write can change, so the shell refreshes them after every
+ * write (#182 review).
+ */
+export const payeeSuggestionsQueryKey = [...payeesQueryKey, 'suggestions'] as const;
 
 export function payeeDirectoryQueryOptions(status: PayeeDirectoryStatus, q: string, cursor?: string) {
   return {
@@ -195,7 +201,7 @@ export type PayeeSuggestion = components['schemas']['PayeeSuggestion'];
 
 export function payeeSuggestionsQueryOptions(q: string) {
   return {
-    queryKey: [...payeesQueryKey, 'suggestions', q] as const,
+    queryKey: [...payeeSuggestionsQueryKey, 'q', q] as const,
     enabled: q !== '',
     retry: false,
     networkMode: 'always' as const,
@@ -219,12 +225,12 @@ export function payeeSuggestionsQueryOptions(q: string) {
 /**
  * The payees used most in the last 365 days, which an empty payee field
  * offers (https://github.com/Rekenraam/rekenraam/issues/182). The key sits
- * under the payee key, so the shell's refresh after a write reaches it, and
- * apart from the typed suggestions' keys, which carry the typed text.
+ * under the suggestions key, so the shell's refresh after a write reaches it,
+ * and apart from the typed suggestions' keys, which carry the typed text.
  */
 export function recentPayeesQueryOptions(enabled: boolean) {
   return {
-    queryKey: [...payeesQueryKey, 'recent'] as const,
+    queryKey: [...payeeSuggestionsQueryKey, 'recent'] as const,
     enabled,
     retry: false,
     networkMode: 'always' as const,
