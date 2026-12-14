@@ -32,15 +32,26 @@ type PayeeSuggestion struct {
 	Exact bool
 }
 
+// PayeeSuggestions ranks the active payees against one query. A blank query
+// lists the most used payees instead: those used in the last 365 days, by
+// usage weight (https://github.com/Rekenraam/rekenraam/issues/182).
 func (s *PayeeService) PayeeSuggestions(ctx context.Context, query string) ([]PayeeSuggestion, error) {
-	if trimmed := strings.TrimSpace(query); trimmed == "" || len(trimmed) > payeeNameMaxBytes {
-		return nil, ValidationError{Message: "payee suggestion query must contain 1 to 200 bytes"}
+	trimmed := strings.TrimSpace(query)
+	if len(trimmed) > payeeNameMaxBytes {
+		return nil, ValidationError{Message: "payee suggestion query must contain at most 200 bytes"}
 	}
-	results, err := s.PayeeSuggestionsFor(ctx, []string{query})
+	if trimmed != "" {
+		results, err := s.PayeeSuggestionsFor(ctx, []string{query})
+		if err != nil {
+			return nil, err
+		}
+		return results[0], nil
+	}
+	names, err := s.suggestionCandidates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return results[0], nil
+	return recentPayees(names), nil
 }
 
 // PayeeSuggestionsFor ranks every query against one read of the active
@@ -58,11 +69,7 @@ func (s *PayeeService) PayeeSuggestionsFor(ctx context.Context, queries []string
 			return nil, ValidationError{Message: fmt.Sprintf("payee lookup names must contain 1 to %d bytes", payeeLookupNameMaxBytes)}
 		}
 	}
-	ctx, err := s.settings.referenceContext(ctx, s.now())
-	if err != nil {
-		return nil, err
-	}
-	names, err := s.repository.ListAllActivePayeeNames(ctx, BookID)
+	names, err := s.suggestionCandidates(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +85,36 @@ func (s *PayeeService) PayeeSuggestionsFor(ctx context.Context, queries []string
 	return results, nil
 }
 
+// suggestionCandidates reads every active payee with its usage as of the
+// owner's day, which the read pins once for both the names and the usage.
+func (s *PayeeService) suggestionCandidates(ctx context.Context) ([]db.PayeeName, error) {
+	ctx, err := s.settings.referenceContext(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	today, err := pinnedOwnerDay(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.ListAllActivePayeeNames(ctx, BookID, today)
+}
+
+// recentPayees lists the payees used in the last 365 days, most used first.
+func recentPayees(names []db.PayeeName) []PayeeSuggestion {
+	used := make([]rankedPayee, 0, len(names))
+	for _, name := range names {
+		if name.UsageWeight > 0 {
+			used = append(used, rankedPayee{name: name})
+		}
+	}
+	slices.SortFunc(used, compareRankedPayees)
+	result := make([]PayeeSuggestion, 0, payeeSuggestionLimit)
+	for _, match := range used[:min(len(used), payeeSuggestionLimit)] {
+		result = append(result, PayeeSuggestion{ID: match.name.ID, Name: match.name.Name})
+	}
+	return result
+}
+
 func rankPayeeSuggestions(ctx context.Context, names []db.PayeeName, query string) ([]PayeeSuggestion, error) {
 	normalized := normalizePayeeNameForMatch(query)
 	terms := payeeNameTerms(normalized)
@@ -88,7 +125,7 @@ func rankPayeeSuggestions(ctx context.Context, names []db.PayeeName, query strin
 		}
 		match := rankedPayee{name: name, exact: name.NormalizedName == normalized}
 		if !match.exact {
-			match.score = payeeSuggestionScore(terms, payeeNameTerms(name.NormalizedName))
+			match.score, match.prefix = payeeSuggestionScore(terms, payeeNameTerms(name.NormalizedName))
 			if match.score == 0 {
 				continue
 			}
@@ -110,21 +147,39 @@ func rankPayeeSuggestions(ctx context.Context, names []db.PayeeName, query strin
 type rankedPayee struct {
 	name  db.PayeeName
 	exact bool
-	score int
+	// prefix is true when every query term is a word of the name or the
+	// start of one; a match that needs typo tolerance for any term is not.
+	prefix bool
+	score  int
 }
 
+// compareRankedPayees orders matches by tier (exact, prefix, near), then
+// term score, then usage weight, then last use, then name and ID. Text
+// strength comes before usage, so a whole-word match is never outranked by
+// a busier payee that only starts with the query; usage decides where the
+// text cannot (https://github.com/Rekenraam/rekenraam/issues/182).
 func compareRankedPayees(a, b rankedPayee) int {
-	if a.exact != b.exact {
-		if a.exact {
-			return -1
-		}
-		return 1
-	}
 	return cmp.Or(
+		compareTrue(a.exact, b.exact),
+		compareTrue(a.prefix, b.prefix),
 		cmp.Compare(b.score, a.score),
+		cmp.Compare(b.name.UsageWeight, a.name.UsageWeight),
+		cmp.Compare(b.name.LastUsedOn, a.name.LastUsedOn),
 		cmp.Compare(a.name.NormalizedName, b.name.NormalizedName),
 		cmp.Compare(a.name.ID, b.name.ID),
 	)
+}
+
+// compareTrue orders true before false.
+func compareTrue(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	default:
+		return 1
+	}
 }
 
 func payeeNameTerms(name string) []string {
@@ -133,8 +188,11 @@ func payeeNameTerms(name string) []string {
 	})
 }
 
-func payeeSuggestionScore(query, name []string) int {
-	score := 0
+// payeeSuggestionScore sums each query term's best match against the name's
+// words: 3 for an equal word, 2 for a word it starts, 1 for a near word.
+// prefix reports whether every term scored 2 or more.
+func payeeSuggestionScore(query, name []string) (score int, prefix bool) {
+	prefix = len(query) > 0
 	for _, term := range query {
 		best := 0
 		for _, word := range name {
@@ -148,8 +206,9 @@ func payeeSuggestionScore(query, name []string) int {
 			}
 		}
 		score += best
+		prefix = prefix && best >= 2
 	}
-	return score
+	return score, prefix
 }
 
 func payeeTermsNear(term, word string) bool {

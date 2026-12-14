@@ -134,6 +134,13 @@ func (r *PayeeRepository) ListPayees(ctx context.Context, params ListPayeesParam
 	return scanPayeeRecords(rows)
 }
 
+// payeeUseCondition selects, on current_transaction_versions aliased tv,
+// the transactions that count as a use of their payee: neither a draft nor
+// soft-deleted. The Payees directory and suggestion ranking share it, so both
+// count the same transactions.
+const payeeUseCondition = `tv.status <> 'draft'
+			AND EXISTS (SELECT 1 FROM transactions t WHERE t.id = tv.transaction_id AND t.deleted_at IS NULL)`
+
 func (r *PayeeRepository) PayeeDirectory(ctx context.Context, params PayeeDirectoryParams) ([]PayeeDirectoryRow, error) {
 	// Bound the reference rows before looking up usage. Use the same current,
 	// non-deleted, non-draft transaction set as the ordinary Transactions view.
@@ -152,8 +159,7 @@ func (r *PayeeRepository) PayeeDirectory(ctx context.Context, params PayeeDirect
 			count(tv.id), max(tv.transaction_date)
 		FROM page
 		LEFT JOIN current_transaction_versions tv ON tv.payee_id = page.id
-			AND tv.book_id = ? AND tv.status <> 'draft'
-			AND EXISTS (SELECT 1 FROM transactions t WHERE t.id = tv.transaction_id AND t.deleted_at IS NULL)
+			AND tv.book_id = ? AND `+payeeUseCondition+`
 		GROUP BY page.id, page.name, page.normalized_name, page.status
 		ORDER BY page.normalized_name, page.id
 	`, params.BookID, params.Status, params.Status, params.Query,
@@ -607,16 +613,48 @@ type PayeeName struct {
 	ID             int64
 	Name           string
 	NormalizedName string
+	// UsageWeight scores the payee's uses in the 365 days up to today by
+	// age: 4 for each use 0-30 days old, 2 for 31-90 days, 1 for 91-364.
+	UsageWeight int64
+	// LastUsedOn is the latest use on or before today, however old; empty
+	// when the payee has none.
+	LastUsedOn string
 }
 
-// ListAllActivePayeeNames supplies the complete candidate set for ranked lookup.
-func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID int64) ([]PayeeName, error) {
+// ListAllActivePayeeNames supplies the complete candidate set for ranked
+// lookup, with each payee's usage as of today, the owner's day. A use is a
+// transaction payeeUseCondition counts, dated on or before today; one dated
+// later does not count yet. Usage comes from one grouped read of the book's
+// transactions (https://github.com/Rekenraam/rekenraam/issues/182).
+//
+// Last use has no lower bound, so the read visits every transaction with a
+// payee. The unary + keeps the planner from driving it through the payee or
+// date index: either visits the rows in an order unrelated to where they are
+// stored, and at 50,000 transactions that took three times as long as
+// reading the table in order.
+func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID int64, today string) ([]PayeeName, error) {
 	rows, err := r.database.QueryContext(ctx, `
-		SELECT p.id, pv.name, pv.normalized_name
+		WITH uses AS (
+			SELECT tv.payee_id,
+				sum(CASE
+					WHEN tv.transaction_date >= date(:today, '-30 days') THEN 4
+					WHEN tv.transaction_date >= date(:today, '-90 days') THEN 2
+					WHEN tv.transaction_date > date(:today, '-365 days') THEN 1
+					ELSE 0
+				END) AS weight,
+				max(tv.transaction_date) AS last_used_on
+			FROM current_transaction_versions tv
+			WHERE +tv.book_id = :book AND +tv.payee_id IS NOT NULL
+				AND +tv.transaction_date <= :today
+				AND `+payeeUseCondition+`
+			GROUP BY tv.payee_id
+		)
+		SELECT p.id, pv.name, pv.normalized_name, coalesce(uses.weight, 0), coalesce(uses.last_used_on, '')
 		FROM payees p
 		JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
-		WHERE p.book_id = ? AND pv.status = 'active'
-	`, bookID)
+		LEFT JOIN uses ON uses.payee_id = p.id
+		WHERE p.book_id = :book AND pv.status = 'active'
+	`, sql.Named("book", bookID), sql.Named("today", today))
 	if err != nil {
 		return nil, fmt.Errorf("read active payee names: %w", err)
 	}
@@ -625,7 +663,7 @@ func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID in
 	var names []PayeeName
 	for rows.Next() {
 		var name PayeeName
-		if err := rows.Scan(&name.ID, &name.Name, &name.NormalizedName); err != nil {
+		if err := rows.Scan(&name.ID, &name.Name, &name.NormalizedName, &name.UsageWeight, &name.LastUsedOn); err != nil {
 			return nil, fmt.Errorf("scan active payee name: %w", err)
 		}
 		names = append(names, name)
