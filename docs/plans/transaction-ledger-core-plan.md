@@ -451,7 +451,9 @@ API:
 
 - `GET /api/v1/payees`
 - `GET /api/v1/payees/suggestions` — ranked matches across active payees for
-  transaction entry (#627)
+  transaction entry (#627), ordered by recent use within match quality; a
+  blank query lists the payees used in the last 365 days
+  ([#182](https://github.com/Rekenraam/rekenraam/issues/182))
 - `POST /api/v1/payees`
 - `GET /api/v1/payees/{payee_id}`
 - `PATCH /api/v1/payees/{payee_id}`
