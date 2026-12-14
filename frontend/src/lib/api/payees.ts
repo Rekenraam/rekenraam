@@ -216,6 +216,32 @@ export function payeeSuggestionsQueryOptions(q: string) {
   };
 }
 
+/**
+ * The payees used most in the last 365 days, which an empty payee field
+ * offers (https://github.com/Rekenraam/rekenraam/issues/182). The key sits
+ * under the payee key, so the shell's refresh after a write reaches it, and
+ * apart from the typed suggestions' keys, which carry the typed text.
+ */
+export function recentPayeesQueryOptions(enabled: boolean) {
+  return {
+    queryKey: [...payeesQueryKey, 'recent'] as const,
+    enabled,
+    retry: false,
+    networkMode: 'always' as const,
+    gcTime: 30_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      try {
+        const { data, error, response } = await apiClient.GET('/api/v1/payees/suggestions', { signal });
+        if (data !== undefined) return data.payees;
+        throw toAPIClientError(response, error);
+      } catch (error) {
+        if (error instanceof APIClientError) throw error;
+        throw toNetworkError(error);
+      }
+    }
+  };
+}
+
 /** The most names one batch lookup accepts (the server's PayeeSuggestionBatchLimit). */
 export const PAYEE_SUGGESTION_BATCH_LIMIT = 100;
 

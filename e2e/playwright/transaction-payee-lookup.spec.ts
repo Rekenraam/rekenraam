@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/owned-book';
-import { apiJSON } from './support/api';
+import { apiJSON, ownerToday } from './support/api';
 import { seedBulkPayees } from './support/bulk-payees';
 import { createCashAccount, readyForLedger } from './support/ledger';
 
@@ -165,4 +165,56 @@ test('pending and failed payee lookups stop a new-payee confirmation until retry
   await expect(confirmation.getByRole('button', { name: payee.name, exact: true })).toBeVisible();
   await expectLinkedSave(page, entry, payee.id, confirmation.getByRole('button', { name: payee.name, exact: true }));
   expect(writes).toEqual(['/api/v1/transactions']);
+});
+
+// An empty payee field offers the payees used most, and typed suggestions
+// that match equally come in order of use
+// (https://github.com/Rekenraam/rekenraam/issues/182).
+test('an empty payee field lists recent payees and typed suggestions follow use', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Recent payee checking', currencyID);
+  const category = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: 'Recent payee expense', category_type: 'expense'
+  });
+  const payees: Record<string, { id: number; name: string }> = {};
+  for (const name of ['Albert Heijn', 'Auchan', 'Aldi']) {
+    payees[name] = await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name });
+  }
+  const today = await ownerToday(page);
+  const use = (name: string) => apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: today,
+    payee_id: payees[name].id,
+    journal_entries: [{
+      entry_date: today,
+      postings: [
+        { account_id: account.id, quantity_value: '-450', quantity_scale: 2, commodity_id: currencyID },
+        { account_id: category.id, quantity_value: '450', quantity_scale: 2, commodity_id: currencyID }
+      ]
+    }]
+  });
+  await use('Auchan');
+  await use('Auchan');
+  await use('Albert Heijn');
+  await page.goto('/app');
+
+  // Alphabetically Albert Heijn would come first; Auchan is used more. Aldi
+  // was never used, so the empty field leaves it out.
+  const entry = await openExpense(page, account.name, category.name);
+  const field = entry.getByRole('combobox', { name: 'Payee', exact: true });
+  const options = entry.getByRole('listbox', { name: 'Payee', exact: true }).getByRole('option');
+  await field.focus();
+  await expect(options).toHaveText(['Auchan', 'Albert Heijn']);
+  await expect(field).toHaveAttribute('aria-expanded', 'true');
+
+  await field.fill('A');
+  await expect(options).toHaveText(['Auchan', 'Albert Heijn', 'Aldi']);
+
+  await field.fill('');
+  await expect(options).toHaveText(['Auchan', 'Albert Heijn']);
+  await field.press('ArrowDown');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Auchan');
+  await expect(options).toHaveCount(0);
+  await expectLinkedSave(page, entry, payees.Auchan.id, saveButton(entry));
 });
