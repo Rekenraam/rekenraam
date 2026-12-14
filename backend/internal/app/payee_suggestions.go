@@ -96,7 +96,7 @@ func (s *PayeeService) suggestionCandidates(ctx context.Context) ([]db.PayeeName
 	if err != nil {
 		return nil, err
 	}
-	return s.repository.ListAllActivePayeeNames(ctx, BookID, today)
+	return s.suggestions.ListAllActivePayeeNames(ctx, BookID, today)
 }
 
 // recentPayees lists the payees used in the last 365 days, most used first.

@@ -119,6 +119,9 @@ func openWith(ctx context.Context, cfg config.Config, logger *slog.Logger, deps 
 	categoryService := app.NewCategoryService(db.NewCategoryRepository(database), setupService)
 	payeeRepository := db.NewPayeeRepository(database)
 	payeeService := app.NewPayeeService(payeeRepository, accountRepository)
+	// Suggestions rank every payee by its whole usage history, so they read
+	// from the WAL reader and a save never waits for a lookup (#182 review).
+	payeeService.SetSuggestionRepository(db.NewPayeeRepository(readOnlyDatabase))
 	transactionService := app.NewTransactionService(db.NewTransactionRepository(database), payeeRepository, accountRepository, commodityRepository)
 	transactionService.SetLedgerSnapshotRepository(db.NewTransactionRepository(readOnlyDatabase))
 	providerRegistry := marketdata.DefaultRegistryAt(cfg.MarketDataBaseURL, cfg.OpenExchangeRatesAppID, cfg.CoinGeckoDemoAPIKey, cfg.TwelveDataAPIKey)

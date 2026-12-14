@@ -315,7 +315,10 @@ through the API, then checks that the paused response keeps its balances and a
 fresh one agrees with the ledger. Its writer-pool control waits for the save to
 join the occupied connection's queue.
 `TestHomeKeepsItsSnapshotThroughSeveralSaves` saves three times during one
-paused read.
+paused read. A lookup that reads the whole history is a long read too: payee
+suggestions rank by use and read it from the WAL reader
+(`TestPayeeSuggestionsAllowConcurrentTransactionSave`, with the same
+writer-pool control).
 
 A page composed from several services' reads needs one snapshot for all of
 them, not one per fold
