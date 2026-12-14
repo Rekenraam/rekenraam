@@ -18,7 +18,7 @@
         "catalogs:missing": "node scripts/missing-messages.mjs"
     },
     "devDependencies": {
-        "@inlang/plugin-m-function-matcher": "2.4.5",
+        "@inlang/plugin-m-function-matcher": "2.4.6",
         "@inlang/plugin-message-format": "4.6.3",
         "@internationalized/date": "3.12.4",
         "@lucide/svelte": "1.90.0",
