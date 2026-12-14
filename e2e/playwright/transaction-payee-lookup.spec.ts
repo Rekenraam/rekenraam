@@ -218,3 +218,73 @@ test('an empty payee field lists recent payees and typed suggestions follow use'
   await expect(options).toHaveCount(0);
   await expectLinkedSave(page, entry, payees.Auchan.id, saveButton(entry));
 });
+
+// A save changes which payees are recent, so the next entry's empty field
+// asks again; while it does, the highlighted payee stays the one Enter
+// chooses, wherever the refreshed list puts it (#182 review).
+test('a save refreshes the recent payees and a refresh keeps the highlighted payee', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Refresh payee checking', currencyID);
+  const category = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: 'Refresh payee expense', category_type: 'expense'
+  });
+  const albert = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Albert Heijn' });
+  const auchan = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Auchan' });
+  const today = await ownerToday(page);
+  await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: today,
+    payee_id: albert.id,
+    journal_entries: [{
+      entry_date: today,
+      postings: [
+        { account_id: account.id, quantity_value: '-450', quantity_scale: 2, commodity_id: currencyID },
+        { account_id: category.id, quantity_value: '450', quantity_scale: 2, commodity_id: currencyID }
+      ]
+    }]
+  });
+  await page.goto('/app');
+
+  const listed = (entry: Locator) => entry.getByRole('listbox', { name: 'Payee', exact: true }).getByRole('option');
+  const saveAuchan = async (before: string[]) => {
+    const entry = await openExpense(page, account.name, category.name);
+    const field = entry.getByRole('combobox', { name: 'Payee', exact: true });
+    await field.focus();
+    await expect(listed(entry)).toHaveText(before);
+    await field.fill('Auchan');
+    await entry.getByRole('option', { name: 'Auchan', exact: true }).click();
+    await expectLinkedSave(page, entry, auchan.id, saveButton(entry));
+  };
+  // Auchan's first use joins the list the next entry shows; with equal use,
+  // the names decide. Its second use puts it first.
+  await saveAuchan(['Albert Heijn']);
+  await saveAuchan(['Albert Heijn', 'Auchan']);
+
+  let releaseRefresh!: () => void;
+  const refreshHeld = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route(`**${suggestionPath}`, async (route) => {
+    await refreshHeld;
+    await route.fallback();
+  }, { times: 1 });
+  const entry = await openExpense(page, account.name, category.name);
+  const field = entry.getByRole('combobox', { name: 'Payee', exact: true });
+  const refresh = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === suggestionPath && !url.searchParams.has('q');
+  });
+  try {
+    await field.focus();
+    // The list from before the save stays while the refresh is pending.
+    await expect(listed(entry)).toHaveText(['Albert Heijn', 'Auchan']);
+    await field.press('ArrowDown');
+    await expect(listed(entry).first()).toHaveAttribute('aria-selected', 'true');
+  } finally {
+    releaseRefresh();
+  }
+  await refresh;
+  await expect(listed(entry)).toHaveText(['Auchan', 'Albert Heijn']);
+  await expect(entry.getByRole('option', { name: 'Albert Heijn', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(field).toHaveAttribute('aria-activedescendant', await entry.getByRole('option', { name: 'Albert Heijn', exact: true }).getAttribute('id') ?? '');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Albert Heijn');
+  await expectLinkedSave(page, entry, albert.id, saveButton(entry));
+});

@@ -250,10 +250,12 @@
   const queryClient = useQueryClient();
   let categoryDropdownOpen = $state(false);
   let categorySearch = $state('');
-  // Suggestion lists are comboboxes: the active option, -1 for none.
+  // Suggestion lists are comboboxes: the active option, -1 for none. The
+  // payee list can refresh while it is open, so its active option is the
+  // payee itself, and its row is found in whatever list is shown (#182 review).
   const uid = $props.id();
   const payeeInputID = `${uid}-payee-name`;
-  let payeeActive = $state(-1);
+  let payeeActiveID = $state<number>();
   let categoryActive = $state(-1);
 
   function onPayeeInput(e: Event) {
@@ -263,7 +265,7 @@
     payeeInteraction = 'typed';
     payeeConfirmationName = null;
     payeeDropdownOpen = val.length > 0 || offersRecentPayees;
-    payeeActive = -1;
+    payeeActiveID = undefined;
   }
 
   function onPayeeFocus() {
@@ -278,7 +280,7 @@
     payeeSearch = payee.name;
     payeeInteraction = 'untouched';
     payeeDropdownOpen = false;
-    payeeActive = -1;
+    payeeActiveID = undefined;
     payeeConfirmationName = null;
   }
 
@@ -289,7 +291,7 @@
     payeeInteraction = 'untouched';
     payeeConfirmationName = null;
     payeeDropdownOpen = false;
-    payeeActive = -1;
+    payeeActiveID = undefined;
     document.getElementById(payeeInputID)?.focus();
   }
 
@@ -300,11 +302,11 @@
     event.preventDefault();
     if (result.kind === 'move') {
       payeeDropdownOpen = true;
-      payeeActive = result.active;
+      payeeActiveID = payeeOptions[result.active]?.id;
       void tick().then(() => document.getElementById(`${uid}-payee-${payeeActive}`)?.scrollIntoView({ block: 'nearest' }));
     }
     else if (result.kind === 'choose') choosePayee(payeeOptions[result.index]);
-    else { payeeDropdownOpen = false; payeeActive = -1; }
+    else { payeeDropdownOpen = false; payeeActiveID = undefined; }
   }
 
   async function categoryKeydown(event: KeyboardEvent) {
@@ -352,6 +354,7 @@
   const payeeOptions = $derived(
     offersRecentPayees && trimPayeeName(payeeSearch) === '' ? (recentPayeesQuery.data ?? []) : payeeMatches
   );
+  const payeeActive = $derived(payeeOptions.findIndex((payee) => payee.id === payeeActiveID));
   const payeeDecision = $derived(resolvePayeeSave(
     payeeLookup,
     payeeLookupReady ? 'ready' : payeeLookupFailed ? 'failed' : 'pending',
@@ -1915,7 +1918,7 @@
         oninput={onPayeeInput}
         onkeydown={payeeKeydown}
         onfocus={onPayeeFocus}
-        onblur={() => { payeeFocused = false; payeeDropdownOpen = false; payeeActive = -1; }}
+        onblur={() => { payeeFocused = false; payeeDropdownOpen = false; payeeActiveID = undefined; }}
         class={inputClass}
         placeholder={m.transactions_field_payee_placeholder()}
         autocomplete="off"
