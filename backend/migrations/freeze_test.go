@@ -35,6 +35,10 @@ import (
 // reruns an applied migration, so a rewrite without a new generation would
 // leave every existing development database silently on the old schema.
 // While frozen, nothing pinned changes and the generation stays fixed.
+//
+// This test compares files only with the pins in the same commit, so an edit
+// that also re-pins passes it. scripts/check-migration-history.py, run in CI,
+// compares the chain with the base commit and refuses that.
 const migrationsFrozen = false
 
 // pinnedBaselineGeneration is the baseline generation the checksums below were
@@ -199,7 +203,8 @@ func TestPinnedChainRule(t *testing.T) {
 
 	// While lifted, a rewrite or a collapse passes once it carries a new
 	// generation and its pins are re-taken under it. (While frozen, the pins
-	// only ever gain entries; review keeps them that way.)
+	// only ever gain entries; scripts/check-migration-history.py holds them to
+	// that against the base commit.)
 	assert.Empty(t, pinnedChain{generation: 20261216, checksums: pins(rewritten)}.problems(rewritten), "a re-pinned rewrite")
 	collapsed := map[string][]byte{baselineMigration: append(baseline(20261216), "ALTER TABLE t ADD COLUMN v TEXT;\n"...)}
 	assert.Empty(t, pinnedChain{generation: 20261216, checksums: pins(collapsed)}.problems(collapsed), "a re-pinned collapse")

@@ -120,7 +120,9 @@ enum in the same change. Never return raw Go error strings to the client.
     `freeze_test.go` in the same PR; preserve the baseline generation and
     historical-upgrade fixtures.
   - Either way, pin every new migration's checksum and extend upgrade
-    coverage when changing the schema.
+    coverage when changing the schema. CI's
+    `scripts/check-migration-history.py` compares the chain with the base
+    commit, because an edit that also re-pins passes `freeze_test.go`.
 - Migration numbers collide across branches. The branch merged second renumbers
   its own file; renumbering one already on `main` is a rewrite.
 - IDs are `INTEGER PRIMARY KEY` auto-increment. No UUID keys without an ADR.

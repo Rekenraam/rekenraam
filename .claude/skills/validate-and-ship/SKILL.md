@@ -39,7 +39,8 @@ For migrations, pin a checksum for each new migration in the same PR, and run
 the backend gate with the seeded household upgrade regression. While the
 freeze is lifted ([#197](https://github.com/Rekenraam/rekenraam/issues/197)), a rewrite of an existing migration also takes a new
 baseline generation and re-pins every changed checksum; once frozen, keep the
-generation and the pins intact.
+generation and the pins intact. `python3 scripts/check-migration-history.py
+--base <main>` compares the chain with the base the way CI does.
 
 For a full local browser trace, set `E2E_FULL_TRACE=1` on a focused test.
 See [E2E](../../../docs/developer-workflow.md#e2e) for the light defaults and

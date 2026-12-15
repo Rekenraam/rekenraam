@@ -527,7 +527,11 @@ frozen baseline.
   migration, so without a new generation an existing development database
   would keep the old schema silently; with one, startup and restore refuse it.
 - Every migration's checksum stays pinned, so re-freezing is a one-line change
-  (`migrationsFrozen` in `freeze_test.go`).
+  (`migrationsFrozen` in `freeze_test.go`). The pins only compare files with
+  the same commit, so CI also compares each change with its base commit
+  (`scripts/check-migration-history.py`): it refuses a rewrite under the base's
+  generation, any change to a frozen base's migrations, and lifting a frozen
+  chain.
 - The historical upgrade seeds (`household_0016_seed.sql`, `v01_seed.sql`)
   keep running until the collapse retires them. No installation runs those
   schema versions, so a rewrite that breaks one updates the seed in the same

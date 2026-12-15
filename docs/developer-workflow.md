@@ -1035,7 +1035,20 @@ sha256sum backend/migrations/*.sql
 The commit body says `BREAKING DEV DATABASE` and points at the reset below.
 `TestPinnedMigrationChecksums` refuses a rewrite that keeps the old
 generation: Goose never reruns an applied migration, so an existing
-development database would keep the old schema without anyone noticing. A
+development database would keep the old schema without anyone noticing. It
+compares files with the pins in the same commit, so an edit that also
+re-pins passes it. The Backend Tests job therefore also compares the change
+with its base commit (the pull request's base, or the previous `main` on a
+push); run the same check locally before pushing:
+
+```sh
+git fetch https://github.com/Rekenraam/rekenraam.git refs/heads/main
+python3 scripts/check-migration-history.py --base FETCH_HEAD
+```
+
+It refuses a rewrite under the base's generation, any change to a frozen
+base's migrations or generation, and lifting a frozen chain. Its tests are
+`scripts/test-migration-history.py`. A
 rewrite that breaks a historical upgrade seed updates the seed in the same
 change; the collapse before the re-freeze retires those seeds.
 
