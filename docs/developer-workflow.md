@@ -442,8 +442,11 @@ the policy, not a rounding slip.
 
 The backend suite enforces a checksum for every migration and compares
 fresh and upgraded household schemas, including durable-data preservation.
-If a frozen migration's checksum fails, restore the file and put the change in
-the next numbered migration. See `docs/upgrades.md` for the operator path.
+If a migration's checksum fails, follow the message: once the chain is
+frozen, restore the file and put the change in the next numbered migration;
+while the freeze is lifted, a rewrite also takes a new baseline generation and
+re-pins (*Migrations And Resetting Your Database* below). See
+`docs/upgrades.md` for the operator path.
 
 `COVERAGE=1 ./scripts/test-backend.sh` runs the same suite without `-race`,
 writes `backend/coverage.out`, and prints the merged total. CI runs this in a
@@ -773,12 +776,14 @@ deterministically, then boots the extracted archive. It creates no signature;
 local key-pair verification is not GitHub OIDC evidence. Ubuntu 24.04 native
 hosted validation remains necessary for the declared runtime baseline.
 
-For the household installation, take a signed candidate from the commit that
-lands the migration freeze (#576) or a later commit. The household database
-must upgrade in place to the public release.
+For the household installation, take a signed candidate built at or after the
+commit that collapses and re-freezes the migration chain ([#197](https://github.com/Rekenraam/rekenraam/issues/197)). A database
+made from an earlier candidate is disposable. The household database must
+upgrade in place to the public release.
 
 Actual release publication is a separate, explicitly authorized step. At
-`v0.1.0`, confirm all included migration checksums are pinned and resolve the
+`v0.1.0`, confirm the migration chain is frozen and every included migration
+checksum is pinned ([#197](https://github.com/Rekenraam/rekenraam/issues/197)), and resolve the
 remaining release gates. Use an exact approved release-tag identity and publish
 the verified assets through a draft with release immutability enabled. The
 candidate workflow produces signed Actions artifacts. A future Wails Windows
@@ -999,10 +1004,13 @@ pnpm test:release-preflight
 ## Migrations And Resetting Your Database
 
 The governing rule is **Project Lifecycle And Migration Immutability** in
-`docs/conventions.md`. From the household freeze, migrations on `main` are
-append-only and the baseline generation stays fixed.
+`docs/conventions.md`. The migration freeze is lifted until a database worth
+keeping exists ([#197](https://github.com/Rekenraam/rekenraam/issues/197)): migrations may be rewritten under a new baseline
+generation. Once re-frozen, migrations on `main` are append-only and the
+baseline generation stays fixed. `migrationsFrozen` in
+`backend/migrations/freeze_test.go` records which state applies.
 
-Adding schema:
+Adding schema as a forward migration (always allowed):
 
 ```sh
 # new sequential file, goose format (-- +goose Up / -- +goose Down)
@@ -1011,6 +1019,25 @@ sha256sum backend/migrations/00NN_short_name.sql
 # Add the checksum to backend/migrations/freeze_test.go in the same PR.
 ./scripts/test-backend.sh
 ```
+
+Rewriting existing migrations (only while the freeze is lifted):
+
+```sh
+$EDITOR backend/migrations/0001_initial_schema.sql   # or any other migration
+# New baseline generation, as a date: PRAGMA user_version in 0001 and
+# BaselineIdentity in backend/internal/db/schema_baseline.go, together.
+sha256sum backend/migrations/*.sql
+# In backend/migrations/freeze_test.go: set pinnedBaselineGeneration to the new
+# generation and replace every changed checksum.
+./scripts/test-backend.sh
+```
+
+The commit body says `BREAKING DEV DATABASE` and points at the reset below.
+`TestPinnedMigrationChecksums` refuses a rewrite that keeps the old
+generation: Goose never reruns an applied migration, so an existing
+development database would keep the old schema without anyone noticing. A
+rewrite that breaks a historical upgrade seed updates the seed in the same
+change; the collapse before the re-freeze retires those seeds.
 
 For a disposable database from an earlier development baseline, reset in this
 order:
@@ -1060,8 +1087,8 @@ The per-change reset notices are retained in the
 The compatibility boundary for earlier development databases and backups is
 the baseline generation. For a database on an older generation, export with
 its original build before updating. Recreate only disposable development
-databases. From the household freeze, forward migrations preserve compatibility
-with the supported generation.
+databases. A forward migration preserves the generation; a rewrite while the
+freeze is lifted changes it ([#197](https://github.com/Rekenraam/rekenraam/issues/197)).
 
 **#405 baseline (2026-10-26):** migrations 0001–0027 are consolidated into
 `0001_initial_schema.sql`. The head is **1**. No legacy or installed database
@@ -1101,8 +1128,9 @@ The e2e database resets itself on every self-managed run and needs no manual res
 
 - Keep nothing in a local database you would be sorry to lose. Reproducible
   fixtures belong in the repo; `backend/var/*.sqlite` is scratch.
-- Restore any changed frozen migration to its original bytes. Put the schema
-  change in the next available migration and pin that migration's checksum.
+- Once the chain is frozen, restore any changed migration to its original
+  bytes. Put the schema change in the next available migration and pin that
+  migration's checksum.
 - Two branches that both added `00NN_` collide. The one merged second renumbers
   **its own** file to the next free number while resolving the merge. Renumbering
   a migration already on `main` counts as a rewrite.
@@ -1113,8 +1141,10 @@ The e2e database resets itself on every self-managed run and needs no manual res
   at migration 0016. It applies later migrations and compares every original
   row and column of each application table, preserving SQLite value types and
   duplicate rows. It also compares the resulting schema with a fresh install.
-- **Upgrade seed fixtures are frozen.** Each represents data written at a
-  particular schema version. A new installed release gets a new seed file, built with
+- **Upgrade seed fixtures are frozen** with the chain. Each represents data
+  written at a particular schema version. While the freeze is lifted, a rewrite
+  that breaks one updates it, and the collapse retires them; the re-freeze and
+  each later installed release get a new seed file, built with
   `./scripts/build-release-seed.sh <out.sql>` — which drives the real HTTP API
   (`TestBuildReleaseSeedFixture` in `internal/api`) so the fixture is a book the
   app would actually have written, then shapes the dump. It restores the book
@@ -1124,7 +1154,7 @@ The e2e database resets itself on every self-managed run and needs no manual res
   compares source row counts and exact figures, runs the ledger/lot/checkpoint
   oracles and repeats migration admission. Output is not
   byte-reproducible: it carries real timestamps and request UUIDs.
-- A table rebuild after the freeze must preserve durable data. SQLite's
+- A table rebuild in a forward migration must preserve durable data. SQLite's
   twelve-step table rebuild is how such a redesign has to happen,
   and a rebuild that re-points the wrong foreign key or rescales a coefficient
   leaves every row count identical. Widen the seed before writing a migration
@@ -1209,9 +1239,9 @@ A direct commit to `main` needs the owner's say-so, for example a docs-only
 correction after a merge.
 
 The existing branch and pull request rules continue at the public `v0.1.0`
-cut. The migration freeze starts before the first supported household
-installation. See *Project Lifecycle And Migration Immutability* in
-`docs/conventions.md`.
+cut. The migration freeze is lifted until the first database worth keeping:
+the household installation or `v0.1.0`, whichever comes first ([#197](https://github.com/Rekenraam/rekenraam/issues/197)). See
+*Project Lifecycle And Migration Immutability* in `docs/conventions.md`.
 
 ### GitHub repository selection
 

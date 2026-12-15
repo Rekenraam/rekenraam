@@ -7,9 +7,11 @@ import (
 	"fmt"
 )
 
-// BaselineIdentity is the supported household schema generation, independent
-// of Goose's forward migration sequence. Preserve it in future migrations so
-// the household database and its backups remain compatible.
+// BaselineIdentity is the schema baseline generation, independent of Goose's
+// forward migration sequence, and must equal PRAGMA user_version in
+// 0001_initial_schema.sql. A forward migration preserves it. A rewrite of an
+// existing migration, allowed only while the migration freeze is lifted,
+// changes both (see migrationsFrozen in backend/migrations/freeze_test.go).
 const BaselineIdentity = 20261122
 
 // ErrIncompatibleBaseline refuses an incompatible development file or backup.

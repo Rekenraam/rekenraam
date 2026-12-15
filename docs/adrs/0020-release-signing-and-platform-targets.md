@@ -6,6 +6,9 @@ Accepted 2026-10-28 by the owner for
 [#8](https://github.com/Rekenraam/rekenraam/issues/8).
 The owner moved the migration freeze to the first supported household
 installation ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)).
+Decision 5 amended 2026-12-15
+([#197](https://github.com/Rekenraam/rekenraam/issues/197)): the freeze is
+lifted until that database is created or `v0.1.0` is cut.
 
 ## Context
 
@@ -53,10 +56,12 @@ separate deployment, household and advisory gates.
    assets, then immutable publication. A future publication workflow must
    verify the approved source/tag, use an exact release-tag signing identity
    and retain the signature bundle. Do not claim a branch-signed candidate
-   was signed under a release tag. The household preview uses the commit that
-   freezes migrations on `main` or a later commit. Pin every appended
-   migration as it lands and preserve the baseline generation so the household
-   database upgrades in place.
+   was signed under a release tag. The household preview uses a candidate
+   built at or after the commit that re-freezes migrations on `main` ([#197](https://github.com/Rekenraam/rekenraam/issues/197)):
+   until then, a database made from a candidate is disposable. Re-freeze no
+   later than the `v0.1.0` cut. From the re-freeze, pin every appended
+   migration as it lands and preserve the baseline generation so the
+   household database upgrades in place.
 6. Keep platform build/package steps separate from common manifest signing.
    A future Windows/Wails target adds native build and WebView2 installer
    validation, Authenticode signing and timestamping of the executable, then

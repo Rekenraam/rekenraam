@@ -3,7 +3,10 @@
 ## Status
 
 Accepted. The migration policy was updated for the first supported household
-installation ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)).
+installation ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)), and
+amended on 2026-12-15
+([#197](https://github.com/Rekenraam/rekenraam/issues/197)): the freeze is
+lifted until a database worth keeping exists.
 
 ## Date
 
@@ -124,11 +127,21 @@ named reporting profiles and alternative read-side projections.
 
 ## Migration Policy For This Pre-Release Redesign
 
-The pre-installation redesign period ended with the household migration freeze
-(#576). From the commit that lands that freeze on `main`, migrations on
-`main` are append-only and the baseline generation stays fixed. The household
-database upgrades in place through the public `v0.1.0` release and later
-releases. See [Migration Immutability](../conventions.md#project-lifecycle-and-migration-immutability).
+The household migration freeze (sergeyfarin/rekenraam#576, 2026-11-26) was
+meant to end the pre-installation redesign period, but the household database
+it protected was never created.
+
+**Amended 2026-12-15 ([#197](https://github.com/Rekenraam/rekenraam/issues/197)).**
+The redesign period continues until a database worth keeping exists.
+Migrations may be rewritten, each rewrite under a new baseline generation and
+marked `BREAKING DEV DATABASE`. The freeze returns, and never lifts again,
+before the household database for
+[#10](https://github.com/Rekenraam/rekenraam/issues/10) is created or
+`v0.1.0` is cut, whichever comes first, after collapsing the chain into one
+baseline. From
+then on, migrations on `main` are append-only, the baseline generation stays
+fixed, and the household database upgrades in place through `v0.1.0` and
+later releases. See [Migration Immutability](../conventions.md#project-lifecycle-and-migration-immutability).
 
 ## Disposal-Clearing Attribution Refinement (2026-09-30)
 
