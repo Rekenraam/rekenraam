@@ -353,8 +353,12 @@
   const offersRecentPayees = $derived(mode === 'create' || mode === 'correct');
   let payeeFocused = $state(false);
   const recentPayeesQuery = createQuery(() => recentPayeesQueryOptions(offersRecentPayees && payeeFocused));
+  // A failed refresh keeps TanStack's last answer; it is not offered, as a
+  // failed first load offers nothing (bug class 90).
   const payeeOptions = $derived(
-    offersRecentPayees && trimPayeeName(payeeSearch) === '' ? (recentPayeesQuery.data ?? []) : payeeMatches
+    offersRecentPayees && trimPayeeName(payeeSearch) === ''
+      ? (recentPayeesQuery.isError ? [] : (recentPayeesQuery.data ?? []))
+      : payeeMatches
   );
   const payeeActive = $derived(payeeOptions.findIndex((payee) => payee.id === payeeActiveID));
   const payeeDecision = $derived(resolvePayeeSave(
