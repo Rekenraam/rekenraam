@@ -298,7 +298,7 @@
   function payeeKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
     const lost = payeeActiveID !== undefined && payeeActive < 0;
-    const result = suggestionKey(event.key, payeeDropdownOpen, payeeOptions.length, payeeActive, lost);
+    const result = suggestionKey(event.key, payeeDropdownOpen, payeeOptions.length, payeeActive, { lost, repeat: event.repeat });
     if (result.kind === 'none') return;
     event.preventDefault();
     if (result.kind === 'move') {
@@ -308,12 +308,12 @@
     }
     else if (result.kind === 'choose') choosePayee(payeeOptions[result.index]);
     else if (result.kind === 'clear') payeeActiveID = undefined;
-    else { payeeDropdownOpen = false; payeeActiveID = undefined; }
+    else if (result.kind === 'close') { payeeDropdownOpen = false; payeeActiveID = undefined; }
   }
 
   async function categoryKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    const result = suggestionKey(event.key, categoryDropdownOpen, filteredCategories.length, categoryActive);
+    const result = suggestionKey(event.key, categoryDropdownOpen, filteredCategories.length, categoryActive, { repeat: event.repeat });
     if (result.kind === 'none') return;
     event.preventDefault();
     if (result.kind === 'move') {
@@ -323,7 +323,7 @@
       document.getElementById(`${uid}-category-${categoryActive}`)?.scrollIntoView({ block: 'nearest' });
     }
     else if (result.kind === 'choose') await selectCategory(filteredCategories[result.index]);
-    else { categoryDropdownOpen = false; categoryActive = -1; }
+    else if (result.kind === 'close') { categoryDropdownOpen = false; categoryActive = -1; }
   }
 
   const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction, mode === 'edit' && payeeUnlinked));

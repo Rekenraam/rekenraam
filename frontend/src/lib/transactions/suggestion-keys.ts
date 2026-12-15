@@ -7,16 +7,29 @@
  *
  * A list can refresh while it is open. When the highlighted option left it
  * (lost), Enter only clears the highlight: the owner meant to pick an option,
- * not to submit the form without one (#182 review).
+ * not to submit the form without one (#182 review). A held Enter repeats its
+ * keydown, so a repeat does nothing: one press must not choose an option, or
+ * clear a lost one, and then submit the form (#182 review, round 3).
  */
 export type SuggestionKeyResult =
   | { kind: 'move'; active: number }
   | { kind: 'choose'; index: number }
   | { kind: 'close' }
   | { kind: 'clear' }
+  | { kind: 'ignore' }
   | { kind: 'none' };
 
-export function suggestionKey(key: string, open: boolean, count: number, active: number, lost = false): SuggestionKeyResult {
+export interface SuggestionKeyState {
+  /** The highlighted option is no longer in the list. */
+  lost?: boolean;
+  /** The keydown is an auto-repeat of a key held down. */
+  repeat?: boolean;
+}
+
+export function suggestionKey(
+  key: string, open: boolean, count: number, active: number, { lost = false, repeat = false }: SuggestionKeyState = {}
+): SuggestionKeyResult {
+  if (key === 'Enter' && repeat) return { kind: 'ignore' };
   if ((key === 'ArrowDown' || key === 'ArrowUp') && count > 0) {
     const step = key === 'ArrowDown' ? 1 : -1;
     if (!open || active < 0 || active >= count) return { kind: 'move', active: step > 0 ? 0 : count - 1 };

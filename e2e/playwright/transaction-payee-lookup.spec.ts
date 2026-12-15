@@ -358,7 +358,7 @@ test('the recent payees never offer an answer the latest read does not back', as
   await expectLinkedSave(page, entry, albert.id, saveButton(entry));
 
   // 2. Albert Heijn is highlighted when a refresh takes it off the list:
-  // Enter clears the highlight and saves nothing.
+  // Enter clears the highlight and saves nothing, even held down.
   const removal = await holdRecentRead(async (route, response) => {
     const body = await response.json() as { payees: { name: string }[] };
     await route.fulfill({ response, json: { payees: body.payees.filter((payee) => payee.name !== albert.name) } });
@@ -382,7 +382,10 @@ test('the recent payees never offer an answer the latest read does not back', as
   }
   await removed;
   await expect(listed(entry)).toHaveText(['Auchan']);
-  await field.press('Enter');
+  // Held down: the second keydown is an auto-repeat of the same press.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect(entry).toBeVisible();
   await expect(field).toHaveValue('');
   await expect(listed(entry)).toHaveText(['Auchan']);
