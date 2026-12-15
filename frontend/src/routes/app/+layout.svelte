@@ -13,7 +13,7 @@
   import { createHomePersonalization } from '#lib/home/personalization.svelte.ts';
   import HomeCustomizeDialog from '#lib/home/home-customize-dialog.svelte';
   import { tagDirectoryQueryKey, tagsQueryKey } from '#lib/api/tags.ts';
-  import { payeeDirectoryQueryKey, payeesQueryKey, refreshPayeeSuggestions } from '#lib/api/payees.ts';
+  import { payeeDirectoryQueryKey, payeesQueryKey, refreshesPayeeSuggestions, refreshPayeeSuggestions } from '#lib/api/payees.ts';
   import { changesImportRuleTargets, refreshImportRules } from '#lib/api/import-rules.ts';
   import { changesRecurringDueTags, refreshRecurringDue } from '#lib/api/recurring.ts';
   import { isAPIWrite } from '#lib/api/write-requests.ts';
@@ -115,7 +115,7 @@
           void queryClient.invalidateQueries({ queryKey: ledgerQueryKey });
           void queryClient.invalidateQueries({ queryKey: payeeDirectoryQueryKey });
           // Suggestions are ordered by use, which a transaction write changes.
-          void refreshPayeeSuggestions(queryClient);
+          if (refreshesPayeeSuggestions(request.method, path)) void refreshPayeeSuggestions(queryClient);
           void queryClient.invalidateQueries({ queryKey: tagDirectoryQueryKey });
           if (path === '/api/v1/tags' || path.startsWith('/api/v1/tags/')) {
             void queryClient.invalidateQueries({ queryKey: tagsQueryKey });

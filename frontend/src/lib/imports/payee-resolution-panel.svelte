@@ -7,6 +7,7 @@
   import {
     createPayee,
     getPayee,
+    importPayeeLookupQueryKey,
     payeesQueryKey,
     suggestPayeesBatch,
     type PayeeResponse
@@ -48,7 +49,9 @@
   const candidateKeys = $derived(candidates.map((group) => group.key));
   const lookups = createQueries(() => ({
     queries: candidates.map(({ key, lookupName }) => ({
-      queryKey: [...payeesQueryKey, 'import-name', key] as const,
+      // Under the suggestions key, so a transaction save elsewhere reorders
+      // them as it does the editor's (#182 review, round 3).
+      queryKey: importPayeeLookupQueryKey(key),
       queryFn: () => batcher.load(lookupName),
       retry: false,
       staleTime: 30_000

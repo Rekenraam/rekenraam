@@ -1,5 +1,5 @@
 import { expect, test } from './support/owned-book';
-import { apiJSON } from './support/api';
+import { apiJSON, ownerToday } from './support/api';
 import { seedBulkPayees } from './support/bulk-payees';
 import { todayISO } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
@@ -715,4 +715,63 @@ test('a successful Retry moves focus from the status line to the group it brings
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Retry review place', exact: true })).toBeFocused();
   await expect(page.locator('#import-payees-status')).toHaveText('');
+});
+
+// Import review ranks a name's suggestions by use, as the editor does
+// (https://github.com/Rekenraam/rekenraam/issues/182). A transaction saved
+// while the review is open changes that use, so the review asks again
+// (#182 review, round 3).
+test('a transaction saved during import review reorders its payee suggestions', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Ranked import checking', currencyID);
+  const category = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: 'Ranked import expense', category_type: 'expense'
+  });
+  const today = await ownerToday(page);
+  for (const name of ['Albert Heijn', 'Alpine Shop']) {
+    const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name });
+    await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+      transaction_date: today,
+      payee_id: payee.id,
+      journal_entries: [{
+        entry_date: today,
+        postings: [
+          { account_id: account.id, quantity_value: '-450', quantity_scale: 2, commodity_id: currencyID },
+          { account_id: category.id, quantity_value: '450', quantity_scale: 2, commodity_id: currencyID }
+        ]
+      }]
+    });
+  }
+
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'ranked-names.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Omschrijving;Bedrag\n${todayDMY()};Al;-1,00\n`)
+  });
+  await page.getByLabel('Mapping name').fill('Ranked names mapping');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  const group = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Al', exact: true }) });
+  const suggested = group.getByRole('button', { name: /^(Albert Heijn|Alpine Shop)$/ });
+  // Equal use: the names decide.
+  await expect(suggested).toHaveText(['Albert Heijn', 'Alpine Shop']);
+
+  // A second use puts Alpine Shop first.
+  await page.locator('#main-content').focus();
+  await page.keyboard.press('n');
+  const entry = page.getByRole('dialog', { name: 'New transaction', exact: true });
+  await entry.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: account.name });
+  await entry.getByLabel('Amount', { exact: true }).fill('4.50');
+  await entry.getByRole('combobox', { name: 'Category', exact: true }).fill(category.name);
+  await entry.getByRole('listbox', { name: 'Category', exact: true }).getByText(category.name, { exact: true }).click();
+  await entry.getByRole('combobox', { name: 'Payee', exact: true }).fill('Alpine Shop');
+  await entry.getByRole('option', { name: 'Alpine Shop', exact: true }).click();
+  const saved = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/transactions' && response.request().method() === 'POST'
+  );
+  await entry.getByRole('button', { name: 'Save transaction', exact: true }).click();
+  expect((await saved).status()).toBe(201);
+  await expect(entry).toHaveCount(0);
+
+  await expect(suggested).toHaveText(['Alpine Shop', 'Albert Heijn']);
 });

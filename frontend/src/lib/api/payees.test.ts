@@ -1,6 +1,8 @@
 import { QueryClient } from '@tanstack/svelte-query';
 import { describe, expect, it } from 'vitest';
-import { payeeSuggestionsQueryKey, payeeSuggestionsQueryOptions, recentPayeesQueryOptions, refreshPayeeSuggestions } from './payees.ts';
+import {
+  importPayeeLookupQueryKey, payeeSuggestionsQueryKey, refreshesPayeeSuggestions, payeeSuggestionsQueryOptions, recentPayeesQueryOptions, refreshPayeeSuggestions
+} from './payees.ts';
 
 describe('recent payees for an empty field (#182)', () => {
   it('sits with the typed suggestions under the key every write refreshes', () => {
@@ -43,5 +45,44 @@ describe('refreshPayeeSuggestions', () => {
     expect(queryClient.getQueryData(queryKey)).toBeUndefined();
     expect(state?.fetchStatus).toBe('idle');
     expect(state?.isInvalidated).toBe(true);
+  });
+});
+
+// #182 review, round 3: import review kept its ranking after a transaction
+// save, because its lookups sat outside the key every write refreshes.
+describe('import review payee lookups', () => {
+  it('are refreshed with the other suggestions after a write', async () => {
+    const queryClient = new QueryClient();
+    const key = importPayeeLookupQueryKey('al');
+    queryClient.setQueryData(key, ['the ranking before the write']);
+
+    await refreshPayeeSuggestions(queryClient);
+
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('never share a key with typed or recent suggestions', () => {
+    const lookup = importPayeeLookupQueryKey('recent');
+    expect(lookup).not.toEqual(recentPayeesQueryOptions(true).queryKey);
+    expect(lookup).not.toEqual(payeeSuggestionsQueryOptions('recent').queryKey);
+    expect(lookup.slice(0, payeeSuggestionsQueryKey.length)).toEqual([...payeeSuggestionsQueryKey]);
+  });
+});
+
+describe('refreshesPayeeSuggestions', () => {
+  it('refreshes after writes that can change use', () => {
+    for (const [method, path] of [
+      ['POST', '/api/v1/transactions'],
+      ['PATCH', '/api/v1/transactions/4'],
+      ['POST', '/api/v1/transactions/4/void'],
+      ['POST', '/api/v1/imports/2/commit'],
+      ['POST', '/api/v1/payees/7/merge']
+    ]) {
+      expect(refreshesPayeeSuggestions(method, path), `${method} ${path}`).toBe(true);
+    }
+  });
+
+  it('leaves a payee create to the caller that refreshes after placing it', () => {
+    expect(refreshesPayeeSuggestions('POST', '/api/v1/payees')).toBe(false);
   });
 });

@@ -13,11 +13,16 @@ export type PayeeDirectoryStatus = PayeeDirectoryRow['status'] | 'all';
 export const payeesQueryKey = ['api', 'payees'] as const;
 export const payeeDirectoryQueryKey = ['api', 'payee-directory'] as const;
 /**
- * Typed and recent payee suggestions. Their order follows use, which any
+ * Typed, recent and import-review payee suggestions. Their order follows use, which any
  * transaction write can change, so the shell refreshes them after every
  * write (#182 review).
  */
 export const payeeSuggestionsQueryKey = [...payeesQueryKey, 'suggestions'] as const;
+
+/** Import review's lookup of one statement name, ranked by use like the rest. */
+export function importPayeeLookupQueryKey(normalizedName: string) {
+  return [...payeeSuggestionsQueryKey, 'import-name', normalizedName] as const;
+}
 
 /**
  * Refreshes payee suggestions after a write. A lookup still in flight saw
@@ -26,6 +31,17 @@ export const payeeSuggestionsQueryKey = [...payeesQueryKey, 'suggestions'] as co
  * answer would land afterwards and stay fresh. It is cancelled first, as
  * `refreshImportRules` does (#182 review; the shell-wide fix is #119).
  */
+/**
+ * Whether a successful write should refresh payee suggestions: any write can
+ * change use, except creating a payee. Its callers refresh their own lookups
+ * once they have placed the new payee; import review waits until the group
+ * it resolved has left, so that name is not checked again (PR 112), and a
+ * second refresh from the shell would cancel the first and check twice.
+ */
+export function refreshesPayeeSuggestions(method: string, path: string): boolean {
+  return !(method === 'POST' && path === '/api/v1/payees');
+}
+
 export async function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
   await queryClient.cancelQueries({ queryKey: payeeSuggestionsQueryKey });
   void queryClient.invalidateQueries({ queryKey: payeeSuggestionsQueryKey });
