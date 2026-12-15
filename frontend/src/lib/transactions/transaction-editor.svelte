@@ -297,7 +297,8 @@
 
   function payeeKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    const result = suggestionKey(event.key, payeeDropdownOpen, payeeOptions.length, payeeActive);
+    const lost = payeeActiveID !== undefined && payeeActive < 0;
+    const result = suggestionKey(event.key, payeeDropdownOpen, payeeOptions.length, payeeActive, lost);
     if (result.kind === 'none') return;
     event.preventDefault();
     if (result.kind === 'move') {
@@ -306,6 +307,7 @@
       void tick().then(() => document.getElementById(`${uid}-payee-${payeeActive}`)?.scrollIntoView({ block: 'nearest' }));
     }
     else if (result.kind === 'choose') choosePayee(payeeOptions[result.index]);
+    else if (result.kind === 'clear') payeeActiveID = undefined;
     else { payeeDropdownOpen = false; payeeActiveID = undefined; }
   }
 

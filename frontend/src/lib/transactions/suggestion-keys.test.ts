@@ -17,6 +17,14 @@ describe('suggestionKey', () => {
     expect(suggestionKey('Enter', false, 3, 1)).toEqual({ kind: 'none' });
   });
 
+  it('keeps Enter from submitting when a refresh removed the highlighted option', () => {
+    expect(suggestionKey('Enter', true, 2, -1, true)).toEqual({ kind: 'clear' });
+    expect(suggestionKey('Enter', true, 0, -1, true)).toEqual({ kind: 'clear' });
+    // A closed list has nothing highlighted to lose.
+    expect(suggestionKey('Enter', false, 2, -1, true)).toEqual({ kind: 'none' });
+    expect(suggestionKey('ArrowDown', true, 2, -1, true)).toEqual({ kind: 'move', active: 0 });
+  });
+
   it('closes an open list on Escape and leaves Escape to the dialog otherwise', () => {
     expect(suggestionKey('Escape', true, 3, -1)).toEqual({ kind: 'close' });
     expect(suggestionKey('Escape', false, 3, -1)).toEqual({ kind: 'none' });
