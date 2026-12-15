@@ -22,6 +22,7 @@ A base from before the switch existed counts as frozen, except that it may lift.
 Usage: check-migration-history.py --base <rev> [--head <rev>]
 """
 import argparse
+import datetime
 import re
 import subprocess
 import sys
@@ -56,6 +57,12 @@ def chain(rev, cwd=None):
     return frozen, int(match.group(1)), files
 
 
+def next_generation(current, today=None):
+    """Today's date as YYYYMMDD when it exceeds current, else current + 1."""
+    today = today or datetime.date.today()
+    return max(int(today.strftime("%Y%m%d")), current + 1)
+
+
 def problems(base, head):
     base_frozen, base_generation, base_files = base
     head_frozen, head_generation, head_files = head
@@ -74,9 +81,10 @@ def problems(base, head):
     elif changed and head_generation <= base_generation:
         # Strictly higher, never just different: returning to an earlier
         # generation would admit a database made under it with the new schema.
-        found += [f"rewriting {name} needs a baseline generation higher than {base_generation}: "
-                  f"change PRAGMA user_version in {BASELINE} and db.BaselineIdentity, "
-                  "and mark the commit BREAKING DEV DATABASE" for name in changed]
+        suggested = next_generation(base_generation)
+        found += [f"rewriting {name} needs a baseline generation higher than {base_generation} "
+                  f"(for example {suggested}): change PRAGMA user_version in {BASELINE} and "
+                  "db.BaselineIdentity, and mark the commit BREAKING DEV DATABASE" for name in changed]
     if base_frozen is not True and head_frozen is True:
         # Decision 2: the chain collapses before it freezes. Frozen first, the
         # collapse would be a refused change to frozen migrations.

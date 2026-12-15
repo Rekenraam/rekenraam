@@ -518,7 +518,10 @@ frozen baseline.
   ([#197](https://github.com/Rekenraam/rekenraam/issues/197) decision 3: such a move is a baseline edit, and
   [#46](https://github.com/Rekenraam/rekenraam/issues/46)'s `writable_schema`
   procedure is preparation for after the re-freeze).
-- A rewrite always takes a higher baseline generation (today's date): change `PRAGMA
+- A rewrite always takes a higher baseline generation, a strictly increasing
+  integer: today's date as `YYYYMMDD` when that exceeds the current
+  generation, otherwise the current generation plus one (never a suffixed
+  date, which would outrank every later date). Change `PRAGMA
   user_version` in `0001_initial_schema.sql` and `db.BaselineIdentity`
   together, re-pin every changed checksum and `pinnedBaselineGeneration` in
   `backend/migrations/freeze_test.go`, and mark the commit body `BREAKING DEV

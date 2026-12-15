@@ -91,6 +91,14 @@ class MigrationHistory(unittest.TestCase):
         lower = self.commit({history.BASELINE: baseline(20261201)})
         self.assertTrue(self.check(second, lower), "a never-used but lower generation")
 
+    def test_suggested_generation_is_today_or_the_next_integer(self):
+        # Codex P3 on PR 198: a second rewrite on the same day cannot reuse
+        # today's date; a suffixed date would outrank every later date.
+        today = history.datetime.date(2026, 12, 15)
+        self.assertEqual(history.next_generation(20261122, today), 20261215)
+        self.assertEqual(history.next_generation(20261215, today), 20261216)
+        self.assertEqual(history.next_generation(20261220, today), 20261221)
+
     def test_lifted_removal_under_the_old_generation_is_refused(self):
         base = self.start()
         head = self.commit({history.BASELINE: baseline(20261122, FORWARD)}, remove=("0002_forward.sql",))

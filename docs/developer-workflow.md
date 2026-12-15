@@ -1024,7 +1024,8 @@ Rewriting existing migrations (only while the freeze is lifted):
 
 ```sh
 $EDITOR backend/migrations/0001_initial_schema.sql   # or any other migration
-# A higher baseline generation, today's date: PRAGMA user_version in 0001 and
+# A higher baseline generation: today's date (YYYYMMDD) if it exceeds the
+# current one, else the current one plus one. PRAGMA user_version in 0001 and
 # BaselineIdentity in backend/internal/db/schema_baseline.go, together.
 sha256sum backend/migrations/*.sql
 # In backend/migrations/freeze_test.go: set pinnedBaselineGeneration to the new
