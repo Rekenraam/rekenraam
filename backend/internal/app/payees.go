@@ -87,7 +87,11 @@ type PayeeLifecycleInput struct {
 }
 
 type PayeeService struct {
-	repository        *db.PayeeRepository
+	repository *db.PayeeRepository
+	// suggestions reads payee names with their usage for ranked lookups. It
+	// is the WAL reader in the runtime, so the whole-history usage read never
+	// holds the writer a save is waiting for (#182 review).
+	suggestions       *db.PayeeRepository
 	accountRepository *db.AccountRepository
 	settings          *SettingsService
 	now               func() time.Time
@@ -99,9 +103,16 @@ func (s *PayeeService) SetSettings(settings *SettingsService) { s.settings = set
 func NewPayeeService(repository *db.PayeeRepository, accountRepository *db.AccountRepository) *PayeeService {
 	return &PayeeService{
 		repository:        repository,
+		suggestions:       repository,
 		accountRepository: accountRepository,
 		now:               time.Now,
 	}
+}
+
+// SetSuggestionRepository configures the read-only reader that ranked payee
+// suggestions read names and usage from. Call it before serving requests.
+func (s *PayeeService) SetSuggestionRepository(repository *db.PayeeRepository) {
+	s.suggestions = repository
 }
 
 func (s *PayeeService) ListPayees(ctx context.Context, input ListPayeesInput) ([]Payee, error) {

@@ -5,8 +5,8 @@ post:
     - CookieSession: []
   description: >-
     Read-only. Ranks each name against all currently active payees, exactly as
-    GET /api/v1/payees/suggestions does for one name, from a single read of the
-    payee list. Import review uses it to check a statement's payee names in
+    GET /api/v1/payees/suggestions does for one name, usage included, from a
+    single read of the payee list and its usage. Names must not be blank. Import review uses it to check a statement's payee names in
     batches. Results follow the order of the request's names. Creates no payee
     and writes nothing.
   requestBody:

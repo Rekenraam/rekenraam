@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/svelte-query';
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
 
@@ -11,6 +12,40 @@ export type PayeeDirectoryStatus = PayeeDirectoryRow['status'] | 'all';
 
 export const payeesQueryKey = ['api', 'payees'] as const;
 export const payeeDirectoryQueryKey = ['api', 'payee-directory'] as const;
+/**
+ * Typed, recent and import-review payee suggestions. Their order follows use, which any
+ * transaction write can change, so the shell refreshes them after every
+ * write (#182 review).
+ */
+export const payeeSuggestionsQueryKey = [...payeesQueryKey, 'suggestions'] as const;
+
+/** Import review's lookup of one statement name, ranked by use like the rest. */
+export function importPayeeLookupQueryKey(normalizedName: string) {
+  return [...payeeSuggestionsQueryKey, 'import-name', normalizedName] as const;
+}
+
+/**
+ * Refreshes payee suggestions after a write. A lookup still in flight saw
+ * the use before that write; TanStack Query hands a pending first fetch to
+ * the invalidation instead of starting a new one, so left alone the older
+ * answer would land afterwards and stay fresh. It is cancelled first, as
+ * `refreshImportRules` does (#182 review; the shell-wide fix is #119).
+ */
+/**
+ * Whether a successful write should refresh payee suggestions: any write can
+ * change use, except creating a payee. Its callers refresh their own lookups
+ * once they have placed the new payee; import review waits until the group
+ * it resolved has left, so that name is not checked again (PR 112), and a
+ * second refresh from the shell would cancel the first and check twice.
+ */
+export function refreshesPayeeSuggestions(method: string, path: string): boolean {
+  return !(method === 'POST' && path === '/api/v1/payees');
+}
+
+export async function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: payeeSuggestionsQueryKey });
+  void queryClient.invalidateQueries({ queryKey: payeeSuggestionsQueryKey });
+}
 
 export function payeeDirectoryQueryOptions(status: PayeeDirectoryStatus, q: string, cursor?: string) {
   return {
@@ -195,7 +230,7 @@ export type PayeeSuggestion = components['schemas']['PayeeSuggestion'];
 
 export function payeeSuggestionsQueryOptions(q: string) {
   return {
-    queryKey: [...payeesQueryKey, 'suggestions', q] as const,
+    queryKey: [...payeeSuggestionsQueryKey, 'q', q] as const,
     enabled: q !== '',
     retry: false,
     networkMode: 'always' as const,
@@ -207,6 +242,32 @@ export function payeeSuggestionsQueryOptions(q: string) {
           signal
         });
         if (data !== undefined) return { q, payees: data.payees };
+        throw toAPIClientError(response, error);
+      } catch (error) {
+        if (error instanceof APIClientError) throw error;
+        throw toNetworkError(error);
+      }
+    }
+  };
+}
+
+/**
+ * The payees used most in the last 365 days, which an empty payee field
+ * offers (https://github.com/Rekenraam/rekenraam/issues/182). The key sits
+ * under the suggestions key, so the shell's refresh after a write reaches it,
+ * and apart from the typed suggestions' keys, which carry the typed text.
+ */
+export function recentPayeesQueryOptions(enabled: boolean) {
+  return {
+    queryKey: [...payeeSuggestionsQueryKey, 'recent'] as const,
+    enabled,
+    retry: false,
+    networkMode: 'always' as const,
+    gcTime: 30_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      try {
+        const { data, error, response } = await apiClient.GET('/api/v1/payees/suggestions', { signal });
+        if (data !== undefined) return data.payees;
         throw toAPIClientError(response, error);
       } catch (error) {
         if (error instanceof APIClientError) throw error;

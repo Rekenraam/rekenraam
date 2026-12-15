@@ -2,19 +2,29 @@ get:
   summary: Suggest active payees for transaction entry
   security:
     - CookieSession: []
-  description: Searches all currently active payees. An exact normalized name ranks first, followed by token, prefix and typo matches.
+  description: >-
+    Searches all currently active payees. Matches rank in three tiers: an
+    exact normalized name first, then matches where every query term is a
+    word of the name or the start of one, then typo matches. Within a tier,
+    a term equal to a whole word beats one that only starts a word; then
+    the payee used more recently and more often comes first, then the one
+    used last, then the name. Usage weighs each use by its age as of the
+    owner's day: 4 when 0-30 days old, 2 when 31-90, 1 when 91-364; older
+    uses weigh nothing. A use is a posted or voided transaction linked to
+    the payee, not soft-deleted, dated on or before the owner's day. An
+    absent or blank q lists instead the payees used in the last 365 days,
+    by usage weight, then last use, then name; none of them is exact.
   parameters:
     - in: query
       name: q
-      required: true
-      description: Nonblank payee name or search text, at most 200 bytes after trimming.
+      required: false
+      description: Payee name or search text, at most 200 bytes after trimming. Absent or blank lists the most used payees.
       schema:
         type: string
-        minLength: 1
         maxLength: 200
   responses:
     "200":
-      description: Up to five ranked matches
+      description: Up to five ranked matches, or up to five recently used payees for a blank q
       headers:
         X-Request-ID:
           $ref: "../openapi.yaml#/components/headers/XRequestID"

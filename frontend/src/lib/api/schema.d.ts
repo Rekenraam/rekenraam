@@ -9465,13 +9465,13 @@ export interface paths {
         };
         /**
          * Suggest active payees for transaction entry
-         * @description Searches all currently active payees. An exact normalized name ranks first, followed by token, prefix and typo matches.
+         * @description Searches all currently active payees. Matches rank in three tiers: an exact normalized name first, then matches where every query term is a word of the name or the start of one, then typo matches. Within a tier, a term equal to a whole word beats one that only starts a word; then the payee used more recently and more often comes first, then the one used last, then the name. Usage weighs each use by its age as of the owner's day: 4 when 0-30 days old, 2 when 31-90, 1 when 91-364; older uses weigh nothing. A use is a posted or voided transaction linked to the payee, not soft-deleted, dated on or before the owner's day. An absent or blank q lists instead the payees used in the last 365 days, by usage weight, then last use, then name; none of them is exact.
          */
         get: {
             parameters: {
-                query: {
-                    /** @description Nonblank payee name or search text, at most 200 bytes after trimming. */
-                    q: string;
+                query?: {
+                    /** @description Payee name or search text, at most 200 bytes after trimming. Absent or blank lists the most used payees. */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -9479,7 +9479,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Up to five ranked matches */
+                /** @description Up to five ranked matches, or up to five recently used payees for a blank q */
                 200: {
                     headers: {
                         "X-Request-ID": components["headers"]["XRequestID"];
@@ -9528,7 +9528,7 @@ export interface paths {
         put?: never;
         /**
          * Suggest active payees for several names at once
-         * @description Read-only. Ranks each name against all currently active payees, exactly as GET /api/v1/payees/suggestions does for one name, from a single read of the payee list. Import review uses it to check a statement's payee names in batches. Results follow the order of the request's names. Creates no payee and writes nothing.
+         * @description Read-only. Ranks each name against all currently active payees, exactly as GET /api/v1/payees/suggestions does for one name, usage included, from a single read of the payee list and its usage. Names must not be blank. Import review uses it to check a statement's payee names in batches. Results follow the order of the request's names. Creates no payee and writes nothing.
          */
         post: {
             parameters: {

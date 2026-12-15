@@ -67,7 +67,7 @@
   import EntryAccountSelect from './entry-account-select.svelte';
   import { entryAccountGroups } from './entry-account-options.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
-  import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
+  import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, recentPayeesQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
   import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, trimPayeeName, type PayeeInteraction } from './payee-matching.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import {
@@ -250,10 +250,12 @@
   const queryClient = useQueryClient();
   let categoryDropdownOpen = $state(false);
   let categorySearch = $state('');
-  // Suggestion lists are comboboxes: the active option, -1 for none.
+  // Suggestion lists are comboboxes: the active option, -1 for none. The
+  // payee list can refresh while it is open, so its active option is the
+  // payee itself, and its row is found in whatever list is shown (#182 review).
   const uid = $props.id();
   const payeeInputID = `${uid}-payee-name`;
-  let payeeActive = $state(-1);
+  let payeeActiveID = $state<number>();
   let categoryActive = $state(-1);
 
   function onPayeeInput(e: Event) {
@@ -262,13 +264,14 @@
     payeeID = undefined; // clear resolved ID when user edits
     payeeInteraction = 'typed';
     payeeConfirmationName = null;
-    payeeDropdownOpen = val.length > 0;
-    payeeActive = -1;
+    payeeDropdownOpen = val.length > 0 || offersRecentPayees;
+    payeeActiveID = undefined;
   }
 
   function onPayeeFocus() {
     if (payeeInteraction === 'untouched') payeeInteraction = 'focused';
-    payeeDropdownOpen = payeeSearch !== '';
+    payeeFocused = true;
+    payeeDropdownOpen = payeeSearch !== '' || offersRecentPayees;
   }
 
   function choosePayee(payee: Pick<PayeeSuggestion, 'id' | 'name'>) {
@@ -277,7 +280,7 @@
     payeeSearch = payee.name;
     payeeInteraction = 'untouched';
     payeeDropdownOpen = false;
-    payeeActive = -1;
+    payeeActiveID = undefined;
     payeeConfirmationName = null;
   }
 
@@ -288,27 +291,29 @@
     payeeInteraction = 'untouched';
     payeeConfirmationName = null;
     payeeDropdownOpen = false;
-    payeeActive = -1;
+    payeeActiveID = undefined;
     document.getElementById(payeeInputID)?.focus();
   }
 
   function payeeKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    const result = suggestionKey(event.key, payeeDropdownOpen, payeeMatches.length, payeeActive);
+    const lost = payeeActiveID !== undefined && payeeActive < 0;
+    const result = suggestionKey(event.key, payeeDropdownOpen, payeeOptions.length, payeeActive, { lost, repeat: event.repeat });
     if (result.kind === 'none') return;
     event.preventDefault();
     if (result.kind === 'move') {
       payeeDropdownOpen = true;
-      payeeActive = result.active;
+      payeeActiveID = payeeOptions[result.active]?.id;
       void tick().then(() => document.getElementById(`${uid}-payee-${payeeActive}`)?.scrollIntoView({ block: 'nearest' }));
     }
-    else if (result.kind === 'choose') choosePayee(payeeMatches[result.index]);
-    else { payeeDropdownOpen = false; payeeActive = -1; }
+    else if (result.kind === 'choose') choosePayee(payeeOptions[result.index]);
+    else if (result.kind === 'clear') payeeActiveID = undefined;
+    else if (result.kind === 'close') { payeeDropdownOpen = false; payeeActiveID = undefined; }
   }
 
   async function categoryKeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    const result = suggestionKey(event.key, categoryDropdownOpen, filteredCategories.length, categoryActive);
+    const result = suggestionKey(event.key, categoryDropdownOpen, filteredCategories.length, categoryActive, { repeat: event.repeat });
     if (result.kind === 'none') return;
     event.preventDefault();
     if (result.kind === 'move') {
@@ -318,7 +323,7 @@
       document.getElementById(`${uid}-category-${categoryActive}`)?.scrollIntoView({ block: 'nearest' });
     }
     else if (result.kind === 'choose') await selectCategory(filteredCategories[result.index]);
-    else { categoryDropdownOpen = false; categoryActive = -1; }
+    else if (result.kind === 'close') { categoryDropdownOpen = false; categoryActive = -1; }
   }
 
   const payeeLookup = $derived(payeeLookupRequest(payeeSearch, initialPayeeName, payeeInteraction, mode === 'edit' && payeeUnlinked));
@@ -342,6 +347,20 @@
   );
   const showPayeeLookupStatus = $derived(payeeLookupTerm !== '' && !payeeLookupReady);
   const payeeMatches = $derived(payeeLookupReady ? (payeeQuery.data?.payees ?? []) : []);
+  // A new entry or a correction offers the recently used payees while the
+  // field is empty (#182). They load once the field has focus; a failed
+  // load offers nothing, as an empty field did before.
+  const offersRecentPayees = $derived(mode === 'create' || mode === 'correct');
+  let payeeFocused = $state(false);
+  const recentPayeesQuery = createQuery(() => recentPayeesQueryOptions(offersRecentPayees && payeeFocused));
+  // A failed refresh keeps TanStack's last answer; it is not offered, as a
+  // failed first load offers nothing (bug class 90).
+  const payeeOptions = $derived(
+    offersRecentPayees && trimPayeeName(payeeSearch) === ''
+      ? (recentPayeesQuery.isError ? [] : (recentPayeesQuery.data ?? []))
+      : payeeMatches
+  );
+  const payeeActive = $derived(payeeOptions.findIndex((payee) => payee.id === payeeActiveID));
   const payeeDecision = $derived(resolvePayeeSave(
     payeeLookup,
     payeeLookupReady ? 'ready' : payeeLookupFailed ? 'failed' : 'pending',
@@ -1897,15 +1916,15 @@
         type="text"
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded={payeeDropdownOpen && payeeMatches.length > 0}
-        aria-controls={payeeDropdownOpen && payeeMatches.length > 0 ? `${uid}-payees` : undefined}
-        aria-activedescendant={payeeDropdownOpen && payeeActive >= 0 && payeeActive < payeeMatches.length ? `${uid}-payee-${payeeActive}` : undefined}
+        aria-expanded={payeeDropdownOpen && payeeOptions.length > 0}
+        aria-controls={payeeDropdownOpen && payeeOptions.length > 0 ? `${uid}-payees` : undefined}
+        aria-activedescendant={payeeDropdownOpen && payeeActive >= 0 && payeeActive < payeeOptions.length ? `${uid}-payee-${payeeActive}` : undefined}
         aria-describedby={showPayeeLookupStatus ? `${uid}-payee-lookup-status` : undefined}
         value={payeeSearch}
         oninput={onPayeeInput}
         onkeydown={payeeKeydown}
         onfocus={onPayeeFocus}
-        onblur={() => { payeeDropdownOpen = false; payeeActive = -1; }}
+        onblur={() => { payeeFocused = false; payeeDropdownOpen = false; payeeActiveID = undefined; }}
         class={inputClass}
         placeholder={m.transactions_field_payee_placeholder()}
         autocomplete="off"
@@ -1931,14 +1950,14 @@
           </button>
         {/if}
       {/if}
-      {#if payeeDropdownOpen && payeeMatches.length > 0}
+      {#if payeeDropdownOpen && payeeOptions.length > 0}
         <ul
           id={`${uid}-payees`}
           class="absolute z-20 mt-1 w-full rounded-[var(--radius-control)] border border-border bg-surface text-sm shadow-[var(--shadow-panel)]"
           role="listbox"
           aria-label={m.transactions_field_payee()}
         >
-          {#each payeeMatches as payee, index (payee.id)}
+          {#each payeeOptions as payee, index (payee.id)}
             <li role="none">
               <button
                 type="button"

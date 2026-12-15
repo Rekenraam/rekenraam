@@ -77,7 +77,7 @@ func TestPayeeSuggestionsSearchPastTheLegacyListLimit(t *testing.T) {
 		assert.Contains(t, near, suggestion{target.ID, target.Name, false}, query)
 	}
 	assert.Empty(t, get("ZZZZZZZZZZ", http.StatusOK))
-	get(" ", http.StatusBadRequest)
+	assert.Empty(t, get(" ", http.StatusOK), "a blank query lists used payees, and none is used")
 	get(strings.Repeat("x", 201), http.StatusBadRequest)
 
 	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/payees/"+strconvFormatInt(target.ID)+"/archive", `{}`, http.StatusOK)
@@ -90,6 +90,63 @@ func TestPayeeSuggestionsSearchPastTheLegacyListLimit(t *testing.T) {
 
 // seedPayeesPastLegacyListLimit stores Vendor 0000 to Vendor 1999 directly and
 // then creates Vendor 2000, the first payee GET /api/v1/payees leaves out.
+// A blank query lists the payees used recently, most used first, and a typed
+// one orders equal matches by use; the batch lookup orders each name as the
+// single lookup does (https://github.com/Rekenraam/rekenraam/issues/182).
+func TestPayeeSuggestionsOrderByRecentUse(t *testing.T) {
+	t.Parallel()
+
+	today := testdb.RealUTCToday()
+	instance := fixedReferenceDateInstance(t, testdb.UTCDayInstant(today, 0, "12:00:00"))
+	handler := instance.handler
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	checking := createLedgerAccount(t, handler, cookie, csrf, "Checking", "asset", "checking", commodityID, 2)
+	groceries := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Groceries","category_type":"expense"}`)
+	payees := map[string]payeeResponse{}
+	for _, name := range []string{"Alder Store", "Almond", "Alpha Shop"} {
+		payees[name] = createPayeeForSession(t, handler, cookie, csrf, `{"name":"`+name+`"}`)
+	}
+	use := func(name string) {
+		t.Helper()
+		body := strings.Replace(balancedBody(testdb.UTCDay(today, 0),
+			posting(checking.ID, -1000, 2, commodityID),
+			posting(groceries.ID, 1000, 2, commodityID),
+		), "{", `{"payee_id":`+strconvFormatInt(payees[name].ID)+",", 1)
+		createTransactionForSession(t, handler, cookie, csrf, body, http.StatusCreated)
+	}
+	use("Alpha Shop")
+	use("Alpha Shop")
+	use("Alder Store")
+
+	get := func(query string) []string {
+		t.Helper()
+		res := doInvestmentRequest(t, handler, cookie, "", http.MethodGet, "/api/v1/payees/suggestions"+query, nil, http.StatusOK)
+		var result payeeSuggestionsResponse
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &result))
+		names := make([]string, 0, len(result.Payees))
+		for _, payee := range result.Payees {
+			assert.False(t, payee.Exact)
+			names = append(names, payee.Name)
+		}
+		return names
+	}
+	assert.Equal(t, []string{"Alpha Shop", "Alder Store"}, get(""), "no q")
+	assert.Equal(t, []string{"Alpha Shop", "Alder Store"}, get("?q="), "empty q")
+	assert.Equal(t, []string{"Alpha Shop", "Alder Store"}, get("?q=%20%20"), "blank q")
+	assert.Equal(t, []string{"Alpha Shop", "Alder Store", "Almond"}, get("?q=al"))
+
+	res := doInvestmentRequest(t, handler, cookie, csrf, http.MethodPost, "/api/v1/payees/suggestions/batch", map[string][]string{"names": {"al", "Almond"}}, http.StatusOK)
+	var batch payeeSuggestionBatchResponse
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &batch))
+	require.Len(t, batch.Results, 2)
+	single := doInvestmentRequest(t, handler, cookie, "", http.MethodGet, "/api/v1/payees/suggestions?q=al", nil, http.StatusOK)
+	var singleResult payeeSuggestionsResponse
+	require.NoError(t, json.Unmarshal(single.Body.Bytes(), &singleResult))
+	assert.Equal(t, singleResult.Payees, batch.Results[0].Payees)
+	require.NotEmpty(t, batch.Results[1].Payees)
+	assert.Equal(t, payeeSuggestionResponse{ID: payees["Almond"].ID, Name: "Almond", Exact: true}, batch.Results[1].Payees[0])
+}
+
 func seedPayeesPastLegacyListLimit(t *testing.T, handler http.Handler, database *sql.DB, sessionCookie *http.Cookie, csrfToken string) payeeResponse {
 	t.Helper()
 	_, err := database.Exec(`
