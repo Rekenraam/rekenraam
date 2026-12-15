@@ -10,9 +10,12 @@ passes it. This check compares commits instead:
 - once the base is frozen, no migration it contains may change or disappear,
   the baseline generation stays, and the freeze never lifts again;
 - while the base is lifted, changing or removing one of its migrations needs a
-  new baseline generation (PRAGMA user_version in 0001_initial_schema.sql),
-  because Goose never reruns an applied migration and a development database
-  under the old generation would otherwise keep the old schema unnoticed.
+  baseline generation (PRAGMA user_version in 0001_initial_schema.sql) higher
+  than the base's, because Goose never reruns an applied migration and a
+  development database under the old generation, or under any earlier one
+  reused, would otherwise keep the old schema unnoticed;
+- the freeze is set only on a collapsed chain, 0001_initial_schema.sql alone
+  (issue 197, decision 2); migrations appended after it stay frozen.
 
 A base from before the switch existed counts as frozen, except that it may lift.
 
@@ -68,10 +71,17 @@ def problems(base, head):
                   "put the change in the next migration" for name in changed]
         if head_generation != base_generation:
             found.append(f"append-only migrations: the baseline generation stays {base_generation}")
-    elif changed and head_generation == base_generation:
-        found += [f"rewriting {name} needs a new baseline generation: change PRAGMA "
-                  f"user_version in {BASELINE} and db.BaselineIdentity from {base_generation}, "
+    elif changed and head_generation <= base_generation:
+        # Strictly higher, never just different: returning to an earlier
+        # generation would admit a database made under it with the new schema.
+        found += [f"rewriting {name} needs a baseline generation higher than {base_generation}: "
+                  f"change PRAGMA user_version in {BASELINE} and db.BaselineIdentity, "
                   "and mark the commit BREAKING DEV DATABASE" for name in changed]
+    if base_frozen is not True and head_frozen is True:
+        # Decision 2: the chain collapses before it freezes. Frozen first, the
+        # collapse would be a refused change to frozen migrations.
+        found += [f"set migrationsFrozen only on a collapsed chain: {name} must be folded "
+                  f"into {BASELINE} first" for name in sorted(head_files) if name != BASELINE]
     return found
 
 

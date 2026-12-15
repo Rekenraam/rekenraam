@@ -19,7 +19,7 @@ Status legend: ✅ shipped · 🟡 backend only (no UI) · 🟦 partial · ⬜ n
 No supported installation exists yet. The migration freeze of 2026-11-26 is
 lifted until a database worth keeping exists
 ([#197](https://github.com/Rekenraam/rekenraam/issues/197)): a schema change
-may rewrite migrations under a new baseline generation (currently
+may rewrite migrations under a higher baseline generation (currently
 `20261122`), and every migration's checksum stays pinned. The
 [migration policy](conventions.md#project-lifecycle-and-migration-immutability)
 governs, including the re-freeze trigger.

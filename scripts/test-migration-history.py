@@ -66,7 +66,7 @@ class MigrationHistory(unittest.TestCase):
         base = self.start()
         head = self.commit({"0002_forward.sql": FORWARD + b"ALTER TABLE t ADD COLUMN w TEXT;\n"})
         self.assertEqual(len(self.check(base, head)), 1)
-        self.assertIn("needs a new baseline generation", self.check(base, head)[0])
+        self.assertIn("needs a baseline generation higher than 20261122", self.check(base, head)[0])
 
     def test_lifted_rewrite_or_collapse_under_a_new_generation_passes(self):
         base = self.start()
@@ -77,10 +77,35 @@ class MigrationHistory(unittest.TestCase):
                                 remove=("0002_forward.sql",))
         self.assertEqual(self.check(rewritten, collapsed), [])
 
+    def test_lifted_rewrite_cannot_return_to_an_earlier_generation(self):
+        # Codex re-review of PR 198: 20261122 -> 20261215 -> 20261122 would
+        # admit a database from the first state under the third's schema.
+        first = self.start()
+        second = self.commit({history.BASELINE: baseline(20261215)})
+        self.assertEqual(self.check(first, second), [])
+        back = self.commit({history.BASELINE: baseline(20261122),
+                            "0002_forward.sql": FORWARD + b"ALTER TABLE t ADD COLUMN w TEXT;\n"})
+        found = self.check(second, back)
+        self.assertTrue(found)
+        self.assertTrue(all("higher than 20261215" in problem for problem in found), found)
+        lower = self.commit({history.BASELINE: baseline(20261201)})
+        self.assertTrue(self.check(second, lower), "a never-used but lower generation")
+
     def test_lifted_removal_under_the_old_generation_is_refused(self):
         base = self.start()
         head = self.commit({history.BASELINE: baseline(20261122, FORWARD)}, remove=("0002_forward.sql",))
         self.assertTrue(self.check(base, head))
+
+    def test_setting_the_freeze_requires_the_collapsed_chain(self):
+        # Codex re-review of PR 198: freezing 0001-0021 as they are would make
+        # the planned collapse a refused change to frozen migrations.
+        for base_switch in ("false", None):
+            with self.subTest(base=base_switch):
+                base = self.start(base_switch)
+                head = self.commit({}, "true")
+                self.assertEqual(self.check(base, head), [
+                    "set migrationsFrozen only on a collapsed chain: 0002_forward.sql must "
+                    f"be folded into {history.BASELINE} first"])
 
     def test_refreezing_is_allowed_and_may_carry_the_collapse(self):
         base = self.start()

@@ -26,19 +26,21 @@ import (
 //   - cutting the v0.1.0 tag.
 //
 // Right before the re-freeze, migrations 0002 onward collapse into
-// 0001_initial_schema.sql under a new baseline generation (issue 197,
+// 0001_initial_schema.sql under a higher baseline generation (issue 197,
 // decision 2).
 //
-// While lifted, a migration may be rewritten, but only together with a new
+// While lifted, a migration may be rewritten, but only together with a higher
 // baseline generation (PRAGMA user_version in 0001 and db.BaselineIdentity),
 // re-pinned checksums below and a BREAKING DEV DATABASE notice: Goose never
-// reruns an applied migration, so a rewrite without a new generation would
+// reruns an applied migration, so a rewrite without a higher generation would
 // leave every existing development database silently on the old schema.
 // While frozen, nothing pinned changes and the generation stays fixed.
 //
 // This test compares files only with the pins in the same commit, so an edit
-// that also re-pins passes it. scripts/check-migration-history.py, run in CI,
-// compares the chain with the base commit and refuses that.
+// that also re-pins passes it, and it cannot tell a higher generation from a
+// reused one. scripts/check-migration-history.py, run in CI, compares the chain
+// with the base commit and refuses both. It also refuses setting this switch
+// on any chain but 0001_initial_schema.sql alone.
 const migrationsFrozen = false
 
 // pinnedBaselineGeneration is the baseline generation the checksums below were
@@ -120,7 +122,7 @@ func (chain pinnedChain) problems(files map[string][]byte) []string {
 		}
 	case generation == chain.generation:
 		for _, name := range changed {
-			problems = append(problems, fmt.Sprintf("rewriting %s needs a new baseline generation: change PRAGMA user_version in %s and db.BaselineIdentity, re-pin every checksum, and mark the commit BREAKING DEV DATABASE", name, baselineMigration))
+			problems = append(problems, fmt.Sprintf("rewriting %s needs a higher baseline generation: change PRAGMA user_version in %s and db.BaselineIdentity, re-pin every checksum, and mark the commit BREAKING DEV DATABASE", name, baselineMigration))
 		}
 	default:
 		problems = append(problems, fmt.Sprintf("baseline generation is now %d: set pinnedBaselineGeneration to it and re-pin every changed checksum", generation))
@@ -209,7 +211,7 @@ func TestPinnedChainRule(t *testing.T) {
 	collapsed := map[string][]byte{baselineMigration: append(baseline(20261216), "ALTER TABLE t ADD COLUMN v TEXT;\n"...)}
 	assert.Empty(t, pinnedChain{generation: 20261216, checksums: pins(collapsed)}.problems(collapsed), "a re-pinned collapse")
 	assert.Equal(t,
-		[]string{"rewriting 0002_forward.sql (missing) needs a new baseline generation: change PRAGMA user_version in 0001_initial_schema.sql and db.BaselineIdentity, re-pin every checksum, and mark the commit BREAKING DEV DATABASE"},
+		[]string{"rewriting 0002_forward.sql (missing) needs a higher baseline generation: change PRAGMA user_version in 0001_initial_schema.sql and db.BaselineIdentity, re-pin every checksum, and mark the commit BREAKING DEV DATABASE"},
 		pinnedChain{generation: 20261122, checksums: pins(original)}.problems(with(map[string][]byte{"0002_forward.sql": nil})),
 		"a collapse under the old generation")
 }

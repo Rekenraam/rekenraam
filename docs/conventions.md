@@ -518,20 +518,23 @@ frozen baseline.
   ([#197](https://github.com/Rekenraam/rekenraam/issues/197) decision 3: such a move is a baseline edit, and
   [#46](https://github.com/Rekenraam/rekenraam/issues/46)'s `writable_schema`
   procedure is preparation for after the re-freeze).
-- A rewrite always takes a new baseline generation: change `PRAGMA
+- A rewrite always takes a higher baseline generation (today's date): change `PRAGMA
   user_version` in `0001_initial_schema.sql` and `db.BaselineIdentity`
   together, re-pin every changed checksum and `pinnedBaselineGeneration` in
   `backend/migrations/freeze_test.go`, and mark the commit body `BREAKING DEV
   DATABASE` with the reset instruction from *Migrations And Resetting Your
   Database* in `docs/developer-workflow.md`. Goose never reruns an applied
-  migration, so without a new generation an existing development database
+  migration, so without a higher generation an existing development database
   would keep the old schema silently; with one, startup and restore refuse it.
-- Every migration's checksum stays pinned, so re-freezing is a one-line change
-  (`migrationsFrozen` in `freeze_test.go`). The pins only compare files with
-  the same commit, so CI also compares each change with its base commit
-  (`scripts/check-migration-history.py`): it refuses a rewrite under the base's
-  generation, any change to a frozen base's migrations, and lifting a frozen
-  chain.
+  Higher, not just different: returning to an earlier generation would admit
+  a database made under it.
+- Every migration's checksum stays pinned, so the re-freeze needs only the
+  collapse and the switch (`migrationsFrozen` in `freeze_test.go`). The pins
+  only compare files with the same commit, so CI also compares each change
+  with its base commit (`scripts/check-migration-history.py`). It refuses a
+  rewrite without a generation higher than the base's, setting the freeze on
+  any chain but `0001_initial_schema.sql` alone, any change to a frozen
+  base's migrations or generation, and lifting a frozen chain.
 - The historical upgrade seeds (`household_0016_seed.sql`, `v01_seed.sql`)
   keep running until the collapse retires them. No installation runs those
   schema versions, so a rewrite that breaks one updates the seed in the same

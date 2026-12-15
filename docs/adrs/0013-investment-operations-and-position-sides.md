@@ -133,7 +133,7 @@ it protected was never created.
 
 **Amended 2026-12-15 ([#197](https://github.com/Rekenraam/rekenraam/issues/197)).**
 The redesign period continues until a database worth keeping exists.
-Migrations may be rewritten, each rewrite under a new baseline generation and
+Migrations may be rewritten, each rewrite under a higher baseline generation and
 marked `BREAKING DEV DATABASE`. The freeze returns, and never lifts again,
 before the household database for
 [#10](https://github.com/Rekenraam/rekenraam/issues/10) is created or

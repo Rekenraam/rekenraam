@@ -111,7 +111,7 @@ enum in the same change. Never return raw Go error strings to the client.
   `backend/migrations/freeze_test.go` says which rule applies
   ([#197](https://github.com/Rekenraam/rekenraam/issues/197)):
   - **Lifted (until a database worth keeping exists):** a forward migration,
-    or a rewrite of existing migrations. A rewrite takes a new baseline
+    or a rewrite of existing migrations. A rewrite takes a higher baseline
     generation (`PRAGMA user_version` in `0001` and `db.BaselineIdentity`
     together), re-pins every changed checksum and `pinnedBaselineGeneration`,
     and its commit body says `BREAKING DEV DATABASE`. A CHECK change on a
@@ -122,7 +122,8 @@ enum in the same change. Never return raw Go error strings to the client.
   - Either way, pin every new migration's checksum and extend upgrade
     coverage when changing the schema. CI's
     `scripts/check-migration-history.py` compares the chain with the base
-    commit, because an edit that also re-pins passes `freeze_test.go`.
+    commit, because an edit that also re-pins passes `freeze_test.go`. Set
+    `migrationsFrozen` only on the collapsed chain (`0001` alone).
 - Migration numbers collide across branches. The branch merged second renumbers
   its own file; renumbering one already on `main` is a rewrite.
 - IDs are `INTEGER PRIMARY KEY` auto-increment. No UUID keys without an ADR.

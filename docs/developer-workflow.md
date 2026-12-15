@@ -444,7 +444,7 @@ The backend suite enforces a checksum for every migration and compares
 fresh and upgraded household schemas, including durable-data preservation.
 If a migration's checksum fails, follow the message: once the chain is
 frozen, restore the file and put the change in the next numbered migration;
-while the freeze is lifted, a rewrite also takes a new baseline generation and
+while the freeze is lifted, a rewrite also takes a higher baseline generation and
 re-pins (*Migrations And Resetting Your Database* below). See
 `docs/upgrades.md` for the operator path.
 
@@ -1024,7 +1024,7 @@ Rewriting existing migrations (only while the freeze is lifted):
 
 ```sh
 $EDITOR backend/migrations/0001_initial_schema.sql   # or any other migration
-# New baseline generation, as a date: PRAGMA user_version in 0001 and
+# A higher baseline generation, today's date: PRAGMA user_version in 0001 and
 # BaselineIdentity in backend/internal/db/schema_baseline.go, together.
 sha256sum backend/migrations/*.sql
 # In backend/migrations/freeze_test.go: set pinnedBaselineGeneration to the new
@@ -1046,8 +1046,10 @@ git fetch https://github.com/Rekenraam/rekenraam.git refs/heads/main
 python3 scripts/check-migration-history.py --base FETCH_HEAD
 ```
 
-It refuses a rewrite under the base's generation, any change to a frozen
-base's migrations or generation, and lifting a frozen chain. Its tests are
+It refuses a rewrite without a generation higher than the base's (an earlier
+one would admit a database made under it), setting `migrationsFrozen` on any
+chain but `0001_initial_schema.sql` alone (collapse first), any change to a
+frozen base's migrations or generation, and lifting a frozen chain. Its tests are
 `scripts/test-migration-history.py`. A
 rewrite that breaks a historical upgrade seed updates the seed in the same
 change; the collapse before the re-freeze retires those seeds.
