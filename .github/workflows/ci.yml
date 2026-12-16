@@ -31,6 +31,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The pull request merge ref's first parent is the base the migration
+          # history check compares with.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-go-cache
         id: go-cache
         with:
@@ -41,6 +45,25 @@ jobs:
         run: python3 scripts/test-ci-events.py
       - name: Check release artifact contract
         run: python3 scripts/test-release-artifacts.py
+      - name: Check migration history against the base
+        # freeze_test.go compares files with pins from the same commit; only a
+        # comparison with the previous commit sees an edit that also re-pins
+        # (https://github.com/Rekenraam/rekenraam/issues/197). A dispatched branch has no single base, so it is not checked.
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 scripts/test-migration-history.py
+          case "$EVENT" in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            push)
+              base=$BEFORE
+              git fetch --no-tags --depth=1 origin "$base" ;;
+            *)
+              echo "No base commit for a $EVENT run; migration history not compared."
+              exit 0 ;;
+          esac
+          python3 scripts/check-migration-history.py --base "$base"
       - name: Run backend tests
         # Shared local/CI gate: race detector, parallel tests inside each
         # package, two packages concurrently, 5m per package (ADR 0016, #164).

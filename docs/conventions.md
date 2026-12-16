@@ -447,9 +447,10 @@ When a feature introduces a durable new rule, update one of those documents in t
 - Soft-deletion uses a nullable `deleted_at` timestamp for current state and append-only deletion/restoration events for auditable history. Do not represent soft-delete as a lifecycle status. The transaction implementation is the reference pattern: it hides a transaction from ordinary views while keeping the row durable for audit and recovery.
 - Schema changes require explicit migrations under `backend/migrations`.
 - The migration runner is **`pressly/goose`** with embedded SQL files. Migrations are sequential numbered `.sql` files under `backend/migrations/`. Run at startup; goose tracks applied versions in the database.
-- The supported household baseline generation is `20261122`
-  (`PRAGMA user_version`), independent of Goose's forward migration sequence.
-  Forward migrations preserve that generation. Startup and restore
+- The baseline generation is `PRAGMA user_version`, currently `20261122`,
+  independent of Goose's forward migration sequence. Forward migrations
+  preserve it; only a rewrite while the migration freeze is lifted changes it
+  (see *Project Lifecycle And Migration Immutability*). Startup and restore
   reject mismatched generations, including obsolete files also numbered 1.
 
 - ADR 0014 selects **`github.com/mattn/go-sqlite3`** with bundled native SQLite
@@ -490,20 +491,72 @@ When a feature introduces a durable new rule, update one of those documents in t
 
 ## Project Lifecycle And Migration Immutability
 
-The first household installation is supported before the public release
-([#576](https://github.com/sergeyfarin/rekenraam/issues/576)). The freeze starts
-on the commit that lands the checksum pins for migrations 0001–0016 on
-`main`. Build the household preview from that commit or a later one.
+No database worth keeping exists yet, so the migration freeze is **lifted**
+([#197](https://github.com/Rekenraam/rekenraam/issues/197), owner
+2026-12-15; it changes
+[#45](https://github.com/Rekenraam/rekenraam/issues/45) decision 1, which
+froze the chain on 2026-11-26 for a household database that was never
+created). The freeze **comes back**, and never lifts again, before the first
+of these:
+
+- the household database for
+  [#10](https://github.com/Rekenraam/rekenraam/issues/10) is created, from a
+  signed candidate built at or after the re-freeze commit; or
+- the `v0.1.0` tag is cut.
+
+Right before the re-freeze, migrations `0002` onward collapse into
+`0001_initial_schema.sql` under a new baseline generation, once, so the first
+kept database starts from one file ([#197](https://github.com/Rekenraam/rekenraam/issues/197) decision 2). The historical upgrade
+seeds retire with the collapse, and the re-freeze takes a new seed from the
+frozen baseline.
+
+**While the freeze is lifted:**
+
+- A schema change is either a new forward migration or a rewrite of existing
+  migrations. Prefer a rewrite when a forward migration would be costly or
+  only encode churn, such as a CHECK change on a table other tables reference
+  ([#197](https://github.com/Rekenraam/rekenraam/issues/197) decision 3: such a move is a baseline edit, and
+  [#46](https://github.com/Rekenraam/rekenraam/issues/46)'s `writable_schema`
+  procedure is preparation for after the re-freeze).
+- A rewrite always takes a higher baseline generation, a strictly increasing
+  integer: today's date as `YYYYMMDD` when that exceeds the current
+  generation, otherwise the current generation plus one (never a suffixed
+  date, which would outrank every later date). Change `PRAGMA
+  user_version` in `0001_initial_schema.sql` and `db.BaselineIdentity`
+  together, re-pin every changed checksum and `pinnedBaselineGeneration` in
+  `backend/migrations/freeze_test.go`, and mark the commit body `BREAKING DEV
+  DATABASE` with the reset instruction from *Migrations And Resetting Your
+  Database* in `docs/developer-workflow.md`. Goose never reruns an applied
+  migration, so without a higher generation an existing development database
+  would keep the old schema silently; with one, startup and restore refuse it.
+  Higher, not just different: returning to an earlier generation would admit
+  a database made under it.
+- Every migration's checksum stays pinned, so the re-freeze needs only the
+  collapse and the switch (`migrationsFrozen` in `freeze_test.go`). The pins
+  only compare files with the same commit, so CI also compares each change
+  with its base commit (`scripts/check-migration-history.py`). It refuses a
+  rewrite without a generation higher than the base's, setting the freeze on
+  any chain but `0001_initial_schema.sql` alone, any change to a frozen
+  base's migrations or generation, and lifting a frozen chain.
+- The historical upgrade seeds (`household_0016_seed.sql`, `v01_seed.sql`)
+  keep running until the collapse retires them. No installation runs those
+  schema versions, so a rewrite that breaks one updates the seed in the same
+  change.
+
+**Once frozen:**
 
 - **Migrations on `main` are append-only.** Never edit, consolidate, split,
   renumber, or delete one. Add the next sequential file and its SHA-256 to
   `backend/migrations/freeze_test.go` in the same PR. Keep the baseline
-  generation (`PRAGMA user_version`, currently `20261122`) fixed.
+  generation (`PRAGMA user_version`) fixed.
 - **Every installed release supports forward upgrade from every earlier
   installed release.** The migration suite preserves sentinel data while
   migrating earlier schema versions to `HEAD` and compares the result with a fresh
-  `HEAD` schema. This applies to the household installation and its backups
-  from the freeze commit onward.
+  `HEAD` schema. This applies from the re-freeze onward, to the household
+  installation, its backups and every later installed release.
+
+**Either way:**
+
 - **Upgrade, do not roll back schema.** Startup applies pending migrations before
   serving. Take and verify a backup before replacing a binary. If the upgrade
   fails, restore that backup and the previous binary; do not rely on Goose down
@@ -514,9 +567,10 @@ on the commit that lands the checksum pins for migrations 0001–0016 on
   number. Rebase on the latest `main` first; if your `00NN_` is taken,
   renumber **your own** file to the next free number before merging — the
   branch merged second renumbers itself. Never merge two files sharing a
-  number, and never renumber a migration already on `main`.
+  number, and never renumber a migration already on `main` to resolve a
+  collision.
 - **Migration numbers do not encode product releases.** They are a single
-  monotonic database ordering sequence. After the freeze, each schema change
+  monotonic database ordering sequence. Each new forward migration
   takes the next integer regardless of which release eventually contains it.
   Release notes record the highest included migration. This avoids
   renumbering an immutable migration when work moves between releases.

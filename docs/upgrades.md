@@ -1,9 +1,14 @@
 # Upgrade Policy And Operator Guide
 
-The first supported household installation uses baseline generation `20261122`
-and the frozen migration chain `0001`–`0016` (#576). Build it from the commit
-that lands the freeze on `main` or a later one. Later builds preserve the
-baseline generation and upgrade this installation in place.
+No supported installation exists yet: the migration freeze is lifted until
+the first database worth keeping
+([#197](https://github.com/Rekenraam/rekenraam/issues/197)), so a database
+made before the re-freeze is disposable. The first supported installation is
+the household database
+([#10](https://github.com/Rekenraam/rekenraam/issues/10)), built from a
+candidate at or after the commit that collapses and re-freezes the migration
+chain; `v0.1.0` re-freezes it at the latest. Later builds preserve that
+baseline generation and upgrade the installation in place.
 
 Startup and restore refuse databases or backups from earlier baseline
 generations. To recover data from one of those development files, export it
@@ -105,10 +110,11 @@ or a schema newer than the binary understands.
 
 ## Maintainer release checklist
 
-- Add the next sequential migration and its SHA-256 to
-  `backend/migrations/freeze_test.go` in the same PR.
+- Confirm the migration chain is frozen (`migrationsFrozen` in
+  `backend/migrations/freeze_test.go`, [#197](https://github.com/Rekenraam/rekenraam/issues/197)). Each migration since the last
+  release was appended with its SHA-256 pinned there in the same PR.
 - Run `./scripts/test-backend.sh`; checksum and historical upgrade tests must
-  pass. Preserve the household baseline generation and frozen fixtures.
+  pass. Preserve the baseline generation and frozen fixtures.
 - State the highest migration included in the release notes.
 - Walk *Before upgrading* against the release build (`pnpm build`, then
   `dist/rekenraam`) on a throwaway database: back up from the running app,

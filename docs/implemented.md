@@ -16,11 +16,13 @@ single answer to "what is done."
 
 Status legend: ✅ shipped · 🟡 backend only (no UI) · 🟦 partial · ⬜ not started.
 
-The supported household installation starts at baseline generation `20261122`
-with migrations 0001–0016 checksum-pinned (#576). From the freeze commit on
-`main`, schema changes use append-only forward migrations. The
+No supported installation exists yet. The migration freeze of 2026-11-26 is
+lifted until a database worth keeping exists
+([#197](https://github.com/Rekenraam/rekenraam/issues/197)): a schema change
+may rewrite migrations under a higher baseline generation (currently
+`20261122`), and every migration's checksum stays pinned. The
 [migration policy](conventions.md#project-lifecycle-and-migration-immutability)
-governs later changes.
+governs, including the re-freeze trigger.
 
 #584 and #635 rewrote the baseline to identity `20261122`. SQLite validates the
 full calendar date in 46 columns, including budget targets' month starts.
@@ -618,7 +620,7 @@ earlier timings above describe their respective fixtures and runs. On
 
 | Capability | Status | Notes |
 |---|---|---|
-| SQLite migrations + schema version | ✅ | Startup applies pending migrations before serving. The supported household preview freezes migrations 0001–0016 and baseline generation `20261122` ([#576](https://github.com/sergeyfarin/rekenraam/issues/576)). Each later migration is appended and checksum-pinned on `main`. The seeded upgrade test preserves ledger state across a forward migration and compares the resulting schema with a fresh install. Migration numbers remain sequential and independent of release numbers. |
+| SQLite migrations + schema version | ✅ | Startup applies pending migrations before serving. Every migration's checksum is pinned in `freeze_test.go` under baseline generation `20261122`. The freeze is lifted until a database worth keeping exists ([#197](https://github.com/Rekenraam/rekenraam/issues/197)): a rewrite needs a new generation and re-pinned checksums; once re-frozen, migrations are append-only. The seeded upgrade test preserves ledger state across a forward migration and compares the resulting schema with a fresh install. Migration numbers remain sequential and independent of release numbers. |
 | Connection PRAGMAs (WAL, FK, busy timeout) | ✅ | `db/sqlite.go`; one writer with separate read-only pool (maximum four). [#195](https://github.com/sergeyfarin/rekenraam/issues/195) installs `github.com/mattn/go-sqlite3`; [#356](https://github.com/sergeyfarin/rekenraam/issues/356) moves the pin to v1.14.53 with bundled SQLite 3.54.1 (ADR 0014 amendment; the owner accepted the measured performance and act-threshold cost on 2026-11-11). The engine is built with `SQLITE_ENABLE_QPSG`, which stops 3.54.1 compiling joined lookups twice and recovers **39–55%** on the measured production paths ([QPSG review](reviews/sqlite-qpsg-2026-11-11.md)). With QPSG the ADR 0016 act threshold no longer fires: two uncached full gates on the six-CPU threshold host measured the application package at 192.4 / 212.8 s ([#560](https://github.com/sergeyfarin/rekenraam/issues/560)). Six successful four-vCPU `main` CI runs put the investigate method (b) median at 190.1 s, below 210 s ([#94](https://github.com/Rekenraam/rekenraam/issues/94) rollout result in ADR 0016). ADR 0015 requires WAL/FULL and FULL consistently across runtime, migrations, tests, direct/replacement opens and auxiliary connections. Shared CGO/FTS5 builds, cancellation/reuse, exact scans, typed errors and native online backup are covered; schema/checksum/seed remain unchanged. See [driver review](reviews/native-sqlite-driver-2026-10-12.md) for the original matched #164 comparison, [admission review](reviews/sqlite-driver-admission-2026-11-10.md) for the 3.54.1 recheck, and [FULL review](reviews/sqlite-full-durability-2026-10-12.md) for current validation and settings. |
 | Reusable application runtime | ✅ | `internal/appruntime` owns the database lock, read/write pools, migrations, services, worker lifecycle and existing API/static handler. The `serve` command owns the listener and signals. Shutdown cancels and joins workers before closing pools and the lock; failed startup releases acquired resources. The deployed shape remains one Go binary. |
 | Native backend validation gate | ✅ | ADR 0016 replaces the modernc-era resource limits: race and coverage modes run two packages concurrently with five-minute package deadlines and available Go CPU resources. No fixed four-core cap; all assertions and Go race instrumentation remain. CI's integrated build runs independently. [Scheduling evidence](reviews/native-test-gate-2026-10-12.md). |

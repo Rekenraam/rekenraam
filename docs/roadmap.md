@@ -83,15 +83,18 @@ below continue alongside it and do not block it.
    maintenance. Adoption assets [#9](https://github.com/Rekenraam/rekenraam/issues/9) stay P3 for later release preparation.
    See [Public-release gates](#public-release-gates) for the remaining evidence.
 
-   **Supported household preview.** The owner accepted an early migration
-   freeze as proposed in [#45](https://github.com/Rekenraam/rekenraam/issues/45).
-   The first household database ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) is supported from the commit that
-   lands the existing chain's checksum pins (merged 2026-11-26 as
-   [`5c11ed25`](https://github.com/Rekenraam/rekenraam/commit/5c11ed25)).
-   Independent schema work includes proving
-   SQLite's CHECK-change procedure while moving only individually justified
-   constraints
-   [#46](https://github.com/Rekenraam/rekenraam/issues/46). [#45](https://github.com/Rekenraam/rekenraam/issues/45) also
+   **Supported household preview.** The migration freeze is lifted until a
+   database worth keeping exists
+   ([#197](https://github.com/Rekenraam/rekenraam/issues/197), 2026-12-15;
+   it changes [#45](https://github.com/Rekenraam/rekenraam/issues/45)
+   decision 1, which froze the chain on 2026-11-26). It returns before the
+   first household database
+   ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) is created or
+   `v0.1.0` is cut, whichever comes first, right after the chain collapses
+   into one baseline. Until then a CHECK change is a baseline edit; proving SQLite's
+   CHECK-change procedure
+   [#46](https://github.com/Rekenraam/rekenraam/issues/46) is preparation for
+   after the re-freeze and blocks nothing. [#45](https://github.com/Rekenraam/rekenraam/issues/45) also
    proposes a container image built from the candidate binary
    [#47](https://github.com/Rekenraam/rekenraam/issues/47), which the dry
    run can use, and published to GHCR at the release cut
@@ -364,8 +367,12 @@ candidate needs fresh evidence for its actual baseline.
 
 ### Household preview
 
-- Install a signed candidate from the freeze commit on `main` (`5c11ed25`) or
-  a later one. The household database must upgrade in place through `v0.1.0`.
+- Collapse the migration chain into one baseline, then re-freeze it
+  ([#197](https://github.com/Rekenraam/rekenraam/issues/197)): set
+  `migrationsFrozen` in `backend/migrations/freeze_test.go` and take a new
+  upgrade seed from the frozen baseline.
+- Install a signed candidate built at or after the re-freeze commit. The
+  household database must upgrade in place through `v0.1.0`.
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. During the dry run, review the languages you use and
   record the findings under [#1](https://github.com/Rekenraam/rekenraam/issues/1).
@@ -381,8 +388,9 @@ Accepted gate issues carry the
   Synthetic automated acceptance does not substitute for that dry run.
 - Record an explicit list of investment limits and resolve the retained
   image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
-- Confirm the release includes the household freeze and checksum pins for
-  every later migration.
+- Confirm the migration chain is re-frozen ([#197](https://github.com/Rekenraam/rekenraam/issues/197); at this cut if the
+  household database has not done it first) and every migration's checksum is
+  pinned.
 
 ### Public repository hygiene
 

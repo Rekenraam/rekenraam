@@ -49,6 +49,26 @@ def migration_manifest(directory):
     return versions[-1], text
 
 
+def migrations_frozen(freeze_test):
+    """Read migrationsFrozen, the migration freeze switch, from its Go test.
+
+    https://github.com/Rekenraam/rekenraam/issues/197
+    """
+    match = re.search(r"^const migrationsFrozen = (true|false)$", freeze_test.read_text(), re.M)
+    if not match:
+        raise ValueError(f"{freeze_test.name} must declare const migrationsFrozen = true or false")
+    return match.group(1) == "true"
+
+
+def migration_freeze_note(frozen):
+    if frozen:
+        return "Migration chain: frozen and append-only.\n\n"
+    return ("Migration chain: **not frozen** "
+            "(https://github.com/Rekenraam/rekenraam/issues/197). A database made from this "
+            "candidate is disposable: a later build may refuse it. Re-freeze the "
+            "chain before creating the household database or cutting v0.1.0.\n\n")
+
+
 def inspect_binary(binary, arch):
     header = binary.read_bytes()[:20]
     if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01"
@@ -140,14 +160,15 @@ def assemble(args):
     notes = (f"# {version} — server candidate\n\nSource: `{infos[0]['source_commit']}`.\n"
              f"Highest migration: **{infos[0]['highest_migration']}**; all migration hashes "
              "are in each archive's MIGRATIONS.sha256.\n\n"
+             + migration_freeze_note(migrations_frozen(ROOT / "backend/migrations/freeze_test.go")) +
              "Targets: Linux amd64 and arm64 on Ubuntu 24.04 / glibc 2.39. "
              "BUILDINFO.json records each artifact's actual dependencies and toolchains. "
              "No Windows/Wails desktop artifact is included.\n\n"
              "This candidate is not an approved installed release. Run the release "
              "preflight and retain hosted signing/native-platform evidence. Owner "
              "deployment/household and advisory acceptance remain separate. Before "
-             "publishing v0.1.0, freeze every included migration checksum and activate "
-             "the installed-release/PR policy. Back up and verify before upgrading; "
+             "publishing v0.1.0, freeze the migration chain with every included "
+             "checksum pinned. Back up and verify before upgrading; "
              "schema rollback requires restoring the backup and prior binary.\n")
     (args.input / "RELEASE-NOTES.md").write_text(notes)
     files = sorted(args.input.iterdir())

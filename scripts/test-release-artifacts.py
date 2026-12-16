@@ -85,6 +85,20 @@ class ReleaseArtifacts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contiguous"):
             release.migration_manifest(self.directory)
 
+    def test_candidate_notes_state_whether_migrations_are_frozen(self):
+        freeze_test = self.directory / "freeze_test.go"
+        for value, frozen in (("true", True), ("false", False)):
+            freeze_test.write_text(f"package migrations\n\nconst migrationsFrozen = {value}\n")
+            self.assertIs(release.migrations_frozen(freeze_test), frozen)
+        self.assertIn("not frozen", release.migration_freeze_note(False))
+        self.assertIn("disposable", release.migration_freeze_note(False))
+        self.assertNotIn("not frozen", release.migration_freeze_note(True))
+        freeze_test.write_text("package migrations\n\nvar migrationsFrozen = !false\n")
+        with self.assertRaisesRegex(ValueError, "must declare"):
+            release.migrations_frozen(freeze_test)
+        # The repository's own switch stays readable.
+        release.migrations_frozen(release.ROOT / "backend/migrations/freeze_test.go")
+
     def test_archive_bytes_ignore_file_order_and_wall_clock(self):
         first, second = self.directory / "first.tgz", self.directory / "second.tgz"
         files = {"rekenraam": (b"executable", True), "LICENSE": (b"license", False)}
