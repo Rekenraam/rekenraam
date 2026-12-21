@@ -73,7 +73,7 @@
   {/snippet}
 
   {#snippet unitsCell(tx: TransactionResponse)}
-    {@const units = instrumentUnits(tx, commodityID)}
+    {const units = $derived(instrumentUnits(tx, commodityID))}
     {#if units}
       <span class={`font-medium tabular-nums ${units.value.startsWith('-') ? 'text-danger' : 'text-foreground'}`}>
         {#if !units.value.startsWith('-') && units.value !== '0'}+{/if}{formatQuantity(units.value, units.scale, locale)}

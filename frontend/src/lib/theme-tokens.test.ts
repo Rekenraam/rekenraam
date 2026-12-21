@@ -19,7 +19,8 @@ import { describe, expect, it } from 'vitest';
  *
  * Utilities are read only where classes can live: markup attribute values
  * (except `style`), `class:` directives and string or template literals in
- * scripts and `.ts` modules, including both branches of a dynamic class. CSS,
+ * markup, scripts and `.ts` modules, including both branches of a dynamic class
+ * and the keys of a `class={[..., { 'name': condition }]}` object. CSS,
  * comments and markup text are never read, so `border-radius: 0;` in a
  * component `<style>` block is not a `border-*` colour (#462).
  */
@@ -110,13 +111,15 @@ describe('theme tokens', () => {
       '<p class="text-sm text-danger border-b border-border {tone ? \'text-muted\' : \'text-destructive\'}" class:bg-black={tone} style="border-radius: 0">',
       '  text-destructive as copy',
       '</p>',
+      "<span class={['px-2', { 'text-green-700 text-muted': tone }]}></span>",
       '<style>.pill { border-radius: 0; text-align: center; outline-offset: 2px; }</style>'
     ].join('\n');
     expect(unknownUtilities('fixture.svelte', component)).toEqual([
       'fixture.svelte:3 text-green-700',
       'fixture.svelte:4 bg-accent-soft',
       'fixture.svelte:6 text-destructive',
-      'fixture.svelte:6 class:bg-black'
+      'fixture.svelte:6 class:bg-black',
+      'fixture.svelte:9 text-green-700'
     ]);
 
     const module = [

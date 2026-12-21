@@ -162,7 +162,7 @@
 
     <div class="mt-5 grid gap-px overflow-hidden rounded-(--radius-panel) border border-border bg-border sm:grid-cols-2">
       {#each summaryItems as item}
-        {@const Icon = item.icon}
+        {const Icon = $derived(item.icon)}
         <article class="bg-surface p-4">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2">

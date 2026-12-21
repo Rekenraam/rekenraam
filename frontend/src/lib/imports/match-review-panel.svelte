@@ -106,7 +106,7 @@
     {/if}
     <div class="mt-4 space-y-4">
       {#each reviews as review (review.row_id)}
-        {@const current = choiceKey(choices.get(review.row_id))}
+        {const current = $derived(choiceKey(choices.get(review.row_id)))}
         <fieldset class="rounded-(--radius-control) border border-border p-3" data-testid="import-match-row">
           <legend class="px-1 text-sm font-semibold text-foreground">{rowHeading(review)}</legend>
           {#if undecided.has(review.row_id)}
@@ -114,7 +114,7 @@
           {/if}
           <div class="space-y-1">
             {#each review.candidates as candidate (`${candidate.transaction_id}:${candidate.line_key}`)}
-              {@const choice = linkChoice(candidate)}
+              {const choice = $derived(linkChoice(candidate))}
               <label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-(--radius-control) px-2 py-2 hover:bg-control-hover">
                 <input
                   type="radio"

@@ -26,7 +26,7 @@
     {#if !query.data?.instruments.length}<p class="mt-3 text-sm text-warning">{m.import_investment_empty()}</p>{/if}
     <div class="mt-4 space-y-4">
       {#each rows as row (row.id)}
-        {@const source = parseNormalized(row).investment}
+        {const source = $derived(parseNormalized(row).investment)}
         {#if source}
           <CSVInvestmentRow {row} {source} resolution={resolutions.get(row.id) ?? {}} {accounts} {currencies} instruments={query.data?.instruments ?? []} onchange={(patch) => onchange(row.id, patch)} />
         {/if}

@@ -557,11 +557,7 @@
               <button
                 type="button"
                 aria-pressed={rateDirection === option.value}
-                class:bg-selected={rateDirection === option.value}
-                class:text-selected-foreground={rateDirection === option.value}
-                class:bg-control={rateDirection !== option.value}
-                class:text-foreground={rateDirection !== option.value}
-                class="rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold transition hover:bg-control-hover"
+                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground': rateDirection !== option.value }]}
                 onclick={() => (rateDirection = option.value)}
               >
                 {option.label}
@@ -651,7 +647,7 @@
                   {:else if defaultCurrency}
                     <div class="space-y-3">
                       {#if rateDirection === 'currency_default' || rateDirection === 'both'}
-                        {@const observation = rateObservation(currency, defaultCurrency)}
+                        {const observation = $derived(rateObservation(currency, defaultCurrency))}
                         <div>
                           <p class="font-semibold text-foreground">
                             {currency.code}/{defaultCurrency.code}
@@ -675,7 +671,7 @@
                       {/if}
 
                       {#if rateDirection === 'default_currency' || rateDirection === 'both'}
-                        {@const observation = rateObservation(defaultCurrency, currency)}
+                        {const observation = $derived(rateObservation(defaultCurrency, currency))}
                         <div>
                           <p class="font-semibold text-foreground">
                             {defaultCurrency.code}/{currency.code}
@@ -706,8 +702,8 @@
                   {#if defaultCurrency && defaultCurrency.id !== currency.id}
                     <div class="space-y-3">
                       {#if rateDirection === 'currency_default' || rateDirection === 'both'}
-                        {@const pair = { base: currency, quote: defaultCurrency }}
-                        {@const observation = rateObservation(currency, defaultCurrency)}
+                        {const pair = $derived({ base: currency, quote: defaultCurrency })}
+                        {const observation = $derived(rateObservation(currency, defaultCurrency))}
                         <div>
                           <p class="mb-1 text-xs font-semibold text-muted">{currency.code}/{defaultCurrency.code}</p>
                           <select
@@ -731,8 +727,8 @@
                       {/if}
 
                       {#if rateDirection === 'default_currency' || rateDirection === 'both'}
-                        {@const pair = { base: defaultCurrency, quote: currency }}
-                        {@const observation = rateObservation(defaultCurrency, currency)}
+                        {const pair = $derived({ base: defaultCurrency, quote: currency })}
+                        {const observation = $derived(rateObservation(defaultCurrency, currency))}
                         <div>
                           <p class="mb-1 text-xs font-semibold text-muted">{defaultCurrency.code}/{currency.code}</p>
                           <select
@@ -765,8 +761,8 @@
                   {:else if defaultCurrency}
                     <div class="space-y-3">
                       {#if rateDirection === 'currency_default' || rateDirection === 'both'}
-                        {@const observation = rateObservation(currency, defaultCurrency)}
-                        {@const health = healthFor(currency.id, defaultCurrency.id)}
+                        {const observation = $derived(rateObservation(currency, defaultCurrency))}
+                        {const health = $derived(healthFor(currency.id, defaultCurrency.id))}
                         <div>
                           <p>{observation ? formatDate(observation.valuation_date) : m.currencies_rate_missing_date()}</p>
                           <ObservationStatus status={observation?.price_status} />
@@ -779,8 +775,8 @@
                       {/if}
 
                       {#if rateDirection === 'default_currency' || rateDirection === 'both'}
-                        {@const observation = rateObservation(defaultCurrency, currency)}
-                        {@const health = healthFor(defaultCurrency.id, currency.id)}
+                        {const observation = $derived(rateObservation(defaultCurrency, currency))}
+                        {const health = $derived(healthFor(defaultCurrency.id, currency.id))}
                         <div>
                           <p>{observation ? formatDate(observation.valuation_date) : m.currencies_rate_missing_date()}</p>
                           <ObservationStatus status={observation?.price_status} />
@@ -841,7 +837,7 @@
 
       <div class="max-h-72 overflow-auto rounded-(--radius-control) border border-border">
         {#each filteredCatalog as entry (entry.code)}
-          {@const alreadyActive = activeCurrencyCodes.has(entry.code)}
+          {const alreadyActive = $derived(activeCurrencyCodes.has(entry.code))}
           <button
             type="button"
             class="flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left text-sm transition last:border-b-0 hover:bg-row-hover disabled:cursor-not-allowed disabled:opacity-50"

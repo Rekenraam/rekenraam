@@ -179,7 +179,7 @@
               </thead>
               <tbody>
                 {#each session.candidates as posting (posting.posting_id)}
-                  {@const checked = selectedIDs.has(posting.posting_id)}
+                  {const checked = $derived(selectedIDs.has(posting.posting_id))}
                   <tr class="border-b border-border/50 last:border-0">
                     <td class="px-3 py-3">
                       <input

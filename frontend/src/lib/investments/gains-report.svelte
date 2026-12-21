@@ -185,7 +185,7 @@
       {#if gainsQuery.isPending}<Panel><p role="status" class="text-sm text-muted">{m.investments_gains_loading()}</p></Panel>
       {:else if gainsQuery.isError}<Panel><p role="alert" class="text-sm text-danger">{m.investments_gains_error()}</p></Panel>
       {:else if gainsQuery.data?.reporting}
-        {@const reporting = gainsQuery.data.reporting}
+        {const reporting = $derived(gainsQuery.data.reporting)}
         <GainsFXView profile={reporting.profile} {formatGain} figures={[
           { label: m.investments_gains_realized_total(), figure: reporting.realized_total },
           { label: m.investments_gains_unrealized_title(), figure: reporting.unrealized_total },

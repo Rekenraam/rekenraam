@@ -58,7 +58,7 @@
   </ul>
   <dl class="space-y-1 text-sm">
     {#each plan.basis_totals as total (total.cost_commodity_id)}
-      {@const code = currenciesByID.get(total.cost_commodity_id)?.code ?? ''}
+      {const code = $derived(currenciesByID.get(total.cost_commodity_id)?.code ?? '')}
       <div class="flex flex-wrap justify-between gap-x-3">
         <dt class="text-muted">{m.investments_spin_off_total_allocated({ currency: code })}</dt>
         <dd class="font-mono text-foreground">

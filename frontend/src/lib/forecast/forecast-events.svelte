@@ -99,7 +99,7 @@
   {:else if items.length > 0}
     <ol class="mt-4 space-y-3">
       {#each items as event (event.key)}
-        {@const source = sources[event.source]}
+        {const source = $derived(sources[event.source])}
         <li>
           <article class="rounded-(--radius-control) border border-border bg-surface p-3">
             <div class="flex flex-wrap items-start justify-between gap-3">

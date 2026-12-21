@@ -268,7 +268,7 @@
 {#snippet results()}
   <div class="flex flex-wrap gap-1 border-b border-border p-2" aria-label={m.search_scope_label()}>
     {#each ['all', 'account', 'category', 'instrument', 'payee'] as choice}
-      {@const value = choice as SearchScope}
+      {const value = $derived(choice as SearchScope)}
       <button type="button" aria-pressed={session.scope === value} onclick={() => changeScope(value)}
         class="min-h-11 rounded-(--radius-control) px-2 text-xs text-muted hover:bg-control-hover aria-pressed:bg-surface-strong aria-pressed:text-foreground">{label(value)}</button>
     {/each}
@@ -287,7 +287,7 @@
         <!-- A listbox's groups do not nest: listed alone, a kind's sections
              (an account's institution, a category's type) are the groups. -->
         {#each group.sections as part (part.section.key)}
-          {@const heading = `${uid}-section-${part.section.key}`}
+          {const heading = $derived(`${uid}-section-${part.section.key}`)}
           <div role="group" aria-labelledby={heading}>
             <div id={heading} class="flex flex-wrap items-baseline gap-x-2 px-3 pt-3 pb-1 text-xs">
               <span class="font-semibold text-foreground wrap-anywhere">{part.section.label}</span>

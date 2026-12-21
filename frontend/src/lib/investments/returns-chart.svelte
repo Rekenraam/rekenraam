@@ -141,7 +141,7 @@
               <td class="py-1 pr-3 text-foreground">{formatDate(point.date)}</td>
               {@render figureCell(point.time_weighted)}
               {#if benchmark}
-                {@const compared = benchmarkByDate.get(point.date)}
+                {const compared = $derived(benchmarkByDate.get(point.date))}
                 {#if compared}{@render figureCell(compared)}{:else}<td class="py-1 text-muted">—</td>{/if}
               {/if}
             </tr>

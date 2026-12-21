@@ -66,7 +66,7 @@
   {/if}
 
   {#if hasGains}
-    <div class:border-t={hasCheckpoints} class="border-border">
+    <div class={['border-border', { 'border-t': hasCheckpoints }]}>
       <GainImpactList rows={gainRows} refreshed={gainRefreshed} showHeading={hasCheckpoints} labelledBy={titleID} />
     </div>
   {/if}

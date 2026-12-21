@@ -285,7 +285,7 @@
             <legend class="text-xs font-semibold uppercase tracking-[0.12em] text-muted">{m.forecast_horizon()}</legend>
             <div class="mt-2 flex flex-wrap gap-2">
               {#each [30, 90, 180, 365] as days}
-                <button type="button" class="rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold" class:bg-selected={horizonDays === days} class:text-selected-foreground={horizonDays === days} class:bg-control={horizonDays !== days} onclick={() => usePreset(days)}>{m.forecast_days({ count: days })}</button>
+                <button type="button" class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold', { 'bg-selected text-selected-foreground': horizonDays === days, 'bg-control': horizonDays !== days }]} onclick={() => usePreset(days)}>{m.forecast_days({ count: days })}</button>
               {/each}
             </div>
             <label class="mt-3 block text-sm text-foreground">
@@ -402,7 +402,7 @@
         <h2 id="forecast-summary-title" class="text-lg font-semibold text-foreground">{m.forecast_summary_title()}</h2>
         <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {#each data.totals as series (series.commodity_id)}
-            {@const final = endPoint(series)}
+            {const final = $derived(endPoint(series))}
             <Panel padding="sm" variant="subtle">
               <h3 class="font-semibold text-foreground">{m.forecast_series_total({ commodity: series.commodity_code })}</h3>
               <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
@@ -414,7 +414,7 @@
             </Panel>
           {/each}
           {#if data.converted}
-            {@const final = endPoint(data.converted)}
+            {const final = $derived(endPoint(data.converted))}
             <Panel padding="sm" variant="subtle">
               <h3 class="font-semibold text-foreground">{m.forecast_series_converted({ commodity: data.converted.commodity_code })}</h3>
               <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
@@ -426,7 +426,7 @@
             </Panel>
           {/if}
           {#each data.series as series (series.account_id + ':' + series.commodity_id)}
-            {@const final = endPoint(series)}
+            {const final = $derived(endPoint(series))}
             <Panel padding="sm">
               <h3 class="font-semibold text-foreground">{accountName(data.scope.accounts.find((account) => account.id === series.account_id))} · {series.commodity_code}</h3>
               <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
@@ -456,8 +456,8 @@
               <thead><tr class="border-b border-border text-xs uppercase tracking-[0.08em] text-muted"><th class="px-3 py-2">{m.forecast_date()}</th><th class="px-3 py-2 text-right">{m.forecast_posted_delta()}</th><th class="px-3 py-2 text-right">{m.forecast_draft_delta()}</th><th class="px-3 py-2 text-right">{m.forecast_template_delta()}</th><th class="px-3 py-2 text-right">{m.forecast_recorded_only()}</th><th class="px-3 py-2 text-right">{m.forecast_with_recurring()}</th>{#if selectedLearnedSeries}<th class="px-3 py-2 text-right">{m.forecast_with_estimates()}</th>{/if}</tr></thead>
               <tbody>
                 {#each selectedDisplay.series.points as point (point.date)}
-                  {@const detailKey = `${selectedDisplay.key}:${point.date}`}
-                  {@const detailOpen = openDetailKey === detailKey}
+                  {const detailKey = $derived(`${selectedDisplay.key}:${point.date}`)}
+                  {const detailOpen = $derived(openDetailKey === detailKey)}
                   <tr class="border-b border-border/70">
                     <th scope="row" class="whitespace-nowrap px-3 py-2 font-medium">
                       <button
@@ -478,7 +478,7 @@
                     <td class="px-3 py-2 text-right tabular-nums">{formatSelectedAmount(point.recorded_balance.quantity_value, point.recorded_balance.quantity_scale)}</td>
                     <td class="px-3 py-2 text-right font-semibold tabular-nums">{formatSelectedAmount(point.projected_balance.quantity_value, point.projected_balance.quantity_scale)}</td>
                     {#if selectedLearnedSeries}
-                      {@const estimate = selectedLearnedSeries.points.find((row) => row.date === point.date)}
+                      {const estimate = $derived(selectedLearnedSeries.points.find((row) => row.date === point.date))}
                       <td class="px-3 py-2 text-right tabular-nums text-muted">
                         {estimate ? formatSelectedAmount(estimate.projected_balance.quantity_value, estimate.projected_balance.quantity_scale) : '—'}
                       </td>

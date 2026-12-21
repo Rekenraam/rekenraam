@@ -100,7 +100,7 @@
   </div>
 
   {#if result.benchmark}
-    {@const benchmark = result.benchmark}
+    {const benchmark = $derived(result.benchmark)}
     <Panel>
       <section aria-labelledby={`${idPrefix}-benchmark-title`} data-testid="returns-benchmark">
         <h3 id={`${idPrefix}-benchmark-title`} class="text-sm font-semibold text-foreground">{m.returns_benchmark_title({ name: benchmarkName })}</h3>

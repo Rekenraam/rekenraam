@@ -346,14 +346,14 @@
         <h3 id="external-transfer-out-preview-title" class="text-sm font-semibold text-foreground">{m.investments_transfer_out_preview_title()}</h3>
         <ul class="space-y-1 text-sm text-foreground">
           {#each preview.plan.links as link (link.source_lot_id)}
-            {@const values = {
+            {const values = $derived({
               lot: String(link.source_lot_id),
               quantity: formatQuantity(link.quantity_value, link.quantity_scale, locale),
               // Unknown basis has no amount: the word takes the currency slot.
               basis: link.carried_basis_value !== null && link.carried_basis_scale !== null
                 ? formatBasis(link.carried_basis_value, link.carried_basis_scale) : '',
               currency: link.carried_basis_value !== null ? basisCurrency?.code ?? '' : m.investments_transfer_basis_word_unknown()
-            }}
+            })}
             <li class="break-words">{link.original_acquired_on
               ? m.investments_transfer_internal_link({ ...values, date: dateFormatter.format(parseISO(link.original_acquired_on)) })
               : m.investments_transfer_internal_link_date_unknown(values)}</li>

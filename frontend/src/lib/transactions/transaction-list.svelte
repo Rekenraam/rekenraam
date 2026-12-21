@@ -158,7 +158,7 @@
 
   {#snippet dateCell(tx: TransactionResponse)}
     <span class="tabular-nums text-muted">{tx.transaction_date}</span>
-    {@const postedDays = otherPostingDays(tx)}
+    {const postedDays = $derived(otherPostingDays(tx))}
     {#if postedDays.length}
       <span class="block text-xs tabular-nums text-muted">{m.transactions_posted_on_note({ dates: postedDays.join(', ') })}</span>
     {/if}
@@ -174,7 +174,7 @@
   {/snippet}
 
   {#snippet amountCell(tx: TransactionResponse)}
-    {@const p = primaryPosting(tx)}
+    {const p = $derived(primaryPosting(tx))}
     {#if p}
       <span class={`font-medium tabular-nums ${p.quantity_value.startsWith('-') ? 'text-danger' : 'text-foreground'}`}>
         {joinCommodityAmount(

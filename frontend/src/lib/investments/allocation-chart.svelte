@@ -51,7 +51,7 @@
         {/each}
         {#if showMarkers}
           {#each markers as revision (revision.id)}
-            {@const x = calendarFraction(revision.day, data.from, data.to) * 100}
+            {const x = $derived(calendarFraction(revision.day, data.from, data.to) * 100)}
             <line x1={x} x2={x} y1="0" y2="40" stroke="var(--color-foreground)" stroke-dasharray="1 1" stroke-width="0.4"><title>{m.allocation_saved_change({ date: formatSaved(revision.saved_at) })}</title></line>
           {/each}
         {/if}
@@ -63,8 +63,8 @@
         <span class="mb-1 flex min-h-8 items-end justify-center">{m.allocation_current_target()}</span>
         <svg viewBox="0 0 10 40" preserveAspectRatio="none" class="mx-auto block h-56 w-8 rounded-(--radius-control) border border-border" role="img" aria-label={m.allocation_current_target()}>
           {#each ids as id, index (id)}
-            {@const target = data.current.targets.find(t => t.commodity_id === id)?.units ?? 0}
-            {@const before = ids.slice(0, index).reduce((sum, key) => sum + (data.current.targets.find(t => t.commodity_id === key)?.units ?? 0), 0)}
+            {const target = $derived(data.current.targets.find(t => t.commodity_id === id)?.units ?? 0)}
+            {const before = $derived(ids.slice(0, index).reduce((sum, key) => sum + (data.current.targets.find(t => t.commodity_id === key)?.units ?? 0), 0))}
             <rect x="0" y={(1 - (before + target) / 1000000) * 40} width="10" height={target / 1000000 * 40} fill={fill(index)}><title>{label(id)}: {percent(target)}</title></rect>
           {/each}
         </svg>

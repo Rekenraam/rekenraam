@@ -210,7 +210,7 @@
 {/snippet}
 
 {#snippet revisionNotice(s: InvestmentEventSuggestionResponse, evidence: ProviderDividendEvidence | null, settled: boolean)}
-  {@const steps = providerDividendRevisions(evidence, s.revisions)}
+  {const steps = $derived(providerDividendRevisions(evidence, s.revisions))}
   {#if steps.length > 0}
     <div class="rounded-(--radius-panel) border border-warning bg-warning-soft p-3 text-sm" role="note" data-testid="event-suggestion-revisions">
       <p class="font-medium text-foreground">{m.investments_suggestion_revised_title()}</p>
@@ -273,9 +273,9 @@
     {#if pending.length > 0}
       <ul class="space-y-3" aria-label={m.investments_suggestions_pending_title()}>
         {#each pending as s (s.id)}
-          {@const evidence = s.event_family === 'split' ? null : parseProviderDividendEvidence(s.evidence)}
-          {@const shape = proposalShape(s.proposed_transaction)}
-          {@const inLieu = paymentInLieuProposal(s.proposed_transaction)}
+          {const evidence = $derived(s.event_family === 'split' ? null : parseProviderDividendEvidence(s.evidence))}
+          {const shape = $derived(proposalShape(s.proposed_transaction))}
+          {const inLieu = $derived(paymentInLieuProposal(s.proposed_transaction))}
           <li>
             <Panel>
               <div class="space-y-2" data-testid="event-suggestion">
@@ -292,7 +292,7 @@
                 </div>
 
                 {#if s.event_family === 'split'}
-                  {@const { holding_account_id: holdingID, holding_account_name: holdingName } = s.proposed_transaction}
+                  {const { holding_account_id: holdingID, holding_account_name: holdingName } = $derived(s.proposed_transaction)}
                   {@render splitEvidence(s)}
                   {#if typeof holdingID === 'number'}
                     <p class="text-sm text-muted">
@@ -352,7 +352,7 @@
                     <p class="text-sm font-medium text-foreground">{m.investments_suggestion_link_title()}</p>
                     <ul class="mt-2 space-y-2">
                       {#each s.link_candidates as candidate (candidate.transaction_id)}
-                        {@const candidateAmount = formatQuantity(candidate.gross_value, candidate.gross_scale, getLocale())}
+                        {const candidateAmount = $derived(formatQuantity(candidate.gross_value, candidate.gross_scale, getLocale()))}
                         <li class="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="event-suggestion-link-candidate">
                           <span class="min-w-0 tabular-nums text-foreground">
                             {#if candidate.holding_account_id !== undefined}
@@ -424,8 +424,8 @@
         <h2 class="mb-3 text-sm font-semibold text-foreground">{m.investments_suggestions_history_title()}</h2>
         <ul class="space-y-2">
           {#each history as s (s.id)}
-            {@const retained = s.event_family === 'split' ? null : parseProviderDividendEvidence(s.evidence)}
-            {@const paymentID = s.generated_transaction_id ?? s.linked_transaction_id}
+            {const retained = $derived(s.event_family === 'split' ? null : parseProviderDividendEvidence(s.evidence))}
+            {const paymentID = $derived(s.generated_transaction_id ?? s.linked_transaction_id)}
             <li>
               <Panel>
                 <div class="flex flex-wrap items-center gap-2">

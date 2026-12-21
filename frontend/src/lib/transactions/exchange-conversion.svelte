@@ -35,22 +35,22 @@
     <APIFormError error={query.error} />
     <button type="button" class="mt-1 min-h-10 text-xs font-medium text-accent underline-offset-2 hover:underline" onclick={() => query.refetch()}>{m.recurring_refresh()}</button>
   {:else if conversion}
-    {@const from = code(conversion.sent.commodity_id)}
-    {@const to = code(conversion.received.commodity_id)}
+    {const from = $derived(code(conversion.sent.commodity_id))}
+    {const to = $derived(code(conversion.received.commodity_id))}
     <p class="mt-1 tabular-nums text-foreground">
       {m.transactions_transfer_rate({ rate: rate(conversion.implied_rate.quantity_value, conversion.implied_rate.quantity_scale), from, to })}
     </p>
     {#if conversion.market}
-      {@const market = conversion.market}
+      {const market = $derived(conversion.market)}
       <p class="mt-1 tabular-nums text-muted">
         {m.transactions_exchange_market({ date: market.observation_date, rate: rate(market.rate.quantity_value, market.rate.quantity_scale), from, to })}
       </p>
       {#if market.stale}
         <p class="text-xs text-muted">{m.transactions_exchange_market_stale({ date: market.observation_date })}</p>
       {/if}
-      {@const sign = coefficientSign(market.cost.quantity_value)}
-      {@const amount = joinCommodityAmount(from, formatQuantity(magnitude(market.cost.quantity_value), market.cost.quantity_scale, locale))}
-      {@const percent = formatQuantity(magnitude(market.cost_percent), 2, locale)}
+      {const sign = $derived(coefficientSign(market.cost.quantity_value))}
+      {const amount = $derived(joinCommodityAmount(from, formatQuantity(magnitude(market.cost.quantity_value), market.cost.quantity_scale, locale)))}
+      {const percent = $derived(formatQuantity(magnitude(market.cost_percent), 2, locale))}
       <p class="mt-1 font-medium tabular-nums text-foreground">
         {sign > 0
           ? m.transactions_exchange_cost_below({ amount, percent })
