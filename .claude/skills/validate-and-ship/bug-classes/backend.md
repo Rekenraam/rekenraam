@@ -373,7 +373,10 @@ between two cards through a context hook and expect both cards on the earlier
 state; `TestSectionOverviewsAllowConcurrentTransactionSave` pauses each
 authenticated overview between two cards on the WAL reader, with a writer-pool
 control; `TestSectionOverviewSnapshotServicesReadOnlyTheSnapshot` walks the
-bound services.
+bound services. Moving cards into a shared snapshot must not widen a failure:
+pin the owner day before opening it, and let a snapshot that fails fail only
+the cards that read from it, so a card with its own snapshot (Planning's
+Forecast) still reads (`TestSectionOverviewSnapshotFailureStaysOnItsCards`).
 
 The reconciliation-age facts read that Ledger overview, the Reconcile form's
 account lookup, Home and Attention share stayed on the writer after the folds

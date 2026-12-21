@@ -62,7 +62,7 @@ func ReadPlanningOverview(ctx context.Context, settings *SettingsService, budget
 	overview := PlanningOverview{AsOf: asOf}
 	// The budget and recurring cards read one snapshot on the WAL reader
 	// (#180). Forecast keeps its own snapshot, as on Home, and reads after
-	// this one ends.
+	// this one ends. A snapshot that fails fails only its own cards.
 	err = recurring.transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
 		overview.Budget = valueReadCard(planningBudget(ctx, views.budgets(budgets), asOf))
 		overviewRead(ctx, "budget")
@@ -71,7 +71,8 @@ func ReadPlanningOverview(ctx context.Context, settings *SettingsService, budget
 		return nil
 	})
 	if err != nil {
-		return PlanningOverview{}, err
+		overview.Budget = ReadCard[PlanningBudget]{Err: err}
+		overview.Recurring = ReadCard[RecurringSummary]{Err: err}
 	}
 	overview.Forecast = valueReadCard(forecast.planningMinimums(ctx, ownerID, now.UTC(), asOf))
 	return overview, nil
@@ -186,21 +187,9 @@ type OverviewSavedReport struct {
 
 // ReadReportsOverview reads every card from one snapshot on the WAL reader, so
 // the cards describe one committed state of the book and a save in another
-// tab never waits for them (#180).
+// tab never waits for them (#180). The owner day is pinned first: failing to
+// establish it fails the request, while a snapshot that fails fails each card.
 func ReadReportsOverview(ctx context.Context, transactions *TransactionService, investments *InvestmentService) (ReportsOverview, error) {
-	var overview ReportsOverview
-	err := transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
-		var err error
-		overview, err = readReportsOverview(ctx, views.transactions, views.investments(investments))
-		return err
-	})
-	if err != nil {
-		return ReportsOverview{}, err
-	}
-	return overview, nil
-}
-
-func readReportsOverview(ctx context.Context, transactions *TransactionService, investments *InvestmentService) (ReportsOverview, error) {
 	ctx, err := transactions.settings.referenceContext(ctx, transactions.now())
 	if err != nil {
 		return ReportsOverview{}, err
@@ -209,28 +198,42 @@ func readReportsOverview(ctx context.Context, transactions *TransactionService, 
 	if err != nil {
 		return ReportsOverview{}, err
 	}
-	result := ReportsOverview{AsOf: asOf, MonthStart: monthStart(asOf),
-		GainsRuns:   valueReadCard([]OverviewSavedReport{}, nil),
-		ReturnsRuns: valueReadCard([]OverviewSavedReport{}, nil),
+	overview := ReportsOverview{AsOf: asOf, MonthStart: monthStart(asOf)}
+	err = transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
+		views.transactions.readReportsOverviewCards(ctx, &overview, views.investments(investments))
+		return nil
+	})
+	if err != nil {
+		overview = ReportsOverview{AsOf: asOf, MonthStart: monthStart(asOf)}
+		overview.Spending.Err, overview.Cashflow.Err, overview.NetWorth.Err = err, err, err
+		overview.GainsRuns.Err, overview.ReturnsRuns.Err = err, err
 	}
+	return overview, nil
+}
+
+// readReportsOverviewCards reads every card into result on the owner day the
+// caller pinned on ctx.
+func (s *TransactionService) readReportsOverviewCards(ctx context.Context, result *ReportsOverview, investments *InvestmentService) {
+	asOf := result.AsOf
+	result.GainsRuns = valueReadCard([]OverviewSavedReport{}, nil)
+	result.ReturnsRuns = valueReadCard([]OverviewSavedReport{}, nil)
 	if investments != nil {
 		result.GainsRuns = valueReadCard(overviewGainsRuns(ctx, investments))
 		result.ReturnsRuns = valueReadCard(overviewReturnsRuns(ctx, investments))
 	}
-	reporting, err := transactions.overviewReportingCurrency(ctx)
+	reporting, err := s.overviewReportingCurrency(ctx)
 	if err != nil {
 		result.Spending.Err, result.Cashflow.Err, result.NetWorth.Err = err, err, err
-		return result, nil
+		return
 	}
 	if reporting != nil {
 		result.ReportingCurrencyID = &reporting.CommodityID
 	}
-	result.Spending = valueReadCard(transactions.overviewSpending(ctx, asOf, reporting))
+	result.Spending = valueReadCard(s.overviewSpending(ctx, asOf, reporting))
 	overviewRead(ctx, "spending")
-	result.Cashflow = valueReadCard(transactions.overviewCashflow(ctx, asOf, reporting))
+	result.Cashflow = valueReadCard(s.overviewCashflow(ctx, asOf, reporting))
 	overviewRead(ctx, "cashflow")
-	result.NetWorth = valueReadCard(transactions.overviewNetWorth(ctx, asOf, reporting))
-	return result, nil
+	result.NetWorth = valueReadCard(s.overviewNetWorth(ctx, asOf, reporting))
 }
 
 func (s *TransactionService) overviewReportingCurrency(ctx context.Context) (*ReportingCurrencyInput, error) {
