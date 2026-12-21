@@ -133,16 +133,6 @@ Other compile
 options, WAL/FULL, the disabled statement cache and connection policies are
 unchanged.
 
-## Proposed amendment — SQLite 3.55.0, 2026-12-21
-
-[#149](https://github.com/Rekenraam/rekenraam/issues/149) evaluates
-`github.com/mattn/go-sqlite3` v1.14.55 with its bundled SQLite 3.55.0.
-The [admission review](../reviews/sqlite-driver-admission-2026-12-21.md)
-records the source comparison, engine fingerprint, correctness probes and
-performance measurements. The candidate retains QPSG, WAL/FULL, the
-disabled statement cache, the connection policies and the FTS5 refresh.
-Admission depends on the review's validation and performance decision.
-
 ## References
 
 - [#164 measurements and proposal](https://github.com/sergeyfarin/rekenraam/issues/164#issuecomment-6109667983).

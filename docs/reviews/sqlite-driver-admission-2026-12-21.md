@@ -3,114 +3,171 @@
 [Issue #149](https://github.com/Rekenraam/rekenraam/issues/149) evaluates
 [go-sqlite3 v1.14.55](https://github.com/mattn/go-sqlite3/releases/tag/v1.14.55),
 the version proposed in [#200](https://github.com/Rekenraam/rekenraam/pull/200).
-The comparison baseline is canonical main at `4ea50c15`, with go-sqlite3
-v1.14.53 and SQLite 3.54.1. The candidate preserves the existing native
+The matched comparison uses canonical main at `3937648c` (v1.14.53 / SQLite
+3.54.1) and the original [PR #210](https://github.com/Rekenraam/rekenraam/pull/210)
+head `23a56027` (v1.14.55 / SQLite 3.55.0). Both use the same schema, native
 features, durability settings and connection policy.
 
 ## Source verification
 
-The cloud proxy denied the official amalgamation ZIP. Rebuilding the
-amalgamation from SQLite's [tagged upstream source](https://github.com/sqlite/sqlite/tree/65ceee7c97b1ec3db2c2e76a78f3c254abc1d473)
-produced the exact engine source bundled by the driver. To reproduce, extract
-the upstream source and run `./configure --disable-shared` followed by
-`make sqlite3.c`. Compare the generated file with the driver's binding
-after stripping its leading five wrapper lines and trailing
-`#else // USE_LIBSQLITE3` block.
+Downloaded the [official 3.55.0 amalgamation](https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip)
+and compared its `sqlite3.c` byte for byte with the module's
+`sqlite3-binding.c` after removing the five leading wrapper lines and the
+trailing `#else // USE_LIBSQLITE3` block. The files are identical. Their
+SHA3-256 also matches the [SQLite release log](https://www.sqlite.org/releaselog/3_55_0.html).
+The original review's rebuild from [SQLite's tagged source](https://github.com/sqlite/sqlite/tree/65ceee7c97b1ec3db2c2e76a78f3c254abc1d473)
+has the same SHA-256. `go mod verify` passed on the candidate.
 
 | Artifact | Identity |
 |---|---|
 | Go module checksum | `h1:U2ipyCnQu8LPVzG8ukhA10DbSje3G/Dr9NOV4oGd31g=` |
-| Rebuilt `sqlite3.c` SHA-256 | `d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a` |
-| Bundled `sqlite3-binding.c` SHA-256 | `b73303adf89b7ecd923ce969838b37ab40a1fbc27c4144430c9578d9d8a4ec07` |
+| Official and wrapper-stripped `sqlite3.c` SHA-256 | `d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a` |
+| Official and wrapper-stripped `sqlite3.c` SHA3-256 | `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156` |
+| Wrapped `sqlite3-binding.c` SHA-256 | `b73303adf89b7ecd923ce969838b37ab40a1fbc27c4144430c9578d9d8a4ec07` |
 | SQLite source ID | `2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985` |
 
 ## Correctness
 
-The retained C engine admission probe passed on the rebuilt upstream
-amalgamation. The JSON, index, independent scan and update controls each
-returned their expected count of one.
+The retained [C engine admission probe](fixtures/native-sqlite-engine-admission-probe.c.txt)
+and [Go driver probe](fixtures/native-sqlite-upstream-probe.go.txt) passed.
+The C probes used the official amalgamation with GCC 15.2.0 and
+`-O1 -DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_QPSG`.
+The JSON, index, independent scan and update controls returned their expected
+values. The candidate fingerprint reported SQLite 3.55.0 with `ENABLE_FTS3`,
+`ENABLE_FTS5`, `ENABLE_QPSG`, `ENABLE_RTREE`, `MAX_SCHEMA=10000000` and
+`THREADSAFE=1`. The native feature, migration-planner and reused-reader
+integrity tests passed in the original evaluation.
 
-The FTS5 WAL probe exited **1** on the unmodified read path. The second and
+The [FTS5 WAL probe](fixtures/fts5-integrity-stale-structure-probe.c.txt)
+on the authenticated engine exited **1** without the refresh. The second and
 third integrity checks on the reused reader reported an FTS5 checksum
 mismatch on an undamaged file. With the refresh, all checks on the undamaged
 file passed and the probe exited **0**. Both runs detected actual damage.
-Keep `refreshFTS5StructuresTx` and the existing bare-pragma canary.
-The upstream issue remains open. [#38](https://github.com/Rekenraam/rekenraam/issues/38)
+Keep `refreshFTS5StructuresTx` and the existing bare-pragma canary. The
+upstream report remains open. [#38](https://github.com/Rekenraam/rekenraam/issues/38)
 
-The Go driver admission probe passed the same semantic controls. The database
-fingerprint test reported SQLite 3.55.0 with `ENABLE_FTS3`, `ENABLE_FTS5`,
-`ENABLE_QPSG`, `ENABLE_RTREE`, `MAX_SCHEMA=10000000` and `THREADSAFE=1`.
-The native feature, migration-planner and reused-reader integrity tests passed.
-
-The 3.55.0 conversion of out-of-range JSON integers to floating point does
-not affect the provider split ratios identified in #149. The SQL compares
-them with integer columns whose schema bounds are 1 to 1,000,000,000.
-
-## Production-query cost
-
-Three alternating baseline and candidate runs on the same cloud machine.
-Values are microseconds per operation. The
-[retained fixture](fixtures/sqlite-driver-production-query-cost-2026-12-21.go.txt)
-keeps the previous review's query paths and updates the removed register
-repository call to the current register service. Compare the register only
-within this review since the service includes additional work.
-
-| Path | Baseline samples | Candidate samples | Median delta |
-|---|---|---|---:|
-| Accounts batch, 2 IDs | 328.25, 126.77, 115.34 | 102.79, 144.75, 213.00 | +14.2% |
-| Commodities batch, 2 IDs | 88.20, 86.47, 71.61 | 58.18, 101.23, 87.18 | +0.8% |
-| Enrich 2 transactions | 595.44, 295.49, 183.34 | 230.89, 1660.40, 224.38 | −21.9% |
-| Transaction by ID | 210.09, 238.40, 190.90 | 191.44, 382.20, 187.50 | −8.9% |
-| Transaction list, page 50 | 3223.41, 3124.16, 2599.54 | 2423.91, 4909.31, 2583.77 | −17.3% |
-| Account register, page 50 | 3984.57, 3200.39, 3431.34 | 2890.03, 5127.89, 2892.51 | −15.7% |
-
-The samples vary enough that individual median differences should be treated
-as observations. They do not show a consistent production-query regression.
+Provider split ratios use integer columns whose schema bounds are 1 to
+1,000,000,000. SQLite 3.55.0's conversion of out-of-range JSON integers to
+floating point leaves these comparisons unchanged.
 
 ## Uncached full backend gate
 
-Two runs per version, alternating baseline and candidate, used Go 1.27.5,
-`GOFLAGS=-count=1`, the shared race gate's `-p 2 -timeout=5m`, and the same
-cloud machine. Go reported 5 available CPUs and `GOMAXPROCS=4` under a
-four-CPU quota. Test scratch files used local shared memory for both trees.
-The optional phase timer required GNU time, which was absent. The values
-below are package exit times at timeout, in seconds.
+### Eight-CPU workspace
 
-| Run | Baseline API | Baseline app | Candidate API | Candidate app |
+Ran `GOFLAGS=-count=1 GO_PHASE_TIMINGS=1 ./scripts/test-backend.sh` as a
+non-root user with the normal `-race -p 2 -timeout=5m` gate. The workspace
+reported eight AMD EPYC 3251 vCPUs, `GOMAXPROCS=8`, Go 1.27.5 on Linux
+amd64, and no cgroup CPU quota. Test scratch files used tmpfs for both trees.
+The first pair ran baseline then candidate. The second reversed that order.
+The [structured evidence](sqlite-driver-admission-2026-12-21.json) records
+package results and compile and test phase timings.
+
+| Pair | Revision | Application (s) | API (s) | Full gate |
+|---|---|---:|---:|---|
+| 1 | Baseline | 273.213 | 186.911 | Pass |
+| 1 | Candidate | 300.277 (timeout) | 293.678 | Fail |
+| 2 | Candidate | 300.401 (timeout) | 214.447 | Fail |
+| 2 | Baseline | 300.243 (timeout) | 255.093 | Fail |
+
+The application package reached the 300 s deadline in both candidate runs
+and in the second baseline run. Timeout values are lower bounds on
+completion. The API timing difference reversed between pairs. CPU accounting
+also shows substantial competing work. Across the two candidate test phases,
+`/proc/stat` sampled roughly every five seconds puts estimated CPU
+time outside the gate at about **1,626** and **1,119** CPU-seconds,
+respectively, compared with about **1,642** and **1,564** CPU-seconds in the
+gate itself (GNU time user plus system). The second baseline run had an
+estimated **1,357** CPU-seconds outside the gate and **1,598** in it. The
+variable load and timeouts prevent a reliable estimate of the driver's
+relative race cost from these runs. The earlier admission used a six-CPU
+reference host.
+
+### Earlier cloud observations
+
+The [PR reviewer](https://github.com/Rekenraam/rekenraam/pull/210#pullrequestreview-6447033753)
+measured the same revisions in two matched pairs on a four-CPU cloud
+container, reversing the engine order in the second pair. All four runs
+reported the same three root-only backup failures tracked in
+[#150](https://github.com/Rekenraam/rekenraam/issues/150).
+
+| Package | Baseline (s) | Candidate (s) | Median change |
+|---|---:|---:|---:|
+| `internal/app` | 248.6, 262.6 | **288.5**, **274.8** | +10.2% |
+| `internal/api` | 225.4, 233.2 | 259.2, 244.3 | +9.8% |
+
+Both candidate application timings crossed 270 s on that host. Neither
+baseline timing crossed it. The original evaluation used a different
+four-CPU-quota cloud machine and older revisions (`4ea50c15` / `0b3d105b`).
+Both pairs there hit the 300 s package deadline in the API and app packages
+on each driver. Those timeouts give lower bounds. The single isolated
+application run on that machine (326.129 s baseline, 311.184 s candidate)
+used `-p 1 -timeout=10m` and has a different execution schedule from the
+full gate.
+
+Hosted runs are observations. The review found candidate application times
+of 139.0 s, 193.1 s and 270.2 s, and a 152–242 s range across six successful
+main runs (median 213.6 s). [#168](https://github.com/Rekenraam/rekenraam/issues/168)
+tracks main's race-suite cost under ADR 0016's 210 s investigate threshold.
+
+The [first hosted race failure](https://github.com/Rekenraam/rekenraam/actions/runs/50773299113/job/156681058504)
+was `TestPayeeSuggestionsAllowConcurrentTransactionSave/runtime`. Its
+writer-pool assertion ran after the save had already started. Main fixed the
+test in [`929ad8d`](https://github.com/Rekenraam/rekenraam/commit/929ad8da33afd4215851fe857380121e1d271f6f),
+which the candidate included through merge `1ed56200`. The
+[hosted race gate on that code head](https://github.com/Rekenraam/rekenraam/actions/runs/50826382573/job/156862125459)
+passed. The original integrated build, five release-preflight browser cases
+and both hosted browser smoke jobs also passed.
+
+## Production-query cost
+
+The [retained fixture](fixtures/sqlite-driver-production-query-cost-2026-12-21.go.txt)
+uses the production connection policy (WAL/FULL and statement cache off) and
+the query paths from the 3.54.1 admission. Its register path uses the current
+register service and includes additional work, so compare it within this
+review. Copy the fixture into `backend/internal/app/sqlite_driver_production_query_cost_test.go`
+in both trees and run:
+
+```sh
+SQLITE_DRIVER_COST=1 ./scripts/go-backend.sh test ./internal/app \
+  -run '^TestSQLiteDriverProductionQueryCost$' -count=1 -v
+```
+
+Ran six consecutive pairs on the eight-CPU workspace, reversing engine
+order each pair. The fixture warms each path with 100 calls. The timed
+windows ranged from 2.4 to 10.8 seconds per path. Values are medians in
+microseconds per operation. The structured evidence retains every sample
+and elapsed window.
+
+| Production path | Iterations per sample | Baseline (µs/op) | Candidate (µs/op) | Median change |
 |---|---:|---:|---:|---:|
-| 1 | 300.593 | 300.249 | 300.230 | 300.246 |
-| 2 | 300.523 | 300.239 | 300.196 | 300.146 |
+| Accounts batch, 2 IDs | 20,000 | 236.79 | 273.05 | +15.3% |
+| Commodities batch, 2 IDs | 20,000 | 159.22 | 152.05 | −4.5% |
+| Enrich 2 transaction records | 10,000 | 464.42 | 436.72 | −6.0% |
+| Transaction by ID | 10,000 | 432.02 | 445.86 | +3.2% |
+| List transactions, page 50 | 1,000 | 6,139.33 | 5,041.23 | −17.9% |
+| Account register, page 50 | 1,000 | 5,525.56 | 4,056.83 | −26.6% |
 
-Both versions exceeded the ADR 0016 act threshold and the package deadline
-on both runs. These are lower bounds on completion time. They establish
-that this cloud machine also misses the gate with the existing driver. The
-censored measurements cannot establish relative runtime or clear the
-performance gate for the candidate.
+Every path changed direction across pairs. For example, the list was 45.0%
+slower in one pair and 47.1% faster in another. The medians describe this
+fixture on this workspace; the spread leaves the direction of the driver's
+effect unresolved.
 
-The integrated build and all five release-preflight browser cases passed
-locally. Both hosted browser smoke jobs passed on the candidate, covering
-the remainder of the browser suite. Hosted backend coverage, CodeQL,
-govulncheck, frontend checks and the integrated build also passed. The first
-hosted backend race job failed. The cloud proxy denied its log download, so
-the exact failure cause is unconfirmed.
-
-## Isolated application diagnostic
-
-On the same machine and the same measured source trees (`4ea50c15` and
-`0b3d105b`), run `./scripts/go-backend.sh test -race -p 1 -count=1 -timeout=10m ./internal/app`
-one version at a time. Both runs passed. Baseline took **326.129 s** and
-candidate took **311.184 s**, a **4.6%** decrease in this single comparison.
-Running the application package alone with a longer deadline provides a
-completion time. It does not replace the required full gate or establish
-a repeatable speedup.
+The original cloud samples measured windows as short as 18 ms and showed
+large between-run swings. The reviewer's five additional cloud pairs
+produced median changes of +1.6%, +3.5%, +17.7%, −7.9%, +0.2% and −6.7% in
+the path order above. In particular, the original list and enrichment
+speedups failed to reproduce on that host.
 
 ## Admission status
 
-Leave the ADR 0014 amendment proposed. Source, correctness and browser
-evidence support the candidate, but the timed-out full-gate pairs leave the
-performance decision open. This branch later merged main at `3937648c`
-into `1ed56200`; the local paired timings above predate that merge.
-Admission requires a passing backend race check on the current branch and
-matched uncached full-gate evidence on a runner with enough capacity to
-complete the baseline, or an explicit owner decision on the performance
-gate after a passing race check.
+Hold go-sqlite3 v1.14.55 / SQLite 3.55.0. The official source and correctness
+checks passed. The reviewer's four-CPU comparison showed two candidate
+breaches of the 270 s act threshold and about a 10% median race cost. Both
+candidate runs on the eight-CPU workspace hit the deadline under competing
+load. The evidence supports keeping go-sqlite3 v1.14.53 / SQLite 3.54.1 as
+the production pin.
+
+[#149](https://github.com/Rekenraam/rekenraam/issues/149) remains open for a
+later 3.55.x patch or a measured mitigation. Admitting 3.55.0 with the
+observed performance cost requires explicit owner acceptance in the
+applicable ADRs, as for the 3.54.1 admission.

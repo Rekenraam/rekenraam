@@ -6,9 +6,9 @@ package app
 //   SQLITE_DRIVER_COST=1 ./scripts/go-backend.sh test ./internal/app \
 //     -run '^TestSQLiteDriverProductionQueryCost$' -count=1 -v
 //
-// Run it on the same host and database fixture against v1.14.53/SQLite 3.54.1
-// and v1.14.55/SQLite 3.55.0, then record the matched output in the admission
-// review. The fixture uses the production connection policy
+// Run matched pairs on the same host, reversing the engine order each pair.
+// The longer measurement windows reduce sensitivity to brief host load.
+// The fixture uses the production connection policy
 // (_stmt_cache_size=0, WAL/FULL) and exercises the joined lookups identified
 // by the 3.54.1 re-preparation probe, not a synthetic SQL benchmark.
 
@@ -52,44 +52,44 @@ func TestSQLiteDriverProductionQueryCost(t *testing.T) {
 	commodityIDs := []int64{f.eurCommodityID, f.stockCommodityID}
 
 	measure := func(name string, iterations int, fn func() error) {
-		for i := 0; i < 10; i++ {
+		for i := 0; i < 100; i++ {
 			if err := fn(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("warming up %s: %v", name, err)
 			}
 		}
 		start := time.Now()
 		for i := 0; i < iterations; i++ {
 			if err := fn(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("measuring %s: %v", name, err)
 			}
 		}
 		elapsed := time.Since(start)
 		t.Logf("%s: iterations=%d total=%s per_op=%.2fus", name, iterations, elapsed, float64(elapsed.Microseconds())/float64(iterations))
 	}
 
-	measure("accounts batch (2 ids)", 500, func() error {
+	measure("accounts batch (2 ids)", 20000, func() error {
 		_, err := f.transactionService.accountRepository.AccountsByIDs(ctx, BookID, accountIDs)
 		return err
 	})
-	measure("commodities batch (2 ids)", 500, func() error {
+	measure("commodities batch (2 ids)", 20000, func() error {
 		_, err := f.transactionService.commodityRepository.CommoditiesByIDs(ctx, BookID, commodityIDs)
 		return err
 	})
-	measure("enrich 2 transaction records", 200, func() error {
+	measure("enrich 2 transaction records", 10000, func() error {
 		_, err := f.transactionService.enrichRecords(ctx, records[0], records[1])
 		return err
 	})
-	measure("transaction by id", 200, func() error {
+	measure("transaction by id", 10000, func() error {
 		_, err := f.transactionService.repository.TransactionByID(ctx, BookID, ids[0])
 		return err
 	})
-	measure("list transactions page 50", 100, func() error {
+	measure("list transactions page 50", 1000, func() error {
 		_, err := f.transactionService.repository.ListTransactions(ctx, db.ListTransactionsParams{
 			BookID: BookID, ExcludeDraft: true, Limit: 50,
 		})
 		return err
 	})
-	measure("account register page 50", 100, func() error {
+	measure("account register page 50", 1000, func() error {
 		_, err := f.transactionService.Register(ctx, f.cashAccountID, ListTransactionsInput{Limit: 50})
 		return err
 	})

@@ -635,7 +635,7 @@ const SelfCheckSampleLimit = 20
 // the read pool, in one read transaction.
 //
 // The pool outlives each run, and SQLite's FTS5 part of integrity_check (3.53.4
-// through 3.55.0) trusts a connection's cached FTS5 structure without the freshness
+// and 3.54.1) trusts a connection's cached FTS5 structure without the freshness
 // check an ordinary FTS5 read makes. After another connection writes
 // transaction_search, a connection that already ran the check reports a
 // checksum mismatch the file does not have (#403). Reading each FTS5 table
