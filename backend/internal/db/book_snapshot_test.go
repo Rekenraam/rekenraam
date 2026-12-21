@@ -298,8 +298,7 @@ func TestBookSnapshotKeptRowsAnswerColumnTypes(t *testing.T) {
 func TestBookSnapshotRefusesTransactionsOutsideItsContext(t *testing.T) {
 	t.Parallel()
 	_, reader := openBookSnapshotPools(t)
-	foreign, cancelForeign := context.WithCancel(context.Background())
-	defer cancelForeign()
+	foreign := t.Context()
 	err := withBookSnapshot(context.Background(), reader, func(ctx context.Context, snapshot *sql.DB) error {
 		detached, cancelDetached := context.WithCancel(context.WithoutCancel(ctx))
 		defer cancelDetached()

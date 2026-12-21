@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 
 	sqlite "github.com/mattn/go-sqlite3"
@@ -209,8 +210,8 @@ func (p *pinnedSnapshot) finish() error {
 	defer p.mu.Unlock()
 	p.finished = true
 	var errs []error
-	for index := len(p.open) - 1; index >= 0; index-- {
-		errs = append(errs, p.open[index].Close())
+	for _, v := range slices.Backward(p.open) {
+		errs = append(errs, v.Close())
 	}
 	p.open = nil
 	return errors.Join(errs...)
