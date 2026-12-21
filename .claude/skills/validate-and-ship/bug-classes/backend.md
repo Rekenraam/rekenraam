@@ -361,6 +361,23 @@ read-back finish before release. The paused fold keeps its original balances
 and a fresh request sees the new journal. A writer-pool control for each
 route verifies that the save queues until release.
 
+The Reports and Planning overviews composed their cards the way Home once did,
+one read after another, with Spending, Cashflow, budget and recurring on the
+writer ([#180](https://github.com/Rekenraam/rekenraam/issues/180)). They now
+read through `TransactionService.withBookSnapshot` and the shared
+`snapshotViews` (`internal/app/book_snapshot_views.go`), which build the bound
+service copies for Home too; a new composed page uses the same views rather
+than a fresh copy of the rebinding. `TestReportsOverviewReadsEveryCardFromOneSnapshot`
+and `TestPlanningOverviewReadsBudgetAndRecurringFromOneSnapshot` commit
+between two cards through a context hook and expect both cards on the earlier
+state; `TestSectionOverviewsAllowConcurrentTransactionSave` pauses each
+authenticated overview between two cards on the WAL reader, with a writer-pool
+control; `TestSectionOverviewSnapshotServicesReadOnlyTheSnapshot` walks the
+bound services. Moving cards into a shared snapshot must not widen a failure:
+pin the owner day before opening it, and let a snapshot that fails fail only
+the cards that read from it, so a card with its own snapshot (Planning's
+Forecast) still reads (`TestSectionOverviewSnapshotFailureStaysOnItsCards`).
+
 The reconciliation-age facts read that Ledger overview, the Reconcile form's
 account lookup, Home and Attention share stayed on the writer after the folds
 moved ([#169](https://github.com/Rekenraam/rekenraam/issues/169)). A shared read reached through several callers
