@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
 	"sort"
 	"strconv"
@@ -175,9 +176,7 @@ func TestPinnedChainRule(t *testing.T) {
 	}
 	with := func(changes map[string][]byte) map[string][]byte {
 		files := make(map[string][]byte, len(original))
-		for name, contents := range original {
-			files[name] = contents
-		}
+		maps.Copy(files, original)
 		for name, contents := range changes {
 			if contents == nil {
 				delete(files, name)
