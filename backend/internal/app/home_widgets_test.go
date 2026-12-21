@@ -564,7 +564,8 @@ func TestHomeWidgetsShareThePinnedOwnerDay(t *testing.T) {
 // Spending and budgets are separate reads of one snapshot. An expense
 // committed between them would show €1,670 spent beside €1,675 of budget
 // actuals if they read the live book; Home composes once and both cards keep
-// the state the read started on, while the save commits (#162).
+// the state the read started on, while the save commits
+// (https://github.com/Rekenraam/rekenraam/issues/162).
 func TestHomeReadsEverySummaryFromOneSnapshot(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
@@ -623,7 +624,8 @@ func TestHomeKeepsItsSnapshotWhileTheBookKeepsChanging(t *testing.T) {
 
 // The headline, the holdings card and the brokerage's account value all
 // value the holding from the snapshot's observations: a price entered or
-// withdrawn mid-read changes none of them until the next read (#162).
+// withdrawn mid-read changes none of them until the next read
+// (https://github.com/Rekenraam/rekenraam/issues/162).
 func TestHomeValuesFromItsSnapshotWhenPricesChange(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
@@ -713,7 +715,14 @@ func TestHomeSnapshotServicesReadOnlyTheSnapshot(t *testing.T) {
 	require.NotNil(t, view.recurring)
 	require.NotNil(t, view.investments)
 	require.NotNil(t, view.backups)
+	assert.Greater(t, requireOnlySnapshotHandles(t, snapshot, view, "home"), 10, "the walk reaches the repositories")
+}
 
+// requireOnlySnapshotHandles walks the services reachable from view and fails
+// on any database handle that is not snapshot, or any transaction. It returns
+// how many handles it found.
+func requireOnlySnapshotHandles(t *testing.T, snapshot *sql.DB, view any, root string) int {
+	t.Helper()
 	handles := 0
 	visited := map[uintptr]bool{}
 	var walk func(value reflect.Value, path string)
@@ -746,6 +755,6 @@ func TestHomeSnapshotServicesReadOnlyTheSnapshot(t *testing.T) {
 			}
 		}
 	}
-	walk(reflect.ValueOf(view), "home")
-	assert.Greater(t, handles, 10, "the walk reaches the repositories")
+	walk(reflect.ValueOf(view), root)
+	return handles
 }

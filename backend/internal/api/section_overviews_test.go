@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -200,4 +201,41 @@ func TestSectionOverviewKeepsOtherSourcesWhenBudgetFailsOrRatesAreMissing(t *tes
 	assert.NotNil(t, planning.Recurring.Summary)
 	require.NotNil(t, planning.Forecast.Summary)
 	assert.NotEmpty(t, planning.Forecast.Summary.Minimums)
+}
+
+// A shared book snapshot that cannot open fails the cards that read from it,
+// not the request: Planning's Forecast keeps its own snapshot and still reads,
+// and only failing to establish the owner day is a 500
+// (review of https://github.com/Rekenraam/rekenraam/issues/180).
+func TestSectionOverviewSnapshotFailureStaysOnItsCards(t *testing.T) {
+	t.Parallel()
+	database, uri := testdb.Open(t)
+	instance := newTestInstanceOnDatabase(t, database, uri, HandlerOptions{})
+	f := bootstrapInvestmentAPITest(t, instance.handler)
+	closed, err := db.OpenReadOnly(context.Background(), uri)
+	require.NoError(t, err)
+	require.NoError(t, closed.Close())
+	instance.services.Transaction.SetLedgerSnapshotRepository(db.NewTransactionRepository(closed))
+
+	var reports reportsOverviewResponse
+	res := forecastRequest(t, instance.handler, f.sessionCookie, "/api/v1/reports/overview", http.StatusOK)
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&reports))
+	assert.NotEmpty(t, reports.AsOf)
+	assert.Nil(t, reports.ReportingCurrencyID)
+	for name, status := range map[string]string{"spending": reports.Spending.Status, "cashflow": reports.Cashflow.Status,
+		"net worth": reports.NetWorth.Status, "gains runs": reports.GainsRuns.Status, "returns runs": reports.ReturnsRuns.Status} {
+		assert.Equal(t, "failed", status, name)
+	}
+	assert.Nil(t, reports.Spending.Summary)
+	assert.Nil(t, reports.GainsRuns.Summary)
+
+	var planning planningOverviewResponse
+	res = forecastRequest(t, instance.handler, f.sessionCookie, "/api/v1/planning/overview", http.StatusOK)
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&planning))
+	assert.Equal(t, "failed", planning.Budget.Status)
+	assert.Nil(t, planning.Budget.Summary)
+	assert.Equal(t, "failed", planning.Recurring.Status)
+	assert.Nil(t, planning.Recurring.Summary)
+	assert.Equal(t, "ok", planning.Forecast.Status, "Forecast reads its own snapshot")
+	assert.NotNil(t, planning.Forecast.Summary)
 }
