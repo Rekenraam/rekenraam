@@ -70,7 +70,7 @@
 <!-- Mounted before it has text, so the confirmation is announced. -->
 <p role="status" class="sr-only">{transactionEntry.saved || transactionEntry.savedInvestment ? savedMessage : ''}</p>
 {#if transactionEntry.saved || transactionEntry.savedInvestment}
-  {@const added = transactionEntry.saved}
+  {const added = $derived(transactionEntry.saved)}
   <div class="pointer-events-none fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md items-center gap-3 rounded-(--radius-panel) border border-border bg-surface py-2 pr-2 pl-4 text-sm shadow-(--shadow-panel)">
     <span aria-hidden="true" class="min-w-0 flex-1">{savedMessage}</span>
     {#if added}<a href={`/app/ledger/transactions?transaction_id=${added.id}`} class="pointer-events-auto inline-flex min-h-11 items-center px-2 font-semibold text-accent underline-offset-4 hover:underline">{m.transactions_entry_view()}</a>{/if}

@@ -272,7 +272,7 @@
       <p class="text-sm text-muted" role="note">{m.valuation_statement_unclassified_legacy()}</p>
     {/if}
     {#if statement.reporting}
-      {@const reporting = statement.reporting}
+      {const reporting = $derived(statement.reporting)}
       <GainsFXView note={m.valuation_statement_roc_fx_timing()} profile={reporting.profile} formatGain={amount} figures={[
         { label: m.valuation_statement_opening({ date: day(statement.rows[0].opening.valuation_as_of) }), figure: reporting.opening },
         { label: m.valuation_statement_realized(), figure: reporting.realized },

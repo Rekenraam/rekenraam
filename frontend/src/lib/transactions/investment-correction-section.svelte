@@ -1049,7 +1049,7 @@
       </ul>
       {/if}
       {#if gainRows.length > 0}
-        <div class:border-t={impacts.length > 0} class="border-border">
+        <div class={['border-border', { 'border-t': impacts.length > 0 }]}>
           <GainImpactList rows={gainRows} refreshed={gainRefreshed} showHeading={impacts.length > 0}
             labelledBy="investment-reversal-title" />
         </div>

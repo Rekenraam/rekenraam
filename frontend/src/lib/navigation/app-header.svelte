@@ -104,7 +104,7 @@
       <!-- Desktop: Home, then the sections as plain links to their overviews.
            The current one is a tab joined to the row below; on Home it covers
            the bar's bottom border to open into the page. -->
-      <nav aria-label={m.nav_sections_label()} class="-ml-3.5 hidden min-w-0 self-end lg:block" class:-mb-px={!tabbed}>
+      <nav aria-label={m.nav_sections_label()} class={['-ml-3.5 hidden min-w-0 self-end lg:block', { '-mb-px': !tabbed }]}>
         <ul class="flex items-end gap-0.5">
           <li><a href="/app" aria-current={onHome ? 'page' : undefined} class={tabClass}>{m.nav_home()}</a></li>
           {#each sections as item (item.id)}
@@ -117,7 +117,7 @@
 
       <!-- Phone: the same links behind one disclosure button, drawn as the
            current section's tab. -->
-      <div class="relative -ml-2.5 min-w-0 self-end lg:hidden" class:-mb-px={!tabbed} {@attach dismissible(() => menuOpen, closeMenu)}>
+      <div class={['relative -ml-2.5 min-w-0 self-end lg:hidden', { '-mb-px': !tabbed }]} {@attach dismissible(() => menuOpen, closeMenu)}>
         <button
           bind:this={menuButton}
           type="button"

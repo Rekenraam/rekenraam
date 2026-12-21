@@ -68,7 +68,7 @@
         {#if 'rows' in run.output}
           <GainsStatement saved={run.output} />
         {:else}
-          {@const output = run.output}
+          {const output = $derived(run.output)}
           <h4 class="text-sm font-semibold text-foreground">{m.investments_gains_realized_title()}</h4>
           {#if output.realized.length === 0}<p class="text-sm text-muted">{m.investments_gains_realized_empty()}</p>{/if}
           {#each output.realized_totals as total (total.cost_commodity_id)}

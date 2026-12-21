@@ -2391,7 +2391,7 @@
       </div>
 
       {#each splitLegs as leg, i (i)}
-        {@const heldChoice = heldLineChoice(held, postingAccountIDs, leg.accountID)}
+        {const heldChoice = $derived(heldLineChoice(held, postingAccountIDs, leg.accountID))}
         <div class="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-3">
           <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <!-- A closed or archived account is shown only on the line that already holds it. -->
@@ -2452,8 +2452,8 @@
             <!-- A line on an account without a currency of its own shows the
                  one it takes, and the owner can change it (#511). -->
             {#if mode === 'template' || preservePostings || (leg.accountID !== '' && commodityForAccount(leg.accountID) === '')}
-              {@const lineCommodity = splitCommodities[i] ?? ''}
-              {@const missingCurrency = splitProblem?.line === i + 1 && splitProblem.missing === 'currency'}
+              {const lineCommodity = $derived(splitCommodities[i] ?? '')}
+              {const missingCurrency = $derived(splitProblem?.line === i + 1 && splitProblem.missing === 'currency')}
               <label class="sm:col-span-3">
                 <span class={labelClass}>{m.transactions_field_posting_commodity()}</span>
                 <select class={inputClass} value={lineCommodity} aria-required="true" aria-invalid={missingCurrency && entryMessage !== '' ? 'true' : undefined} onchange={(e) => { const legs=[...splitLegs]; legs[i]={...legs[i],commodityID:e.currentTarget.value}; splitLegs=legs; }}>
@@ -2482,7 +2482,7 @@
                 <span class={labelClass} id="split-leg-tags-{i}">{m.transactions_posting_tags()}</span>
                 <ul class="mt-1.5 flex flex-wrap gap-2" aria-labelledby="split-leg-tags-{i}">
                   {#each leg.tagIDs as tagID (tagID)}
-                    {@const label = tagLabel(tagID)}
+                    {const label = $derived(tagLabel(tagID))}
                     <!-- A long unbroken name wraps; Remove stays beside it on a phone. -->
                     <li class="inline-flex min-h-10 max-w-full items-center gap-1 rounded-(--radius-control) border border-border bg-surface pl-3 text-sm text-foreground">
                       <span class="min-w-0 wrap-anywhere py-2">{label}</span>
@@ -2544,7 +2544,7 @@
     <summary class="cursor-pointer px-3 py-2 text-sm font-semibold text-foreground">{m.form_advanced()}</summary>
     <div class="grid gap-3 border-t border-border px-3 py-3 sm:grid-cols-2">
       <!-- Transaction kind; a transfer is always one -->
-      <label class:hidden={tier === 'transfer'}>
+      <label class={{ 'hidden': tier === 'transfer' }}>
         <span class={labelClass}>{m.transactions_field_kind()}</span>
         <select bind:value={transactionKind} class={inputClass} disabled={isVoided && mode === 'edit'}>
           <option value="ordinary">{m.transaction_kind_ordinary()}</option>

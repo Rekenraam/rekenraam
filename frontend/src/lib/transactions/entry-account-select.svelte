@@ -85,5 +85,5 @@
       </button>
     {/if}
   </div>
-  <p role="status" class="text-xs text-muted" class:mt-1={filterStatus !== ''}>{filterStatus}</p>
+  <p role="status" class={['text-xs text-muted', { 'mt-1': filterStatus !== '' }]}>{filterStatus}</p>
 </div>

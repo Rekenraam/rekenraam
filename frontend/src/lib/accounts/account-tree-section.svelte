@@ -233,7 +233,7 @@
 
   <div class="divide-y divide-border">
     {#each accountTreeRoots as root (root.id)}
-      {@const rootCollapsed = collapsedNodeIDs.has(root.id)}
+      {const rootCollapsed = $derived(collapsedNodeIDs.has(root.id))}
       <article class="grid gap-3 bg-toolbar/45 px-4 py-3 transition hover:bg-row-hover lg:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.75fr)_minmax(8rem,0.55fr)_minmax(8rem,0.5fr)_7.25rem] lg:items-center">
         <TreeNameCell
           expandable={root.rows.length > 0}
@@ -281,7 +281,7 @@
 
         <div class="flex min-w-0 items-center justify-start gap-1 lg:justify-end">
           {#if root.institution}
-            {@const institution = root.institution}
+            {const institution = $derived(root.institution)}
             <button
               type="button"
               class="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-control text-foreground transition hover:bg-control-hover"
@@ -307,12 +307,12 @@
 
       {#if !rootCollapsed}
         {#each root.rows as row (row.account.id)}
-          {@const account = row.account}
-          {@const hasChildren = (visibleAccountChildCounts.get(account.id) ?? 0) > 0}
-          {@const dependents = childDependentCounts.get(account.id) ?? noDependents}
-          {@const accountCollapsed = collapsedNodeIDs.has(accountNodeID(account.id))}
-          {@const reconciliation = reconciliations.get(account.id)}
-          {@const folded = foldedReconciliations.get(account.id) ?? []}
+          {const account = $derived(row.account)}
+          {const hasChildren = $derived((visibleAccountChildCounts.get(account.id) ?? 0) > 0)}
+          {const dependents = $derived(childDependentCounts.get(account.id) ?? noDependents)}
+          {const accountCollapsed = $derived(collapsedNodeIDs.has(accountNodeID(account.id)))}
+          {const reconciliation = $derived(reconciliations.get(account.id))}
+          {const folded = $derived(foldedReconciliations.get(account.id) ?? [])}
           <!--
             Stretched-link pattern: the <a> for the register covers the whole row via
             ::after. Action buttons sit at relative z-[1] so clicks on them don't
@@ -373,11 +373,11 @@
               </StatusBadge>
               <!-- A brokerage with nothing of its own to reconcile shows only its folded accounts. -->
               {#if reconciliation && !(reconciliation.state === 'nothing_to_reconcile' && folded.length > 0)}
-                {@const age = reconciliationAgeView(reconciliation, getLocale())}
+                {const age = $derived(reconciliationAgeView(reconciliation, getLocale()))}
                 <p class="max-w-full text-xs {age.attention ? 'font-semibold text-warning' : 'text-muted'}" data-testid="account-reconciliation-age">{age.text}</p>
               {/if}
               {#each folded as item (item.accountID)}
-                {@const age = reconciliationAgeView(item.age, getLocale())}
+                {const age = $derived(reconciliationAgeView(item.age, getLocale()))}
                 <p class="max-w-full text-xs wrap-anywhere {age.attention ? 'font-semibold text-warning' : 'text-muted'}" data-testid="account-folded-reconciliation-age">
                   {m.reconciliation_age_folded({ account: item.label, state: age.text })}
                 </p>

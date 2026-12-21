@@ -146,7 +146,7 @@
         <p class="mt-1 text-xs leading-5 text-muted">{m.forecast_learning_categories_help()}</p>
         <ul class="mt-3 grid gap-2">
           {#each options as option (option.account_id)}
-            {@const selected = expenseCategoryIDs.includes(option.account_id)}
+            {const selected = $derived(expenseCategoryIDs.includes(option.account_id))}
             <li class="flex flex-wrap items-center gap-3">
               <label class="flex flex-1 items-center gap-2 text-sm text-foreground">
                 <input

@@ -32,9 +32,9 @@
 {#if query.isPending}
   <p role="status" class="text-sm text-muted">{m.overview_loading()}</p>
 {:else if !query.isError && overview}
-  {@const budget = overview.budget.summary}
-  {@const due = overview.recurring.summary}
-  {@const forecast = overview.forecast.summary}
+  {const budget = $derived(overview.budget.summary)}
+  {const due = $derived(overview.recurring.summary)}
+  {const forecast = $derived(overview.forecast.summary)}
   <div class="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="planning-overview">
     <OverviewCard title={m.budgets_title()} href={budgetHref(budget?.start_date, budget?.totals[0]?.commodity_id)}
       failed={overview.budget.status === 'failed'} retry={() => query.refetch()}>

@@ -64,9 +64,9 @@
         stroke-width="1"
       />
       {#each bars as bar, index (bar.key)}
-        {@const y = index * ROW_HEIGHT}
-        {@const barY = y + (ROW_HEIGHT - BAR_HEIGHT) / 2}
-        {@const width = barWidth(bar.ratio)}
+        {const y = $derived(index * ROW_HEIGHT)}
+        {const barY = $derived(y + (ROW_HEIGHT - BAR_HEIGHT) / 2)}
+        {const width = $derived(barWidth(bar.ratio))}
         <g
           onmouseenter={() => (hoveredKey = bar.key)}
           onmouseleave={() => (hoveredKey = null)}

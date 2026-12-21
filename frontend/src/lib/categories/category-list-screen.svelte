@@ -526,9 +526,9 @@
 
           <div class="divide-y divide-border">
             {#each group.rows as row (row.category.id)}
-              {@const category = row.category}
-              {@const hasTreeChildren = (treeChildCounts.get(category.id) ?? 0) > 0}
-              {@const isCollapsed = collapsedCategoryIDs.has(category.id)}
+              {const category = $derived(row.category)}
+              {const hasTreeChildren = $derived((treeChildCounts.get(category.id) ?? 0) > 0)}
+              {const isCollapsed = $derived(collapsedCategoryIDs.has(category.id))}
               <!--
                 Stretched-link pattern: the <a> for the category transactions page covers the
                 whole row via ::after. Action buttons sit at relative z-[1] so clicks on them

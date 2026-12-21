@@ -153,7 +153,7 @@
         {:else}
           <ul class="mt-3 divide-y divide-border" aria-label={m.review_status()}>
             {#each rows as row (row.key)}
-              {@const local = refreshes[row.refresh ? refreshKey(row.refresh) : '']}
+              {const local = $derived(refreshes[row.refresh ? refreshKey(row.refresh) : ''])}
               <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
                 <div class="min-w-0">
                   <a href={row.href} class="inline-flex min-h-11 items-center text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground">{row.title}</a>
@@ -167,7 +167,7 @@
                   {/if}
                 </div>
                 {#if row.refresh}
-                  {@const target = row.refresh}
+                  {const target = $derived(row.refresh)}
                   <button type="button" disabled={anyRefreshing || row.running} onclick={() => refreshOne(target)} aria-label={m.review_refresh_named({ name: row.title })} class={buttonClass}>
                     <RefreshCw size={16} aria-hidden="true" />{m.review_refresh()}
                   </button>

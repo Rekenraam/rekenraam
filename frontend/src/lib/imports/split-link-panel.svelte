@@ -66,7 +66,7 @@
     <fieldset class="space-y-2">
       <legend class="text-sm font-medium text-foreground">{m.import_preview_split_link_choose()}</legend>
       {#each candidates as candidate (candidate.operation_id)}
-        <label class="flex items-start gap-2 text-sm text-foreground" class:opacity-60={candidate.linked}>
+        <label class={['flex items-start gap-2 text-sm text-foreground', { 'opacity-60': candidate.linked }]}>
           <input type="radio" name={`split-link-${rowId}`} value={String(candidate.operation_id)}
             bind:group={selected} disabled={candidate.linked || pending} class="mt-1 h-4 w-4" />
           <span>

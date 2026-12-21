@@ -62,10 +62,10 @@
         stroke-width="1"
       />
       {#each columns as column, index (column.key)}
-        {@const x = index * COLUMN_WIDTH}
-        {@const barX = x + (COLUMN_WIDTH - BAR_WIDTH) / 2}
-        {@const size = barHeight(column.ratio)}
-        {@const barY = column.negative ? baselineY : baselineY - size}
+        {const x = $derived(index * COLUMN_WIDTH)}
+        {const barX = $derived(x + (COLUMN_WIDTH - BAR_WIDTH) / 2)}
+        {const size = $derived(barHeight(column.ratio))}
+        {const barY = $derived(column.negative ? baselineY : baselineY - size)}
         <g
           onmouseenter={() => (hoveredKey = column.key)}
           onmouseleave={() => (hoveredKey = null)}

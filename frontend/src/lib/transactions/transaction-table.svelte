@@ -157,7 +157,7 @@
     {#each table.getHeaderGroups() as group (group.id)}
       <tr class="sticky top-0 z-10 border-b border-border bg-surface">
         {#each group.headers as header (header.id)}
-          {@const meta = header.column.columnDef.meta}
+          {const meta = $derived(header.column.columnDef.meta)}
           <th
             class={`px-3 py-2.5 text-xs font-semibold uppercase tracking-widest text-muted ${skeleton ? 'text-left' : alignClass(meta)} ${priorityClass(meta)}`}
             style={meta?.width ? `width: ${meta.width}` : undefined}
@@ -215,7 +215,7 @@
         {@render headerRow(false)}
         <tbody>
           {#each table.getRowModel().rows as row, i (row.id)}
-            {@const isClickable = !!onRowClick}
+            {const isClickable = $derived(!!onRowClick)}
             {@render markerRows(i)}
             <!--
               No role="button" here (R3a). A <tr> is already a row, and rows may
@@ -234,7 +234,7 @@
               onkeydown={(e) => handleRowKeydown(e, i, row.original)}
             >
               {#each row.getAllCells() as cell (cell.id)}
-                {@const meta = cell.column.columnDef.meta}
+                {const meta = $derived(cell.column.columnDef.meta)}
                 <td class={`px-3 py-3 ${alignClass(meta)} ${priorityClass(meta)}`}>
                   <FlexRender {cell} />
                 </td>
