@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"rekenraam/backend/internal/app"
+	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/exact"
 )
 
@@ -76,7 +77,11 @@ func testReportsOverviewSnapshotAndSave(t *testing.T, writerControl bool) {
 	checking, usd := postings[0].AccountID, postings[0].CommodityID
 	groceries := readRuntimeJSON[struct{ ID int64 }](t, client.request(ctx, http.MethodPost, "/api/v1/categories",
 		`{"name":"Groceries","category_type":"expense"}`), http.StatusCreated).ID
-	asOf := readReportsOverview(t, ctx, client).AsOf
+	// Pin the owner day on every request that follows, as the app pins it
+	// once per request, so setup and both reads share one month-to-date
+	// whenever the test runs.
+	const asOf = "2026-06-15"
+	ctx = db.WithOwnerToday(ctx, asOf)
 	expense := func(amount int) string {
 		return fmt.Sprintf(`{"transaction_date":%q,"journal_entries":[{"entry_date":%q,"postings":[
 			{"account_id":%d,"commodity_id":%d,"quantity_value":"%d","quantity_scale":0},
@@ -94,8 +99,8 @@ func testReportsOverviewSnapshotAndSave(t *testing.T, writerControl bool) {
 
 	// Spending and the Cashflow outflow agree on the paused state, and a
 	// fresh read includes the expense in both.
-	checkReportsOverviewMonth(t, decodeReportsOverview(t, paused), 2000)
-	checkReportsOverviewMonth(t, readReportsOverview(t, ctx, client), 2500)
+	checkReportsOverviewMonth(t, decodeReportsOverview(t, paused), asOf, 2000)
+	checkReportsOverviewMonth(t, readReportsOverview(t, ctx, client), asOf, 2500)
 }
 
 type runtimeReportsOverview struct {
@@ -120,10 +125,11 @@ func decodeReportsOverview(t *testing.T, res *httptest.ResponseRecorder) runtime
 	return readRuntimeJSON[runtimeReportsOverview](t, res, http.StatusOK)
 }
 
-// checkReportsOverviewMonth expects cents of USD spent this month, and the
-// same cents leaving cash.
-func checkReportsOverviewMonth(t *testing.T, overview runtimeReportsOverview, cents int64) {
+// checkReportsOverviewMonth expects the read on asOf, cents of USD spent in
+// its month, and the same cents leaving cash.
+func checkReportsOverviewMonth(t *testing.T, overview runtimeReportsOverview, asOf string, cents int64) {
 	t.Helper()
+	require.Equal(t, asOf, overview.AsOf, "the read uses the pinned owner day")
 	for _, card := range []struct {
 		name    string
 		status  string
