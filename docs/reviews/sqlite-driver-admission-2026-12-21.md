@@ -42,6 +42,10 @@ fingerprint test reported SQLite 3.55.0 with `ENABLE_FTS3`, `ENABLE_FTS5`,
 `ENABLE_QPSG`, `ENABLE_RTREE`, `MAX_SCHEMA=10000000` and `THREADSAFE=1`.
 The native feature, migration-planner and reused-reader integrity tests passed.
 
+The 3.55.0 conversion of out-of-range JSON integers to floating point does
+not affect the provider split ratios identified in #149. The SQL compares
+them with integer columns whose schema bounds are 1 to 1,000,000,000.
+
 ## Production-query cost
 
 Three alternating baseline and candidate runs on the same cloud machine.
@@ -62,3 +66,51 @@ within this review since the service includes additional work.
 
 The samples vary enough that individual median differences should be treated
 as observations. They do not show a consistent production-query regression.
+
+## Uncached full backend gate
+
+Two runs per version, alternating baseline and candidate, used Go 1.27.5,
+`GOFLAGS=-count=1`, the shared race gate's `-p 2 -timeout=5m`, and the same
+cloud machine. Go reported 5 available CPUs and `GOMAXPROCS=4` under a
+four-CPU quota. Test scratch files used local shared memory for both trees.
+The optional phase timer required GNU time, which was absent. The values
+below are package exit times at timeout, in seconds.
+
+| Run | Baseline API | Baseline app | Candidate API | Candidate app |
+|---|---:|---:|---:|---:|
+| 1 | 300.593 | 300.249 | 300.230 | 300.246 |
+| 2 | 300.523 | 300.239 | 300.196 | 300.146 |
+
+Both versions exceeded the ADR 0016 act threshold and the package deadline
+on both runs. These are lower bounds on completion time. They establish
+that this cloud machine also misses the gate with the existing driver. The
+censored measurements cannot establish relative runtime or clear the
+performance gate for the candidate.
+
+The integrated build and all five release-preflight browser cases passed
+locally. Both hosted browser smoke jobs passed on the candidate, covering
+the remainder of the browser suite. Hosted backend coverage, CodeQL,
+govulncheck, frontend checks and the integrated build also passed. The first
+hosted backend race job failed. The cloud proxy denied its log download, so
+the exact failure cause is unconfirmed.
+
+## Isolated application diagnostic
+
+On the same machine and the same measured source trees (`4ea50c15` and
+`0b3d105b`), run `./scripts/go-backend.sh test -race -p 1 -count=1 -timeout=10m ./internal/app`
+one version at a time. Both runs passed. Baseline took **326.129 s** and
+candidate took **311.184 s**, a **4.6%** decrease in this single comparison.
+Running the application package alone with a longer deadline provides a
+completion time. It does not replace the required full gate or establish
+a repeatable speedup.
+
+## Admission status
+
+Leave the ADR 0014 amendment proposed. Source, correctness and browser
+evidence support the candidate, but the timed-out full-gate pairs leave the
+performance decision open. This branch later merged main at `3937648c`
+into `1ed56200`; the local paired timings above predate that merge.
+Admission requires a passing backend race check on the current branch and
+matched uncached full-gate evidence on a runner with enough capacity to
+complete the baseline, or an explicit owner decision on the performance
+gate after a passing race check.
