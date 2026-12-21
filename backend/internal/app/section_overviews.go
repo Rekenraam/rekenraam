@@ -59,12 +59,33 @@ func ReadPlanningOverview(ctx context.Context, settings *SettingsService, budget
 	if err != nil {
 		return PlanningOverview{}, err
 	}
-	return PlanningOverview{
-		AsOf:      asOf,
-		Budget:    valueReadCard(planningBudget(ctx, budgets, asOf)),
-		Recurring: valueReadCard(recurring.reviewSummary(ctx, asOf)),
-		Forecast:  valueReadCard(forecast.planningMinimums(ctx, ownerID, now.UTC(), asOf)),
-	}, nil
+	overview := PlanningOverview{AsOf: asOf}
+	// The budget and recurring cards read one snapshot on the WAL reader
+	// (#180). Forecast keeps its own snapshot, as on Home, and reads after
+	// this one ends.
+	err = recurring.transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
+		overview.Budget = valueReadCard(planningBudget(ctx, views.budgets(budgets), asOf))
+		overviewRead(ctx, "budget")
+		overview.Recurring = valueReadCard(views.recurring(recurring).reviewSummary(ctx, asOf))
+		overviewRead(ctx, "recurring")
+		return nil
+	})
+	if err != nil {
+		return PlanningOverview{}, err
+	}
+	overview.Forecast = valueReadCard(forecast.planningMinimums(ctx, ownerID, now.UTC(), asOf))
+	return overview, nil
+}
+
+// overviewReadStageKey carries a test hook a section overview calls after
+// each card it reads from its book snapshot, so a test can commit between
+// two cards.
+type overviewReadStageKey struct{}
+
+func overviewRead(ctx context.Context, card string) {
+	if hook, ok := ctx.Value(overviewReadStageKey{}).(func(string)); ok {
+		hook(card)
+	}
 }
 
 func planningBudget(ctx context.Context, budgets *BudgetService, asOf string) (PlanningBudget, error) {
@@ -163,7 +184,23 @@ type OverviewSavedReport struct {
 	CapturedAt string `json:"captured_at"`
 }
 
+// ReadReportsOverview reads every card from one snapshot on the WAL reader, so
+// the cards describe one committed state of the book and a save in another
+// tab never waits for them (#180).
 func ReadReportsOverview(ctx context.Context, transactions *TransactionService, investments *InvestmentService) (ReportsOverview, error) {
+	var overview ReportsOverview
+	err := transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
+		var err error
+		overview, err = readReportsOverview(ctx, views.transactions, views.investments(investments))
+		return err
+	})
+	if err != nil {
+		return ReportsOverview{}, err
+	}
+	return overview, nil
+}
+
+func readReportsOverview(ctx context.Context, transactions *TransactionService, investments *InvestmentService) (ReportsOverview, error) {
 	ctx, err := transactions.settings.referenceContext(ctx, transactions.now())
 	if err != nil {
 		return ReportsOverview{}, err
@@ -189,7 +226,9 @@ func ReadReportsOverview(ctx context.Context, transactions *TransactionService, 
 		result.ReportingCurrencyID = &reporting.CommodityID
 	}
 	result.Spending = valueReadCard(transactions.overviewSpending(ctx, asOf, reporting))
+	overviewRead(ctx, "spending")
 	result.Cashflow = valueReadCard(transactions.overviewCashflow(ctx, asOf, reporting))
+	overviewRead(ctx, "cashflow")
 	result.NetWorth = valueReadCard(transactions.overviewNetWorth(ctx, asOf, reporting))
 	return result, nil
 }

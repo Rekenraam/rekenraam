@@ -713,7 +713,14 @@ func TestHomeSnapshotServicesReadOnlyTheSnapshot(t *testing.T) {
 	require.NotNil(t, view.recurring)
 	require.NotNil(t, view.investments)
 	require.NotNil(t, view.backups)
+	assert.Greater(t, requireOnlySnapshotHandles(t, snapshot, view, "home"), 10, "the walk reaches the repositories")
+}
 
+// requireOnlySnapshotHandles walks the services reachable from view and fails
+// on any database handle that is not snapshot, or any transaction. It returns
+// how many handles it found.
+func requireOnlySnapshotHandles(t *testing.T, snapshot *sql.DB, view any, root string) int {
+	t.Helper()
 	handles := 0
 	visited := map[uintptr]bool{}
 	var walk func(value reflect.Value, path string)
@@ -746,6 +753,6 @@ func TestHomeSnapshotServicesReadOnlyTheSnapshot(t *testing.T) {
 			}
 		}
 	}
-	walk(reflect.ValueOf(view), "home")
-	assert.Greater(t, handles, 10, "the walk reaches the repositories")
+	walk(reflect.ValueOf(view), root)
+	return handles
 }
