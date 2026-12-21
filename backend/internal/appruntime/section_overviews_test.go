@@ -16,9 +16,10 @@ import (
 )
 
 // The Reports and Planning overviews read their cards from one book snapshot
-// on the WAL reader (#180). Each read pauses between two of its cards while a
-// transaction saves: the save commits during the pause, and the paused
-// response keeps the state the read started on. The writer-pool control runs
+// on the WAL reader
+// (https://github.com/Rekenraam/rekenraam/issues/180). Each read pauses
+// between two of its cards while a transaction saves: the save commits during
+// the pause, and the paused response keeps the state the read started on. The writer-pool control runs
 // the same read on the single writer connection and shows the save queuing.
 func TestSectionOverviewsAllowConcurrentTransactionSave(t *testing.T) {
 	for _, overview := range []struct {

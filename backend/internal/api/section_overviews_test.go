@@ -205,7 +205,8 @@ func TestSectionOverviewKeepsOtherSourcesWhenBudgetFailsOrRatesAreMissing(t *tes
 
 // A shared book snapshot that cannot open fails the cards that read from it,
 // not the request: Planning's Forecast keeps its own snapshot and still reads,
-// and only failing to establish the owner day is a 500 (#180 review).
+// and only failing to establish the owner day is a 500
+// (review of https://github.com/Rekenraam/rekenraam/issues/180).
 func TestSectionOverviewSnapshotFailureStaysOnItsCards(t *testing.T) {
 	t.Parallel()
 	database, uri := testdb.Open(t)

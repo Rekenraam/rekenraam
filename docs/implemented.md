@@ -613,7 +613,7 @@ On 2026-12-12, the composed Home read in `./scripts/measure-large-book.sh`
 took 5.673 s and used 93 MiB of peak live heap at 250,000 postings with the
 WAL reader pool. This run records the cost of the read on that host. The
 earlier timings above describe their respective fixtures and runs. On
-2026-12-13, with every summary in one book snapshot (#162), the same read took
+2026-12-13, with every summary in one book snapshot ([#162](https://github.com/Rekenraam/rekenraam/issues/162)), the same read took
 5.567 s and 93 MiB peak live heap on the same development container.
 
 ## Foundation (Phase 0) — ✅ Complete

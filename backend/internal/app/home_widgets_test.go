@@ -564,7 +564,8 @@ func TestHomeWidgetsShareThePinnedOwnerDay(t *testing.T) {
 // Spending and budgets are separate reads of one snapshot. An expense
 // committed between them would show €1,670 spent beside €1,675 of budget
 // actuals if they read the live book; Home composes once and both cards keep
-// the state the read started on, while the save commits (#162).
+// the state the read started on, while the save commits
+// (https://github.com/Rekenraam/rekenraam/issues/162).
 func TestHomeReadsEverySummaryFromOneSnapshot(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)
@@ -623,7 +624,8 @@ func TestHomeKeepsItsSnapshotWhileTheBookKeepsChanging(t *testing.T) {
 
 // The headline, the holdings card and the brokerage's account value all
 // value the holding from the snapshot's observations: a price entered or
-// withdrawn mid-read changes none of them until the next read (#162).
+// withdrawn mid-read changes none of them until the next read
+// (https://github.com/Rekenraam/rekenraam/issues/162).
 func TestHomeValuesFromItsSnapshotWhenPricesChange(t *testing.T) {
 	t.Parallel()
 	f := newHomeWidgetFixture(t)

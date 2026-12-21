@@ -61,8 +61,9 @@ func ReadPlanningOverview(ctx context.Context, settings *SettingsService, budget
 	}
 	overview := PlanningOverview{AsOf: asOf}
 	// The budget and recurring cards read one snapshot on the WAL reader
-	// (#180). Forecast keeps its own snapshot, as on Home, and reads after
-	// this one ends. A snapshot that fails fails only its own cards.
+	// (https://github.com/Rekenraam/rekenraam/issues/180). Forecast keeps
+	// its own snapshot, as on Home, and reads after this one ends. A
+	// snapshot that fails fails only its own cards.
 	err = recurring.transactions.withBookSnapshot(ctx, func(ctx context.Context, views snapshotViews) error {
 		overview.Budget = valueReadCard(planningBudget(ctx, views.budgets(budgets), asOf))
 		overviewRead(ctx, "budget")
@@ -187,8 +188,10 @@ type OverviewSavedReport struct {
 
 // ReadReportsOverview reads every card from one snapshot on the WAL reader, so
 // the cards describe one committed state of the book and a save in another
-// tab never waits for them (#180). The owner day is pinned first: failing to
-// establish it fails the request, while a snapshot that fails fails each card.
+// tab never waits for them
+// (https://github.com/Rekenraam/rekenraam/issues/180). The owner day is
+// pinned first: failing to establish it fails the request, while a snapshot
+// that fails fails each card.
 func ReadReportsOverview(ctx context.Context, transactions *TransactionService, investments *InvestmentService) (ReportsOverview, error) {
 	ctx, err := transactions.settings.referenceContext(ctx, transactions.now())
 	if err != nil {

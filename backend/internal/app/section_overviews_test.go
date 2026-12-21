@@ -13,9 +13,10 @@ import (
 )
 
 // The Reports and Planning overviews read their cards from one book snapshot
-// on the WAL reader, as Home does (#180). The fixture is Home's: 2026-10-15,
-// EUR reporting currency, a one-connection read pool, and the normal
-// transaction writer on the file's own pool.
+// on the WAL reader, as Home does
+// (https://github.com/Rekenraam/rekenraam/issues/180). The fixture is
+// Home's: 2026-10-15, EUR reporting currency, a one-connection read pool, and
+// the normal transaction writer on the file's own pool.
 
 // withOverviewStages calls stage after each card an overview reads from its
 // snapshot.

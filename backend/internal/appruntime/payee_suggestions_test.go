@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A payee lookup reads the book's whole payee history to rank by use (#182),
-// so it reads from the WAL reader: a save made meanwhile never waits for it.
+// A payee lookup reads the book's whole payee history to rank by use
+// (https://github.com/Rekenraam/rekenraam/issues/182), so it reads from the WAL reader: a save made meanwhile never waits for it.
 // The writer-pool control proves the pause would hold a save back if the
 // lookup ran on the writer.
 func TestPayeeSuggestionsAllowConcurrentTransactionSave(t *testing.T) {
