@@ -32,6 +32,11 @@ func TestPayeeSuggestionsAllowConcurrentTransactionSave(t *testing.T) {
 				barrier := watchPayeeUsageReads(t, ctx, r.readOnly)
 				suggestions := client.startRequest(ctx, http.MethodGet, lookup, "")
 				release := barrier.await(t, ctx, suggestions)
+				// Check the writer before the save starts: once it has, the
+				// save itself may hold the connection.
+				if !writerControl {
+					require.Zero(t, r.database.Stats().InUse, "the lookup should leave the writer free")
+				}
 				waits := r.database.Stats().WaitCount
 
 				save := client.startRequest(ctx, http.MethodPost, "/api/v1/transactions", saveBody)
@@ -44,7 +49,6 @@ func TestPayeeSuggestionsAllowConcurrentTransactionSave(t *testing.T) {
 					saved := awaitRuntimeResponse(t, ctx, save)
 					require.Equal(t, http.StatusCreated, saved.Code, saved.Body.String())
 				} else {
-					require.Zero(t, r.database.Stats().InUse, "the lookup should leave the writer free")
 					checkRuntimeSavedJournal(t, ctx, client, awaitRuntimeResponse(t, ctx, save), wantPostings)
 					require.Empty(t, suggestions, "the save and read-back must finish while the lookup is paused")
 					close(release)
