@@ -135,12 +135,12 @@ func (s *RecurringService) GenerateDue(ctx context.Context, input GenerateRecurr
 // materializeOccurrence validates and writes one occurrence; a non-nil
 // expectedAuditID retries the blocked attempt it names. Validation runs before
 // the write transaction, so the writer can refuse a draft because a tag was
-// archived in between. That transaction rolled back whole,
+// archived or an account edited in between. That transaction rolled back whole,
 // and preparing again decides the occurrence on the current facts (#120).
 func (s *RecurringService) materializeOccurrence(ctx context.Context, input GenerateRecurringInput, template RecurringTemplate, date string, expectedAuditID *int64) (bool, error) {
 	for attempt := 1; ; attempt++ {
 		blocked, err := s.materializeOccurrenceAttempt(ctx, input, template, date, expectedAuditID)
-		if !errors.Is(err, db.ErrArchivedTag) {
+		if !errors.Is(err, db.ErrArchivedTag) && !errors.Is(err, db.ErrPostingAccountVersionStale) {
 			return blocked, err
 		}
 		if attempt == maxOccurrenceAttempts {

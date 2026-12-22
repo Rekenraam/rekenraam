@@ -109,3 +109,28 @@ func TestRecurringAttemptGivesUpWhenTheTagKeepsChanging(t *testing.T) {
 	assert.Equal(t, maxOccurrenceAttempts, attempts)
 	assert.Equal(t, before, recurringCounts(t, f.database))
 }
+
+// TestAccountChangedBetweenPrepareAndCommitIsPreparedAgain is the same seam for
+// a posting account: an account version committed after validation makes the
+// writer refuse the draft, and the attempt is decided again on the new facts.
+func TestAccountChangedBetweenPrepareAndCommitIsPreparedAgain(t *testing.T) {
+	t.Parallel()
+	f, s, input := recurringFixture(t)
+	ctx := context.Background()
+	_, err := s.CreateTemplate(ctx, input)
+	require.NoError(t, err)
+	attempts := 0
+	s.SetOccurrencePreparedForTest(func() {
+		if attempts++; attempts > 1 {
+			return
+		}
+		_, err := f.accountService.CloseAccount(ctx, AccountLifecycleInput{OwnerUserID: input.OwnerUserID, OriginType: "browser_api",
+			AccountID: f.cashAccountID, EffectiveFrom: "2026-08-31", ClosedOn: "2026-08-31"})
+		require.NoError(t, err)
+	})
+	result, err := s.GenerateDue(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID})
+	require.NoError(t, err)
+	assert.Equal(t, RecurringGenerationResult{Blocked: 1}, result)
+	assert.Equal(t, 2, attempts)
+	assert.Zero(t, recurringCounts(t, f.database)["transactions"])
+}
