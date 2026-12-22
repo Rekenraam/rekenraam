@@ -14,6 +14,7 @@
   import { parseISO } from 'date-fns';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
+  import ModalDialog from '#lib/components/modal-dialog.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import Panel from '#lib/components/panel.svelte';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
@@ -55,6 +56,8 @@
 
   let pending = $state<{ id: number; action: 'resume' | 'discard' } | undefined>(undefined);
   let actionError = $state<unknown>(undefined);
+  // Discard clears the saved selection for good, so it asks first when there is one.
+  let confirming = $state.raw<{ id: number; date: string; count: number } | undefined>(undefined);
   // A result that arrives after the owner moved on changes no view.
   let mounted = true;
   onDestroy(() => { mounted = false; });
@@ -101,17 +104,46 @@
     }
   }
 
-  function discard(id: number) {
+  function requestDiscard(session: { id: number; statement_date: string; selected_posting_count: number }) {
+    if (pending || disabled || !csrfToken) return;
+    if (session.selected_posting_count === 0) {
+      discard(session.id, false);
+      return;
+    }
+    // Asking is the owner's latest action: an earlier Return must not replace
+    // the view under the question.
+    claimAction();
+    actionError = undefined;
+    confirming = { id: session.id, date: session.statement_date, count: session.selected_posting_count };
+  }
+
+  function confirmDiscard() {
+    if (!confirming) return;
+    const { id } = confirming;
+    confirming = undefined;
+    discard(id, true);
+  }
+
+  function discard(id: number, confirmed: boolean) {
     if (pending || disabled || !csrfToken) return;
     const token = csrfToken;
     pending = { id, action: 'discard' };
     actionError = undefined;
     const action = claimAction();
-    void runSessionWork(id, () => saveDiscard(id, token, action));
+    void runSessionWork(id, () => saveDiscard(id, token, action, confirmed));
   }
 
-  async function saveDiscard(id: number, token: string, action: StartAction) {
+  async function saveDiscard(id: number, token: string, action: StartAction, confirmed: boolean) {
     try {
+      if (!confirmed) {
+        // The list can be older than a selection saved since, here just before
+        // Back or on another device. Ask about that one too.
+        const saved = await getReconciliationSession(id);
+        if (saved.status === 'open' && saved.selected_postings.length > 0) {
+          if (mounted) confirming = { id, date: saved.statement_date, count: saved.selected_postings.length };
+          return;
+        }
+      }
       await closed(await voidReconciliation(id, { change_reason: 'discarded' }, token), action);
     } catch (error) {
       // The write may have committed, or the session was finished elsewhere:
@@ -178,7 +210,7 @@
                   </button>
                 {/if}
                 <button type="button" class={[buttonClass, 'text-muted']} aria-describedby={detailsID}
-                  disabled={disabled || pending !== undefined || !csrfToken} onclick={() => discard(session.id)}>
+                  disabled={disabled || pending !== undefined || !csrfToken} onclick={() => requestDiscard(session)}>
                   {pending?.id === session.id && pending.action === 'discard' ? m.reconcile_voiding() : m.reconcile_void()}
                 </button>
               </div>
@@ -188,4 +220,16 @@
       {/if}
     </section>
   </Panel>
+{/if}
+
+{#if confirming}
+  <ModalDialog role="alertdialog" labelledby="reconcile-discard-title" describedby="reconcile-discard-copy" onCancel={() => (confirming = undefined)}
+    fallbackFocus={() => document.getElementById('main-content')} class="max-w-md p-5">
+    <h3 id="reconcile-discard-title" class="text-base font-semibold text-foreground">{m.reconcile_discard_title({ date: formatCalendarDate(confirming.date, locale) })}</h3>
+    <p id="reconcile-discard-copy" class="mt-2 text-sm leading-6 text-muted">{m.reconcile_discard_copy({ count: confirming.count, n: confirming.count.toLocaleString(locale) })}</p>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button type="button" data-initial-focus class={[buttonClass, 'text-foreground']} onclick={() => (confirming = undefined)}>{m.reconcile_discard_keep()}</button>
+      <button type="button" class="inline-flex min-h-11 items-center rounded-(--radius-control) bg-danger px-3 text-sm font-semibold text-background transition-colors hover:ring-2 hover:ring-danger/40" onclick={confirmDiscard}>{m.reconcile_void()}</button>
+    </div>
+  </ModalDialog>
 {/if}

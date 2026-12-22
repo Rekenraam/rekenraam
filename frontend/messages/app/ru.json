@@ -2607,5 +2607,25 @@
         "countPlural=*": "Выбрано {n} проводки"
       }
     }
+  ],
+  "reconcile_discard_title": "Отменить сверку от {date}?",
+  "reconcile_discard_keep": "Оставить",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Выбор {n} проводки будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=few": "Выбор {n} проводок будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=many": "Выбор {n} проводок будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=*": "Выбор {n} проводки будет потерян. Это действие необратимо. Сами операции не изменятся."
+      }
+    }
   ]
 }

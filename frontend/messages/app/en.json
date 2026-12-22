@@ -2523,5 +2523,23 @@
         "countPlural=*": "{n} postings selected"
       }
     }
+  ],
+  "reconcile_discard_title": "Discard the reconciliation dated {date}?",
+  "reconcile_discard_keep": "Keep it",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} selected posting will be cleared from it. This can't be undone. Your transactions don't change.",
+        "countPlural=*": "{n} selected postings will be cleared from it. This can't be undone. Your transactions don't change."
+      }
+    }
   ]
 }

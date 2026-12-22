@@ -605,6 +605,68 @@ test('a status retry started during Resume cannot restore an older selection', a
   }
 });
 
+test('Discard asks first when the session has selected postings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.day, '50.00');
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH');
+  await f.posting.check();
+  await saved;
+  await page.goto(f.url);
+  const discard = f.row(f.day).getByRole('button', { name: 'Discard', exact: true });
+  const dialog = page.getByRole('alertdialog', { name: `Discard the reconciliation dated ${mediumDate(f.day)}?`, exact: true });
+
+  for (const dismiss of ['Keep it', 'Escape'] as const) {
+    await discard.click();
+    await expect(dialog).toContainText('1 selected posting will be cleared');
+    await expect(dialog.getByRole('button', { name: 'Keep it', exact: true })).toBeFocused();
+    if (dismiss === 'Escape') await page.keyboard.press('Escape');
+    else {
+      await expectNoAccessibilityViolations(page, 'reconcile discard confirmation');
+      await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
+    }
+    await expect(dialog).toHaveCount(0);
+    await expect(discard).toBeFocused();
+    expect((await apiJSON<{ status: string; selected_postings: unknown[] }>(page, 'GET', sessionPath))).toMatchObject({ status: 'open', selected_postings: [expect.anything()] });
+  }
+
+  await discard.click();
+  await dialog.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discarded reconciliation' })).toBeFocused();
+  await expect(f.list).toHaveCount(0);
+  expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'voided' });
+});
+
+test('Discard asks about a selection still being saved when the list loaded', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.day, '50.00');
+  await expect(f.posting).toBeEnabled();
+  const saving = await holdFirst(page, sessionPath, 'PATCH');
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') writes.push(new URL(request.url()).pathname);
+  });
+  try {
+    await f.posting.click();
+    await saving.arrived;
+    await f.back.click();
+    await expect(f.row(f.day)).toContainText('0 postings selected');
+    await f.row(f.day).getByRole('button', { name: 'Discard', exact: true }).click();
+    saving.release();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('1 selected posting will be cleared');
+    expect(writes).toEqual([]);
+    await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'open' });
+  } finally {
+    saving.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
 test('discarding the only session in a currency still announces the result', async ({ page }) => {
   const f = await fixture(page);
   const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');

@@ -2523,5 +2523,23 @@
         "countPlural=*": "{n} boekingsregels geselecteerd"
       }
     }
+  ],
+  "reconcile_discard_title": "Afstemming van {date} verwerpen?",
+  "reconcile_discard_keep": "Behouden",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "De selectie van {n} boekingsregel gaat verloren. Dit kan niet ongedaan worden gemaakt. Je transacties veranderen niet.",
+        "countPlural=*": "De selectie van {n} boekingsregels gaat verloren. Dit kan niet ongedaan worden gemaakt. Je transacties veranderen niet."
+      }
+    }
   ]
 }
