@@ -12,7 +12,7 @@
   import { formatQuantity } from '#lib/money/format.ts';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
-  import { trackSessionWork } from '#lib/reconcile/session-writes.ts';
+  import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import {
     accountReconciliationQueryOptions,
     reconciliationSessionQueryOptions,
@@ -74,33 +74,36 @@
   );
   const canFinish = $derived(canAct && isBalanced);
 
-  function selectionAfterToggle(togglePostingID: number, nowSelected: boolean): number[] {
+  function selectionAfterToggle(current: ReconciliationSessionResponse, togglePostingID: number, nowSelected: boolean): number[] {
     // Despite the field name, the API matches these against candidate posting_id.
-    const next = new Set(selectedIDs);
+    const next = new Set(current.selected_postings.map((p) => p.posting_id));
     if (nowSelected) next.add(togglePostingID);
     else next.delete(togglePostingID);
-    return session.candidates.filter((c) => next.has(c.posting_id)).map((c) => c.posting_id);
+    return current.candidates.filter((c) => next.has(c.posting_id)).map((c) => c.posting_id);
   }
 
-  // Back does not stop a write, so both kinds are tracked outside this view:
-  // resuming the session waits for them.
+  // Back does not stop a write, so both kinds run in the session's queue,
+  // outside this view. The view is busy from the click, also while queued.
   function toggle(postingID: number, checkbox: HTMLInputElement) {
     if (!csrfToken || !canAct) return;
     const token = csrfToken;
-    void trackSessionWork(reconciliationID, () => saveSelection(postingID, checkbox, token));
-  }
-
-  async function saveSelection(postingID: number, checkbox: HTMLInputElement, token: string) {
+    const nowSelected = checkbox.checked;
     selectionPending = true;
     actionError = undefined;
+    void runSessionWork(reconciliationID, () => saveSelection(postingID, nowSelected, checkbox, token));
+  }
+
+  async function saveSelection(postingID: number, nowSelected: boolean, checkbox: HTMLInputElement, token: string) {
     // Read now: this view may be gone when the write settles.
     const options = sessionOptions;
     const { queryKey } = options;
     const accountQueryKey = accountReconciliationQueryOptions(session.account_id).queryKey;
     try {
+      // The cache is ahead of this view when earlier queued work just updated it.
+      const current = queryClient.getQueryData<ReconciliationSessionResponse>(queryKey) ?? session;
       const saved = await updateReconciliationSelection(
         reconciliationID,
-        { posting_version_ids: selectionAfterToggle(postingID, checkbox.checked) },
+        { posting_version_ids: selectionAfterToggle(current, postingID, nowSelected) },
         token
       );
       await queryClient.cancelQueries({ queryKey, exact: true });
@@ -128,14 +131,14 @@
       return;
     }
     const token = csrfToken;
-    void trackSessionWork(reconciliationID, () => saveClose(action, changeReason, token));
+    closing = action;
+    actionError = undefined;
+    void runSessionWork(reconciliationID, () => saveClose(action, changeReason, token));
   }
 
   async function saveClose(action: 'finish' | 'discard', changeReason: string, token: string) {
     const submittedSession = session;
     const submittedReason = reason;
-    closing = action;
-    actionError = undefined;
     try {
       const closed = action === 'finish'
         ? await finishReconciliation(submittedSession.id, { change_reason: changeReason }, token)

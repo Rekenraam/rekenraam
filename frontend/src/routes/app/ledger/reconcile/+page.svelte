@@ -11,7 +11,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { accountReconciliationQueryOptions, getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
-  import { trackSessionWork } from '#lib/reconcile/session-writes.ts';
+  import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import ReconcileStartForm from '#lib/reconcile/reconcile-start-form.svelte';
   import ReconcileOpenSessions from '#lib/reconcile/reconcile-open-sessions.svelte';
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
@@ -89,17 +89,18 @@
     }
   }
 
-  // Tracked with the session's writes: read before a Resume and applied after
-  // it, this status would replace a newer selection.
   function checkCloseOutcome(failure: CloseFailure) {
-    return trackSessionWork(failure.session.id, () => readCloseOutcome(failure));
+    const sessionID = failure.session.id;
+    if (!isStartFor(sessionID) && !isSessionFor(sessionID)) return;
+    closeOutcome = { ...failure, state: 'checking' };
+    void runSessionWork(sessionID, () => readCloseOutcome(failure));
   }
 
   async function readCloseOutcome(failure: CloseFailure) {
     const sessionID = failure.session.id;
     const shown = () => isStartFor(sessionID) || isSessionFor(sessionID);
-    if (!shown()) return;
-    closeOutcome = { ...failure, state: 'checking' };
+    // While this waited its turn, a Resume may have read the session already.
+    if (!shown() || closeOutcome?.state !== 'checking' || closeOutcome.session.id !== sessionID) return;
 
     let saved: ReconciliationSessionResponse;
     try {
@@ -126,7 +127,7 @@
   }
 
   function retryStatus() {
-    if (closeOutcome?.state === 'unknown') void checkCloseOutcome(closeOutcome);
+    if (closeOutcome?.state === 'unknown') checkCloseOutcome(closeOutcome);
   }
 
   // While a session's saved result is unknown, the session blocks its writes.

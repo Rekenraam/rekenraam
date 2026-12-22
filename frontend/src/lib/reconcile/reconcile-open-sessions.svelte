@@ -9,7 +9,7 @@
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
-  import { sessionWorkSettled } from '#lib/reconcile/session-writes.ts';
+  import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import {
     accountReconciliationQueryOptions,
     getReconciliationSession,
@@ -55,14 +55,18 @@
     await invalidateClosedSessionReads(queryClient, session);
   }
 
-  async function resume(id: number) {
+  // Both run in the session's queue. The owner may have left the session, or
+  // this list, while a write was in flight: read before it settles, the saved
+  // session would be the one it replaces.
+  function resume(id: number) {
     if (pending || disabled) return;
     pending = { id, action: 'resume' };
     actionError = undefined;
+    void runSessionWork(id, () => openSaved(id));
+  }
+
+  async function openSaved(id: number) {
     try {
-      // The owner may have left the session while a write was in flight; read
-      // before it settles, the saved selection would be the one it replaces.
-      await sessionWorkSettled(id);
       if (!mounted) return;
       // The list can be older than another device's Finish or Discard, so the
       // saved session decides whether there is anything to resume.
@@ -71,6 +75,7 @@
         await closed(session);
         return;
       }
+      if (!mounted || disabled) return;
       // The session view prefers its cached copy, which can hold an earlier
       // selection from this tab.
       const { queryKey } = reconciliationSessionQueryOptions(id);
@@ -84,12 +89,17 @@
     }
   }
 
-  async function discard(id: number) {
+  function discard(id: number) {
     if (pending || disabled || !csrfToken) return;
+    const token = csrfToken;
     pending = { id, action: 'discard' };
     actionError = undefined;
+    void runSessionWork(id, () => saveDiscard(id, token));
+  }
+
+  async function saveDiscard(id: number, token: string) {
     try {
-      await closed(await voidReconciliation(id, { change_reason: 'discarded' }, csrfToken));
+      await closed(await voidReconciliation(id, { change_reason: 'discarded' }, token));
     } catch (error) {
       // The write may have committed, or the session was finished elsewhere:
       // its saved status says which before the list offers it again.

@@ -603,8 +603,9 @@ the view and not the request. Resume then opened the selection from before the
 write with Finish enabled, and Finish created a checkpoint from a selection the
 owner had already changed
 ([#71](https://github.com/Rekenraam/rekenraam/issues/71)). When a record can be
-opened again, track its writes by record ID outside the view and the page, and
-wait for them before the read that reopens it. Track a status read that follows
-a failed write too, because its late result overwrites newer data. Named
-checks: `session-writes.test.ts` and the *waits for* cases in
-`reconciliation-open-sessions.spec.ts`.
+opened again, run its writes, and every read that reopens it or replaces its
+cached copy, one at a time in a queue kept by record ID outside the view and
+the page. Tracking only the writes someone thought of left two more gaps in the
+same review: a Discard sent from the list, and a status retry whose late answer
+put an older selection back. Named checks: `session-queue.test.ts` and the
+*waits for* and *status retry* cases in `reconciliation-open-sessions.spec.ts`.

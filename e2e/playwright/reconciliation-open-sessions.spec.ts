@@ -336,6 +336,86 @@ test('Resume waits for the status read after a failed Finish and keeps its reaso
   }
 });
 
+test('Resume waits for a Discard still pending from the list, even after a currency switch', async ({ page }) => {
+  const f = await fixture(page);
+  const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');
+  // Balanced, so nothing but the wait keeps Finish from being offered.
+  const session = await f.startElsewhere(f.earlierDay, '0');
+  await f.startElsewhere(f.day, '700', euro);
+  await page.goto(f.url);
+  const held = await holdFirst(page, `/api/v1/reconciliations/${session.id}/void`, 'POST');
+  try {
+    await f.row(f.earlierDay).getByRole('button', { name: 'Discard', exact: true }).click();
+    await held.arrived;
+    const currency = page.getByLabel('Currency', { exact: true });
+    await currency.selectOption({ label: 'EUR' });
+    await expect(f.row(f.day)).toBeVisible();
+    await currency.selectOption({ label: 'USD' });
+    await f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(f.list.getByRole('button', { name: 'Opening…', exact: true })).toBeVisible();
+    await expect(f.sessionTitle).toHaveCount(0);
+    held.release();
+    await expect(page.getByRole('status').filter({ hasText: 'Discarded reconciliation' })).toBeFocused();
+    await expect(f.sessionTitle).toHaveCount(0);
+    expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${session.id}`)).toMatchObject({ status: 'voided' });
+    expect(await f.checkpoints()).toEqual([]);
+  } finally {
+    held.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+test('a status retry started during Resume cannot restore an older selection', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.day, '50.00');
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH');
+  await f.posting.check();
+  await saved;
+  await page.getByLabel('Reason', { exact: true }).fill('Verified the statement');
+
+  // Finish and its status read both fail; later reads are answered late, with
+  // what the server held when they arrived.
+  await page.route(`**${sessionPath}/finish`, (route) => route.abort('failed'), { times: 1 });
+  const releases: Array<() => void> = [];
+  let reads = 0;
+  await page.route(`**${sessionPath}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    reads++;
+    if (reads === 1) return route.abort('failed');
+    const response = await route.fetch();
+    const release = Promise.withResolvers<void>();
+    releases.push(release.resolve);
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+    const retry = page.getByRole('button', { name: 'Check status again', exact: true });
+    await expect(retry).toBeVisible();
+    await f.back.click();
+    await f.row(f.day).getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect.poll(() => releases.length).toBe(1);
+    await retry.click();
+    releases[0]();
+    await expect(f.sessionTitle).toBeFocused();
+    await expect(f.posting).toBeEnabled();
+
+    const deselected = page.waitForResponse((response) => response.request().method() === 'PATCH');
+    await f.posting.uncheck();
+    await deselected;
+    await expect(f.posting).toBeEnabled();
+    for (const release of releases) release();
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await expect(f.posting).not.toBeChecked();
+    expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'open', selected_postings: [] });
+  } finally {
+    for (const release of releases) release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
 test('discarding the only session in a currency still announces the result', async ({ page }) => {
   const f = await fixture(page);
   const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');
