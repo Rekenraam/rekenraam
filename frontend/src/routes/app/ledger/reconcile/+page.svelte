@@ -3,7 +3,7 @@
   import { navigating, page } from '$app/state';
   import { goto } from '$app/navigation';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import { m } from '#lib/paraglide/messages.js';
   import Panel from '#lib/components/panel.svelte';
@@ -54,7 +54,17 @@
   // starts. The commodity can follow later, from the account's lookup.
   let startSelection = $state<{ accountID: number; commodityID: number | undefined } | undefined>(undefined);
 
+  // Counts the owner's edits to the start form. Resume and Return wait for the
+  // session's read while the form stays usable, so an edit made meanwhile
+  // keeps the form: opening the session would throw the new draft away.
+  let formEdits = $state(0);
+
   function handleAccountChange(accountID: number | undefined, commodityID: number | undefined) {
+    // The form settling on its first account is not an edit. Untracked: the
+    // form calls this from an effect, which must not follow what it writes.
+    untrack(() => {
+      if (startSelection !== undefined && startSelection.accountID !== accountID) formEdits++;
+    });
     startSelection = accountID !== undefined ? { accountID, commodityID } : undefined;
   }
 
@@ -94,10 +104,12 @@
     const sessionID = failure.session.id;
     if (!isStartFor(sessionID) && !isSessionFor(sessionID)) return;
     closeOutcome = { ...failure, state: 'checking' };
-    void runSessionWork(sessionID, () => readCloseOutcome(failure, returning));
+    const editsBefore = formEdits;
+    const wanted = () => returning && formEdits === editsBefore;
+    void runSessionWork(sessionID, () => readCloseOutcome(failure, wanted));
   }
 
-  async function readCloseOutcome(failure: CloseFailure, returning: boolean) {
+  async function readCloseOutcome(failure: CloseFailure, returnWanted: () => boolean) {
     const sessionID = failure.session.id;
     const shown = () => isStartFor(sessionID) || isSessionFor(sessionID);
     // While this waited its turn, a Resume or a Discard from the list may have
@@ -122,12 +134,12 @@
       // The open session keeps its selection, reason and error and can retry.
       if (isStartFor(sessionID)) {
         closeOutcome = { ...failure, session: saved, state: 'open' };
-        if (returning && !startPending) resumeSession(saved);
+        if (returnWanted() && !startPending) resumeSession(saved);
       }
       else if (isSessionFor(sessionID)) closeOutcome = undefined;
     } else {
       await invalidateClosedSessionReads(queryClient, saved);
-      handleClosed(saved, returning);
+      handleClosed(saved, returnWanted());
     }
   }
 
@@ -159,8 +171,8 @@
     view = { type: 'session', session, resumed: true, initialReason: failed?.reason, initialError: failed?.error };
   }
 
-  function handleListedClosed(session: ReconciliationSessionResponse) {
-    closeOutcome = { state: 'closed', session, focus: true };
+  function handleListedClosed(session: ReconciliationSessionResponse, focus: boolean) {
+    closeOutcome = { state: 'closed', session, focus };
   }
 
   // While a session (open or finished) is shown, the URL names it: its
@@ -201,7 +213,9 @@
         </div>
       {/if}
       <Panel>
-        <ReconcileStartForm {csrfToken} {requestedAccountID} {requestedCommodityID} bind:pending={startPending} onStarted={handleStarted} onAccountChange={handleAccountChange} />
+        <div oninput={() => { formEdits++; }}>
+          <ReconcileStartForm {csrfToken} {requestedAccountID} {requestedCommodityID} bind:pending={startPending} onStarted={handleStarted} onAccountChange={handleAccountChange} />
+        </div>
       </Panel>
     </div>
     {#if startSelection}
@@ -212,6 +226,7 @@
             commodityID={startSelection.commodityID}
             {csrfToken}
             disabled={startPending}
+            {formEdits}
             onResume={resumeSession}
             onClosed={handleListedClosed}
           />

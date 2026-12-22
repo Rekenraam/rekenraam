@@ -25,15 +25,17 @@
    * account and commodity. Until the lookup answers, the form may not know the
    * commodity yet; the list then shows only that it is loading.
    */
-  let { accountID, commodityID, csrfToken, disabled, onResume, onClosed }: {
+  let { accountID, commodityID, csrfToken, disabled, formEdits, onResume, onClosed }: {
     accountID: number;
     commodityID: number | undefined;
     csrfToken: string | undefined;
     /** A start is being saved: it owns the next view change. */
     disabled: boolean;
+    /** Changes whenever the owner edits the start form, which then stays on screen. */
+    formEdits: number;
     onResume: (session: ReconciliationSessionResponse) => void;
     /** The session is finished or voided: discarded here, or closed elsewhere since the list loaded. */
-    onClosed: (session: ReconciliationSessionResponse) => void;
+    onClosed: (session: ReconciliationSessionResponse, focus: boolean) => void;
   } = $props();
 
   const queryClient = useQueryClient();
@@ -48,10 +50,13 @@
   let mounted = true;
   onDestroy(() => { mounted = false; });
 
+  let editsBefore = 0;
+  const formUntouched = () => formEdits === editsBefore;
+
   async function closed(session: ReconciliationSessionResponse) {
     // Announce first: the refresh can drop the commodity from the form, and
     // this list with it, when the session was all it had.
-    if (mounted) onClosed(session);
+    if (mounted) onClosed(session, formUntouched());
     await invalidateClosedSessionReads(queryClient, session);
   }
 
@@ -61,6 +66,7 @@
   function resume(id: number) {
     if (pending || disabled) return;
     pending = { id, action: 'resume' };
+    editsBefore = formEdits;
     actionError = undefined;
     void runSessionWork(id, () => openSaved(id));
   }
@@ -75,13 +81,13 @@
         await closed(session);
         return;
       }
-      if (!mounted || disabled) return;
+      if (!mounted || disabled || !formUntouched()) return;
       // The session view prefers its cached copy, which can hold an earlier
       // selection from this tab.
       const { queryKey } = reconciliationSessionQueryOptions(id);
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, session);
-      if (mounted && !disabled) onResume(session);
+      if (mounted && !disabled && formUntouched()) onResume(session);
     } catch (error) {
       actionError = error;
     } finally {
@@ -93,6 +99,7 @@
     if (pending || disabled || !csrfToken) return;
     const token = csrfToken;
     pending = { id, action: 'discard' };
+    editsBefore = formEdits;
     actionError = undefined;
     void runSessionWork(id, () => saveDiscard(id, token));
   }

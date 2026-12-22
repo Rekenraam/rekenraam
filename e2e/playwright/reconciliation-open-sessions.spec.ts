@@ -3,7 +3,7 @@ import { expect, test } from './support/fixtures';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { apiJSON } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
-import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
+import { createCashAccount, ensureCurrency, pickReconcileAccount, readyForLedger } from './support/ledger';
 
 /**
  * https://github.com/Rekenraam/rekenraam/issues/71: the Reconcile start form lists the selected
@@ -402,6 +402,50 @@ for (const result of ['commits', 'fails'] as const) {
     } finally {
       finishing.release();
       discarding.release();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
+
+for (const [action, edit] of [['Return', 'another account'], ['Return', 'a typed balance'], ['Resume', 'a typed balance']] as const) {
+  test(`${action} answered after ${edit} keeps the newer statement draft`, async ({ page }) => {
+    const f = await fixture(page);
+    const other = await createCashAccount(page, f.csrfToken, `Other cash ${Date.now()}`, f.currencyID, f.earlierDay);
+    await page.goto(f.url);
+    const sessionPath = await f.start(f.earlierDay, '0.00');
+    await page.getByLabel('Reason', { exact: true }).fill('Verified the earlier statement');
+    const finishing = await holdFirst(page, `${sessionPath}/finish`, 'POST', 'abort');
+    await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+    await finishing.arrived;
+    await f.back.click();
+    await expect(f.startTitle).toBeVisible();
+    finishing.release();
+    const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+    await expect(back).toBeVisible();
+    const opener = action === 'Return' ? back : f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true });
+    // The list has settled the form's account and currency.
+    await expect(f.row(f.earlierDay)).toBeVisible();
+
+    const held = await holdFirst(page, sessionPath, 'GET');
+    try {
+      await opener.click();
+      await held.arrived;
+      if (edit === 'another account') await pickReconcileAccount(page, other.name);
+      const balance = page.getByLabel('Statement ending balance', { exact: true });
+      await balance.fill('42.00');
+      const url = page.url();
+      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === sessionPath);
+      held.release();
+      await answered;
+      // Return is offered again, and Resume's row is usable again.
+      await expect(opener).toBeEnabled();
+      await expect(f.startTitle).toBeVisible();
+      await expect(f.sessionTitle).toHaveCount(0);
+      await expect(balance).toHaveValue('42.00');
+      await expect(balance).toBeFocused();
+      expect(page.url()).toBe(url);
+    } finally {
+      held.release();
       await page.unrouteAll({ behavior: 'wait' });
     }
   });
