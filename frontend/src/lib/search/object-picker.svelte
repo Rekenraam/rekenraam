@@ -29,7 +29,7 @@
 <button {id} type="button" aria-haspopup="dialog" aria-labelledby="{labelID} {id}-value" {disabled}
   aria-disabled={held ? 'true' : undefined} title={held ? m.search_editor_open() : undefined}
   onclick={() => { if (!held) openSearch({ scope, filter, onSelect }); }}
-  class="mt-1.5 flex min-h-11 w-full items-center gap-2 rounded-(--radius-control) border border-border bg-control px-3 text-left text-sm text-foreground shadow-sm transition hover:bg-control-hover focus:border-accent disabled:cursor-not-allowed disabled:opacity-70 aria-disabled:cursor-not-allowed">
+  class="mt-1.5 flex min-h-11 w-full items-center gap-2 rounded-(--radius-control) border border-border bg-control px-3 text-left text-sm text-foreground shadow-sm transition-colors hover:bg-control-hover focus:border-accent disabled:cursor-not-allowed disabled:opacity-70 aria-disabled:cursor-not-allowed">
   <span id="{id}-value" class="min-w-0 flex-1 py-2 wrap-anywhere {value === undefined ? 'text-muted' : ''}">{value ?? placeholder}</span>
   <ChevronDown size={16} aria-hidden="true" class="shrink-0 text-muted" />
 </button>

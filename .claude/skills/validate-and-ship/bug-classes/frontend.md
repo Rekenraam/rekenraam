@@ -26,6 +26,9 @@ any control whose disabled state clears *on its own* — a query settling rather
 than a click — so opacity stays a step function. Synchronising the test
 instead only moves the race, and costs the check its view of the loading
 state.
+The shared object picker had it too, and failed the reconcile check in CI
+(PR 215). Named check: *the reconcile account picker is fully opaque as soon
+as it is enabled* (`accessibility.spec.ts`).
 
 ## 28. Contrast measured in one palette only
 
