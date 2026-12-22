@@ -94,8 +94,10 @@ supplies the probe and its evidence.
   the refresh, and whether to keep or invert the canary.
 
 The [2026-11-10 admission review](reviews/sqlite-driver-admission-2026-11-10.md)
-recorded exit **1** for SQLite 3.54.1 with the expected `checksum mismatch`;
-`refreshFTS5StructuresTx` therefore stays. [#38](https://github.com/Rekenraam/rekenraam/issues/38) owns the upstream report.
+recorded exit **1** for SQLite 3.54.1 with the expected `checksum mismatch`.
+The [SQLite 3.55.0 evaluation](reviews/sqlite-driver-admission-2026-12-21.md)
+reproduced the same result. Keep `refreshFTS5StructuresTx` and the canary.
+[#38](https://github.com/Rekenraam/rekenraam/issues/38) owns the upstream report.
 
 ### Install
 
@@ -357,9 +359,7 @@ policy. The [admission review](reviews/sqlite-driver-admission-2026-11-10.md)
 records source authentication, both correctness probes, matched full gates,
 the measured production-query cost (**+16% to +63%**), the clean uncached pair
 firing the 270 s act threshold, and the advisory reconciliation. The owner
-performance acceptance is the remaining decision; the production pin stays
-v1.14.52 until merge. The #403 FTS5 workaround remains
-required under 3.54.1; [#38](https://github.com/Rekenraam/rekenraam/issues/38) owns the upstream report.
+accepted those findings on 2026-11-11 and v1.14.53 became the production pin.
 
 **Commit durability follow-up (2026-10-12):**
 [ADR 0015](adrs/0015-sqlite-commit-durability.md) requires WAL/FULL for the
