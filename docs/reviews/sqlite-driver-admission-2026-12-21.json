@@ -1,0 +1,411 @@
+{
+  "runner": {
+    "virtualization": "KVM",
+    "cpu_quota": "max",
+    "uid": 1000,
+    "test_tmp_filesystem": "tmpfs"
+  },
+  "race_command": "GOFLAGS=-count=1 GO_PHASE_TIMINGS=1 ./scripts/test-backend.sh",
+  "race_runs": [
+    {
+      "pair": 1,
+      "tree": "baseline",
+      "commit": "3937648c857e4301ce36155e9b3b315e7c9dc729",
+      "started_at": "2026-12-21T20:34:21+01:00",
+      "load_average_before_run": [16.53, 9.91, 4.27],
+      "go_runtime_capacity": "cpus=8 gomaxprocs=8 model=\"AMD EPYC 3251 8-Core Processor\" go=go1.27.5 linux/amd64",
+      "exit_status": 0,
+      "app": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "ok",
+        "seconds": 273.213
+      },
+      "api": {
+        "package": "rekenraam/backend/internal/api",
+        "status": "ok",
+        "seconds": 186.911
+      },
+      "slowest_timed_package": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "ok",
+        "seconds": 273.213
+      },
+      "failed_tests": [],
+      "timed_out": false,
+      "phase_timings": {
+        "modules": {
+          "wall_seconds": 0.01,
+          "user_seconds": 0.0,
+          "sys_seconds": 0.0
+        },
+        "vet": {
+          "wall_seconds": 0.5,
+          "user_seconds": 0.89,
+          "sys_seconds": 0.22
+        },
+        "race-compile-vet": {
+          "wall_seconds": 5.38,
+          "user_seconds": 10.23,
+          "sys_seconds": 2.28
+        },
+        "race-tests": {
+          "wall_seconds": 322.36,
+          "user_seconds": 1122.31,
+          "sys_seconds": 605.96
+        }
+      }
+    },
+    {
+      "pair": 1,
+      "tree": "candidate",
+      "commit": "23a560275e1ff63100f648d3fb701083d9b888f6",
+      "started_at": "2026-12-21T20:39:50+01:00",
+      "load_average_before_run": [16.87, 14.32, 7.8],
+      "go_runtime_capacity": "cpus=8 gomaxprocs=8 model=\"AMD EPYC 3251 8-Core Processor\" go=go1.27.5 linux/amd64",
+      "exit_status": 1,
+      "app": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.277
+      },
+      "api": {
+        "package": "rekenraam/backend/internal/api",
+        "status": "ok",
+        "seconds": 293.678
+      },
+      "slowest_timed_package": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.277
+      },
+      "failed_tests": [],
+      "timed_out": true,
+      "phase_timings": {
+        "modules": {
+          "wall_seconds": 0.03,
+          "user_seconds": 0.01,
+          "sys_seconds": 0.0
+        },
+        "vet": {
+          "wall_seconds": 113.1,
+          "user_seconds": 189.46,
+          "sys_seconds": 7.92
+        },
+        "race-compile-vet": {
+          "wall_seconds": 170.89,
+          "user_seconds": 240.3,
+          "sys_seconds": 12.59
+        },
+        "race-tests": {
+          "wall_seconds": 429.13,
+          "user_seconds": 1112.36,
+          "sys_seconds": 529.36
+        }
+      },
+      "host_cpu_estimate": {
+        "sample_span_seconds": 429,
+        "machine_busy_cpu_seconds": 3268.0,
+        "gate_cpu_seconds": 1641.7,
+        "cpu_seconds_outside_gate": 1626.2,
+        "peak_1min_load_average": 27.46
+      }
+    },
+    {
+      "pair": 2,
+      "tree": "candidate",
+      "commit": "23a560275e1ff63100f648d3fb701083d9b888f6",
+      "started_at": "2026-12-21T20:51:45+01:00",
+      "load_average_before_run": [12.73, 16.87, 12.36],
+      "go_runtime_capacity": "cpus=8 gomaxprocs=8 model=\"AMD EPYC 3251 8-Core Processor\" go=go1.27.5 linux/amd64",
+      "exit_status": 1,
+      "app": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.401
+      },
+      "api": {
+        "package": "rekenraam/backend/internal/api",
+        "status": "ok",
+        "seconds": 214.447
+      },
+      "slowest_timed_package": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.401
+      },
+      "failed_tests": [],
+      "timed_out": true,
+      "phase_timings": {
+        "modules": {
+          "wall_seconds": 0.03,
+          "user_seconds": 0.01,
+          "sys_seconds": 0.01
+        },
+        "vet": {
+          "wall_seconds": 1.04,
+          "user_seconds": 1.34,
+          "sys_seconds": 0.41
+        },
+        "race-compile-vet": {
+          "wall_seconds": 9.02,
+          "user_seconds": 14.39,
+          "sys_seconds": 3.68
+        },
+        "race-tests": {
+          "wall_seconds": 358.8,
+          "user_seconds": 1107.58,
+          "sys_seconds": 456.73
+        }
+      },
+      "host_cpu_estimate": {
+        "sample_span_seconds": 358,
+        "machine_busy_cpu_seconds": 2683.7,
+        "gate_cpu_seconds": 1564.3,
+        "cpu_seconds_outside_gate": 1119.4,
+        "peak_1min_load_average": 23.12
+      }
+    },
+    {
+      "pair": 2,
+      "tree": "baseline",
+      "commit": "3937648c857e4301ce36155e9b3b315e7c9dc729",
+      "started_at": "2026-12-21T20:57:55+01:00",
+      "load_average_before_run": [20.11, 18.31, 14.29],
+      "go_runtime_capacity": "cpus=8 gomaxprocs=8 model=\"AMD EPYC 3251 8-Core Processor\" go=go1.27.5 linux/amd64",
+      "exit_status": 1,
+      "app": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.243
+      },
+      "api": {
+        "package": "rekenraam/backend/internal/api",
+        "status": "ok",
+        "seconds": 255.093
+      },
+      "slowest_timed_package": {
+        "package": "rekenraam/backend/internal/app",
+        "status": "FAIL",
+        "seconds": 300.243
+      },
+      "failed_tests": [],
+      "timed_out": true,
+      "phase_timings": {
+        "modules": {
+          "wall_seconds": 0.02,
+          "user_seconds": 0.01,
+          "sys_seconds": 0.01
+        },
+        "vet": {
+          "wall_seconds": 1.02,
+          "user_seconds": 1.5,
+          "sys_seconds": 0.4
+        },
+        "race-compile-vet": {
+          "wall_seconds": 7.33,
+          "user_seconds": 12.79,
+          "sys_seconds": 2.71
+        },
+        "race-tests": {
+          "wall_seconds": 382.37,
+          "user_seconds": 1124.23,
+          "sys_seconds": 473.68
+        }
+      },
+      "host_cpu_estimate": {
+        "sample_span_seconds": 384,
+        "machine_busy_cpu_seconds": 2954.8,
+        "gate_cpu_seconds": 1597.9,
+        "cpu_seconds_outside_gate": 1356.9,
+        "peak_1min_load_average": 26.13
+      }
+    }
+  ],
+  "query_command": "SQLITE_DRIVER_COST=1 ./scripts/go-backend.sh test ./internal/app -run '^TestSQLiteDriverProductionQueryCost$' -count=1 -v",
+  "query_order": ["baseline", "candidate", "candidate", "baseline", "baseline", "candidate", "candidate", "baseline", "baseline", "candidate", "candidate", "baseline"],
+  "query_paths": {
+    "accounts batch (2 ids)": {
+      "iterations": 20000,
+      "baseline_microseconds_per_op": [252.9, 243.89, 417.35, 229.69, 225.0, 214.25],
+      "candidate_microseconds_per_op": [285.01, 261.09, 522.97, 312.51, 219.49, 210.92],
+      "baseline_elapsed": ["5.058054014s", "4.877855162s", "8.347061768s", "4.593765549s", "4.500042082s", "4.284948327s"],
+      "candidate_elapsed": ["5.700243717s", "5.221706405s", "10.459332371s", "6.25026715s", "4.389846854s", "4.218330747s"]
+    },
+    "commodities batch (2 ids)": {
+      "iterations": 20000,
+      "baseline_microseconds_per_op": [167.93, 227.13, 269.11, 136.73, 150.5, 143.96],
+      "candidate_microseconds_per_op": [169.42, 138.21, 332.04, 165.89, 132.93, 121.7],
+      "baseline_elapsed": ["3.358692096s", "4.542698376s", "5.382178519s", "2.734619962s", "3.009931719s", "2.879148853s"],
+      "candidate_elapsed": ["3.38837758s", "2.764216201s", "6.640773012s", "3.317877595s", "2.658518993s", "2.433927832s"]
+    },
+    "enrich 2 transaction records": {
+      "iterations": 10000,
+      "baseline_microseconds_per_op": [506.11, 726.28, 795.62, 422.73, 422.37, 386.4],
+      "candidate_microseconds_per_op": [567.07, 399.12, 782.96, 474.31, 349.97, 363.85],
+      "baseline_elapsed": ["5.061104147s", "7.262754024s", "7.95622483s", "4.227299122s", "4.223728336s", "3.864030665s"],
+      "candidate_elapsed": ["5.670655752s", "3.991227645s", "7.829572842s", "4.743062384s", "3.499675304s", "3.638526052s"]
+    },
+    "transaction by id": {
+      "iterations": 10000,
+      "baseline_microseconds_per_op": [443.76, 830.49, 936.62, 420.29, 403.53, 385.9],
+      "candidate_microseconds_per_op": [543.84, 446.18, 588.69, 445.53, 409.13, 400.67],
+      "baseline_elapsed": ["4.437607837s", "8.304923809s", "9.366235991s", "4.20291586s", "4.035252802s", "3.859041159s"],
+      "candidate_elapsed": ["5.438388351s", "4.461837615s", "5.886883745s", "4.455260942s", "4.091274477s", "4.006698633s"]
+    },
+    "list transactions page 50": {
+      "iterations": 1000,
+      "baseline_microseconds_per_op": [7481.66, 9156.04, 9554.97, 4721.38, 4645.51, 4797.0],
+      "candidate_microseconds_per_op": [10847.86, 4840.84, 6822.27, 5132.98, 4949.47, 4732.26],
+      "baseline_elapsed": ["7.481658215s", "9.156037271s", "9.554968445s", "4.721378s", "4.645507091s", "4.79700349s"],
+      "candidate_elapsed": ["10.847857902s", "4.840836058s", "6.822268055s", "5.132977578s", "4.949471807s", "4.732256531s"]
+    },
+    "account register page 50": {
+      "iterations": 1000,
+      "baseline_microseconds_per_op": [7331.28, 7743.07, 8630.2, 3719.84, 3717.1, 3545.86],
+      "candidate_microseconds_per_op": [5337.65, 4110.18, 5311.17, 4003.48, 3713.19, 3514.48],
+      "baseline_elapsed": ["7.331281239s", "7.743071589s", "8.63020506s", "3.7198362s", "3.717104527s", "3.545859202s"],
+      "candidate_elapsed": ["5.337654166s", "4.110178135s", "5.311167658s", "4.003479765s", "3.713192307s", "3.514483879s"]
+    }
+  },
+  "driver_cancellation": {
+    "fixture": "fixtures/sqlite-driver-cancelled-transactions.go.txt",
+    "runs": [
+      {
+        "engine": "3.54.1",
+        "cancellations": 20,
+        "physical_opens": 21,
+        "committed_rows": 1
+      },
+      {
+        "engine": "3.55.0",
+        "cancellations": 20,
+        "physical_opens": 1,
+        "committed_rows": 1
+      }
+    ]
+  },
+  "large_book": {
+    "command": "./scripts/measure-large-book.sh",
+    "application_commit": "3937648c857e4301ce36155e9b3b315e7c9dc729",
+    "candidate_module_pin_commit": "23a560275e1ff63100f648d3fb701083d9b888f6",
+    "postings": 250000,
+    "sample_fields": ["wall", "allocated_mib", "peak_heap_mib"],
+    "runs": [
+      {
+        "pair": 1,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:21:04+01:00",
+        "load_average_before_run": [7.83, 3.21, 1.24],
+        "exit_status": 1,
+        "samples": {
+          "bundle export": ["20.994s", 433, 14],
+          "self-check": ["16.421s", 137, 40],
+          "attention": ["5.157s", 114, 4],
+          "home": ["8.894s", 299, 126],
+          "ledger overview": ["5.279s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["231ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["16ms", 1, 0],
+          "investment entry accounts": ["78ms", 10, 7]
+        },
+        "failure": "Attention wall time 5.157014081s exceeded the 5s ceiling"
+      },
+      {
+        "pair": 1,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:22:27+01:00",
+        "load_average_before_run": [10.4, 5.13, 2.08],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.703s", 433, 13],
+          "self-check": ["11.43s", 137, 41],
+          "attention": ["2.812s", 114, 3],
+          "home": ["4.513s", 299, 126],
+          "ledger overview": ["3.38s", 333, 93],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["119ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["11ms", 1, 0],
+          "investment entry accounts": ["38ms", 10, 5]
+        }
+      },
+      {
+        "pair": 2,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:23:42+01:00",
+        "load_average_before_run": [6.56, 5.31, 2.4],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.722s", 433, 12],
+          "self-check": ["11.308s", 137, 40],
+          "attention": ["2.758s", 114, 3],
+          "home": ["4.507s", 299, 126],
+          "ledger overview": ["3.282s", 333, 94],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["107ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["11ms", 1, 0],
+          "investment entry accounts": ["36ms", 10, 5]
+        }
+      },
+      {
+        "pair": 2,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:24:32+01:00",
+        "load_average_before_run": [4.63, 4.98, 2.44],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.822s", 433, 13],
+          "self-check": ["11.723s", 137, 40],
+          "attention": ["2.706s", 114, 4],
+          "home": ["4.403s", 299, 126],
+          "ledger overview": ["3.181s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["116ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["10ms", 1, 0],
+          "investment entry accounts": ["34ms", 10, 5]
+        }
+      },
+      {
+        "pair": 3,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:25:38+01:00",
+        "load_average_before_run": [3.33, 4.54, 2.47],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.743s", 433, 13],
+          "self-check": ["11.244s", 137, 38],
+          "attention": ["3.024s", 114, 4],
+          "home": ["4.563s", 299, 114],
+          "ledger overview": ["3.48s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["121ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["10ms", 1, 0],
+          "investment entry accounts": ["36ms", 10, 5]
+        }
+      },
+      {
+        "pair": 3,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:26:28+01:00",
+        "load_average_before_run": [3.26, 4.34, 2.51],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.286s", 433, 13],
+          "self-check": ["11.094s", 137, 39],
+          "attention": ["2.753s", 114, 4],
+          "home": ["4.319s", 299, 114],
+          "ledger overview": ["3.402s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["129ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["12ms", 1, 0],
+          "investment entry accounts": ["45ms", 10, 5]
+        }
+      }
+    ]
+  }
+}
