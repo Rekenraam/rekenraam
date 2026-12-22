@@ -113,6 +113,20 @@ type accountReconciliationLookupResponse struct {
 	// DefaultCommodity names the account's default commodity with its code;
 	// a holding's is its instrument, which the currency list does not hold.
 	DefaultCommodity *statementCommodityResponse `json:"default_commodity"`
+	// OpenSessions are the account's unfinished sessions in every commodity,
+	// so the start form can offer them back in this one read (#71).
+	OpenSessions []openReconciliationSessionResponse `json:"open_sessions"`
+}
+
+type openReconciliationSessionResponse struct {
+	ID                   int64                   `json:"id"`
+	CommodityID          int64                   `json:"commodity_id"`
+	CommodityCode        string                  `json:"commodity_code"`
+	StatementDate        string                  `json:"statement_date"`
+	StatementBalance     balanceQuantityResponse `json:"statement_balance"`
+	Difference           balanceQuantityResponse `json:"difference"`
+	SelectedPostingCount int                     `json:"selected_posting_count"`
+	CreatedAt            string                  `json:"created_at"`
 }
 
 type statementCommodityResponse struct {
@@ -121,7 +135,8 @@ type statementCommodityResponse struct {
 }
 
 // readAccountReconciliation is one account's judgement, read through that
-// account alone, for the Reconcile form's commodity choice (#594 review).
+// account alone, for the Reconcile form's commodity choice (#594 review) and
+// its open sessions (#71).
 func readAccountReconciliation(logger *slog.Logger, authService *app.AuthService, transactionService *app.TransactionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		owner, ok := authenticatedOwner(w, r, logger, authService)
@@ -150,6 +165,19 @@ func readAccountReconciliation(logger *slog.Logger, authService *app.AuthService
 			}
 			return
 		}
+		open, err := transactionService.OpenReconciliationSessions(r.Context(), accountID)
+		if err != nil {
+			writeTransactionServiceError(w, r, logger, "read open reconciliation sessions", err)
+			return
+		}
+		openSessions := make([]openReconciliationSessionResponse, 0, len(open))
+		for _, session := range open {
+			openSessions = append(openSessions, openReconciliationSessionResponse{
+				ID: session.ID, CommodityID: session.CommodityID, CommodityCode: session.CommodityCode, StatementDate: session.StatementDate,
+				StatementBalance: toBalanceQuantityResponse(session.StatementBalance), Difference: toBalanceQuantityResponse(session.Difference),
+				SelectedPostingCount: session.SelectedPostingCount, CreatedAt: session.CreatedAt,
+			})
+		}
 		statementCommodities := make([]statementCommodityResponse, 0, len(commodities.Statements))
 		for _, commodity := range commodities.Statements {
 			statementCommodities = append(statementCommodities, statementCommodityResponse{CommodityID: commodity.CommodityID, CommodityCode: commodity.CommodityCode})
@@ -158,6 +186,6 @@ func readAccountReconciliation(logger *slog.Logger, authService *app.AuthService
 		if commodities.Default != nil {
 			defaultCommodity = &statementCommodityResponse{CommodityID: commodities.Default.CommodityID, CommodityCode: commodities.Default.CommodityCode}
 		}
-		writeJSON(w, http.StatusOK, accountReconciliationLookupResponse{AccountID: accountID, OutOfDateAfterDays: window, Reconciliation: toAccountReconciliationResponse(age), StatementCommodities: statementCommodities, DefaultCommodity: defaultCommodity})
+		writeJSON(w, http.StatusOK, accountReconciliationLookupResponse{AccountID: accountID, OutOfDateAfterDays: window, Reconciliation: toAccountReconciliationResponse(age), StatementCommodities: statementCommodities, DefaultCommodity: defaultCommodity, OpenSessions: openSessions})
 	}
 }

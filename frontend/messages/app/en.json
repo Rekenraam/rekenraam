@@ -2510,5 +2510,28 @@
   "import_archive_warning_repair": "Change their selections or restore the archived item before importing them as new transactions.",
   "import_archive_warning_review": "Investment rows that may need review: {count}",
   "import_archive_warning_dividend_defaults": "The count does not include imported dividends that use this category through a default.",
-  "import_archive_warning_open_imports": "Open Imports"
+  "import_archive_warning_open_imports": "Open Imports",
+  "reconcile_open_title": "Unfinished reconciliations",
+  "reconcile_open_copy": "Resume one with its saved selection, or discard it.",
+  "reconcile_open_loading": "Loading unfinished reconciliations…",
+  "reconcile_open_statement": "Statement dated {date}",
+  "reconcile_open_started": "started {when}",
+  "reconcile_open_resume": "Resume",
+  "reconcile_open_resuming": "Opening…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} posting selected",
+        "countPlural=*": "{n} postings selected"
+      }
+    }
+  ]
 }

@@ -58,7 +58,7 @@ describe('lookupStatementCommodities', () => {
   it('offers a future statement\'s currency the judgement leaves out, so a register link opens in it (#594 review)', () => {
     const lookup = {
       reconciliation: { commodities: [{ commodity_id: 1, commodity_code: 'USD' }] },
-      statement_commodities: [{ commodity_id: 3, commodity_code: 'CHF' }]
+      statement_commodities: [{ commodity_id: 3, commodity_code: 'CHF' }], open_sessions: []
     };
     const options = statementCommodityOptions(usd, lookupStatementCommodities(lookup));
     expect(options).toEqual([usd, { id: 3, code: 'CHF' }]);
@@ -66,14 +66,25 @@ describe('lookupStatementCommodities', () => {
   });
 
   it('offers statement currencies of an account that cannot be judged', () => {
-    expect(lookupStatementCommodities({ reconciliation: null, statement_commodities: [{ commodity_id: 3, commodity_code: 'CHF' }] }))
+    expect(lookupStatementCommodities({ reconciliation: null, statement_commodities: [{ commodity_id: 3, commodity_code: 'CHF' }], open_sessions: [] }))
       .toEqual([{ commodity_id: 3, commodity_code: 'CHF' }]);
+  });
+});
+
+describe('open sessions in the lookup (#71)', () => {
+  it('offers an open session\'s currency even when the account has no activity left in it', () => {
+    const lookup = {
+      reconciliation: { commodities: [{ commodity_id: 1, commodity_code: 'USD' }] },
+      statement_commodities: [],
+      open_sessions: [{ id: 9, commodity_id: 2, commodity_code: 'EUR' }, { id: 8, commodity_id: 1, commodity_code: 'USD' }]
+    };
+    expect(statementCommodityOptions(usd, lookupStatementCommodities(lookup))).toEqual([usd, { id: 2, code: 'EUR' }]);
   });
 });
 
 describe('a linked holding statement in another commodity (#594 review)', () => {
   const instrument = 40;
-  const lookup = { reconciliation: null, statement_commodities: [{ commodity_id: 1, commodity_code: 'USD' }], default_commodity: { commodity_id: instrument, commodity_code: 'ACME' } };
+  const lookup = { reconciliation: null, statement_commodities: [{ commodity_id: 1, commodity_code: 'USD' }], open_sessions: [], default_commodity: { commodity_id: instrument, commodity_code: 'ACME' } };
 
   it('reads the lookup only when the link names a commodity other than the instrument', () => {
     expect(needsCommodityLookup({ subledgerManaged: true, requestedCommodityID: 1, defaultID: instrument })).toBe(true);

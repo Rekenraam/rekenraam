@@ -9,9 +9,10 @@
   import Panel from '#lib/components/panel.svelte';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
-  import { getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
+  import { accountReconciliationQueryOptions, getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
   import ReconcileStartForm from '#lib/reconcile/reconcile-start-form.svelte';
+  import ReconcileOpenSessions from '#lib/reconcile/reconcile-open-sessions.svelte';
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
   import ReconcileSession from '#lib/reconcile/reconcile-session.svelte';
   import ReconcileCheckpoints from '#lib/reconcile/reconcile-checkpoints.svelte';
@@ -34,7 +35,7 @@
   // ── View state machine ────────────────────────────────────────────
   type View =
     | { type: 'start'; fromSessionID?: number }
-    | { type: 'session'; session: ReconciliationSessionResponse; initialReason?: string; initialError?: unknown }
+    | { type: 'session'; session: ReconciliationSessionResponse; resumed?: boolean; initialReason?: string; initialError?: unknown }
     | { type: 'finished'; session: ReconciliationSessionResponse };
 
   const queryClient = useQueryClient();
@@ -82,7 +83,8 @@
       closeOutcome = { state: 'closed', session };
     } else if (isSessionFor(session.id)) {
       closeOutcome = undefined;
-      view = session.status === 'finished' ? { type: 'finished', session } : { type: 'start' };
+      if (session.status === 'finished') view = { type: 'finished', session };
+      else showStart(session);
     }
   }
 
@@ -130,9 +132,20 @@
 
   function returnToSession() {
     if (startPending || closeOutcome?.state !== 'open' || !isStartFor(closeOutcome.session.id)) return;
-    const { session, reason, error } = closeOutcome;
+    resumeSession(closeOutcome.session);
+  }
+
+  // Return (after a failed Finish or Discard) and Resume (the open-session
+  // list) open a saved session here. A failed close of the same session gives
+  // back its typed reason and error.
+  function resumeSession(session: ReconciliationSessionResponse) {
+    const failed = closeOutcome !== undefined && closeOutcome.state !== 'closed' && closeOutcome.session.id === session.id ? closeOutcome : undefined;
     closeOutcome = undefined;
-    view = { type: 'session', session, initialReason: reason, initialError: error };
+    view = { type: 'session', session, resumed: true, initialReason: failed?.reason, initialError: failed?.error };
+  }
+
+  function handleListedClosed(session: ReconciliationSessionResponse) {
+    closeOutcome = { state: 'closed', session, focus: true };
   }
 
   // While a session (open or finished) is shown, the URL names it: its
@@ -152,8 +165,15 @@
     if (`${page.url.pathname}${page.url.search}` !== href) void goto(href, { replace: true, reset: false });
   });
 
+  // The account's lookup was read before this session changed. Dropping it
+  // makes the start form's open-session list wait for a fresh one.
+  function showStart(session: ReconciliationSessionResponse, fromSessionID?: number) {
+    queryClient.removeQueries({ queryKey: accountReconciliationQueryOptions(session.account_id).queryKey, exact: true });
+    view = { type: 'start', fromSessionID };
+  }
+
   function backToStart() {
-    view = { type: 'start', fromSessionID: view.type === 'session' ? view.session.id : undefined };
+    if (view.type !== 'start') showStart(view.session, view.type === 'session' ? view.session.id : undefined);
   }
 </script>
 
@@ -170,7 +190,17 @@
       </Panel>
     </div>
     {#if startSelection}
-      <div class="mt-6 min-w-0 lg:mt-0">
+      <div class="mt-6 min-w-0 space-y-6 lg:mt-0">
+        {#key `${startSelection.accountID}:${startSelection.commodityID}`}
+          <ReconcileOpenSessions
+            accountID={startSelection.accountID}
+            commodityID={startSelection.commodityID}
+            {csrfToken}
+            disabled={startPending}
+            onResume={resumeSession}
+            onClosed={handleListedClosed}
+          />
+        {/key}
         <ReconcileCheckpoints
           accountID={startSelection.accountID}
           commodityID={startSelection.commodityID}
@@ -196,6 +226,7 @@
     accountLabel={accountLabel(view.session.account_id)}
     {csrfToken}
     initialSession={view.session}
+    focusTitle={view.resumed}
     initialReason={view.initialReason}
     initialError={view.initialError}
     closeCheck={sessionCheck}

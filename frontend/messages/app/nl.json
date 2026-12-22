@@ -2510,5 +2510,28 @@
   "import_archive_warning_repair": "Wijzig de keuzes of herstel het gearchiveerde item voordat je deze regels als nieuwe transacties importeert.",
   "import_archive_warning_review": "Beleggingsregels die mogelijk moeten worden beoordeeld: {count}",
   "import_archive_warning_dividend_defaults": "Geïmporteerde dividenden die deze categorie via een standaardinstelling gebruiken, zijn niet meegeteld.",
-  "import_archive_warning_open_imports": "Importeren openen"
+  "import_archive_warning_open_imports": "Importeren openen",
+  "reconcile_open_title": "Niet-voltooide afstemmingen",
+  "reconcile_open_copy": "Hervat een afstemming met de opgeslagen selectie, of verwerp deze.",
+  "reconcile_open_loading": "Niet-voltooide afstemmingen laden…",
+  "reconcile_open_statement": "Afschrift van {date}",
+  "reconcile_open_started": "gestart op {when}",
+  "reconcile_open_resume": "Hervatten",
+  "reconcile_open_resuming": "Openen…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} boekingsregel geselecteerd",
+        "countPlural=*": "{n} boekingsregels geselecteerd"
+      }
+    }
+  ]
 }

@@ -1,0 +1,151 @@
+<script lang="ts">
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { onDestroy } from 'svelte';
+  import { parseISO } from 'date-fns';
+  import { m } from '#lib/paraglide/messages.js';
+  import { getLocale } from '#lib/paraglide/runtime.js';
+  import APIFormError from '#lib/components/api-form-error.svelte';
+  import Panel from '#lib/components/panel.svelte';
+  import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
+  import { formatQuantity } from '#lib/money/format.ts';
+  import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import {
+    accountReconciliationQueryOptions,
+    getReconciliationSession,
+    reconciliationSessionQueryOptions,
+    voidReconciliation,
+    type ReconciliationSessionResponse
+  } from '#lib/api/reconciliation.ts';
+
+  /**
+   * The account's unfinished sessions in one commodity, to resume or discard
+   * (#71). It reads the lookup the start form already reads, so the start view
+   * makes one request however many sessions are open. Mount it keyed by
+   * account and commodity.
+   */
+  let { accountID, commodityID, csrfToken, disabled, onResume, onClosed }: {
+    accountID: number;
+    commodityID: number;
+    csrfToken: string | undefined;
+    /** A start is being saved: it owns the next view change. */
+    disabled: boolean;
+    onResume: (session: ReconciliationSessionResponse) => void;
+    /** The session is finished or voided: discarded here, or closed elsewhere since the list loaded. */
+    onClosed: (session: ReconciliationSessionResponse) => void;
+  } = $props();
+
+  const queryClient = useQueryClient();
+  const locale = $derived(getLocale());
+  const lookupQuery = createQuery(() => accountReconciliationQueryOptions(accountID));
+  const sessions = $derived((lookupQuery.data?.open_sessions ?? []).filter((session) => session.commodity_id === commodityID));
+  const dateTime = $derived(new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }));
+
+  let pending = $state<{ id: number; action: 'resume' | 'discard' } | undefined>(undefined);
+  let actionError = $state<unknown>(undefined);
+  // A result that arrives after the owner moved on changes no view.
+  let mounted = true;
+  onDestroy(() => { mounted = false; });
+
+  async function closed(session: ReconciliationSessionResponse) {
+    await invalidateClosedSessionReads(queryClient, session);
+    if (mounted) onClosed(session);
+  }
+
+  async function resume(id: number) {
+    if (pending || disabled) return;
+    pending = { id, action: 'resume' };
+    actionError = undefined;
+    try {
+      // The list can be older than another device's Finish or Discard, so the
+      // saved session decides whether there is anything to resume.
+      const session = await getReconciliationSession(id);
+      if (session.status !== 'open') {
+        await closed(session);
+        return;
+      }
+      // The session view prefers its cached copy, which can hold an earlier
+      // selection from this tab.
+      const { queryKey } = reconciliationSessionQueryOptions(id);
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(queryKey, session);
+      if (mounted && !disabled) onResume(session);
+    } catch (error) {
+      actionError = error;
+    } finally {
+      pending = undefined;
+    }
+  }
+
+  async function discard(id: number) {
+    if (pending || disabled || !csrfToken) return;
+    pending = { id, action: 'discard' };
+    actionError = undefined;
+    try {
+      await closed(await voidReconciliation(id, { change_reason: 'discarded' }, csrfToken));
+    } catch (error) {
+      // The write may have committed, or the session was finished elsewhere:
+      // its saved status says which before the list offers it again.
+      const saved = await getReconciliationSession(id).catch(() => undefined);
+      if (saved !== undefined && saved.status !== 'open') await closed(saved);
+      else actionError = error;
+    } finally {
+      pending = undefined;
+    }
+  }
+
+  const buttonClass =
+    'inline-flex min-h-11 items-center rounded-(--radius-control) border border-border bg-control px-3 text-sm font-semibold transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60';
+</script>
+
+{#if lookupQuery.isError || lookupQuery.data === undefined || sessions.length > 0 || actionError !== undefined}
+  <Panel>
+    <section aria-labelledby="reconcile-open-title">
+      <h3 id="reconcile-open-title" class="text-sm font-semibold text-foreground">{m.reconcile_open_title()}</h3>
+      {#if lookupQuery.isError}
+        <div class="mt-2 space-y-2">
+          <APIFormError error={lookupQuery.error} id="reconcile-open-load-error" />
+          <button type="button" class={[buttonClass, 'text-foreground']} onclick={() => lookupQuery.refetch()}>{m.reconcile_session_retry()}</button>
+        </div>
+      {:else if lookupQuery.data === undefined}
+        <p role="status" class="mt-2 text-sm text-muted">{m.reconcile_open_loading()}</p>
+      {:else}
+        <p class="mt-1 text-sm leading-6 text-muted">{m.reconcile_open_copy()}</p>
+        <APIFormError error={actionError} id="reconcile-open-error" />
+        <ul class="mt-3 divide-y divide-border/50">
+          {#each sessions as session (session.id)}
+            {const detailsID = $derived(`reconcile-open-${session.id}`)}
+            <li class="py-3 first:pt-0 last:pb-0">
+              <div id={detailsID}>
+                <p class="text-sm font-semibold text-foreground">{m.reconcile_open_statement({ date: formatCalendarDate(session.statement_date, locale) })}</p>
+                <dl class="mt-1 space-y-0.5 text-sm">
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-muted">{m.reconcile_summary_statement_balance()}</dt>
+                    <dd class="tabular-nums text-foreground">{formatQuantity(session.statement_balance.normal_quantity_value, session.statement_balance.quantity_scale, locale)}</dd>
+                  </div>
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-muted">{m.reconcile_summary_difference()}</dt>
+                    <dd class="tabular-nums text-foreground">{formatQuantity(session.difference.normal_quantity_value, session.difference.quantity_scale, locale)}</dd>
+                  </div>
+                </dl>
+                <p class="mt-1 text-xs text-muted">
+                  {m.reconcile_open_selected({ count: session.selected_posting_count, n: session.selected_posting_count.toLocaleString(locale) })}
+                  · {m.reconcile_open_started({ when: dateTime.format(parseISO(session.created_at)) })}
+                </p>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button type="button" class={[buttonClass, 'text-foreground']} aria-describedby={detailsID}
+                  disabled={disabled || pending !== undefined} onclick={() => resume(session.id)}>
+                  {pending?.id === session.id && pending.action === 'resume' ? m.reconcile_open_resuming() : m.reconcile_open_resume()}
+                </button>
+                <button type="button" class={[buttonClass, 'text-muted']} aria-describedby={detailsID}
+                  disabled={disabled || pending !== undefined || !csrfToken} onclick={() => discard(session.id)}>
+                  {pending?.id === session.id && pending.action === 'discard' ? m.reconcile_voiding() : m.reconcile_void()}
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  </Panel>
+{/if}

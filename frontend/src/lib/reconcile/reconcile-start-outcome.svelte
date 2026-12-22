@@ -3,11 +3,12 @@
 
   export type CloseFailure = { session: ReconciliationSessionResponse; reason: string; error: unknown };
   export type StartOutcome =
-    | { state: 'closed'; session: ReconciliationSessionResponse }
+    | { state: 'closed'; session: ReconciliationSessionResponse; focus?: boolean }
     | (CloseFailure & { state: 'checking' | 'unknown' | 'open' });
 </script>
 
 <script lang="ts">
+  import { autofocus } from '#lib/components/autofocus.ts';
   import Panel from '#lib/components/panel.svelte';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { m } from '#lib/paraglide/messages.js';
@@ -27,9 +28,12 @@
 
 <Panel>
   {#if outcome.state === 'closed'}
-    <p role="status" class="text-sm font-semibold text-positive">
-      {outcome.session.status === 'finished' ? m.reconcile_start_finished(statement) : m.reconcile_start_discarded(statement)}
-    </p>
+    <!-- The list row whose button closed the session is gone, so focus moves here, once per session; a late result never takes it. -->
+    {#key outcome.session.id}
+      <p role="status" tabindex="-1" class="text-sm font-semibold text-positive" {@attach outcome.focus ? autofocus : undefined}>
+        {outcome.session.status === 'finished' ? m.reconcile_start_finished(statement) : m.reconcile_start_discarded(statement)}
+      </p>
+    {/key}
   {:else if outcome.state === 'checking'}
     <p role="status" class="text-sm text-muted">{m.reconcile_start_checking_result(statement)}</p>
   {:else if outcome.state === 'unknown'}

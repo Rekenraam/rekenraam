@@ -6248,7 +6248,7 @@ export interface paths {
         };
         /**
          * Read one account's reconciliation age
-         * @description The reconciliation out-of-date judgement (#482) for one account, read through that account's own postings and checkpoints rather than the whole book. The Reconcile form uses its commodities to offer the statement currency. reconciliation is null when the account exists but cannot be reconciled (for example a holding). Session-only.
+         * @description The reconciliation out-of-date judgement (#482) for one account, read through that account's own postings and checkpoints rather than the whole book. The Reconcile form uses its commodities to offer the statement currency, and its open_sessions to resume or discard an unfinished one. reconciliation is null when the account exists but cannot be reconciled (for example a holding). Session-only.
          */
         get: operations["getAccountReconciliation"];
         put?: never;
@@ -33549,6 +33549,21 @@ export interface components {
             /** Format: int64 */
             account_id: number;
         };
+        OpenReconciliationSession: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            commodity_id: number;
+            commodity_code: string;
+            /** Format: date */
+            statement_date: string;
+            statement_balance: components["schemas"]["BalanceQuantity"];
+            difference: components["schemas"]["BalanceQuantity"];
+            /** @description Postings in the session's saved selection. */
+            selected_posting_count: number;
+            /** Format: date-time */
+            created_at: string;
+        };
         AccountReconciliationLookupResponse: {
             /** Format: int64 */
             account_id: number;
@@ -33558,6 +33573,8 @@ export interface components {
             statement_commodities: components["schemas"]["StatementCommodity"][];
             /** @description The account's default commodity with its code (a holding's is its instrument, which is not a currency); null when the account has none. */
             default_commodity: components["schemas"]["StatementCommodity"] | null;
+            /** @description The account's open reconciliation sessions in every commodity, newest statement first (then newest session). Several can be open at once. Finished and voided sessions are never listed. */
+            open_sessions: components["schemas"]["OpenReconciliationSession"][];
         };
         StatementCommodity: {
             /** Format: int64 */

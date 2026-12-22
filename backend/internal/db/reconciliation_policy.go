@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"rekenraam/backend/internal/exact"
 )
 
 // ReconciliationPolicyRecord is the book's stored reconciliation window
@@ -273,6 +275,57 @@ func (r *TransactionRepository) AccountStatementCommodities(ctx context.Context,
 		return nil, fmt.Errorf("iterate statement commodities: %w", err)
 	}
 	return commodities, nil
+}
+
+// OpenReconciliationSessionRecord is one unfinished session as a list shows
+// it: its stored totals and the size of its saved selection, without the
+// candidate and selected postings a session read loads.
+type OpenReconciliationSessionRecord struct {
+	ID                    int64
+	AccountClass          string
+	CommodityID           int64
+	CommodityCode         string
+	StatementDate         string
+	StatementBalanceValue exact.Coefficient
+	StatementBalanceScale int
+	DifferenceValue       exact.Coefficient
+	DifferenceScale       int
+	SelectedPostingCount  int
+	CreatedAt             string
+}
+
+// OpenReconciliationSessions lists the account's open sessions in every
+// commodity, newest statement first, in one query (#71). Several may be open
+// at once; finished and voided ones are left out.
+func (r *TransactionRepository) OpenReconciliationSessions(ctx context.Context, bookID int64, accountID int64) ([]OpenReconciliationSessionRecord, error) {
+	rows, err := r.database.QueryContext(ctx, `
+		SELECT r.id, `+reconciliationAccountClassSQL+`, r.commodity_id, c.code, r.statement_date,
+			r.statement_balance_value, r.statement_balance_scale, r.difference_value, r.difference_scale,
+			(SELECT COUNT(*) FROM reconciliation_session_postings sp WHERE sp.session_id = r.id),
+			r.created_at
+		FROM reconciliation_sessions r
+		JOIN commodities c ON c.id = r.commodity_id
+		WHERE r.book_id = ? AND r.account_id = ? AND r.status = 'open'
+		ORDER BY r.statement_date DESC, r.id DESC
+	`, bookID, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("read open reconciliation sessions: %w", err)
+	}
+	defer rows.Close()
+	sessions := []OpenReconciliationSessionRecord{}
+	for rows.Next() {
+		var session OpenReconciliationSessionRecord
+		if err := rows.Scan(&session.ID, &session.AccountClass, &session.CommodityID, &session.CommodityCode, &session.StatementDate,
+			&session.StatementBalanceValue, &session.StatementBalanceScale, &session.DifferenceValue, &session.DifferenceScale,
+			&session.SelectedPostingCount, &session.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan open reconciliation session: %w", err)
+		}
+		sessions = append(sessions, session)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate open reconciliation sessions: %w", err)
+	}
+	return sessions, nil
 }
 
 // reconcilableAccountsFrom is the FROM and WHERE of the accounts that can be

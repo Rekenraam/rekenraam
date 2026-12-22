@@ -1,0 +1,254 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/fixtures';
+import { expectNoAccessibilityViolations } from './support/a11y';
+import { apiJSON } from './support/api';
+import { daysFromTodayISO, todayISO } from './support/dates';
+import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
+
+/**
+ * Rekenraam/rekenraam#71: the Reconcile start form lists the selected
+ * account's unfinished sessions, to resume with their saved selection or
+ * discard.
+ */
+
+const mediumDate = (iso: string) =>
+  new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+
+async function fixture(page: Page) {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const now = new Date();
+  const day = todayISO(now);
+  const earlierDay = daysFromTodayISO(-1, now);
+  const suffix = now.getTime();
+  const description = `Open session deposit ${suffix}`;
+  const account = await createCashAccount(page, csrfToken, `Open session cash ${suffix}`, currencyID, earlierDay);
+  const income = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, {
+    name: `Open session income ${suffix}`, category_type: 'income'
+  });
+  await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: day, status: 'posted', description,
+    journal_entries: [{ entry_date: day, postings: [
+      { account_id: account.id, commodity_id: currencyID, quantity_value: '5000', quantity_scale: 2 },
+      { account_id: income.id, commodity_id: currencyID, quantity_value: '-5000', quantity_scale: 2 }
+    ] }]
+  });
+
+  const lookupPath = `/api/v1/accounts/${account.id}/reconciliation`;
+  const list = page.getByRole('region', { name: 'Unfinished reconciliations', exact: true });
+  return {
+    csrfToken, currencyID, account, day, earlierDay, lookupPath, list,
+    url: `/app/ledger/reconcile?account=${account.id}`,
+    posting: page.getByRole('checkbox', { name: description, exact: true }),
+    row: (date: string) => list.getByRole('listitem').filter({ hasText: `Statement dated ${mediumDate(date)}` }),
+    startTitle: page.getByRole('heading', { name: 'Start a reconciliation', exact: true }),
+    sessionTitle: page.getByRole('heading', { name: 'Clear postings', exact: true }),
+    back: page.getByRole('button', { name: 'Reconcile', exact: true }),
+    async fillStart(date: string, balance: string) {
+      await page.getByLabel('Statement closing date', { exact: true }).fill(date);
+      await page.getByLabel('Statement ending balance', { exact: true }).fill(balance);
+    },
+    async start(date: string, balance: string) {
+      await this.fillStart(date, balance);
+      const started = page.waitForResponse(`**/api/v1/accounts/${account.id}/reconciliations/start`);
+      await page.getByRole('button', { name: 'Start reconciling', exact: true }).click();
+      const { id } = await (await started).json();
+      return `/api/v1/reconciliations/${id}`;
+    },
+    /** A session started without this page, as another device would. */
+    startElsewhere: (date: string, cents: string, commodityID = currencyID) =>
+      apiJSON<{ id: number }>(page, 'POST', `/api/v1/accounts/${account.id}/reconciliations/start`, csrfToken, {
+        commodity_id: commodityID, source_kind: 'statement', statement_date: date,
+        statement_balance_value: cents, statement_balance_scale: 2
+      }),
+    checkpoints: async () =>
+      (await apiJSON<{ checkpoints: unknown[] }>(page, 'GET', `/api/v1/accounts/${account.id}/reconciliation-checkpoints`)).checkpoints
+  };
+}
+
+for (const leave of ['a reload', 'Back'] as const) {
+  test(`an open session resumes with its saved selection after ${leave} (#71)`, async ({ page }) => {
+    const f = await fixture(page);
+    await f.startElsewhere(f.earlierDay, '1700');
+    await page.goto(f.url);
+    const sessionPath = await f.start(f.day, '1234.50');
+    await expect(f.posting).toBeEnabled();
+    const saved = page.waitForResponse((response) => response.request().method() === 'PATCH');
+    await f.posting.check();
+    await saved;
+    await expect(f.posting).toBeEnabled();
+
+    const lookups: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === f.lookupPath) lookups.push(request.url());
+    });
+    if (leave === 'a reload') await page.goto(f.url);
+    else await f.back.click();
+
+    const row = f.row(f.day);
+    await expect(row).toContainText('1,234.50');
+    await expect(row).toContainText('1,184.50');
+    await expect(row).toContainText('1 posting selected');
+    await expect(f.list.getByRole('listitem')).toHaveCount(2);
+    await expect(f.list.getByRole('listitem').first()).toContainText(mediumDate(f.day));
+    expect(lookups, 'one lookup, however many sessions are open').toHaveLength(1);
+
+    const opened = page.waitForResponse((response) => new URL(response.url()).pathname === sessionPath);
+    await row.getByRole('button', { name: 'Resume', exact: true }).click();
+    await opened;
+    await expect(f.sessionTitle).toBeFocused();
+    await expect(f.posting).toBeChecked();
+    expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'open' });
+  });
+}
+
+test('Resume shows the selection saved on another device, not this tab\'s earlier copy (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.day, '50.00');
+  await expect(f.posting).toBeEnabled();
+  await expect(f.posting).not.toBeChecked();
+  await f.back.click();
+  await expect(f.row(f.day)).toBeVisible();
+
+  const session = await apiJSON<{ candidates: Array<{ posting_id: number }> }>(page, 'GET', sessionPath);
+  await apiJSON(page, 'PATCH', sessionPath, f.csrfToken, {
+    posting_version_ids: session.candidates.map((posting) => posting.posting_id)
+  });
+  await f.row(f.day).getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(f.sessionTitle).toBeFocused();
+  await expect(f.posting).toBeChecked();
+});
+
+test('discarding listed sessions voids them without a checkpoint or a reload (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  const later = await f.startElsewhere(f.day, '5000');
+  const earlier = await f.startElsewhere(f.earlierDay, '0');
+  await page.goto(f.url);
+  await expect(f.list.getByRole('listitem')).toHaveCount(2);
+
+  for (const [date, session] of [[f.day, later], [f.earlierDay, earlier]] as const) {
+    await f.row(date).getByRole('button', { name: 'Discard', exact: true }).click();
+    const outcome = page.getByRole('status').filter({ hasText: 'Discarded reconciliation' });
+    await expect(outcome).toContainText(mediumDate(date));
+    await expect(outcome).toBeFocused();
+    await expect(f.row(date)).toHaveCount(0);
+    expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${session.id}`)).toMatchObject({ status: 'voided' });
+  }
+  await expect(f.list).toHaveCount(0);
+  await expect(f.startTitle).toBeVisible();
+  expect(await f.checkpoints()).toEqual([]);
+});
+
+test('an open session shows only with its own currency selected (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');
+  await f.startElsewhere(f.day, '5000');
+  await f.startElsewhere(f.earlierDay, '700', euro);
+  await page.goto(f.url);
+
+  await expect(f.row(f.day)).toBeVisible();
+  await expect(f.list.getByRole('listitem')).toHaveCount(1);
+  await page.getByLabel('Currency', { exact: true }).selectOption({ label: 'EUR' });
+  await expect(f.row(f.earlierDay)).toBeVisible();
+  await expect(f.list.getByRole('listitem')).toHaveCount(1);
+});
+
+test('a session whose late Finish failed is listed after Back from a newer one (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const earlierSession = await f.start(f.earlierDay, '0.00');
+  await page.getByLabel('Reason', { exact: true }).fill('Verified the earlier statement');
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route(`**${earlierSession}/finish`, async (route) => {
+    arrived.resolve();
+    await release.promise;
+    await route.abort('failed');
+  });
+  try {
+    await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+    await arrived.promise;
+    await f.back.click();
+    await f.start(f.day, '50.00');
+    await expect(f.sessionTitle).toBeVisible();
+    const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/finish'));
+    release.resolve();
+    await failed;
+    await f.back.click();
+
+    await expect(f.list.getByRole('listitem')).toHaveCount(2);
+    await f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(f.sessionTitle).toBeFocused();
+    expect(await apiJSON(page, 'GET', earlierSession)).toMatchObject({ status: 'open' });
+  } finally {
+    release.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+for (const action of ['Resume', 'Discard'] as const) {
+  test(`${action} on a session finished on another device shows it finished and drops it (#71)`, async ({ page }) => {
+    const f = await fixture(page);
+    const session = await f.startElsewhere(f.earlierDay, '0');
+    await page.goto(f.url);
+    await expect(f.row(f.earlierDay)).toBeVisible();
+    await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, f.csrfToken, { change_reason: 'finished elsewhere' });
+
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname);
+    });
+    await f.row(f.earlierDay).getByRole('button', { name: action, exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Finished reconciliation' })).toContainText(f.account.name);
+    await expect(f.list).toHaveCount(0);
+    await expect(f.startTitle).toBeVisible();
+    // Discard's own request is refused (#70); Resume sends no write at all.
+    expect(writes).toEqual(action === 'Resume' ? [] : [`/api/v1/reconciliations/${session.id}/void`]);
+    expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${session.id}`)).toMatchObject({ status: 'finished' });
+    expect(await f.checkpoints()).toEqual([expect.objectContaining({ status: 'active' })]);
+  });
+}
+
+test('a started session whose response was lost is listed (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  await f.fillStart(f.day, '50.00');
+  await expect(page.getByRole('button', { name: 'Start reconciling', exact: true })).toBeEnabled();
+  await expect(f.list).toHaveCount(0);
+  await page.route('**/reconciliations/start', async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Start reconciling', exact: true }).click();
+  await expect(page.locator('#reconcile-start-error')).toBeVisible();
+  await expect(f.row(f.day)).toBeVisible();
+});
+
+test('a failed list refresh hides the old sessions and offers a retry (#71)', async ({ page }) => {
+  const f = await fixture(page);
+  await f.startElsewhere(f.day, '5000');
+  await f.startElsewhere(f.earlierDay, '0');
+  await page.goto(f.url);
+  await expect(f.list.getByRole('listitem')).toHaveCount(2);
+  await page.route(`**${f.lookupPath}`, (route) => route.abort('failed'));
+  await f.row(f.day).getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.locator('#reconcile-open-load-error')).toBeVisible();
+  await expect(f.list.getByRole('listitem')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'wait' });
+  await f.list.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(f.list.getByRole('listitem')).toHaveCount(1);
+  await expect(f.row(f.earlierDay)).toBeVisible();
+});
+
+test('the open-session list is accessible and fits a phone (#71)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const f = await fixture(page);
+  await f.startElsewhere(f.day, '5000');
+  await page.goto(f.url);
+  const resume = f.row(f.day).getByRole('button', { name: 'Resume', exact: true });
+  await expect(resume).toBeVisible();
+  await expectNoAccessibilityViolations(page, 'reconcile open sessions');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await resume.click();
+  await expect(f.sessionTitle).toBeFocused();
+});

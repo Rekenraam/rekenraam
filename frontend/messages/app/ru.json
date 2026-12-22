@@ -2592,5 +2592,30 @@
   "import_archive_warning_repair": "Измените выбор в этих строках или восстановите архивный элемент, прежде чем импортировать их как новые операции.",
   "import_archive_warning_review": "Строки инвестиций, которые могут потребовать проверки: {count}",
   "import_archive_warning_dividend_defaults": "Импортированные дивиденды, использующие эту категорию по умолчанию, не учтены.",
-  "import_archive_warning_open_imports": "Открыть импорт"
+  "import_archive_warning_open_imports": "Открыть импорт",
+  "reconcile_open_title": "Незавершённые сверки",
+  "reconcile_open_copy": "Продолжите сверку с сохранённым выбором или отмените её.",
+  "reconcile_open_loading": "Загружаем незавершённые сверки…",
+  "reconcile_open_statement": "Выписка от {date}",
+  "reconcile_open_started": "начата {when}",
+  "reconcile_open_resume": "Продолжить",
+  "reconcile_open_resuming": "Открываем…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Выбрана {n} проводка",
+        "countPlural=few": "Выбрано {n} проводки",
+        "countPlural=many": "Выбрано {n} проводок",
+        "countPlural=*": "Выбрано {n} проводки"
+      }
+    }
+  ]
 }

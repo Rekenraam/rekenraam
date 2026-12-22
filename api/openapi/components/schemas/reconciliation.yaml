@@ -355,7 +355,7 @@ FoldedAccountReconciliation:
         account_id: { type: integer, format: int64 }
 AccountReconciliationLookupResponse:
   type: object
-  required: [account_id, out_of_date_after_days, reconciliation, statement_commodities, default_commodity]
+  required: [account_id, out_of_date_after_days, reconciliation, statement_commodities, default_commodity, open_sessions]
   properties:
     account_id: { type: integer, format: int64 }
     out_of_date_after_days: { type: integer, minimum: 1 }
@@ -380,6 +380,31 @@ AccountReconciliationLookupResponse:
       oneOf:
         - $ref: "../../openapi.yaml#/components/schemas/StatementCommodity"
         - type: 'null'
+    open_sessions:
+      type: array
+      description: >-
+        The account's open reconciliation sessions in every commodity, newest
+        statement first (then newest session). Several can be open at once.
+        Finished and voided sessions are never listed.
+      items:
+        $ref: "../../openapi.yaml#/components/schemas/OpenReconciliationSession"
+OpenReconciliationSession:
+  type: object
+  required: [id, commodity_id, commodity_code, statement_date, statement_balance, difference, selected_posting_count, created_at]
+  properties:
+    id: { type: integer, format: int64 }
+    commodity_id: { type: integer, format: int64 }
+    commodity_code: { type: string }
+    statement_date: { type: string, format: date }
+    statement_balance:
+      $ref: "../../openapi.yaml#/components/schemas/BalanceQuantity"
+    difference:
+      $ref: "../../openapi.yaml#/components/schemas/BalanceQuantity"
+    selected_posting_count:
+      type: integer
+      minimum: 0
+      description: Postings in the session's saved selection.
+    created_at: { type: string, format: date-time }
 StatementCommodity:
   type: object
   required: [commodity_id, commodity_code]

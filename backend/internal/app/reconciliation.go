@@ -366,6 +366,45 @@ func (s *TransactionService) VoidReconciliationSession(ctx context.Context, inpu
 	return toReconciliationSession(record), nil
 }
 
+// OpenReconciliationSession is one unfinished session on the Reconcile start
+// form, where the owner resumes or discards it (#71).
+type OpenReconciliationSession struct {
+	ID                   int64
+	CommodityID          int64
+	CommodityCode        string
+	StatementDate        string
+	StatementBalance     BalanceQuantity
+	Difference           BalanceQuantity
+	SelectedPostingCount int
+	CreatedAt            string
+}
+
+// OpenReconciliationSessions lists an account's open sessions, newest
+// statement first. The caller has established that the account exists.
+func (s *TransactionService) OpenReconciliationSessions(ctx context.Context, accountID int64) ([]OpenReconciliationSession, error) {
+	if accountID <= 0 {
+		return nil, ValidationError{Message: "account id is required"}
+	}
+	records, err := s.repository.OpenReconciliationSessions(ctx, BookID, accountID)
+	if err != nil {
+		return nil, mapTransactionDBError(err)
+	}
+	sessions := make([]OpenReconciliationSession, 0, len(records))
+	for _, record := range records {
+		sessions = append(sessions, OpenReconciliationSession{
+			ID:                   record.ID,
+			CommodityID:          record.CommodityID,
+			CommodityCode:        record.CommodityCode,
+			StatementDate:        record.StatementDate,
+			StatementBalance:     reconciliationQuantity(record.CommodityID, record.StatementBalanceValue, record.StatementBalanceScale, record.AccountClass),
+			Difference:           reconciliationQuantity(record.CommodityID, record.DifferenceValue, record.DifferenceScale, record.AccountClass),
+			SelectedPostingCount: record.SelectedPostingCount,
+			CreatedAt:            record.CreatedAt,
+		})
+	}
+	return sessions, nil
+}
+
 func (s *TransactionService) ReconciliationCheckpoints(ctx context.Context, input ListReconciliationCheckpointsInput) ([]ReconciliationCheckpoint, error) {
 	if input.AccountID <= 0 {
 		return nil, ValidationError{Message: "account id is required"}

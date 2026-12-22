@@ -13,6 +13,7 @@
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
   import {
+    accountReconciliationQueryOptions,
     reconciliationSessionQueryOptions,
     updateReconciliationSelection,
     finishReconciliation,
@@ -25,6 +26,7 @@
     accountLabel,
     csrfToken,
     initialSession,
+    focusTitle = false,
     initialReason = '',
     initialError,
     closeCheck,
@@ -36,6 +38,8 @@
     accountLabel: string;
     csrfToken: string | undefined;
     initialSession: ReconciliationSessionResponse;
+    /** A saved session opened again: focus moves to its title. */
+    focusTitle?: boolean;
     initialReason?: string;
     initialError?: unknown;
     /** A failed Finish or Discard whose saved result is still being read, or could not be. */
@@ -98,6 +102,8 @@
       // A native toggle can change the checkbox even when the saved value stays the same.
       checkbox.checked = selectedIDs.has(postingID);
       selectionPending = false;
+      // The start form may already list this session again after Back.
+      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(session.account_id).queryKey, exact: true });
     }
   }
 
@@ -153,7 +159,7 @@
     <!-- Candidate postings -->
     <div class="min-w-0">
       <div class="mb-4">
-        <h2 class="text-sm font-semibold text-foreground" tabindex="-1" {@attach initialError === undefined ? undefined : autofocus}>
+        <h2 class="text-sm font-semibold text-foreground" tabindex="-1" {@attach focusTitle ? autofocus : undefined}>
           {m.reconcile_session_title()}
         </h2>
         <p class="mt-1 text-sm leading-6 text-muted">{m.reconcile_session_copy()}</p>

@@ -2,7 +2,7 @@
   import { accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { isSubledgerManagedAccountKind } from '#lib/accounts/subledger-accounts.ts';
   import { formatEditableAmount } from '#lib/money/amount.ts';
-  import { createQuery } from '@tanstack/svelte-query';
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { m } from '#lib/paraglide/messages.js';
@@ -53,6 +53,7 @@
     'mt-1.5 h-10 w-full rounded-[var(--radius-control)] border border-border bg-control px-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted hover:bg-control-hover focus:border-accent disabled:cursor-not-allowed disabled:opacity-70';
   const labelClass = 'block text-xs font-semibold uppercase tracking-[0.12em] text-muted';
 
+  const queryClient = useQueryClient();
   const accountsQuery = createQuery(() => accountsQueryOptions(false, false));
   const currenciesQuery = createQuery(() => currenciesQueryOptions());
 
@@ -209,6 +210,9 @@
       onStarted(session);
     } catch (error) {
       formError = error;
+      // The session may have been saved before the response was lost; the
+      // open-session list then offers it, so a second Start isn't needed.
+      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(selectedAccount.id).queryKey, exact: true });
     } finally {
       pending = false;
     }
