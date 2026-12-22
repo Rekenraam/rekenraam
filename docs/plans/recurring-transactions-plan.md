@@ -515,7 +515,7 @@ Implemented slice-2 contract:
   fields that no longer apply in the same PATCH. `last_day_of_month=true`
   likewise requires `day_of_month=null` if a nominal day was previously set.
 - Supplying `payee_name` replaces the old link unless an ID is also supplied.
-  Known active names resolve through the existing payee matcher; unknown names
+  Known payee names resolve through the existing payee matcher; unknown names
   remain unlinked. `payee_id=null` alone clears both the link and its name.
 - A schedule-field edit resets `generate_from` to `max(owner-local today,
   starts_on)`; descriptive, enabled, lead-day, and posting edits preserve it.

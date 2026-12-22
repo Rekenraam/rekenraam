@@ -187,9 +187,9 @@ func TestMigrateAppliesEmbeddedMigrations(t *testing.T) {
 		"id",
 		"payee_id",
 		"version_seq",
-		"status",
 		"normalized_name",
 	})
+	assert.NotContains(t, readTableColumns(t, database, "payee_versions"), "status", "a payee has no archive (Rekenraam/rekenraam#185)")
 	assert.Subset(t, readTableColumns(t, database, "transactions"), []string{
 		"id",
 		"book_id",
@@ -243,12 +243,8 @@ func TestMigrateSeededBaselineMatchesFreshSchema(t *testing.T) {
 	before := captureLedgerState(t, seeded)
 	// #480 removed this historical pricing preference. Compare the other
 	// fields as written rather than weakening the supported upgrade check.
-	pricing := before["pricing_policies"]
-	pricing.columns = slices.DeleteFunc(pricing.columns, func(name string) bool {
-		return name == "base_commodity_id"
-	})
-	pricing.rows = readLedgerRows(t, seeded, "pricing_policies", pricing.columns, "")
-	before["pricing_policies"] = pricing
+	leaveOutRemovedColumn(t, before, seeded, "pricing_policies", "base_commodity_id")
+	leaveOutRemovedColumn(t, before, seeded, "payee_versions", "status")
 
 	require.NoError(t, Migrate(ctx, seeded))
 	fresh := openTestDatabase(t)
@@ -292,6 +288,7 @@ func TestMigrateSupportedHouseholdDatabase(t *testing.T) {
 		SELECT 1 FROM journal_entries WHERE conversion_side IS NOT NULL AND fee_paid_by IS NOT NULL
 	)`).Scan(&hasTransferSides))
 	require.True(t, hasTransferSides, "the household fixture must record both transfer choices")
+	leaveOutRemovedColumn(t, before, household, "payee_versions", "status")
 
 	head, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
@@ -1177,7 +1174,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 
 	version, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
-	assert.Equal(t, int64(21), version, "the latest forward migration stores import commit runs (Rekenraam/rekenraam#154)")
+	assert.Equal(t, int64(22), version, "the latest forward migration drops the payee status (Rekenraam/rekenraam#185)")
 
 	ctx := context.Background()
 	database, err := Open(ctx, SQLiteFileURL(filepath.Join(t.TempDir(), "schema.sqlite")))

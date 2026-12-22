@@ -12,7 +12,7 @@ Internal full-set reads using a paginated repo method whose limit gets clamped
 `ListAll*` methods.
 
 Ranked search also needs the full candidate set before applying its response
-limit. Transaction entry once searched only the first 2,000 active payees
+limit. Transaction entry once searched only the first 2,000 payees
 (#627). `TestPayeeSuggestionsSearchPastTheLegacyListLimit` and
 `transaction-payee-lookup.spec.ts` exercise the late exact and near matches.
 Import review and the import-rule editor kept reading the capped

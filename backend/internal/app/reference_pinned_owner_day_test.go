@@ -90,10 +90,6 @@ func TestPayeeWritesUseThePinnedOwnerDay(t *testing.T) {
 		crossOwnerMidnight(f.payees.SetNowForTest)
 		return f.payees.UpdatePayee(ctx, UpdatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.update", PayeeID: f.id, Name: &name, EffectiveFrom: date})
 	}
-	archive := func(date string) (Payee, error) {
-		crossOwnerMidnight(f.payees.SetNowForTest)
-		return f.payees.ArchivePayee(ctx, PayeeLifecycleInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", PayeeID: f.id, EffectiveFrom: date})
-	}
 
 	_, err := create("Tomorrow", "2026-10-16")
 	requireFutureDateRefused(t, err, "create")
@@ -108,14 +104,6 @@ func TestPayeeWritesUseThePinnedOwnerDay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pinnedTestDay, renamed.EffectiveFrom)
 	assert.Equal(t, current(f.id), renamed)
-
-	_, err = archive("2026-10-16")
-	requireFutureDateRefused(t, err, "archive")
-	archived, err := archive("")
-	require.NoError(t, err)
-	assert.Equal(t, "archived", archived.Status)
-	assert.Equal(t, pinnedTestDay, archived.EffectiveFrom)
-	assert.Equal(t, current(f.id), archived)
 }
 
 // Institution creation pins nothing and reads the clock once: its response is

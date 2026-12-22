@@ -307,7 +307,6 @@ type importRuleResponse struct {
 	CategoryCode       *string                 `json:"category_code,omitempty"`
 	CategoryBuiltinKey *string                 `json:"category_builtin_key,omitempty"`
 	CategoryState      string                  `json:"category_state,omitempty"`
-	PayeeState         string                  `json:"payee_state,omitempty"`
 	Tags               []importRuleTagResponse `json:"tags"`
 	Applicable         bool                    `json:"applicable"`
 }
@@ -1244,7 +1243,7 @@ func toImportRuleResponse(rule app.ImportRule) importRuleResponse {
 		CategoryID: rule.CategoryID, PayeeID: rule.PayeeID, PayeeName: rule.PayeeName, TagIDs: tagIDs,
 		CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
 		CategoryName: rule.CategoryName, CategoryCode: rule.CategoryCode, CategoryBuiltinKey: rule.CategoryBuiltinKey,
-		CategoryState: rule.CategoryState, PayeeState: rule.PayeeState, Tags: tags, Applicable: rule.Applicable,
+		CategoryState: rule.CategoryState, Tags: tags, Applicable: rule.Applicable,
 	}
 }
 

@@ -83,25 +83,14 @@ func newReferenceBackdatingFixture(t *testing.T, kind string) referenceBackdatin
 			return v.Status, err
 		}
 	case "payee":
+		// A payee has no status, so it has no lifecycle command either
+		// (https://github.com/Rekenraam/rekenraam/issues/185).
 		item, err := f.payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "Original", EffectiveFrom: "2026-01-01"})
 		require.NoError(t, err)
 		b.id, b.table, b.key = item.ID, "payee_versions", "payee_id"
 		b.rename = func(name, date string) (string, error) {
-			v, err := f.payees.UpdatePayee(ctx, UpdatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.update", PayeeID: item.ID, Name: &name, EffectiveFrom: date})
-			return v.Status, err
-		}
-		b.lifecycle = func(date string, archive bool) (string, error) {
-			input := PayeeLifecycleInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", PayeeID: item.ID, EffectiveFrom: date}
-			if archive {
-				v, err := f.payees.ArchivePayee(ctx, input)
-				return v.Status, err
-			}
-			v, err := f.payees.RestorePayee(ctx, input)
-			return v.Status, err
-		}
-		b.read = func(date string) (string, error) {
-			v, err := db.NewPayeeRepository(f.database).PayeeByID(db.WithReferenceDate(ctx, date), BookID, item.ID)
-			return v.Status, err
+			_, err := f.payees.UpdatePayee(ctx, UpdatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.update", PayeeID: item.ID, Name: &name, EffectiveFrom: date})
+			return "", err
 		}
 	case "institution":
 		item, err := f.institutions.CreateInstitution(ctx, CreateInstitutionInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "institution.create", Name: "Original", Kind: "bank", EffectiveFrom: "2026-01-01"})
@@ -140,7 +129,7 @@ func (f referenceBackdatingFixture) counts(t *testing.T) [2]int {
 
 func TestReferenceBackdatedDescriptionPreservesHistoricalLifecycle(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"account", "category", "payee", "institution"} {
+	for _, kind := range []string{"account", "category", "institution"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			f := newReferenceBackdatingFixture(t, kind)
@@ -178,7 +167,7 @@ func TestReferenceBackdatedDescriptionPreservesHistoricalLifecycle(t *testing.T)
 
 func TestReferenceBackdatedLifecycleRefusesWithoutWritesAndSameDateWorks(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"category", "payee", "institution"} {
+	for _, kind := range []string{"category", "institution"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			f := newReferenceBackdatingFixture(t, kind)
@@ -489,21 +478,6 @@ func TestReferenceLifecycleRulesCoverTheWholeWindow(t *testing.T) {
 		_, err = f.lifecycle("2026-09-01", false)
 		require.NoError(t, err)
 	})
-	t.Run("payee restore with a name taken in the window", func(t *testing.T) {
-		t.Parallel()
-		f := newReferenceBackdatingFixture(t, "payee")
-		_, err := f.lifecycle("2026-02-01", true)
-		require.NoError(t, err)
-		other, err := f.payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "Other", EffectiveFrom: "2026-01-01"})
-		require.NoError(t, err)
-		updatePayeeVersion(t, f.referenceVersionFixture, other.ID, "Original", "2026-08-01")
-		updatePayeeVersion(t, f.referenceVersionFixture, other.ID, "Other again", "2026-09-01")
-		_, err = f.lifecycle("2026-07-01", false)
-		require.ErrorIs(t, err, ErrPayeeExists)
-		requireReferenceConflict(t, err, "payee_name_taken", "2026-08-01", "Original")
-		_, err = f.lifecycle("2026-09-01", false)
-		require.NoError(t, err)
-	})
 	t.Run("institution archive with an account linked in the window", func(t *testing.T) {
 		t.Parallel()
 		f := newReferenceBackdatingFixture(t, "institution")
@@ -585,7 +559,7 @@ func TestReferenceWriteRefusesAStaleBaseVersion(t *testing.T) {
 				require.NoError(t, err)
 				baseVersionID = base.VersionID
 				write = func() error {
-					_, err := repository.UpdatePayee(at, db.UpdatePayeeParams{BookID: BookID, PayeeID: f.id, ActorUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.archive", Spec: db.PayeeSpec{Name: base.Name, NormalizedName: base.NormalizedName, MetadataJSON: base.MetadataJSON}, Status: "archived", BaseVersionID: baseVersionID, RecordedAt: "2026-10-15T12:00:00Z", EffectiveFrom: "2026-10-15", ChangeReason: "stale"})
+					_, err := repository.UpdatePayee(at, db.UpdatePayeeParams{BookID: BookID, PayeeID: f.id, ActorUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.update", Spec: db.PayeeSpec{Name: base.Name, NormalizedName: base.NormalizedName, MetadataJSON: base.MetadataJSON}, BaseVersionID: baseVersionID, RecordedAt: "2026-10-15T12:00:00Z", EffectiveFrom: "2026-10-15", ChangeReason: "stale"})
 					assert.ErrorIs(t, mapPayeeDBError(err), ErrReferenceVersionChanged)
 					return err
 				}

@@ -524,7 +524,7 @@ Shipped across all three views.
      returning restores it rather than silently discarding it.
    - **Selections apply immediately; dates keep their Apply button.** A
      half-typed date is not a query, but a checkbox is never half-set.
-   - **Archived accounts, categories, and payees stay selectable**, because a
+   - **Archived accounts and categories stay selectable**, because a
      report looks backwards and a range can predate an archival.
    - **`include_descendants` appears with an account selection** and is dropped
      from the URL without one, where it expands nothing.

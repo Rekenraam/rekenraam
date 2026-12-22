@@ -88,12 +88,17 @@ test.describe('on a touch phone', () => {
     await expect(confirmation).toBeVisible();
     transactionIDs.push(await expectLinkedSave(page, nearMatch, target.id, confirmation.getByRole('button', { name: target.name, exact: true })));
 
-    await apiJSON(page, 'POST', `/api/v1/payees/${target.id}/archive`, csrfToken, {});
+    // Renamed, the payee is offered under its current name only, and saved
+    // transactions keep the name they recorded.
+    const renamed = 'Vendor renamed 2000';
+    await apiJSON(page, 'PATCH', `/api/v1/payees/${target.id}`, csrfToken, { name: renamed });
     await page.reload();
     const entry = await openExpense(page, account.name, category.name);
     await entry.getByRole('combobox', { name: 'Payee', exact: true }).fill(target.name);
     await expect(entry.getByRole('listbox', { name: 'Payee' })).toBeVisible();
     await expect(entry.getByRole('option', { name: target.name, exact: true })).toHaveCount(0);
+    await entry.getByRole('combobox', { name: 'Payee', exact: true }).fill(renamed);
+    await expect(entry.getByRole('option', { name: renamed, exact: true })).toBeVisible();
     for (const id of transactionIDs) {
       const saved = await apiJSON(page, 'GET', `/api/v1/transactions/${id}`);
       expect(saved).toMatchObject({ payee_id: target.id, payee_name: target.name });

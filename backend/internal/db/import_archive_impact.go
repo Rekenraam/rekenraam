@@ -25,12 +25,11 @@ func (r *ImportRepository) ListImportArchiveCandidates(ctx context.Context, book
 				WHEN 'category' THEN
 					json_extract(s.resolution_json, '$.category_id') = ?
 					OR json_extract(s.resolution_json, '$.withholding_account_id') = ?
-				WHEN 'payee' THEN json_extract(s.resolution_json, '$.payee_id') = ?
 				WHEN 'tag' THEN EXISTS (
 					SELECT 1 FROM json_each(s.resolution_json, '$.tag_ids') WHERE value = ?
 				)
 			END
-	`, bookID, kind, id, id, id, id)
+	`, bookID, kind, id, id, id)
 	if err != nil {
 		return nil, fmt.Errorf("list import archive candidates: %w", err)
 	}

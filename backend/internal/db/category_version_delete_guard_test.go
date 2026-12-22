@@ -86,10 +86,10 @@ func TestReferencedUnusedCategoryVersionsStillRefuse(t *testing.T) {
 	// A payee's default category is a reference the account row itself keeps.
 	defaulted := createGuardTestCategory(t, database, "payee default", custom, sql.NullInt64{})
 	_, err = database.ExecContext(ctx, `INSERT INTO payee_versions (payee_id, version_seq, effective_from, recorded_at,
-		changed_by_user_id, change_reason, status, name, normalized_name, default_account_id,
+		changed_by_user_id, change_reason, name, normalized_name, default_account_id,
 		default_category_account_id, metadata_json, change_audit_event_id)
 		SELECT payee_id, version_seq + 1, effective_from, '2026-10-27T00:00:00Z', changed_by_user_id,
-			'default category', status, name, normalized_name, NULL, ?, '{}', change_audit_event_id
+			'default category', name, normalized_name, NULL, ?, '{}', change_audit_event_id
 		FROM payee_versions WHERE id = 1`, defaulted)
 	require.NoError(t, err)
 	err = deleteAccountWithVersions(ctx, database, defaulted)

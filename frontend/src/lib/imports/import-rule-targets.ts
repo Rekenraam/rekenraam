@@ -32,9 +32,14 @@ export function ruleCategory(rule: ImportRule): RuleTarget | undefined {
   return { kind: 'category', id: rule.category_id, name: ruleCategoryName(rule), state: rule.category_state ?? 'active' };
 }
 
+/**
+ * A payee has no archive (https://github.com/Rekenraam/rekenraam/issues/185).
+ * The rule omits its name while it has no version in effect on the owner's
+ * day, and imports skip the rule until it does.
+ */
 export function rulePayee(rule: ImportRule): RuleTarget | undefined {
   if (!rule.payee_id) return undefined;
-  return { kind: 'payee', id: rule.payee_id, name: rule.payee_name ?? `#${rule.payee_id}`, state: rule.payee_state ?? 'active' };
+  return { kind: 'payee', id: rule.payee_id, name: rule.payee_name ?? `#${rule.payee_id}`, state: rule.payee_name === undefined ? 'unavailable' : 'active' };
 }
 
 export function ruleTags(rule: ImportRule): RuleTarget[] {

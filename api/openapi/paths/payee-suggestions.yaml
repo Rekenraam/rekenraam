@@ -1,9 +1,9 @@
 get:
-  summary: Suggest active payees for transaction entry
+  summary: Suggest payees for transaction entry
   security:
     - CookieSession: []
   description: >-
-    Searches all currently active payees. Matches rank in three tiers: an
+    Searches all payees. Matches rank in three tiers: an
     exact normalized name first, then matches where every query term is a
     word of the name or the start of one, then typo matches. Within a tier,
     a term equal to a whole word beats one that only starts a word; then

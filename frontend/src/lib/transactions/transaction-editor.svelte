@@ -236,7 +236,7 @@
   /**
    * The owner unlinked the saved payee on purpose: the edit sends
    * `payee_id: null` and the name stays as text. Without it, an edit that
-   * keeps the saved name keeps the link, archived payee included
+   * keeps the saved name keeps the link, even after the payee was renamed
    * (https://github.com/Rekenraam/rekenraam/issues/66).
    */
   let payeeUnlinked = $state(false);

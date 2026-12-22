@@ -56,7 +56,7 @@ import sys
 import urllib.parse
 import zoneinfo
 
-SCRIPT_VERSION = 4
+SCRIPT_VERSION = 5
 WINDOW_DAYS = 90
 # The earliest window end whose whole window is a real date.
 EARLIEST_WINDOW_END = dt.date.min + dt.timedelta(days=WINDOW_DAYS - 1)
@@ -327,11 +327,8 @@ def count_book(conn, snapshot_day, window_end):
         bump(tags, kind, status)
     snapshot["tags"] = {"total": sum(sum(s.values()) for s in tags.values()), "by_kind_and_status": tags}
 
-    payees = current_versions(conn, "payee_versions", "payee_id", as_of, ["status"])
-    payee_status = {}
-    for version in payees.values():
-        bump(payee_status, version["status"])
-    snapshot["payees"] = {"total": len(payees), "by_status": payee_status}
+    # A payee has no archive (Rekenraam/rekenraam#185), so a total is all there is.
+    snapshot["payees"] = {"total": conn.execute("SELECT COUNT(*) FROM payees").fetchone()[0]}
 
     instruments = current_versions(conn, "investment_instrument_versions", "instrument_id", as_of, ["status", "instrument_type"])
     commodity_of = dict(conn.execute("SELECT id, commodity_id FROM investment_instruments").fetchall())

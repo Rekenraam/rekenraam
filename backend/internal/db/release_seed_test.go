@@ -146,6 +146,17 @@ func readLedgerRows(t *testing.T, database *sql.DB, table string, columns []stri
 	return snapshot
 }
 
+// leaveOutRemovedColumn drops a column a later migration removes on purpose
+// from the state captured before the upgrade, and keeps comparing the others.
+func leaveOutRemovedColumn(t *testing.T, before map[string]ledgerTableState, database *sql.DB, table, column string) {
+	t.Helper()
+	state := before[table]
+	require.Contains(t, state.columns, column)
+	state.columns = slices.DeleteFunc(state.columns, func(name string) bool { return name == column })
+	state.rows = readLedgerRows(t, database, table, state.columns, "")
+	before[table] = state
+}
+
 func assertReleaseSeedStatePreserved(t *testing.T, before map[string]ledgerTableState, database *sql.DB) {
 	t.Helper()
 	tables := ledgerTableNames(t, database)

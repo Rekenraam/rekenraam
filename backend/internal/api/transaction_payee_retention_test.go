@@ -12,9 +12,9 @@ import (
 )
 
 // TestTransactionEditKeepsItsPayeeSnapshot walks the payee request table of
-// https://github.com/Rekenraam/rekenraam/issues/66 through wire JSON. Archiving or
-// renaming a payee stops new use; an edit that keeps the transaction's
-// assignment keeps its link and recorded name. Explicit `payee_id: null`
+// https://github.com/Rekenraam/rekenraam/issues/66 through wire JSON. An edit
+// that keeps the transaction's assignment keeps its link and recorded name
+// after the payee is renamed; a fresh link records the current name. Explicit `payee_id: null`
 // unlinks while keeping a name; omitting both fields clears the payee.
 func TestTransactionEditKeepsItsPayeeSnapshot(t *testing.T) {
 	t.Parallel()
@@ -80,9 +80,6 @@ func TestTransactionEditKeepsItsPayeeSnapshot(t *testing.T) {
 		assert.Equal(t, transaction.PayeeID, read.PayeeID, "the response and a reload agree")
 		assert.Equal(t, transaction.PayeeName, read.PayeeName, "the response and a reload agree")
 	}
-	archive := func(t *testing.T, payee payeeResponse) {
-		mutatePayee(t, handler, cookie, csrf, http.MethodPost, "/api/v1/payees/"+id(payee.ID)+"/archive", `{"change_reason":"closed"}`, http.StatusOK)
-	}
 	rename := func(t *testing.T, payee payeeResponse, name string) {
 		mutatePayee(t, handler, cookie, csrf, http.MethodPatch, "/api/v1/payees/"+id(payee.ID), `{"name":"`+name+`"}`, http.StatusOK)
 	}
@@ -98,47 +95,59 @@ func TestTransactionEditKeepsItsPayeeSnapshot(t *testing.T) {
 		assertPayee(t, updated, &payee.ID, "Corner Shop")
 	})
 
-	t.Run("restating the linked id after archive keeps both fields", func(t *testing.T) {
-		payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Albert Heijn"}`)
-		transaction := create(t, "2026-06-07", linked(payee), http.StatusCreated)
-		archive(t, payee)
-
-		updated := edit(t, transaction.ID, linked(payee), "After archive", http.StatusOK)
-		assert.Equal(t, "After archive", updated.Description)
-		assertPayee(t, updated, &payee.ID, "Albert Heijn")
-	})
-
-	t.Run("a name-only edit repeating the recorded name keeps the archived link", func(t *testing.T) {
+	t.Run("a name-only edit repeating the recorded name keeps the renamed link", func(t *testing.T) {
 		payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Fish Market"}`)
 		transaction := create(t, "2026-06-07", linked(payee), http.StatusCreated)
-		archive(t, payee)
+		rename(t, payee, "Fish Market BV")
 
-		// No active payee carries the name: this used to store a null id.
+		// No payee carries the recorded name: this used to store a null id.
 		updated := edit(t, transaction.ID, `"payee_name":"  fish   MARKET ",`, "Different capitals", http.StatusOK)
 		assertPayee(t, updated, &payee.ID, "Fish Market")
 
-		// An active payee now carries the name: the edit used to switch the
-		// link to it silently.
+		// Another payee now carries the name: the edit used to switch the link
+		// to it silently.
 		other := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Fish Market"}`)
 		require.NotEqual(t, payee.ID, other.ID)
 		updated = edit(t, transaction.ID, `"payee_name":"Fish Market",`, "Same name, other payee", http.StatusOK)
 		assertPayee(t, updated, &payee.ID, "Fish Market")
 
-		// A different name is a change: it follows active-name matching.
+		// A different name is a change: it follows name matching.
 		updated = edit(t, transaction.ID, `"payee_name":"Corner Bakery",`, "Other name", http.StatusOK)
 		assertPayee(t, updated, nil, "Corner Bakery")
+	})
+
+	// A correction used to be refused once the original's payee was archived
+	// (https://github.com/Rekenraam/rekenraam/issues/110).
+	t.Run("a correction keeps the link and records the current name", func(t *testing.T) {
+		payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Flower Stall"}`)
+		original := create(t, "2026-06-07", linked(payee), http.StatusCreated)
+		rename(t, payee, "Flower Stall BV")
+
+		correction := mutateTransaction(t, handler, cookie, csrf, http.MethodPost, "/api/v1/transactions/"+id(original.ID)+"/correct", `{
+			"transaction_date":"2026-06-07",`+linked(payee)+`
+			"description":"Corrected",
+			"journal_entries":[{
+				"entry_date":"2026-06-07",
+				"postings":[
+					{"account_id":`+id(checking.ID)+`,"quantity_value":-9000,"quantity_scale":2,"commodity_id":`+commodity+`},
+					{"account_id":`+id(groceries.ID)+`,"quantity_value":9000,"quantity_scale":2,"commodity_id":`+commodity+`}
+				]
+			}]
+		}`, http.StatusCreated)
+		assertPayee(t, correction, &payee.ID, "Flower Stall BV")
+		assertPayee(t, readTransactionForSession(t, handler, cookie, original.ID, http.StatusOK), &payee.ID, "Flower Stall")
 	})
 
 	t.Run("explicit null unlinks and keeps the supplied name as text", func(t *testing.T) {
 		payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Cheese Stall"}`)
 		transaction := create(t, "2026-06-07", linked(payee), http.StatusCreated)
 
-		// The active payee still carries the name; explicit null wins over
-		// active-name matching.
+		// The payee still carries the name; explicit null wins over name
+		// matching.
 		updated := edit(t, transaction.ID, `"payee_id":null,"payee_name":"Cheese Stall",`, "Unlinked", http.StatusOK)
 		assertPayee(t, updated, nil, "Cheese Stall")
 
-		// With no existing link, a name-only edit links by active name as before.
+		// With no existing link, a name-only edit links by name as before.
 		updated = edit(t, transaction.ID, `"payee_name":"Cheese Stall",`, "Relinked by name", http.StatusOK)
 		assertPayee(t, updated, &payee.ID, "Cheese Stall")
 
@@ -151,40 +160,33 @@ func TestTransactionEditKeepsItsPayeeSnapshot(t *testing.T) {
 		assertPayee(t, updated, nil, "")
 	})
 
-	t.Run("a replacement must name an active payee and records its name", func(t *testing.T) {
+	t.Run("a replacement may name any payee and records its current name", func(t *testing.T) {
 		original := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Old Butcher"}`)
 		replacement := createPayeeForSession(t, handler, cookie, csrf, `{"name":"New Butcher"}`)
-		retired := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Retired Butcher"}`)
 		transaction := create(t, "2026-06-07", linked(original), http.StatusCreated)
-		archive(t, original)
-		archive(t, retired)
+		rename(t, original, "Old Butcher BV")
 
 		updated := edit(t, transaction.ID, linked(replacement), "Replaced", http.StatusOK)
 		assertPayee(t, updated, &replacement.ID, "New Butcher")
+		edit(t, transaction.ID, `"payee_id":999999,`, "No such payee", http.StatusBadRequest)
 
-		// The archived original is now a fresh link again, and so is any other
-		// archived payee, whatever the transaction's date.
-		edit(t, transaction.ID, linked(original), "Back to the archived one", http.StatusBadRequest)
-		edit(t, transaction.ID, linked(retired), "Another archived one", http.StatusBadRequest)
-		create(t, "2020-01-01", linked(retired), http.StatusBadRequest)
-		create(t, "2026-06-07", linked(retired), http.StatusBadRequest)
-		assertPayee(t, readTransactionForSession(t, handler, cookie, transaction.ID, http.StatusOK), &replacement.ID, "New Butcher")
+		// The original is now a fresh link again.
+		updated = edit(t, transaction.ID, linked(original), "Back to the first one", http.StatusOK)
+		assertPayee(t, updated, &original.ID, "Old Butcher BV")
 	})
 
 	t.Run("preview and save agree on the reviewed version of a reconciled transaction", func(t *testing.T) {
 		payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Market Hall"}`)
-		other := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Station Kiosk"}`)
 		transaction := create(t, "2026-06-08", linked(payee), http.StatusCreated)
 		reconciled := reconcilePostingForSession(t, handler, cookie, csrf, checking.ID, commodityID, postingByAccount(t, transaction, checking.ID), "2026-06-30")
-		archive(t, payee)
-		archive(t, other)
+		rename(t, payee, "Market Hall BV")
 		version := reconciled.VersionID
 
 		// A payee change is not financial: it touches no checkpoint.
-		assert.Empty(t, preview(t, transaction.ID, version, linked(payee), http.StatusOK).AffectedCheckpoints, "restated archived id")
+		assert.Empty(t, preview(t, transaction.ID, version, linked(payee), http.StatusOK).AffectedCheckpoints, "restated id")
 		assert.Empty(t, preview(t, transaction.ID, version, `"payee_name":"market hall",`, http.StatusOK).AffectedCheckpoints, "name-only retention")
 		assert.Empty(t, preview(t, transaction.ID, version, `"payee_id":null,"payee_name":"Market Hall",`, http.StatusOK).AffectedCheckpoints, "explicit null")
-		preview(t, transaction.ID, version, linked(other), http.StatusBadRequest)
+		preview(t, transaction.ID, version, `"payee_id":999999,`, http.StatusBadRequest)
 		preview(t, transaction.ID, version-1, linked(payee), http.StatusConflict)
 
 		updated := mutateTransaction(t, handler, cookie, csrf, http.MethodPatch, "/api/v1/transactions/"+id(transaction.ID), `{

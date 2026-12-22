@@ -107,6 +107,33 @@ test('[acceptance] the reconcile screen is accessible', async ({ page }) => {
   await expectNoAccessibilityViolations(page, 'reconcile');
 });
 
+// Bug class 16: the picker is enabled when its accounts load, not by a click.
+// If its opacity then faded in, the enabled control was unreadable for a few
+// frames, and the axe check above failed whenever it landed there.
+test('the reconcile account picker is fully opaque as soon as it is enabled', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, `A11y picker ${Date.now()}`, currencyID);
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === '/api/v1/accounts', async (route) => { await released; await route.continue(); });
+
+  await page.goto('/app/ledger/reconcile');
+  const picker = page.locator('#reconcile-account');
+  await expect(picker).toBeDisabled();
+  await expect(picker).toHaveCSS('opacity', '0.7');
+  const opacity = picker.evaluate((button) => new Promise<string>((resolve) => {
+    new MutationObserver((_, observer) => {
+      if ((button as HTMLButtonElement).disabled) return;
+      observer.disconnect();
+      requestAnimationFrame(() => resolve(getComputedStyle(button).opacity));
+    }).observe(button, { attributes: true, attributeFilter: ['disabled'] });
+  }));
+  // The observer is installed before the accounts arrive.
+  await picker.evaluate(() => undefined);
+  release();
+  expect(await opacity).toBe('1');
+});
+
 test('[acceptance] the budget screen is accessible and usable on mobile', async ({ page }) => {
   await readyForLedger(page);
   await page.setViewportSize({ width: 390, height: 844 });

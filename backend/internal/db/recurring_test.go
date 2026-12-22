@@ -55,8 +55,8 @@ func newRecurringTestDatabase(t testing.TB) *sql.DB {
 
 		INSERT INTO payee_versions (
 			payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason,
-			status, name, normalized_name
-		) VALUES (1, 1, '2026-01-01', '2026-01-01T00:00:00Z', 1, 'seed', 'active', 'Landlord', 'landlord');
+			name, normalized_name
+		) VALUES (1, 1, '2026-01-01', '2026-01-01T00:00:00Z', 1, 'seed', 'Landlord', 'landlord');
 
 		INSERT INTO tags (id, book_id, name, kind, status, created_at, created_by_user_id, updated_at, updated_by_user_id)
 		VALUES (1, 1, 'housing', 'custom', 'active', '2026-01-01T00:00:00Z', 1, '2026-01-01T00:00:00Z', 1);

@@ -27,7 +27,6 @@ test('manage payees on a phone and open their transactions from the directory an
   await page.getByRole('navigation', { name: 'Ledger pages' }).getByRole('link', { name: 'Payees' }).click();
   const main = page.getByRole('main');
   const filter = main.getByRole('searchbox', { name: 'Search payees' });
-  const status = main.getByRole('combobox', { name: 'Status' });
   await expect(main.getByRole('heading', { name: 'Payees', exact: true })).toBeVisible();
   await expect(main.getByRole('link', { name: 'Station Market' })).toBeVisible();
   await filter.fill('harbour');
@@ -47,13 +46,9 @@ test('manage payees on a phone and open their transactions from the directory an
   await dialog.getByRole('button', { name: 'Save name' }).click();
   await expect(main.getByRole('link', { name: 'Harbour Coffee' })).toBeVisible();
 
-  await main.getByRole('button', { name: 'Archive Harbour Coffee' }).click();
-  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
-  await expect(main.getByText('No payees match these filters.')).toBeVisible();
-  await expect(filter).toBeFocused();
-  const activeSuggestions = await apiJSON<{ payees: { id: number }[] }>(page, 'GET', '/api/v1/payees?q=Harbour');
-  expect(activeSuggestions.payees).toEqual([]);
-  await status.selectOption('archived');
+  // A payee has no archive (https://github.com/Rekenraam/rekenraam/issues/185).
+  await expect(main.getByRole('combobox', { name: 'Status' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /^(Archive|Restore) / })).toHaveCount(0);
   await main.getByRole('link', { name: 'Harbour Coffee' }).click();
   await expect(page).toHaveURL(`/app/ledger/transactions?payee_id=${cafe.id}`);
   await expect(main.getByRole('row').filter({ hasText: 'Harbour Cafe' })).toBeVisible();
@@ -73,22 +68,12 @@ test('manage payees on a phone and open their transactions from the directory an
   await page.goBack();
   await expect(page).toHaveURL(`/app/ledger/transactions?payee_id=${cafe.id}`);
   await page.goBack();
-  await expect(page).toHaveURL((url) => url.pathname === '/app/ledger/payees'
-    && url.searchParams.get('status') === 'archived' && url.searchParams.get('q') === 'harbour');
-  await expect(status).toHaveValue('archived');
+  await expect(page).toHaveURL((url) => url.pathname === '/app/ledger/payees' && url.searchParams.get('q') === 'harbour');
   await expect(filter).toHaveValue('harbour');
-
-  await status.selectOption('all');
-  await main.getByRole('button', { name: 'Restore Harbour Coffee' }).click();
-  await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
-  await expect(main.getByRole('button', { name: 'Archive Harbour Coffee' })).toBeVisible();
-  await status.selectOption('active');
   await expect(main.getByRole('link', { name: 'Harbour Coffee' })).toBeVisible();
-  const restoredSuggestions = await apiJSON<{ payees: { id: number }[] }>(page, 'GET', '/api/v1/payees?q=Harbour');
-  expect(restoredSuggestions.payees.map((payee) => payee.id)).toEqual([cafe.id]);
 });
 
-test('the payee directory restores filters and pagination on a small phone in dark mode', async ({ page }) => {
+test('the payee directory restores its search and pagination on a small phone in dark mode', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 768 });
   const { csrfToken } = await readyForLedger(page);
   const longName = 'V'.repeat(180);
@@ -105,12 +90,10 @@ test('the payee directory restores filters and pagination on a small phone in da
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(main.getByRole('heading', { name: 'Begunstigden' })).toBeVisible();
   await expect(main.getByRole('link')).toHaveCount(50);
-  const status = main.getByRole('combobox', { name: 'Status' });
   const filter = main.getByRole('searchbox', { name: 'Zoek begunstigden' });
   const historyLength = await page.evaluate(() => history.length);
-  await status.selectOption('all');
   await filter.fill('v');
-  await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'all' && url.searchParams.get('q') === 'v');
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'v');
   const next = main.getByRole('button', { name: 'Volgende pagina' });
   const last = main.getByRole('link', { name: longName });
   const middle = main.getByRole('link', { name: 'Vendor 50', exact: true });
@@ -134,16 +117,13 @@ test('the payee directory restores filters and pagination on a small phone in da
   await expect(page).toHaveURL(/\/app\/ledger\/transactions\?payee_id=/);
   await page.goBack();
   await expect(page).toHaveURL(selectedPage);
-  await expect(status).toHaveValue('all');
   await expect(filter).toHaveValue('v');
   await expect(last).toBeVisible();
   await main.getByRole('button', { name: 'Vorige pagina' }).click();
   await expect(middle).toBeVisible();
 
-  await status.selectOption('active');
-  await expect(page).toHaveURL((url) => !url.searchParams.has('cursor') && !url.searchParams.has('status'));
-  await expect(first).toBeVisible();
-  await openLastPage();
+  await next.click();
+  await expect(last).toBeVisible();
   await filter.fill('vendor');
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'vendor' && !url.searchParams.has('cursor'));
   await expect(first).toBeVisible();
@@ -152,8 +132,10 @@ test('the payee directory restores filters and pagination on a small phone in da
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'v' && !url.searchParams.has('cursor'));
   await openLastPage();
   const emptyPageCursor = new URL(page.url()).searchParams.get('cursor');
-  await main.getByRole('button', { name: `Archiveren · ${longName}` }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Archiveren', exact: true }).click();
+  // Renamed out of the search, the last page's only payee leaves it empty.
+  await main.getByRole('button', { name: `Hernoemen · ${longName}` }).click();
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Naam begunstigde' }).fill('Bakker');
+  await page.getByRole('dialog').getByRole('button', { name: 'Naam opslaan' }).click();
   await expect(middle).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.has('cursor')
     && url.searchParams.get('cursor') !== emptyPageCursor && url.searchParams.get('q') === 'v');

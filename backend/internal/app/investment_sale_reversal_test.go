@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/exact"
 )
 
@@ -186,4 +187,42 @@ func TestReverseImportedSaleRequiresSourceAwareCorrection(t *testing.T) {
 		OwnerUserID: f.ownerUserID, TransactionID: sale.Transaction.ID, Reason: "source removed fill",
 	})
 	require.ErrorIs(t, err, ErrInvestmentImportedSale)
+}
+
+// A sale reversal restates the original's payee as a fresh link. It was
+// refused once that payee was archived; a payee has no archive now, so the
+// preview and the commit both accept it
+// (https://github.com/Rekenraam/rekenraam/issues/185).
+func TestReverseSaleLinkedToAPayeePreviewsAndCommits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newInvestmentsTestFixture(t)
+	payees := NewPayeeService(db.NewPayeeRepository(f.database), db.NewAccountRepository(f.database))
+	payee, err := payees.CreatePayee(ctx, CreatePayeeInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "payee.create", Name: "Old Broker"})
+	require.NoError(t, err)
+	trade := InvestmentTradeInput{
+		OwnerUserID: f.ownerUserID, TransactionDate: "2026-01-01",
+		CommodityID: f.stockCommodityID, HoldingAccountID: f.holdingAccountID,
+		CashAccountID: f.cashAccountID, CashCommodityID: f.eurCommodityID,
+		QuantityValue: exact.New(10), CashAmountValue: 100000, CashAmountScale: 2,
+	}
+	_, err = f.investmentService.Buy(ctx, trade)
+	require.NoError(t, err)
+	trade.TransactionDate, trade.QuantityValue, trade.CashAmountValue, trade.PayeeID = "2026-02-01", exact.New(4), 48000, &payee.ID
+	sale, err := f.investmentService.Sell(ctx, trade)
+	require.NoError(t, err)
+	require.Equal(t, "Old Broker", sale.Transaction.PayeeName)
+	renameUsedPayee(t, payees, f.ownerUserID, payee.ID)
+
+	input := ReverseInvestmentSaleInput{OwnerUserID: f.ownerUserID, OperationID: saleOperationIDForTest(t, f, sale.Transaction.ID), Reason: "broker canceled this fill"}
+	_, err = f.investmentService.ReverseSaleReconciliationImpact(ctx, input)
+	require.NoError(t, err)
+	reversal, err := acknowledgedReverseSale(ctx, f.investmentService, input)
+	require.NoError(t, err)
+	require.Equal(t, &payee.ID, reversal.PayeeID)
+	require.Equal(t, "Renamed after use", reversal.PayeeName, "a correction records the payee's current name")
+	original, err := f.transactionService.Transaction(ctx, sale.Transaction.ID)
+	require.NoError(t, err)
+	require.Equal(t, &payee.ID, original.PayeeID)
+	require.Equal(t, "Old Broker", original.PayeeName)
 }
