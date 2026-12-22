@@ -11,7 +11,6 @@ type Rule = {
   category_id?: number;
   category_state?: string;
   payee_id?: number;
-  payee_state?: string;
   tag_ids: number[];
 };
 
@@ -21,15 +20,15 @@ function ruleSaved(page: Page, ruleID: number) {
   );
 }
 
-// https://github.com/Rekenraam/rekenraam/issues/74: a rule whose category,
-// payee or tag was archived says why imports skip it, names each retired
+// https://github.com/Rekenraam/rekenraam/issues/74: a rule whose category
+// or tag was archived says why imports skip it, names each retired
 // target, keeps them through an unrelated edit and repairs one at a time.
 // Owned book: the rules list is book-wide.
 test('import rules name retired targets, keep them on edit and repair them one at a time', async ({ page }) => {
   const { csrfToken } = await readyForLedger(page);
   const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Old hobby', category_type: 'expense' });
   const replacement = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Replacement food', category_type: 'expense' });
-  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Closed shop' });
+  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Corner shop' });
   const oldTag = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Old project', kind: 'project' });
   const keptTag = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Kept', kind: 'flag' });
   const rule = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
@@ -40,13 +39,12 @@ test('import rules name retired targets, keep them on edit and repair them one a
     name: 'Resting rule', priority: 20, enabled: false, match_field: 'payee', contains_text: 'cafe', category_id: replacement.id
   });
   await apiJSON(page, 'POST', `/api/v1/categories/${category.id}/disable`, csrfToken, {});
-  await apiJSON(page, 'POST', `/api/v1/payees/${payee.id}/archive`, csrfToken, {});
   await apiJSON(page, 'POST', `/api/v1/tags/${oldTag.id}/archive`, csrfToken, {});
 
   await page.goto('/app/ledger/import?view=rules');
   const shopRule = page.getByRole('listitem').filter({ hasText: 'Shop rule' });
-  await expect(shopRule.getByText('Category: Old hobby (archived) · Payee: Closed shop (archived) · Tags: Old project (archived), Kept')).toBeVisible();
-  await expect(shopRule.getByText('Skipped during imports. No longer usable: Old hobby, Closed shop, Old project.', { exact: false })).toBeVisible();
+  await expect(shopRule.getByText('Category: Old hobby (archived) · Payee: Corner shop · Tags: Old project (archived), Kept')).toBeVisible();
+  await expect(shopRule.getByText('Skipped during imports. No longer usable: Old hobby, Old project.', { exact: false })).toBeVisible();
   // A disabled rule says so in words, and is not reported as skipped.
   const restingRule = page.getByRole('listitem').filter({ hasText: 'Resting rule' });
   await expect(restingRule.getByText('Off', { exact: true })).toBeVisible();
@@ -57,7 +55,7 @@ test('import rules name retired targets, keep them on edit and repair them one a
   const categorySelect = page.getByLabel('Set category');
   await expect(categorySelect).toHaveValue(String(category.id));
   await expect(categorySelect.locator('option:checked')).toHaveText('Old hobby (archived)');
-  await expect(page.getByRole('group', { name: 'Set payee' }).getByText('Closed shop (archived)', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Set payee' }).getByText('Corner shop', { exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Old project (archived)' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Kept' })).toBeChecked();
   await expect(page.getByText(/imports skip the rule until then/)).toBeVisible();
@@ -72,21 +70,23 @@ test('import rules name retired targets, keep them on edit and repair them one a
   expect(body).toMatchObject({ name: 'Shop rule renamed', category_id: category.id, payee_id: payee.id, applicable: false });
   expect(body.tag_ids.toSorted()).toEqual([oldTag.id, keptTag.id].toSorted());
 
-  // Removing the retired tag and replacing the category keep the payee and
-  // the active tag; the rule is still skipped for its payee alone.
+  // Removing the retired tag keeps the payee, the category and the active
+  // tag; the rule is still skipped for its category alone.
   const renamedRule = page.getByRole('listitem').filter({ hasText: 'Shop rule renamed' });
   await renamedRule.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Old project (archived)' }).uncheck();
-  await categorySelect.selectOption(String(replacement.id));
   saved = ruleSaved(page, rule.id);
   await page.getByRole('button', { name: 'Save rule' }).click();
   body = await (await saved).json() as Rule;
-  expect(body).toMatchObject({ category_id: replacement.id, category_state: 'active', payee_id: payee.id, payee_state: 'archived', tag_ids: [keptTag.id], applicable: false });
-  await expect(renamedRule.getByText('Skipped during imports. No longer usable: Closed shop.', { exact: false })).toBeVisible();
+  expect(body).toMatchObject({ category_id: category.id, category_state: 'archived', payee_id: payee.id, tag_ids: [keptTag.id], applicable: false });
+  await expect(renamedRule.getByText('Skipped during imports. No longer usable: Old hobby.', { exact: false })).toBeVisible();
 
-  // Clearing the last retired target repairs the rule.
+  // Replacing the last retired target repairs the rule, and Clear payee
+  // removes a payee the rule no longer needs.
   await renamedRule.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Clear payee' }).click();
+  await expect(page.getByText(/imports skip the rule until then/)).toBeVisible();
+  await categorySelect.selectOption(String(replacement.id));
   await expect(page.getByText(/imports skip the rule until then/)).toHaveCount(0);
   saved = ruleSaved(page, rule.id);
   await page.getByRole('button', { name: 'Save rule' }).click();
@@ -97,9 +97,9 @@ test('import rules name retired targets, keep them on edit and repair them one a
   await expect(renamedRule.getByText(/Skipped during imports/)).toHaveCount(0);
 });
 
-test('archiving a payee or category points to the import rule repair view', async ({ page }) => {
+test('archiving a category or tag points to the import rule repair view', async ({ page }) => {
   const { csrfToken } = await readyForLedger(page);
-  await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Guidance shop' });
+  await apiJSON(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Guidance project', kind: 'project' });
   await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Guidance hobby', category_type: 'expense' });
 
   await page.goto('/app/ledger/categories');
@@ -109,12 +109,11 @@ test('archiving a payee or category points to the import rule repair view', asyn
   await expect(dialog.getByRole('link', { name: 'Review import rules' })).toHaveAttribute('href', '/app/ledger/import?view=rules');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  await page.goto('/app/ledger/payees');
-  await page.getByRole('main').getByRole('searchbox', { name: 'Search payees' }).fill('guidance');
-  await page.getByRole('button', { name: 'Archive Guidance shop' }).click();
+  await page.goto('/app/ledger/categories?view=tags');
+  await page.getByRole('main').getByRole('button', { name: 'Archive Guidance project' }).click();
   dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(dialog.getByText(/Import rules that set this payee are skipped/)).toBeVisible();
+  await expect(dialog.getByText(/Import rules that use it are skipped/)).toBeVisible();
   await dialog.getByRole('link', { name: 'Review import rules' }).click();
   await expect(page).toHaveURL(/\/app\/ledger\/import\?view=rules$/);
   await expect(page.getByText('Import rules', { exact: true })).toBeVisible();
@@ -214,39 +213,25 @@ test('an older Rules response cannot undo the refresh after an archive', async (
 test('the archive guidance link waits for a pending archive and its result', async ({ page }) => {
   const { csrfToken } = await readyForLedger(page);
   await apiJSON(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Pending project', kind: 'project' });
-  await apiJSON(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Pending shop' });
   const dialog = page.getByRole('dialog');
 
-  async function archiveHeld(pattern: string, archive: () => Promise<void>) {
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(pattern, async (route) => {
-      await released;
-      await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
-    }, { times: 1 });
-    await archive();
-    // While the archive is pending the guidance is not a link to follow.
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    await expect(dialog.getByText('Review import rules')).toBeVisible();
-    await expect(dialog.getByRole('link', { name: 'Review import rules' })).toHaveCount(0);
-    release();
-    await expect(dialog.getByRole('alert')).toBeVisible();
-    await expect(dialog.getByRole('link', { name: 'Review import rules' })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(dialog).toHaveCount(0);
-  }
-
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/tags/*/archive', async (route) => {
+    await released;
+    await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
+  }, { times: 1 });
   await page.goto('/app/ledger/categories');
   await page.getByRole('navigation', { name: 'Category views' }).getByRole('link', { name: 'Tags' }).click();
-  await archiveHeld('**/api/v1/tags/*/archive', async () => {
-    await page.getByRole('main').getByRole('button', { name: 'Archive Pending project' }).click();
-    await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
-  });
-
-  await page.goto('/app/ledger/payees');
-  await page.getByRole('main').getByRole('searchbox', { name: 'Search payees' }).fill('pending');
-  await archiveHeld('**/api/v1/payees/*/archive', async () => {
-    await page.getByRole('button', { name: 'Archive Pending shop' }).click();
-    await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
-  });
+  await page.getByRole('main').getByRole('button', { name: 'Archive Pending project' }).click();
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  // While the archive is pending the guidance is not a link to follow.
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(dialog.getByText('Review import rules')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Review import rules' })).toHaveCount(0);
+  release();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Review import rules' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
 });

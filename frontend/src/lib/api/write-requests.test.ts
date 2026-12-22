@@ -9,7 +9,6 @@ describe('isAPIWrite', () => {
   it('keeps payee writes as writes', () => {
     expect(isAPIWrite('POST', '/api/v1/payees')).toBe(true);
     expect(isAPIWrite('PATCH', '/api/v1/payees/12')).toBe(true);
-    expect(isAPIWrite('POST', '/api/v1/payees/12/archive')).toBe(true);
     expect(isAPIWrite('PUT', '/api/v1/payees/suggestions/batch')).toBe(true);
   });
 

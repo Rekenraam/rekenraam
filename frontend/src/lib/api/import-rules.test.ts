@@ -8,7 +8,6 @@ import { changesImportRuleTargets, importRulesQueryKey, refreshImportRules } fro
 describe('changesImportRuleTargets', () => {
   it('refreshes rules after writes to the records a rule can target', () => {
     for (const path of [
-      '/api/v1/payees/7/archive',
       '/api/v1/payees/7',
       '/api/v1/tags/9/archive',
       '/api/v1/tags/9/restore',

@@ -150,8 +150,8 @@ func TestPayeeVersionsRequireCalendarExactDates(t *testing.T) {
 	t.Parallel()
 	database := newRecurringTestDatabase(t)
 	const insert = `INSERT INTO payee_versions (payee_id, version_seq, effective_from,
-		recorded_at, changed_by_user_id, change_reason, status, name, normalized_name)
-		VALUES (1, ?, ?, '2026-02-28T00:00:00Z', 1, 'test', 'active', 'Landlord', 'landlord')`
+		recorded_at, changed_by_user_id, change_reason, name, normalized_name)
+		VALUES (1, ?, ?, '2026-02-28T00:00:00Z', 1, 'test', 'Landlord', 'landlord')`
 
 	for i, test := range []struct {
 		name, date string

@@ -16,7 +16,7 @@ type searchCatalogItemResponse struct {
 	BuiltinKey   string  `json:"builtin_key"`
 	StarterKey   *string `json:"starter_key"`
 	CurrencyCode *string `json:"currency_code"`
-	Status       string  `json:"status"`
+	Status       *string `json:"status"`
 	AccountKind  string  `json:"account_kind"`
 	// The account's institution, null for other kinds and unassigned accounts.
 	InstitutionID          *int64  `json:"institution_id"`
@@ -54,7 +54,7 @@ func searchCatalog(logger *slog.Logger, auth *app.AuthService, service *app.Sear
 		items := make([]searchCatalogItemResponse, 0, len(result.Items))
 		for _, item := range result.Items {
 			response := searchCatalogItemResponse{Kind: item.Kind, ID: item.ID, Name: item.Name, Code: item.Code, BuiltinKey: item.BuiltinKey,
-				StarterKey: nonEmptyNullString(item.StarterKey), CurrencyCode: nonEmptyNullString(item.CurrencyCode), Status: item.Status, AccountKind: item.AccountKind,
+				StarterKey: nonEmptyNullString(item.StarterKey), CurrencyCode: nonEmptyNullString(item.CurrencyCode), Status: nonEmptyNullString(item.Status), AccountKind: item.AccountKind,
 				InstitutionName: nonEmptyNullString(item.InstitutionName), InstitutionCountryCode: nonEmptyNullString(item.InstitutionCountryCode), Held: item.Held}
 			if item.InstitutionID.Valid {
 				response.InstitutionID = &item.InstitutionID.Int64

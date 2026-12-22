@@ -25,7 +25,6 @@ type PayeeRecord struct {
 	RecordedAt               string
 	ChangedByUserID          int64
 	ChangeReason             string
-	Status                   string
 	Name                     string
 	NormalizedName           string
 	DefaultAccountID         sql.NullInt64
@@ -42,16 +41,13 @@ type PayeeSpec struct {
 }
 
 type ListPayeesParams struct {
-	BookID          int64
-	Status          string
-	IncludeArchived bool
-	Query           string
-	Limit           int
+	BookID int64
+	Query  string
+	Limit  int
 }
 
 type PayeeDirectoryParams struct {
 	BookID    int64
-	Status    string
 	Query     string
 	AfterName string
 	AfterID   int64
@@ -62,7 +58,6 @@ type PayeeDirectoryRow struct {
 	ID               int64
 	Name             string
 	NormalizedName   string
-	Status           string
 	TransactionCount int64
 	LastUsedOn       sql.NullString
 }
@@ -89,7 +84,6 @@ type UpdatePayeeParams struct {
 	OriginType    string
 	Operation     string
 	Spec          PayeeSpec
-	Status        string
 	// BaseVersionID is the version the caller filled omitted fields from;
 	// zero skips the staleness check.
 	BaseVersionID int64
@@ -105,13 +99,6 @@ func NewPayeeRepository(database *sql.DB) *PayeeRepository {
 func (r *PayeeRepository) ListPayees(ctx context.Context, params ListPayeesParams) ([]PayeeRecord, error) {
 	where := []string{"p.book_id = ?"}
 	args := []any{params.BookID}
-
-	if params.Status != "" {
-		where = append(where, "pv.status = ?")
-		args = append(args, params.Status)
-	} else if !params.IncludeArchived {
-		where = append(where, "pv.status != 'archived'")
-	}
 
 	query := strings.TrimSpace(params.Query)
 	if query != "" {
@@ -146,23 +133,23 @@ func (r *PayeeRepository) PayeeDirectory(ctx context.Context, params PayeeDirect
 	// non-deleted, non-draft transaction set as the ordinary Transactions view.
 	rows, err := r.database.QueryContext(ctx, `
 		WITH page AS (
-			SELECT p.id, pv.name, pv.normalized_name, pv.status
+			SELECT p.id, pv.name, pv.normalized_name
 			FROM payees p
 			JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
-			WHERE p.book_id = ? AND (? = 'all' OR pv.status = ?)
+			WHERE p.book_id = ?
 				AND instr(pv.normalized_name, ?) > 0
 				AND (pv.normalized_name, p.id) > (?, ?)
 			ORDER BY pv.normalized_name, p.id
 			LIMIT ?
 		)
-		SELECT page.id, page.name, page.normalized_name, page.status,
+		SELECT page.id, page.name, page.normalized_name,
 			count(tv.id), max(tv.transaction_date)
 		FROM page
 		LEFT JOIN current_transaction_versions tv ON tv.payee_id = page.id
 			AND tv.book_id = ? AND `+payeeUseCondition+`
-		GROUP BY page.id, page.name, page.normalized_name, page.status
+		GROUP BY page.id, page.name, page.normalized_name
 		ORDER BY page.normalized_name, page.id
-	`, params.BookID, params.Status, params.Status, params.Query,
+	`, params.BookID, params.Query,
 		params.AfterName, params.AfterID, params.Limit, params.BookID)
 	if err != nil {
 		return nil, fmt.Errorf("read payee directory: %w", err)
@@ -172,7 +159,7 @@ func (r *PayeeRepository) PayeeDirectory(ctx context.Context, params PayeeDirect
 	var result []PayeeDirectoryRow
 	for rows.Next() {
 		var row PayeeDirectoryRow
-		if err := rows.Scan(&row.ID, &row.Name, &row.NormalizedName, &row.Status, &row.TransactionCount, &row.LastUsedOn); err != nil {
+		if err := rows.Scan(&row.ID, &row.Name, &row.NormalizedName, &row.TransactionCount, &row.LastUsedOn); err != nil {
 			return nil, fmt.Errorf("scan payee directory: %w", err)
 		}
 		result = append(result, row)
@@ -184,15 +171,14 @@ func (r *PayeeRepository) PayeeDirectory(ctx context.Context, params PayeeDirect
 }
 
 // PayeeNamesByID resolves current display names for an explicit set of payee
-// IDs, including archived payees.
+// IDs.
 //
 // Deliberately not ListPayees: that method takes a Limit and silently returns a
 // clamped page, which for a report would drop labels from rows that are
 // themselves correct — a caller cannot tell a missing name from a deleted
 // payee. This method is bounded by the caller's own ID set instead, so it
 // either resolves every requested payee or the payee genuinely no longer
-// exists. Archived payees are included because a report over a past period must
-// still be able to name who was paid.
+// exists.
 func (r *PayeeRepository) PayeeNamesByID(ctx context.Context, bookID int64, payeeIDs []int64) (map[int64]string, error) {
 	names := map[int64]string{}
 	if len(payeeIDs) == 0 {
@@ -290,7 +276,6 @@ func (r *PayeeRepository) CreatePayee(ctx context.Context, params CreatePayeePar
 		ChangedByUserID:    params.ActorUserID,
 		ChangeReason:       params.ChangeReason,
 		ChangeAuditEventID: auditEventID,
-		Status:             "active",
 		Spec:               params.Spec,
 	})
 	if err != nil {
@@ -332,9 +317,6 @@ func (r *PayeeRepository) UpdatePayee(ctx context.Context, params UpdatePayeePar
 		return PayeeRecord{}, err
 	}
 	backdated := params.EffectiveFrom < latest
-	if backdated && params.Status != "" {
-		return PayeeRecord{}, ReferenceVersionBackdatedError{LatestEffectiveFrom: latest}
-	}
 	asOf, err := payeeByID(WithReferenceDate(ctx, params.EffectiveFrom), tx, params.BookID, params.PayeeID)
 	if errors.Is(err, ErrNotFound) {
 		return PayeeRecord{}, referenceVersionBeforeFirst(ctx, tx, payeeVersionTable, params.PayeeID)
@@ -345,22 +327,16 @@ func (r *PayeeRepository) UpdatePayee(ctx context.Context, params UpdatePayeePar
 	if err := requireBaseVersionTx(params.BaseVersionID, asOf.VersionID); err != nil {
 		return PayeeRecord{}, err
 	}
-	status := params.Status
-	if status == "" {
-		status = asOf.Status
+	dates, err := referenceWindowDatesTx(ctx, tx, payeeVersionTable, params.PayeeID, params.EffectiveFrom, payeeNameDates(params.BookID, params.Spec.NormalizedName))
+	if err != nil {
+		return PayeeRecord{}, err
 	}
-	if status == "active" {
-		dates, err := referenceWindowDatesTx(ctx, tx, payeeVersionTable, params.PayeeID, params.EffectiveFrom, payeeNameDates(params.BookID, params.Spec.NormalizedName))
-		if err != nil {
-			return PayeeRecord{}, err
-		}
-		for _, date := range dates {
-			if err := ensurePayeeNameAvailable(WithReferenceDate(ctx, date), tx, params.BookID, params.Spec.NormalizedName, params.PayeeID); err != nil {
-				if taken, ok := errors.AsType[payeeNameTakenError](err); ok {
-					return PayeeRecord{}, ReferenceRuleConflictError{Rule: ReferenceRulePayeeNameTaken, Date: date, Name: taken.name, Err: ErrPayeeExists}
-				}
-				return PayeeRecord{}, err
+	for _, date := range dates {
+		if err := ensurePayeeNameAvailable(WithReferenceDate(ctx, date), tx, params.BookID, params.Spec.NormalizedName, params.PayeeID); err != nil {
+			if taken, ok := errors.AsType[payeeNameTakenError](err); ok {
+				return PayeeRecord{}, ReferenceRuleConflictError{Rule: ReferenceRulePayeeNameTaken, Date: date, Name: taken.name, Err: ErrPayeeExists}
 			}
+			return PayeeRecord{}, err
 		}
 	}
 
@@ -390,7 +366,6 @@ func (r *PayeeRepository) UpdatePayee(ctx context.Context, params UpdatePayeePar
 		ChangedByUserID:    params.ActorUserID,
 		ChangeReason:       params.ChangeReason,
 		ChangeAuditEventID: auditEventID,
-		Status:             status,
 		Spec:               params.Spec,
 	})
 	if err != nil {
@@ -421,7 +396,6 @@ type insertPayeeVersionParams struct {
 	ChangedByUserID    int64
 	ChangeReason       string
 	ChangeAuditEventID int64
-	Status             string
 	Spec               PayeeSpec
 }
 
@@ -434,7 +408,6 @@ func insertPayeeVersion(ctx context.Context, tx *sql.Tx, params insertPayeeVersi
 			recorded_at,
 			changed_by_user_id,
 			change_reason,
-			status,
 			name,
 			normalized_name,
 			default_account_id,
@@ -442,8 +415,8 @@ func insertPayeeVersion(ctx context.Context, tx *sql.Tx, params insertPayeeVersi
 			metadata_json,
 			change_audit_event_id
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, params.PayeeID, params.VersionSeq, params.EffectiveFrom, params.RecordedAt, params.ChangedByUserID, params.ChangeReason, params.Status, params.Spec.Name, params.Spec.NormalizedName, nullableInt64Value(params.Spec.DefaultAccountID), nullableInt64Value(params.Spec.DefaultCategoryAccountID), params.Spec.MetadataJSON, params.ChangeAuditEventID)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, params.PayeeID, params.VersionSeq, params.EffectiveFrom, params.RecordedAt, params.ChangedByUserID, params.ChangeReason, params.Spec.Name, params.Spec.NormalizedName, nullableInt64Value(params.Spec.DefaultAccountID), nullableInt64Value(params.Spec.DefaultCategoryAccountID), params.Spec.MetadataJSON, params.ChangeAuditEventID)
 	if err != nil {
 		return PayeeRecord{}, fmt.Errorf("insert payee version: %w", err)
 	}
@@ -477,7 +450,6 @@ func ensurePayeeNameAvailable(ctx context.Context, tx *sql.Tx, bookID int64, nor
 		FROM payees p
 		JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
 		WHERE p.book_id = ?
-			AND pv.status = 'active'
 			AND pv.normalized_name = ?
 			AND p.id <> ?
 		LIMIT 1
@@ -522,7 +494,6 @@ func payeeSelect(versionTable string, extraConditions string) string {
 			pv.recorded_at,
 			pv.changed_by_user_id,
 			pv.change_reason,
-			pv.status,
 			pv.name,
 			pv.normalized_name,
 			pv.default_account_id,
@@ -561,7 +532,6 @@ func scanPayeeRecord(scanner interface{ Scan(dest ...any) error }, record *Payee
 		&record.RecordedAt,
 		&record.ChangedByUserID,
 		&record.ChangeReason,
-		&record.Status,
 		&record.Name,
 		&record.NormalizedName,
 		&record.DefaultAccountID,
@@ -577,10 +547,10 @@ func scanPayeeRecord(scanner interface{ Scan(dest ...any) error }, record *Payee
 	return nil
 }
 
-// PayeeByNormalizedName finds the active payee whose normalized name matches
-// exactly, or ErrNotFound.
+// PayeeByNormalizedName finds the payee whose normalized name matches exactly,
+// or ErrNotFound.
 //
-// Active payee names are unique by normalized name (ensurePayeeNameAvailable
+// Payee names are unique by normalized name (ensurePayeeNameAvailable
 // enforces it), so a match here is unambiguous — which is what lets a typed
 // name be linked to a record without asking the user to confirm something they
 // already spelled correctly.
@@ -595,7 +565,6 @@ func (r *PayeeRepository) PayeeByNormalizedName(ctx context.Context, bookID int6
 		FROM payees p
 		JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
 		WHERE p.book_id = ?
-			AND pv.status = 'active'
 			AND pv.normalized_name = ?
 		LIMIT 1
 	`, bookID, normalizedName).Scan(&payeeID, &name)
@@ -621,7 +590,7 @@ type PayeeName struct {
 	LastUsedOn string
 }
 
-// ListAllActivePayeeNames supplies the complete candidate set for ranked
+// ListAllPayeeNames supplies the complete candidate set for ranked
 // lookup, with each payee's usage as of today, the owner's day. A use is a
 // transaction payeeUseCondition counts, dated on or before today; one dated
 // later does not count yet. Usage comes from one grouped read of the book's
@@ -632,7 +601,7 @@ type PayeeName struct {
 // date index: either visits the rows in an order unrelated to where they are
 // stored, and at 50,000 transactions that took three times as long as
 // reading the table in order.
-func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID int64, today string) ([]PayeeName, error) {
+func (r *PayeeRepository) ListAllPayeeNames(ctx context.Context, bookID int64, today string) ([]PayeeName, error) {
 	rows, err := r.database.QueryContext(ctx, `
 		WITH uses AS (
 			SELECT tv.payee_id,
@@ -653,10 +622,10 @@ func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID in
 		FROM payees p
 		JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
 		LEFT JOIN uses ON uses.payee_id = p.id
-		WHERE p.book_id = :book AND pv.status = 'active'
+		WHERE p.book_id = :book
 	`, sql.Named("book", bookID), sql.Named("today", today))
 	if err != nil {
-		return nil, fmt.Errorf("read active payee names: %w", err)
+		return nil, fmt.Errorf("read payee names: %w", err)
 	}
 	defer rows.Close()
 
@@ -664,12 +633,12 @@ func (r *PayeeRepository) ListAllActivePayeeNames(ctx context.Context, bookID in
 	for rows.Next() {
 		var name PayeeName
 		if err := rows.Scan(&name.ID, &name.Name, &name.NormalizedName, &name.UsageWeight, &name.LastUsedOn); err != nil {
-			return nil, fmt.Errorf("scan active payee name: %w", err)
+			return nil, fmt.Errorf("scan payee name: %w", err)
 		}
 		names = append(names, name)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active payee names: %w", err)
+		return nil, fmt.Errorf("iterate payee names: %w", err)
 	}
 	return names, nil
 }

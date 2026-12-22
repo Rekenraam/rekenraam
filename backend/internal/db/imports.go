@@ -143,7 +143,8 @@ type ImportRuleRecord struct {
 	TagIDs       []int64
 	CreatedAt    string
 	UpdatedAt    string
-	// Category label parts and each target's ImportRuleTarget* state, so the
+	// Category label parts, and the category's and each tag's
+	// ImportRuleTarget* state, so the
 	// rule names and explains its targets without the active-choice catalogs
 	// (https://github.com/Rekenraam/rekenraam/issues/74). States are empty for
 	// a target the rule does not set.
@@ -151,14 +152,15 @@ type ImportRuleRecord struct {
 	CategoryCode       sql.NullString
 	CategoryBuiltinKey sql.NullString
 	CategoryState      string
-	PayeeState         string
 	Tags               []ImportRuleTagRecord
 	// Applicable is whether imports apply the rule: it is enabled and every
-	// target is active. ListApplicableImportRules returns exactly these rules.
+	// category and tag is active and its payee has a version in effect.
+	// ListApplicableImportRules returns exactly these rules.
 	Applicable bool
 }
 
-// ImportRuleTargetReader reports which of the given targets are active.
+// ImportRuleTargetReader reports which of the given targets are active, or for a
+// payee whether it has a version in effect.
 type ImportRuleTargetReader func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error)
 
 // ImportRuleTagRecord is one tag a rule assigns, named by ID.
@@ -180,8 +182,12 @@ const (
 
 type ImportRuleTargetState struct {
 	CategoryActive bool
-	PayeeActive    bool
-	ActiveTagIDs   map[int64]bool
+	// PayeeCurrent is whether the payee has a version in effect on the owner's
+	// day, which is what import commit requires. A payee has no archive
+	// (https://github.com/Rekenraam/rekenraam/issues/185), but a time-zone
+	// change can move the owner's day before its first version.
+	PayeeCurrent bool
+	ActiveTagIDs map[int64]bool
 }
 
 type ImportRuleSpec struct {
@@ -530,7 +536,7 @@ type targetStateQueryer interface {
 }
 
 func importRuleTargetState(ctx context.Context, database targetStateQueryer, bookID int64, categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
-	state := ImportRuleTargetState{CategoryActive: !categoryID.Valid, PayeeActive: !payeeID.Valid, ActiveTagIDs: make(map[int64]bool)}
+	state := ImportRuleTargetState{CategoryActive: !categoryID.Valid, PayeeCurrent: !payeeID.Valid, ActiveTagIDs: make(map[int64]bool)}
 	if categoryID.Valid {
 		err := database.QueryRowContext(ctx, `
 			SELECT EXISTS (
@@ -552,9 +558,9 @@ func importRuleTargetState(ctx context.Context, database targetStateQueryer, boo
 				SELECT 1
 				FROM payees payee
 				JOIN `+CurrentReferenceVersions(ctx, "payee")+` version ON version.payee_id = payee.id
-				WHERE payee.book_id = ? AND payee.id = ? AND version.status = 'active'
+				WHERE payee.book_id = ? AND payee.id = ?
 			)
-		`, bookID, payeeID.Int64).Scan(&state.PayeeActive)
+		`, bookID, payeeID.Int64).Scan(&state.PayeeCurrent)
 		if err != nil {
 			return ImportRuleTargetState{}, fmt.Errorf("check import rule payee: %w", err)
 		}
@@ -725,12 +731,12 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 		SELECT id, book_id, name, priority, enabled, match_field, contains_text,
 		       category_id, payee_id, payee_name, created_at, updated_at,
 		       category_name, category_code, category_builtin_key,
-		       category_state, payee_state, applicable, tags_json
+		       category_state, applicable, tags_json
 		FROM (
 			SELECT targets.*,
 			       (enabled = 1
 			        AND category_state IN ('', 'active')
-			        AND payee_state IN ('', 'active')
+			        AND (payee_id IS NULL OR payee_name IS NOT NULL)
 			        AND NOT has_inactive_tag) AS applicable
 			FROM (
 				SELECT rule.id, rule.book_id, rule.name, rule.priority, rule.enabled,
@@ -745,12 +751,6 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 				         WHEN `+assignableRuleCategory("category", "category_version")+` THEN 'active'
 				         ELSE 'unavailable'
 				       END AS category_state,
-				       CASE
-				         WHEN rule.payee_id IS NULL THEN ''
-				         WHEN payee_version.status = 'active' THEN 'active'
-				         WHEN payee_version.status = 'archived' THEN 'archived'
-				         ELSE 'unavailable'
-				       END AS payee_state,
 				       EXISTS (
 				         SELECT 1 FROM import_rule_tags rule_tag
 				         JOIN tags tag ON tag.id = rule_tag.tag_id
@@ -782,7 +782,7 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 		var record ImportRuleRecord
 		var tagsJSON string
 		if err := rows.Scan(&record.ID, &record.BookID, &record.Name, &record.Priority, &record.Enabled, &record.MatchField, &record.ContainsText, &record.CategoryID, &record.PayeeID, &record.PayeeName, &record.CreatedAt, &record.UpdatedAt,
-			&record.CategoryName, &record.CategoryCode, &record.CategoryBuiltinKey, &record.CategoryState, &record.PayeeState, &record.Applicable, &tagsJSON); err != nil {
+			&record.CategoryName, &record.CategoryCode, &record.CategoryBuiltinKey, &record.CategoryState, &record.Applicable, &tagsJSON); err != nil {
 			return nil, fmt.Errorf("scan import rule: %w", err)
 		}
 		var tags []struct {

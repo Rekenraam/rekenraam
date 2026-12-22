@@ -48,7 +48,7 @@ RecurringTemplatePatch:
     payee_name:
       type: string
       maxLength: 500
-      description: A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee.
+      description: A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee.
     description:
       type: string
       maxLength: 500
@@ -129,7 +129,7 @@ CreateRecurringTemplateRequest:
     payee_name:
       type: string
       maxLength: 500
-      description: A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee.
+      description: A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee.
     description:
       type: string
       maxLength: 500
@@ -210,7 +210,7 @@ RecurringTemplateResponse:
     payee_name:
       type: string
       maxLength: 500
-      description: A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee.
+      description: A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee.
     description:
       type: string
       maxLength: 500

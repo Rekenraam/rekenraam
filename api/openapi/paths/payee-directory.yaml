@@ -4,19 +4,13 @@ get:
     - CookieSession: []
   parameters:
     - in: query
-      name: status
-      schema:
-        type: string
-        enum: [active, archived, all]
-        default: active
-    - in: query
       name: q
       description: Case-insensitive substring of the payee name.
       schema:
         type: string
     - in: query
       name: cursor
-      description: Continue with the same search and status using the previous response's cursor.
+      description: Continue with the same search using the previous response's cursor.
       schema:
         type: string
   responses:

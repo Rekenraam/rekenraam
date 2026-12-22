@@ -6,7 +6,7 @@ get:
       required: true
       schema:
         type: string
-        enum: [category, payee, tag]
+        enum: [category, tag]
     - in: query
       name: id
       required: true

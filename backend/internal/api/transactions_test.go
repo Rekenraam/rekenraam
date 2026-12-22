@@ -54,7 +54,7 @@ func TestTransactionCreateListRegisterVoidAndPayeeSnapshot(t *testing.T) {
 	assert.Equal(t, transaction.ID, register.Entries[0].TransactionID)
 	assert.Equal(t, checking.ID, register.Entries[0].Posting.AccountID)
 
-	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/payees/"+strconvFormatInt(payee.ID)+"/archive", `{"change_reason":"not used anymore"}`, http.StatusOK)
+	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPatch, "/api/v1/payees/"+strconvFormatInt(payee.ID), `{"name":"AH"}`, http.StatusOK)
 	read := readTransactionForSession(t, handler, sessionCookie, transaction.ID, http.StatusOK)
 	assert.Equal(t, "Albert Heijn", read.PayeeName)
 
@@ -2004,14 +2004,6 @@ func TestTypedPayeeNameLinksToAnExistingRecord(t *testing.T) {
 	unknown := spend("2026-06-03", "Markt Hall")
 	assert.Nil(t, unknown.PayeeID)
 	assert.Equal(t, "Markt Hall", unknown.PayeeName)
-
-	// An archived payee is not a match — it is not offered for new entry, so
-	// linking to it silently would resurrect it in reports.
-	archived := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Closed Deli"}`)
-	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost,
-		"/api/v1/payees/"+strconvFormatInt(archived.ID)+"/archive", `{"change_reason":"closed"}`, http.StatusOK)
-	afterArchive := spend("2026-06-04", "Closed Deli")
-	assert.Nil(t, afterArchive.PayeeID)
 
 	// An explicit payee_id still wins over whatever name is supplied.
 	explicit := createTransactionForSession(t, handler, sessionCookie, csrfToken, `{

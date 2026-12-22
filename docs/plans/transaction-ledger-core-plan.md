@@ -450,22 +450,22 @@ useful.
 API:
 
 - `GET /api/v1/payees`
-- `GET /api/v1/payees/suggestions` — ranked matches across active payees for
+- `GET /api/v1/payees/suggestions` — ranked matches across payees for
   transaction entry (#627), ordered by recent use within match quality; a
   blank query lists the payees used in the last 365 days
   ([#182](https://github.com/Rekenraam/rekenraam/issues/182))
 - `POST /api/v1/payees`
 - `GET /api/v1/payees/{payee_id}`
 - `PATCH /api/v1/payees/{payee_id}`
-- `POST /api/v1/payees/{payee_id}/archive`
-- `POST /api/v1/payees/{payee_id}/restore`
+- no archive or restore: every payee stays usable
+  ([#185](https://github.com/Rekenraam/rekenraam/issues/185))
 - `GET /api/v1/payees/{payee_id}/versions` — not implemented: payee version
   rows are stored and audited, but no endpoint lists them (#269 audit,
   2026-10-17)
 
 `transaction_versions` should store both `payee_id` nullable and a
 `payee_name` snapshot, so imports/manual entries remain understandable if a
-payee is later renamed or archived.
+payee is later renamed.
 
 ## Tables
 
@@ -1135,9 +1135,9 @@ Required backend tests:
 - PATCH on a voided or soft-deleted transaction is rejected until unvoided/restored
 - manual create rejects `draft`; the ordinary list excludes drafts by default
 - voided versions retain their complete posting snapshot
-- payee create, update, archive, restore
+- payee create, update
 - transaction stores `payee_name` snapshot
-- payee rename/archive does not rewrite historical transaction snapshots
+- payee rename does not rewrite historical transaction snapshots
 - archived tag rejected when creating `transaction_tags` or `posting_tags`
 
 Frontend/API validation:

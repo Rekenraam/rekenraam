@@ -379,7 +379,7 @@ Goal: make records trustworthy over time.
 
 Goal: reduce manual entry without sacrificing trust.
 
-- Before archiving a category, payee, or tag, show how many open import rows
+- Before archiving a category or tag, show how many open import rows
   lose eligibility to post as new transactions with their current selections.
   Show stored investment references that may need review and disclose sources
   outside the count when relevant. The warning allows the owner to continue

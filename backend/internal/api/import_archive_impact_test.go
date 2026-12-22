@@ -73,23 +73,22 @@ func TestImportArchiveCategoryImpactFollowsCommitDateAndTransferOffset(t *testin
 	}
 }
 
-func TestImportArchiveTagAndPayeeImpactExcludesLinksNamesAndDiscardedBatches(t *testing.T) {
+func TestImportArchiveTagImpactExcludesLinksAndDiscardedBatches(t *testing.T) {
 	t.Parallel()
 	handler, _ := newSetupTestHandler(t)
 	cookie, csrf, commodity, checking, category := bootstrapImportAPITest(t, handler)
 	tag := createTagForSession(t, handler, cookie, csrf, `{"name":"Pending project","kind":"project"}`)
-	payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Pending shop"}`)
 	started := startQIFImportForSession(t, handler, cookie, csrf, "references.qif",
 		qifRow("06/01/26", "-12.34", "Explicit IDs")+
-			qifRow("06/02/26", "-23.45", "Name only")+
+			qifRow("06/02/26", "-23.45", "No tag")+
 			qifRow("06/03/26", "-34.56", "Chosen link")+
 			qifRow("06/04/26", "-45.67", "Excluded"), http.StatusCreated)
 	require.Len(t, started.Rows, 4)
 	base := fmt.Sprintf(`"account_id":%d,"commodity_id":%d,"category_id":%d`, checking.ID, commodity, category.ID)
-	references := fmt.Sprintf(`,"tag_ids":[%d,%d],"payee_id":%d`, tag.ID, tag.ID, payee.ID)
+	references := fmt.Sprintf(`,"tag_ids":[%d,%d]`, tag.ID, tag.ID)
 	patch, err := json.Marshal(patchImportBatchRequest{RowResolutions: []rowResolutionPatchRequest{
 		{RowID: started.Rows[0].ID, ResolutionJSON: "{" + base + references + "}"},
-		{RowID: started.Rows[1].ID, ResolutionJSON: "{" + base + `,"payee_name":"Pending shop"}`},
+		{RowID: started.Rows[1].ID, ResolutionJSON: "{" + base + "}"},
 		{RowID: started.Rows[2].ID, ResolutionJSON: "{" + base + references +
 			`,"match":{"decision":"link","transaction_id":1,"line_key":"p1","posted_on":"2026-06-03"}}`},
 		{RowID: started.Rows[3].ID, DedupeStatus: "excluded", ResolutionJSON: "{" + base + references + `,"exclude":true}`},
@@ -99,7 +98,6 @@ func TestImportArchiveTagAndPayeeImpactExcludesLinksNamesAndDiscardedBatches(t *
 
 	want := importArchiveImpactResponse{NewlyIneligibleRows: 1, AffectedBatches: 1}
 	assert.Equal(t, want, readImportArchiveImpactForTest(t, handler, cookie, "tag", tag.ID, ""))
-	assert.Equal(t, want, readImportArchiveImpactForTest(t, handler, cookie, "payee", payee.ID, ""))
 	discard := categoryRequest(t, handler, cookie, csrf, http.MethodPost, fmt.Sprintf("/api/v1/imports/%d/discard", started.Batch.ID), "")
 	require.Equal(t, http.StatusNoContent, discard.Code, discard.Body.String())
 	assert.Equal(t, importArchiveImpactResponse{}, readImportArchiveImpactForTest(t, handler, cookie, "tag", tag.ID, ""))
@@ -149,31 +147,31 @@ func TestImportArchiveImpactReportsStoredInvestmentReferencesAndOmittedDefaults(
 		readImportArchiveImpactForTest(t, handler, cookie, "category", category.ID, ""))
 }
 
-func TestImportArchivePayeeImpactCountsUndecidedMatchAndSkipsTerminalRows(t *testing.T) {
+func TestImportArchiveTagImpactCountsUndecidedMatchAndSkipsTerminalRows(t *testing.T) {
 	t.Parallel()
 	for _, archive := range []bool{false, true} {
 		t.Run(fmt.Sprintf("archive_%t", archive), func(t *testing.T) {
 			handler, database := newSetupTestHandler(t)
 			cookie, csrf, commodity, checking, category := bootstrapImportAPITest(t, handler)
-			payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Pending shop"}`)
+			tag := createTagForSession(t, handler, cookie, csrf, `{"name":"Pending project","kind":"project"}`)
 			createTransactionForSession(t, handler, cookie, csrf, balancedBody("2026-06-03",
 				posting(checking.ID, -3456, 2, commodity), posting(category.ID, 3456, 2, commodity)), http.StatusCreated)
 
-			started := startQIFImportForSession(t, handler, cookie, csrf, "pending-payees.qif",
-				qifRow("06/01/26", "-12.34", "Explicit payee")+
-					qifRow("06/02/26", "-23.45", "Name only")+
+			started := startQIFImportForSession(t, handler, cookie, csrf, "pending-tags.qif",
+				qifRow("06/01/26", "-12.34", "Tagged")+
+					qifRow("06/02/26", "-23.45", "Untagged")+
 					qifRow("06/03/26", "-34.56", "Existing ledger posting")+
 					qifRow("06/04/26", "-45.67", "Duplicate")+
 					qifRow("06/05/26", "-56.78", "Skipped"), http.StatusCreated)
 			require.Len(t, started.Rows, 5)
 			base := fmt.Sprintf(`"account_id":%d,"commodity_id":%d,"category_id":%d`, checking.ID, commodity, category.ID)
-			byID := fmt.Sprintf("{%s,\"payee_id\":%d}", base, payee.ID)
+			tagged := fmt.Sprintf("{%s,\"tag_ids\":[%d]}", base, tag.ID)
 			patch, err := json.Marshal(patchImportBatchRequest{RowResolutions: []rowResolutionPatchRequest{
-				{RowID: started.Rows[0].ID, ResolutionJSON: byID},
-				{RowID: started.Rows[1].ID, ResolutionJSON: "{" + base + `,"payee_name":"Pending shop"}`},
-				{RowID: started.Rows[2].ID, ResolutionJSON: byID},
-				{RowID: started.Rows[3].ID, ResolutionJSON: byID},
-				{RowID: started.Rows[4].ID, ResolutionJSON: byID},
+				{RowID: started.Rows[0].ID, ResolutionJSON: tagged},
+				{RowID: started.Rows[1].ID, ResolutionJSON: "{" + base + "}"},
+				{RowID: started.Rows[2].ID, ResolutionJSON: tagged},
+				{RowID: started.Rows[3].ID, ResolutionJSON: tagged},
+				{RowID: started.Rows[4].ID, ResolutionJSON: tagged},
 			}})
 			require.NoError(t, err)
 			patchImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, string(patch), http.StatusNoContent)
@@ -183,9 +181,9 @@ func TestImportArchivePayeeImpactCountsUndecidedMatchAndSkipsTerminalRows(t *tes
 			require.NoError(t, err)
 
 			assert.Equal(t, importArchiveImpactResponse{NewlyIneligibleRows: 2, AffectedBatches: 1},
-				readImportArchiveImpactForTest(t, handler, cookie, "payee", payee.ID, ""))
+				readImportArchiveImpactForTest(t, handler, cookie, "tag", tag.ID, ""))
 			if archive {
-				mutatePayee(t, handler, cookie, csrf, http.MethodPost, fmt.Sprintf("/api/v1/payees/%d/archive", payee.ID), `{}`, http.StatusOK)
+				mutateTag(t, handler, cookie, csrf, http.MethodPost, fmt.Sprintf("/api/v1/tags/%d/archive", tag.ID), http.StatusOK)
 			}
 			commit := commitImportBatchForSession(t, handler, cookie, csrf, started.Batch.ID, "", http.StatusOK)
 			assert.Equal(t, []int64{started.Rows[2].ID}, commit.MatchReviewRowIDs)
@@ -196,11 +194,11 @@ func TestImportArchivePayeeImpactCountsUndecidedMatchAndSkipsTerminalRows(t *tes
 			assert.Equal(t, "committed", got.Rows[1].CommitStatus)
 			if archive {
 				assert.Equal(t, "failed", got.Rows[0].CommitStatus)
-				assert.Equal(t, "payee is archived", got.Rows[0].CommitError)
+				assert.Equal(t, "transaction tag is invalid", got.Rows[0].CommitError)
 			} else {
 				assert.Equal(t, "committed", got.Rows[0].CommitStatus)
 				assert.Equal(t, importArchiveImpactResponse{NewlyIneligibleRows: 1, AffectedBatches: 1},
-					readImportArchiveImpactForTest(t, handler, cookie, "payee", payee.ID, ""))
+					readImportArchiveImpactForTest(t, handler, cookie, "tag", tag.ID, ""))
 			}
 		})
 	}

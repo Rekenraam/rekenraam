@@ -6,7 +6,7 @@
   import { trimPayeeName } from '#lib/transactions/payee-matching.ts';
 
   /**
-   * Finds an active payee by name among all of them, not only the first page
+   * Finds a payee by name among all of them, not only the first page
    * of the payee list (https://github.com/Rekenraam/rekenraam/issues/64).
    * Uses the ranked lookup the transaction editor uses, so typos and other
    * word orders still find the payee.

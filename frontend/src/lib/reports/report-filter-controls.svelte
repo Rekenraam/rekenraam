@@ -37,7 +37,7 @@
   const locale = $derived(getLocale());
   const collator = $derived(new Intl.Collator(locale, { sensitivity: 'base' }));
 
-  // Archived accounts, categories, and payees stay selectable: a report looks
+  // Archived accounts and categories stay selectable: a report looks
   // backwards, and a range that predates an archival still has postings on it.
   const accountsQuery = createQuery(() => ({ ...accountsQueryOptions(true, false), enabled: dimensions.includes('account') }));
   const currenciesQuery = createQuery(() => ({ ...currenciesQueryOptions(), enabled: dimensions.includes('commodity') }));
@@ -50,15 +50,13 @@
     enabled: dimensions.includes('category')
   }));
   const payeesQuery = createQuery(() => ({
-    ...payeesQueryOptions({ includeArchived: true }),
+    ...payeesQueryOptions(),
     enabled: dimensions.includes('payee')
   }));
 
-  // An archived payee may share its name with an active one (bug class 97).
+  // Payees created for a past date can share a name (bug class 97).
   function payeeOptionLabels(payees: readonly PayeeResponse[]): FilterOption[] {
-    const labels = distinctOptionLabels(payees.map((payee) => ({
-      id: payee.id, title: payee.name, details: [payee.status === 'archived' ? m.payees_archived_option() : undefined]
-    })));
+    const labels = distinctOptionLabels(payees.map((payee) => ({ id: payee.id, title: payee.name, details: [] })));
     return payees.map((payee) => ({ id: payee.id, label: labels.get(payee.id)! }));
   }
 

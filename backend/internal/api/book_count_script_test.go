@@ -66,8 +66,7 @@ var bookCountExtras = []struct {
 	{"POST", "/api/v1/tags", `{"name":"Count old flag","kind":"flag"}`, "count_old_flag"},
 	{"POST", "/api/v1/tags/@count_old_flag/archive", ``, ""},
 	{"POST", "/api/v1/payees", `{"name":"Count grocer"}`, ""},
-	{"POST", "/api/v1/payees", `{"name":"Count old shop"}`, "count_old_shop"},
-	{"POST", "/api/v1/payees/@count_old_shop/archive", `{"change_reason":"count"}`, ""},
+	{"POST", "/api/v1/payees", `{"name":"Count old shop"}`, ""},
 }
 
 // bookCountBackup seeds the reference book and the extras, takes a backup
@@ -138,7 +137,7 @@ func TestBookCountScriptCountsTheBackupByHand(t *testing.T) {
 	// The snapshot takes every object as it stands in the backup: its version
 	// in force on the owner's today, when the archives above took effect, and
 	// its open lots. The runner's own date is a day or two earlier, and on it
-	// the archived institution and payee would still count as active. The
+	// the archived institution would still count as active. The
 	// default window also ends on the owner's today, months after the last posting.
 	ownerDay := bookCountOwnerDay(t, bookCountOwnerZone)
 	report := bookCountReport(t, copied)
@@ -205,7 +204,7 @@ func TestBookCountScriptCountsTheBackupByHand(t *testing.T) {
 		}
 	}`, string(snapshot["categories"]))
 	assert.JSONEq(t, `{"total": 2, "by_kind_and_status": {"flag": {"archived": 1}, "project": {"active": 1}}}`, string(snapshot["tags"]))
-	assert.JSONEq(t, `{"total": 2, "by_status": {"active": 1, "archived": 1}}`, string(snapshot["payees"]))
+	assert.JSONEq(t, `{"total": 2}`, string(snapshot["payees"]))
 	// REF keeps open long lots, SHRT only the short left after the partial
 	// cover, and IDLE has a holding account but was never bought.
 	assert.JSONEq(t, `{

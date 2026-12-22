@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 312,
-    "fr": 312,
-    "de": 312
+    "es": 310,
+    "fr": 310,
+    "de": 310
   },
   "keys": {
     "es": [
@@ -105,7 +105,6 @@
       "import_committing_queued",
       "import_committing_title",
       "import_payees_all_resolved",
-      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",
@@ -195,7 +194,6 @@
       "ledger_unparented_holdings",
       "ledger_unparented_holdings_copy",
       "ledger_unsettled",
-      "payees_archive_import_rules",
       "payees_search_empty",
       "payees_search_error",
       "payees_search_placeholder",
@@ -419,7 +417,6 @@
       "import_committing_queued",
       "import_committing_title",
       "import_payees_all_resolved",
-      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",
@@ -509,7 +506,6 @@
       "ledger_unparented_holdings",
       "ledger_unparented_holdings_copy",
       "ledger_unsettled",
-      "payees_archive_import_rules",
       "payees_search_empty",
       "payees_search_error",
       "payees_search_placeholder",
@@ -733,7 +729,6 @@
       "import_committing_queued",
       "import_committing_title",
       "import_payees_all_resolved",
-      "import_payees_choice_archived",
       "import_payees_error_title",
       "import_payees_loading",
       "import_payees_needs_payee",
@@ -823,7 +818,6 @@
       "ledger_unparented_holdings",
       "ledger_unparented_holdings_copy",
       "ledger_unsettled",
-      "payees_archive_import_rules",
       "payees_search_empty",
       "payees_search_error",
       "payees_search_placeholder",

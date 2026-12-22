@@ -358,7 +358,7 @@ a truncated download fails to open rather than looking complete. Contents:
 | `ledger.csv` | as above |
 | `accounts.csv` | **every account of every class, income and expense included** — id, path, parent_id, class, kind, commodity, institution, opened_on, closed_on, status |
 | `categories.csv` | the income/expense subset restated in category vocabulary, with the metadata only categories carry: builtin/starter flags, `builtin_key`, name override |
-| `payees.csv` | id, name, status |
+| `payees.csv` | id, name |
 | `commodities.csv` | id, code, name, kind, display scale, max_quantity_scale |
 | `tags.csv` | id, name |
 | `lots.csv` | investment lots: account, commodity, opened_on, original and remaining quantity, remaining cost basis, cost commodity, status |

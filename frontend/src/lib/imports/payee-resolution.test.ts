@@ -13,7 +13,7 @@ import {
 
 const suggestion = (id: number, name: string, exact = false): PayeeSuggestion => ({ id, name, exact });
 
-/** The server's answer for a book whose active payees are `names`. */
+/** The server's answer for a book whose payees are `names`. */
 function serverLookup(names: Record<number, string>, near: Record<string, PayeeSuggestion[]> = {}) {
   return (key: string): PayeeNameLookup => {
     const exact = Object.entries(names).find(([, name]) => normalizePayeeName(name) === key);
@@ -96,7 +96,7 @@ describe('unknownImportPayeeGroups', () => {
   });
 
   // https://github.com/Rekenraam/rekenraam/issues/64: the server checks the
-  // name against every active payee, so Vendor 2000 is known although the
+  // name against every payee, so Vendor 2000 is known although the
   // payee list stops at Vendor 1999.
   it('asks nothing about a payee the server knows beyond the old list limit', () => {
     const lookup = vi.fn(serverLookup({ 2001: 'Vendor 2000' }));

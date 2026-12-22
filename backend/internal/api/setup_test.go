@@ -320,6 +320,7 @@ func newSetupTestHandlerWithInvestment(t *testing.T, options HandlerOptions) (ht
 // testInstance is one app wired over one database file, as `serve` would wire
 // it. The restore drill (#277) builds a second instance over the restored file.
 type testInstance struct {
+	database   *sql.DB
 	services   Services
 	handler    http.Handler
 	investment *app.InvestmentService
@@ -327,6 +328,14 @@ type testInstance struct {
 }
 
 func newTestInstanceOnDatabase(t *testing.T, database *sql.DB, databaseURL string, options HandlerOptions) testInstance {
+	t.Helper()
+	return newTestInstanceWithImportClock(t, database, databaseURL, options, time.Now)
+}
+
+// newTestInstanceWithImportClock takes the import service's clock up front: its
+// commit worker reads the clock from the moment it starts, so setting it on a
+// built instance would be a data race.
+func newTestInstanceWithImportClock(t *testing.T, database *sql.DB, databaseURL string, options HandlerOptions, importNow func() time.Time) testInstance {
 	t.Helper()
 
 	// Exports read through the same second, read-only pool production wires
@@ -375,6 +384,7 @@ func newTestInstanceOnDatabase(t *testing.T, database *sql.DB, databaseURL strin
 		service.SetSettings(settingsService)
 	}
 	importService := app.NewImportService(db.NewImportRepository(database), transactionService, accountRepository, nil, db.NewBackgroundWorkRepository(database), investmentService)
+	importService.SetNowForTest(importNow)
 	startImportCommitWorker(t, importService)
 	exportService := app.NewExportService(db.NewExportRepository(readOnlyDatabase))
 	selfCheckService := app.NewSelfCheckService(db.NewSelfCheckRepository(database, readOnlyDatabase))
@@ -424,7 +434,7 @@ func newTestInstanceOnDatabase(t *testing.T, database *sql.DB, databaseURL strin
 		service.SetSettings(settingsService)
 	}
 	handler := NewHandler(logger, http.NotFoundHandler(), services, options)
-	return testInstance{services: services, handler: captureContractAudit(t, handler), investment: investmentService, backup: backupService}
+	return testInstance{database: database, services: services, handler: captureContractAudit(t, handler), investment: investmentService, backup: backupService}
 }
 
 // startImportCommitWorker runs the import commit worker, as `serve` does, for
