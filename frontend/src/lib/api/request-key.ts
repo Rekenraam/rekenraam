@@ -49,7 +49,22 @@ export class RequestKey {
    */
   async send<T>(entry: unknown, save: (requestKey: string) => Promise<T>): Promise<T> {
     const identity = entryIdentity(entry);
-    const attempt = (this.#unresolved.get(identity) as ((requestKey: string) => Promise<T>) | undefined) ?? save;
+    return this.#settle(identity, (this.#unresolved.get(identity) as ((requestKey: string) => Promise<T>) | undefined) ?? save);
+  }
+
+  /**
+   * Sends the unresolved save of exactly this entry again, for a form that
+   * cannot rebuild it: its preview is gone, or the lost save already moved
+   * what it is built from. Only while `isUnresolved(entry)`.
+   */
+  async resend(entry: unknown): Promise<void> {
+    const identity = entryIdentity(entry);
+    const attempt = this.#unresolved.get(identity);
+    if (!attempt) throw new Error('no unresolved save of this entry');
+    await this.#settle(identity, attempt);
+  }
+
+  async #settle<T>(identity: string, attempt: (requestKey: string) => Promise<T>): Promise<T> {
     try {
       const result = await attempt(this.#value);
       this.#unresolved.clear();

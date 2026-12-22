@@ -281,3 +281,30 @@ for (const locale of translationLocales) {
     }
   }
 }
+
+// #84: the form kept its request key only while open, so closing it after a
+// lost response lost the way back to the recorded payment.
+test('a cash in lieu whose response was lost reopens with its fields and is recorded once',async({page})=>{
+  const p=await setup(page);
+  const answered:Array<{status:number;replayed:string|undefined}>=[];
+  await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
+    if (route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    answered.push({status:response.status(),replayed:response.headers()['idempotent-replayed']});
+    return answered.length===1 ? route.abort('failed') : route.fulfill({response});
+  });
+  const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
+  const before=await count();
+  const form=await entry(page,p);
+  await form.getByRole('button',{name:'Preview cash in lieu',exact:true}).click();
+  await form.getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await form.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(form).toBeHidden();
+  await page.getByRole('button',{name:'Record cash in lieu…',exact:true}).click();
+  await expect(form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await form.getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  await expect(form).toBeHidden();
+  expect(answered).toEqual([{status:201,replayed:undefined},{status:201,replayed:'true'}]);
+  expect(await count()).toBe(before+1);
+});

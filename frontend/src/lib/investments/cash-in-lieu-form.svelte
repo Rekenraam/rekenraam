@@ -19,21 +19,25 @@
   import { TranslatedFormError } from '#lib/form-errors.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
-  import { RequestKey } from '#lib/api/request-key.ts';
+  import UnresolvedSave from './unresolved-save.svelte';
+  import { enteredAllocations } from './lot-allocations';
+  import { CashInLieuEntry, type CashInLieuValues } from './cash-in-lieu-entries';
 
-  // One key for every retry of this entry; a new one once it is saved (#660).
-  const requestKey = new RequestKey();
-
-  let { csrfToken, onSaved, onCancel, split, correction }: {
+  let { csrfToken, onSaved, onCancel, split, correction, kept }: {
     csrfToken: string; onSaved: () => void; onCancel: () => void;
     split?: { transactionID?: number; operationID?: number; holdingAccountID: number; commodityID: number; effectiveOn: string; historical?: boolean };
     correction?: InvestmentTradeCorrectionContextResponse;
+    /** This split's entry, kept by the page so a lost save survives a reopened form (#84). */
+    kept?: CashInLieuEntry;
   } = $props();
   const initial = untrack(() => correction);
   const initialSplit = untrack(() => split);
   const splitID = initial?.settled_transaction_id ?? initialSplit?.transactionID ?? 0;
   const splitOperationID = initial?.settled_operation_id ?? initialSplit?.operationID ?? 0;
   const holdingID = initial?.holding_account_id ?? initialSplit?.holdingAccountID ?? 0;
+  // One key for every retry of this entry; a new one once it is saved (#660).
+  const keptEntry = untrack(() => correction ? undefined : kept) ?? new CashInLieuEntry();
+  const requestKey = keptEntry.requestKey;
   const queryClient = useQueryClient();
   const accountsQuery = createQuery(() => accountsQueryOptions(false, false));
   const currenciesQuery = createQuery(() => currenciesQueryOptions());
@@ -47,6 +51,18 @@
   let memo = $state(initial?.memo ?? '');
   let reason = $state('');
   let quantities = $state<Record<number,string>>(Object.fromEntries((initial?.effective_elected_lots ?? []).map(e => [e.lot_id,formatEditableAmount(e.quantity_value,e.quantity_scale)])));
+  const lost = keptEntry.lost;
+  if (lost) untrack(() => {
+    disposalOn = lost.disposalOn;
+    paymentOn = lost.paymentOn;
+    cashAccountID = lost.cashAccountID;
+    currencyID = lost.currencyID;
+    quantity = lost.quantity;
+    proceeds = lost.proceeds;
+    method = lost.method;
+    memo = lost.memo;
+    quantities = { ...lost.quantities } as Record<number, string>;
+  });
   let pending = $state(false);
   let formError = $state<unknown>();
   let preview = $state.raw<{ result: CashInLieuPreviewResponse; payload: CashInLieuRequest } | null>(null);
@@ -102,15 +118,25 @@
     pending=true;
     try {await runPreview(payload);} catch(error){preview=null;formError=error;} finally{pending=false;}
   }
+  const entry = (): CashInLieuValues => ({ disposalOn, paymentOn, cashAccountID, currencyID, quantity, proceeds, method, memo,
+    quantities: enteredAllocations(quantities) });
+  // The request key is not reactive: each save's end is a change of `pending`.
+  const unresolved = $derived.by(() => { void pending; return requestKey.isUnresolved(entry()); });
+  async function resend() {
+    pending=true;formError=undefined;
+    try {await requestKey.resend(entry());await invalidateInvestmentReads(queryClient);onSaved();}
+    catch(error){formError=error;} finally{pending=false;}
+  }
   async function commit(reviewed:ReviewedCheckpoints) {
     if (!preview) return;pending=true;formError=undefined;
     try {
       const acknowledgement=gainAcknowledgement(gainImpact);
       const guards={...checkpointOverride(reviewed),gain_impact_acknowledgement:acknowledgement || undefined};
       if (initial) await replaceCashInLieu(initial.transaction_id,{reason:reason.trim(),replacement:preview.payload,...guards},csrfToken);
-      else { const payload=preview.payload; await requestKey.send(payload, (key) => recordCashInLieu({...payload,...guards},csrfToken, key)); }
+      else { const payload=preview.payload; await requestKey.send(entry(), (key) => recordCashInLieu({...payload,...guards},csrfToken, key)); }
       await invalidateInvestmentReads(queryClient);onSaved();
     } catch(error) {
+      keptEntry.keep(entry());
       if (isStaleImpactRefusal(error) && preview) {
         try {await runPreview(preview.payload);reviewing=!!preview && impactNeedsReview(preview.result.impact);gainRefreshed=reviewing;}
         catch(refreshError){preview=null;formError=refreshError;}
@@ -118,6 +144,8 @@
     } finally{pending=false;}
   }
   function record() {
+    // Nothing to review: the unchanged entry's lost save is sent again (#84).
+    if (unresolved) {void resend();return;}
     if (!preview) return;
     if (impactNeedsReview(preview.result.impact)) {gainRefreshed=false;reviewing=true;} else void commit([]);
   }
@@ -171,10 +199,11 @@
       {/if}
     </fieldset>
   {/if}
+  {#if unresolved && !preview}<UnresolvedSave />{/if}
   <APIFormError error={formError} />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel} disabled={pending} class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground">{m.investments_form_cancel()}</button>
-    {#if preview}<button type="button" onclick={record} disabled={pending || !csrfToken} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
+    {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
     {:else}<button type="submit" disabled={!canPreview || pending} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_internal_previewing() : m.investments_cash_in_lieu_preview()}</button>{/if}
   </div>
 </form>

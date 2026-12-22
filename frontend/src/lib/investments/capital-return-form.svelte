@@ -2,7 +2,7 @@
   import { accountLabelByID, accountOptionLabel, accountOptionLabelByID, positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import SelectedChoice from '#lib/components/selected-choice.svelte';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
-  import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
+  import { enteredAllocations, unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
@@ -31,6 +31,7 @@
   } from './gain-impact';
   import { previewReview, type ReviewGuards } from './preview-review';
   import ReconciliationConfirm from './reconciliation-confirm.svelte';
+  import UnresolvedSave from './unresolved-save.svelte';
   import { TranslatedFormError } from '#lib/form-errors.ts';
   import { coefficientSign, formatEditableAmount } from '#lib/money/amount.ts';
   import { formatExactMoney, formatQuantity } from '#lib/money/format.ts';
@@ -255,12 +256,15 @@
     }
   }
 
+  // What the owner entered. After a save whose response was lost the holding
+  // may be gone, so the payload cannot be rebuilt to recognise it (#84).
+  const entry = () => ({ effectiveOn, paymentOn, positionKey, cashAccount: chooseSettlement.choice(), amount,
+    explicitEntitlement, quantities: enteredAllocations(quantities), reference, memo });
+
   async function record(current: NonNullable<typeof preview>, confirmations: ReviewGuards) {
     if (correction) {
       await replaceCapitalReturn(correction.transactionID, { ...replacementRequest(current.payload), ...confirmations }, csrfToken);
-    } else { await requestKey.send(current.payload, (key) => recordCapitalReturn({ ...current.payload, ...confirmations }, csrfToken, key)); }
-    await invalidateInvestmentReads(queryClient);
-    onSaved();
+    } else { await requestKey.send(entry(), (key) => recordCapitalReturn({ ...current.payload, ...confirmations }, csrfToken, key)); }
   }
 
   // The server recomputes everything at commit. A changed gain or checkpoint
@@ -269,11 +273,22 @@
   const review = previewReview<CapitalReturnPayload, NonNullable<typeof preview>>({
     get preview() { return preview; },
     refresh: runPreview,
+    requestKey,
+    entry,
     write: record,
+    saved: async () => {
+      await invalidateInvestmentReads(queryClient);
+      onSaved();
+    },
     discardPreview: () => { preview = null; },
     setPending: (value) => { pending = value; },
     setError: (error) => { formError = error; },
     setModal: (modal) => { reviewModal = modal; }
+  });
+  // The request key is not reactive: each save's end is a change of `pending`.
+  const unresolved = $derived.by(() => {
+    void pending;
+    return review.unresolved();
   });
   const chooseSettlement = useSettlementCandidates(() => cashAccountsQuery.data?.accounts,
     () => selectedPosition?.account_id, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => selectedPosition?.cost_commodity_id);
@@ -317,7 +332,7 @@
         {/each}
       </select>
       <SelectedChoice for="capital-return-position" label={selectedPosition && positionLabels.get(selectedPosition)} />
-      {#if positionsQuery.data && positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
+      {#if !unresolved && positionsQuery.data && positionKey && !positions.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === positionKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="capital-return-position-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
       {/if}
     </div>
@@ -416,14 +431,15 @@
     {/if}
     </fieldset>
   {/if}
-  {#if unavailableLots.length > 0}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
+  {#if unavailableLots.length > 0 && !unresolved}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
+  {#if unresolved && !preview}<UnresolvedSave />{/if}
   <APIFormError error={formError} id="capital-return-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}
       class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover">
       {m.investments_form_cancel()}
     </button>
-    {#if preview}
+    {#if preview || unresolved}
       <button type="button" onclick={review.record} disabled={pending || !csrfToken}
         class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
         {pending ? m.investments_transfer_pending() : (correction ? m.investments_capital_return_correct_submit() : m.investments_capital_return_submit())}

@@ -10,6 +10,7 @@ import { settlementCandidates, suggestedSettlement } from './settlement-candidat
  * cash-moving activity opened afterwards starts on it, still validated by its
  * own form, and an automatic suggestion is never shared. Call during the
  * form's initialisation, after its settlement field exists.
+ * `choice()` is the owner's choice, or null while the account is only suggested.
  */
 export function useSettlementCandidates(
   accounts: () => readonly InvestmentEntryAccount[] | undefined,
@@ -19,7 +20,7 @@ export function useSettlementCandidates(
   prefill: InvestmentPrefill | undefined,
   correction = false,
   currency?: () => number | undefined
-): () => void {
+): (() => void) & { choice(): string | null } {
   const context = correction ? undefined : entryContext();
   const chosen = context?.shared.settlementAccountID;
   if (chosen !== undefined) setSelected(String(chosen));
@@ -31,7 +32,7 @@ export function useSettlementCandidates(
       settlementCandidates(rows, holding(), prefill?.startingAccountID, currency?.()));
     if (next !== selected()) setSelected(next);
   });
-  return () => {
+  const choose = () => {
     explicit = true;
     // After the select's own binding has stored the choice.
     if (context) queueMicrotask(() => {
@@ -39,4 +40,5 @@ export function useSettlementCandidates(
       context.copies.setShared('settlementAccountID', value ? Number(value) : undefined, true);
     });
   };
+  return Object.assign(choose, { choice: () => (explicit ? selected() : null) });
 }

@@ -1851,6 +1851,7 @@
   "transactions_changes_discard_confirm": "Отменить изменения",
   "investments_activity_position_unavailable_option": "Прежний выбор, недоступен на эту дату",
   "investments_activity_position_unavailable": "Выбранная ранее позиция недоступна на эту дату. Выберите другую или измените дату.",
+  "investments_save_unresolved": "Последнее сохранение осталось без ответа, поэтому запись, возможно, уже внесена. Сохраните ещё раз, чтобы увидеть результат: запись не будет внесена дважды.",
   "investments_activity_lots_unavailable": "Среди введённых ранее количеств есть лоты, которых в этой позиции нет на эту дату. Они не учитываются: удалите их или верните прежнюю дату.",
   "investments_activity_lots_unavailable_remove": "Удалить эти количества",
   "accounts_filter_status_archived": "В архиве",

@@ -683,9 +683,16 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   entry, `commitReview.submit` goes straight to the write, which resends it.
   Likewise the dividend form skips its review and the transaction editor
   skips its payee question. A changed entry, or a refusal with a code, asks for the impact
-  again. Preview-then-record forms resend their reviewed preview unchanged
-  while it is open; after the activity is closed and reopened they must
-  preview again, and recovering that save is [#84](https://github.com/Rekenraam/rekenraam/issues/84).
+  again. A preview-then-record form (`previewReview`) needs no new preview
+  while its entry has an unresolved save
+  ([#84](https://github.com/Rekenraam/rekenraam/issues/84)): it offers to save
+  again, and `record` resends that save with the guards it was confirmed with.
+  Such a form identifies the entry by the fields as typed, never by the
+  payload: the payload is built from holdings the lost save may have emptied,
+  so a reopened form cannot rebuild it. A field that fills itself (a suggested
+  cash account) is left out until the owner chooses it. Cash in lieu is
+  recorded outside New transaction, so the page that opens it keeps its key
+  and lost fields per split (`CashInLieuEntries`).
 - Two requests racing with one key cannot both write: the in-transaction claim
   finds the committed key and rolls the second write back, and the response
   becomes the replay.

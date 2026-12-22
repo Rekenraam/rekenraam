@@ -132,4 +132,16 @@ describe('request key (#660)', () => {
     expect(calls).toBe(2);
     expect(requestKey.isUnresolved({ n: 1 })).toBe(false);
   });
+
+  it('resends only an unresolved save of exactly that entry (#84)', async () => {
+    const requestKey = new RequestKey();
+    const sent: Array<[string, string]> = [];
+    await expect(requestKey.send({ n: 1 }, lostOnce('first', sent))).rejects.toBeInstanceOf(APIClientError);
+    await expect(requestKey.resend({ n: 2 })).rejects.toThrow('no unresolved save');
+    await requestKey.resend({ n: 1 });
+    expect(sent).toEqual([['first', sent[0][1]], ['first', sent[0][1]]]);
+    // Saved: nothing is left to resend, and the next entry has a new key.
+    await expect(requestKey.resend({ n: 1 })).rejects.toThrow('no unresolved save');
+    expect(requestKey.value).not.toBe(sent[0][1]);
+  });
 });

@@ -2,7 +2,7 @@
   import { positionOptionLabels } from '#lib/accounts/account-labels.ts';
   import SelectedChoice from '#lib/components/selected-choice.svelte';
   import UnavailableAllocations from '#lib/investments/unavailable-allocations.svelte';
-  import { unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
+  import { enteredAllocations, unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -17,23 +17,16 @@
     datedHoldingsQueryOptions, investmentInstrumentsQueryOptions,
     previewWriteOff, writeOffReconciliationImpact, recordWriteOff,
     type CostBasisMethod, type InvestmentWriteOffRequest, type SellPreviewResponse,
-    type ReconciliationImpactResponse
+    type GainImpact, type ReconciliationImpactResponse
   } from '#lib/api/investments.ts';
   import { parseMagnitude } from '#lib/investments/form-amounts.ts';
   import { COST_BASIS_METHODS, costBasisMethodLabel } from '#lib/investments/investment-labels.ts';
   import { parseCorrectionLotChoices } from '#lib/investments/trade-economics.ts';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
-  import {
-    gainAcknowledgement,
-    gainImpactCurrency,
-    gainImpactRows,
-    hasGainChanges,
-    impactNeedsReview,
-    isStaleImpactRefusal,
-    checkpointOverride,
-    type ReviewedCheckpoints
-  } from '#lib/investments/gain-impact.ts';
+  import { gainImpactCurrency, gainImpactRows, hasGainChanges } from '#lib/investments/gain-impact.ts';
+  import { previewReview, type ReviewGuards, type ReviewModal } from '#lib/investments/preview-review.ts';
   import ReconciliationConfirm from '#lib/investments/reconciliation-confirm.svelte';
+  import UnresolvedSave from '#lib/investments/unresolved-save.svelte';
   import { coefficientSign, compareScaledAmounts } from '#lib/money/amount.ts';
   import { formatExactMoney, formatQuantity } from '#lib/money/format.ts';
   import { TranslatedFormError } from '#lib/form-errors.ts';
@@ -87,10 +80,13 @@
     reason = workingCopy.reason ?? reason;
   });
   let preview = $state<{
-    result: SellPreviewResponse; impact: ReconciliationImpactResponse; payload: InvestmentWriteOffRequest;
+    result: SellPreviewResponse;
+    impacts: ReconciliationImpactResponse['affected_checkpoints'];
+    gainImpact: GainImpact | null;
+    payload: InvestmentWriteOffRequest;
   } | null>(null);
-  let reviewing = $state(false);
-  let gainRefreshed = $state(false);
+  let reviewModal = $state<ReviewModal | null>(null);
+  const reviewing = $derived(reviewModal !== null);
   let recordButton = $state<HTMLButtonElement>();
 
   const locale = $derived(getLocale());
@@ -115,8 +111,7 @@
     !!quantity.trim() && !!reason.trim() && (method !== 'specific_lot' || lots.length > 0) &&
     unavailableLots.length === 0);
   const basisCurrency = $derived(currenciesByID.get(preview?.result.disposal_decision.cost_commodity_id ?? holding?.cost_commodity_id ?? 0));
-  const gainImpact = $derived(preview && hasGainChanges(preview.impact.gain_impact) ? preview.impact.gain_impact : null);
-  const gainRows = $derived(gainImpact ? gainImpactRows(gainImpact.changes, gainImpactCurrency(currenciesByID), locale) : []);
+  const gainRows = $derived(preview?.gainImpact ? gainImpactRows(preview.gainImpact.changes, gainImpactCurrency(currenciesByID), locale) : []);
 
 
   function close() {
@@ -124,7 +119,7 @@
     onCancel();
   }
   function cancelReview() {
-    reviewing = false;
+    review.cancel();
     void tick().then(() => recordButton?.focus());
   }
   function clearPreview() { preview = null; formError = undefined; }
@@ -168,7 +163,12 @@
     // promise a loss while skipping a dependency or checkpoint refusal.
     const result = await previewWriteOff(payload);
     const impact = await writeOffReconciliationImpact(payload);
-    preview = { result, impact, payload };
+    preview = {
+      result,
+      impacts: impact.affected_checkpoints,
+      gainImpact: hasGainChanges(impact.gain_impact) ? impact.gain_impact : null,
+      payload
+    };
   }
   async function handlePreview(event: SubmitEvent) {
     event.preventDefault();
@@ -181,44 +181,44 @@
     catch (error) { preview = null; formError = error; }
     finally { pending = false; }
   }
-  async function commit(reviewed: ReviewedCheckpoints) {
-    if (!preview || pending) return;
-    pending = true;
-    formError = undefined;
-    const payload = preview.payload;
-    try {
-      await requestKey.send(payload, (key) => recordWriteOff({ ...payload,
-        ...checkpointOverride(reviewed),
-        gain_impact_acknowledgement: gainAcknowledgement(gainImpact) || undefined
-      }, csrfToken, key));
+  // What the owner entered. After a save whose response was lost the holding
+  // may be gone, so the payload cannot be rebuilt to recognise it (#84).
+  const entry = () => ({ transactionDate, holdingKey, quantity, method, quantities: enteredAllocations(quantities), reason });
+
+  async function write(current: NonNullable<typeof preview>, guards: ReviewGuards) {
+    await requestKey.send(entry(), (key) => recordWriteOff({ ...current.payload, ...guards }, csrfToken, key));
+  }
+
+  const review = previewReview<InvestmentWriteOffRequest, NonNullable<typeof preview>>({
+    get preview() { return preview; },
+    refresh: runPreview,
+    requestKey,
+    entry,
+    write,
+    saved: async () => {
       await invalidateInvestmentReads(queryClient);
       onSaved();
-    } catch (error) {
-      if (isStaleImpactRefusal(error)) {
-        try {
-          await runPreview(payload);
-          reviewing = !!preview && impactNeedsReview(preview.impact);
-          gainRefreshed = reviewing && !!gainImpact;
-        } catch (previewError) { preview = null; formError = previewError; }
-      } else { preview = null; formError = error; }
-    } finally { pending = false; }
-  }
-  function record() {
-    if (!preview || pending) return;
-    if (impactNeedsReview(preview.impact)) { gainRefreshed = false; reviewing = true; }
-    else void commit([]);
-  }
-  function confirm() {
-    if (!preview || pending) return;
-    reviewing = false;
-    void commit(preview.impact.affected_checkpoints);
-  }
+    },
+    discardPreview: () => { preview = null; },
+    setPending: (value) => { pending = value; },
+    // Any refusal discards the preview: a write-off is previewed again.
+    setError: (error) => {
+      if (error !== undefined) preview = null;
+      formError = error;
+    },
+    setModal: (modal) => { reviewModal = modal; }
+  });
+  // The request key is not reactive: each save's end is a change of `pending`.
+  const unresolved = $derived.by(() => {
+    void pending;
+    return review.unresolved();
+  });
 </script>
 
 <ModalDialog labelledby="write-off-title" {pending} onCancel={close} class="max-w-lg p-6">
-  {#if reviewing && preview}
-    <ReconciliationConfirm impacts={preview.impact.affected_checkpoints} {gainRows} {gainRefreshed} {pending}
-      onCancel={cancelReview} onConfirm={confirm} />
+  {#if reviewModal && preview}
+    <ReconciliationConfirm impacts={preview.impacts} {gainRows} gainRefreshed={reviewModal.gainRefreshed} {pending}
+      onCancel={cancelReview} onConfirm={review.confirm} />
   {/if}
   <form onsubmit={handlePreview} class="space-y-4" aria-busy={pending}>
     <!-- Nothing in the form changes while its save is in flight (#508). -->
@@ -253,7 +253,7 @@
             {/each}
           </select>
           <SelectedChoice for="write-off-holding" label={holding && holdingLabels.get(holding)} />
-      {#if holdingsQuery.data && holdingKey && !holdings.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
+      {#if !unresolved && holdingsQuery.data && holdingKey && !holdings.some((item) => `${item.account_id}:${item.commodity_id}:${item.cost_commodity_id}` === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
           <p id="write-off-dated-hint" class="mt-1 text-xs text-muted">{m.investments_dated_holdings_hint()}</p>
         </div>
         {#if holding}
@@ -312,13 +312,14 @@
         </section>
       {/if}
     </fieldset>
-    {#if unavailableLots.length > 0}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
+    {#if unavailableLots.length > 0 && !unresolved}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
+    {#if unresolved && !preview}<UnresolvedSave />{/if}
     <APIFormError error={formError} id="write-off-error" />
     <div class="flex flex-wrap justify-end gap-3">
       <button type="button" onclick={close} disabled={pending || reviewing}
         class="min-h-10 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold">{m.investments_form_cancel()}</button>
-      {#if preview}
-        <button type="button" bind:this={recordButton} onclick={record} disabled={pending || reviewing || !csrfToken}
+      {#if preview || unresolved}
+        <button type="button" bind:this={recordButton} onclick={review.record} disabled={pending || reviewing || !csrfToken}
           class="min-h-10 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">
           {pending ? m.investments_transfer_pending() : m.investments_record_write_off()}
         </button>
