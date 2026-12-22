@@ -568,6 +568,52 @@ test('a lost merger keeps its suggested cash account once the holding is gone', 
   expect(await s.recorded()).toEqual(recorded);
 });
 
+// Review of PR #217, round 5: the account chosen in another activity since
+// replaced the one the save was sent with, and nothing said how to get back.
+for (const [lost, other] of [['cash-and-stock-merger', 'capital-return'], ['capital-return', 'cash-and-stock-merger']] as const) {
+  test(`a lost ${lost} keeps its cash account when ${other} chose another one since`, async ({ page }) => {
+    await page.clock.install();
+    const s = await heldShares(page);
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const elsewhere = await createCashAccount(page, csrfToken, `Other cash ${Date.now()}`, currencyID, daysFromTodayISO(-20));
+    const form = previewFirst.find(({ activity }) => activity === lost)!;
+    const cashOf = (activity: string) => page.locator(activity === 'capital-return' ? '#capital-return-cash' : '#merger-cash-account');
+    const answered = await loseFirstResponse(page, form.path);
+    const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+    const record = dialog.getByRole('button', { name: form.record, exact: true });
+
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, lost);
+    await page.locator(form.date).fill(daysFromTodayISO(-2));
+    await form.fill(page, s);
+    await dialog.getByRole('button', { name: form.preview, exact: true }).click();
+    await record.click();
+    await expect(dialog.getByText(networkError)).toBeVisible();
+    const recorded = await s.recorded();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(form.date)).toBeHidden();
+
+    await openInvestmentActivity(page, other);
+    await cashOf(other).selectOption(String(elsewhere.id));
+    await page.locator('form').filter({ has: cashOf(other) }).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(cashOf(other)).toBeHidden();
+    await page.clock.fastForward(60_000);
+
+    await openInvestmentActivity(page, lost);
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    await expect(cashOf(lost)).toHaveValue(String(s.cash.id));
+    // A choice made in this form still wins.
+    await cashOf(lost).selectOption(String(elsewhere.id));
+    await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    await expect(cashOf(lost)).toHaveValue(String(elsewhere.id));
+    await cashOf(lost).selectOption(String(s.cash.id));
+    await record.click();
+    await expect(page.locator(form.date)).toBeHidden();
+    expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
+    expect(await s.recorded()).toEqual(recorded);
+  });
+}
+
 // Review of PR #217, round 4: with the preview still open, Record was disabled
 // at the cutoff and nothing said why.
 test('a lost return of capital left open with its preview explains that it expired', async ({ page }) => {

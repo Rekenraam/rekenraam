@@ -521,6 +521,41 @@ test('a cash in lieu changed while its first save is in flight is not recorded a
   expect(await s.count()).toBe(s.before+2);
 });
 
+// Review of PR #217, round 5: a stale-impact refusal previews again, and that
+// preview reopened the review after the form was told to wait for the owner.
+test('a cash in lieu refreshed while its first save is answered does not reopen its review',async({page})=>{
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.form.getByLabel('Fraction disposed').fill('0.1');
+  await s.form.getByLabel('Cash proceeds').fill('2.00');
+  await s.preview();
+  await expect(s.record).toBeEnabled();
+  let refresh=()=>{};
+  const refreshHeld=new Promise<void>(resolve=>{refresh=resolve;});
+  let refreshing=false;
+  // Newer routes run first: refuse the changed save as stale, hold its refresh.
+  await page.route('**/api/v1/investments/cash-in-lieu',route=>route.request().method()==='POST'
+    ? route.fulfill({status:409,json:{error:{code:'RECONCILIATION_IMPACT_STALE',message:'stale'}}}) : route.fallback());
+  await page.route('**/api/v1/investments/cash-in-lieu/preview',async(route)=>{
+    const response=await route.fetch();
+    const body=await response.json() as {impact:{affected_checkpoints:unknown[]}};
+    body.impact.affected_checkpoints=[{checkpoint_id:1,account_id:1,account_name:'Reviewed cash',statement_date:'2026-01-31'}];
+    refreshing=true;
+    await refreshHeld;
+    await route.fulfill({response,json:body});
+  });
+  await s.record.click();
+  await expect.poll(()=>refreshing).toBe(true);
+  s.release();
+  const another=s.form.getByRole('button',{name:'This is another payment',exact:true});
+  await expect(another).toBeVisible();
+  await expect(another).toBeDisabled();
+  refresh();
+  await expect(another).toBeEnabled();
+  await expect(page.getByText('Reviewed cash')).toHaveCount(0);
+  await expect(s.record).toHaveCount(0);
+  expect(await s.count()).toBe(s.before+1);
+});
+
 // Review of PR #217, round 3: expiry was noticed only by a form opened after
 // it, so one left open kept offering a repeat that was always refused.
 for (const notice of ['Record is clicked','time passes'] as const) {

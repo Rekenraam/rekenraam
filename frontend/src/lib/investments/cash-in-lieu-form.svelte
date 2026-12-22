@@ -69,6 +69,8 @@
   let preview = $state.raw<{ result: CashInLieuPreviewResponse; payload: CashInLieuRequest } | null>(null);
   let reviewing = $state(false);
   let gainRefreshed = $state(false);
+  /** The payment this form was opened on was recorded after the form was changed. */
+  let superseded = $state(false);
   const locale = $derived(getLocale());
   const accounts = $derived(accountsQuery.data?.accounts ?? []);
   const cashAccounts = $derived(accounts.filter(a => a.account_class === 'asset' && a.allows_postings &&
@@ -111,7 +113,9 @@
   }
   async function runPreview(payload:CashInLieuRequest) {
     const result=initial ? await previewCashInLieuReplacement(initial.transaction_id,{reason:reason.trim(),replacement:payload}) : await previewCashInLieu(payload);
-    preview={result,payload};
+    // Nothing may bring the review back once the form was told that its payment
+    // is recorded: the owner decides first.
+    if (!superseded) preview={result,payload};
   }
   async function handlePreview(event:SubmitEvent) {
     event.preventDefault(); if (!canPreview || superseded) return;
@@ -131,7 +135,6 @@
   // answer closes whichever form shows that payment now, not the one that asked.
   // A form changed since then is told instead, and records only once the owner
   // says that its values are another payment.
-  let superseded = $state(false);
   const form = { values: entry, close: () => onSaved(), superseded: () => { superseded = true; reviewing = false; clearPreview(); } };
   keptEntry.form = form;
   onDestroy(() => { if (keptEntry.form === form) keptEntry.form = undefined; });
@@ -147,7 +150,7 @@
     catch(error){formError=error;} finally{pending=false;}
   }
   async function commit(reviewed:ReviewedCheckpoints) {
-    if (!preview) return;pending=true;formError=undefined;
+    if (!preview || superseded) return;pending=true;formError=undefined;
     try {
       const acknowledgement=gainAcknowledgement(gainImpact);
       const guards={...checkpointOverride(reviewed),gain_impact_acknowledgement:acknowledgement || undefined};

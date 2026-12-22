@@ -1,4 +1,3 @@
-import { untrack } from 'svelte';
 import type { InvestmentEntryAccount } from '#lib/api/investment-entry.ts';
 import { entryContext } from '#lib/transactions/entry-context.svelte.ts';
 import type { InvestmentPrefill } from './investment-prefill.ts';
@@ -12,8 +11,8 @@ import { settlementCandidates, suggestedSettlement } from './settlement-candidat
  * own form, and an automatic suggestion is never shared. Call during the
  * form's initialisation, after its settlement field exists.
  * `unanswered` is the account an unanswered save of the entry was sent with
- * (#84). It replaces the suggestion, and on opening also a shared choice made
- * since, so the reopened entry is the one that was sent.
+ * (#84). It replaces the suggestion and a shared choice made elsewhere since,
+ * so the reopened entry is the one that was sent.
  */
 export function useSettlementCandidates(
   accounts: () => readonly InvestmentEntryAccount[] | undefined,
@@ -27,14 +26,25 @@ export function useSettlementCandidates(
 ): () => void {
   const context = correction ? undefined : entryContext();
   const chosen = context?.shared.settlementAccountID;
-  const sent = untrack(() => unanswered?.());
-  if (sent !== undefined) setSelected(sent);
-  else if (chosen !== undefined) setSelected(String(chosen));
-  let explicit = $state(correction || (chosen !== undefined && sent === undefined));
+  if (chosen !== undefined) setSelected(String(chosen));
+  /** The owner chose in this form, which nothing overrides. */
+  let explicit = $state(correction);
+  // Read here rather than once on opening: a form restores its position in an
+  // effect, and only then is the unanswered save recognised.
   $effect(() => {
+    if (explicit) return;
+    const sent = unanswered?.();
+    if (sent !== undefined) {
+      if (sent !== selected()) setSelected(sent);
+      return;
+    }
+    if (chosen !== undefined) {
+      if (String(chosen) !== selected()) setSelected(String(chosen));
+      return;
+    }
     const rows = accounts();
-    if (!rows || explicit) return;
-    const next = unanswered?.() ?? suggestedSettlement(selected(), explicit,
+    if (!rows) return;
+    const next = suggestedSettlement(selected(), explicit,
       settlementCandidates(rows, holding(), prefill?.startingAccountID, currency?.()));
     if (next !== selected()) setSelected(next);
   });
