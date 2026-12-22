@@ -410,22 +410,24 @@ test('an expired cash in lieu found in the ledger is dismissed without a write',
   expect(await s.count()).toBe(s.before+1);
 });
 
-// Review of PR #217, round 2: the held response of a save already replayed by
-// a reopened form failed late and revived it under a fresh key.
-test('a cash in lieu replayed while its first response is held is not revived when that fails',async({page})=>{
-  let drop=()=>{};
-  const held=new Promise<void>(resolve=>{drop=resolve;});
+/**
+ * Records 8.00 with its first response held, leaves the splits tab, and
+ * replays it from a reopened form. `release` ends the held response.
+ */
+async function replayedWhileHeld(page:Page,end:'dropped'|'answered') {
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{release=resolve;});
   const p=await setup(page);
   const answered:Array<string|undefined>=[];
-  let dropped=false;
+  const state={released:false};
   await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
     if (route.request().method()!=='POST') return route.continue();
     const response=await route.fetch();
     const post=answered.push(response.headers()['idempotent-replayed']);
     if (post>1) return route.fulfill({response});
     await held;
-    await route.abort('failed');
-    dropped=true;
+    if (end==='dropped') await route.abort('failed'); else await route.fulfill({response});
+    state.released=true;
   });
   const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
   const before=await count();
@@ -434,13 +436,17 @@ test('a cash in lieu replayed while its first response is held is not revived wh
   const form=page.getByRole('dialog',{name:'Record cash in lieu',exact:true});
   const record=form.getByRole('button',{name:'Record cash in lieu',exact:true});
   const open=()=>page.getByRole('article').filter({hasText:p.name}).getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  const fill=async(fraction:string,proceeds:string)=>{
+    await form.getByLabel('Fraction disposed').fill(fraction);
+    await form.getByLabel('Received into').selectOption(String(p.cash.id));
+    await form.getByLabel('Cash proceeds').fill(proceeds);
+  };
+  const preview=()=>form.getByRole('button',{name:'Preview cash in lieu',exact:true}).click();
   await page.goto('/app/investments');
   await splits.click();
   await open();
-  await form.getByLabel('Fraction disposed').fill('0.5');
-  await form.getByLabel('Received into').selectOption(String(p.cash.id));
-  await form.getByLabel('Cash proceeds').fill('8.00');
-  await form.getByRole('button',{name:'Preview cash in lieu',exact:true}).click();
+  await fill('0.5','8.00');
+  await preview();
   await record.click();
   await expect.poll(()=>answered.length).toBe(1);
   await page.goBack();
@@ -450,11 +456,61 @@ test('a cash in lieu replayed while its first response is held is not revived wh
   await expect(form.getByLabel('Cash proceeds')).toHaveValue('8.00');
   await record.click();
   await expect(form).toBeHidden();
-  drop();
-  await expect.poll(()=>dropped).toBe(true);
-  await open();
-  await expect(form.getByLabel('Cash proceeds')).toHaveValue('');
-  await expect(record).toHaveCount(0);
-  expect(answered).toEqual([undefined,'true']);
-  expect(await count()).toBe(before+1);
+  return {answered,state,release:()=>release(),count,before,form,record,open,fill,preview};
+}
+
+// Review of PR #217, round 2: the held response of a save already replayed by
+// a reopened form failed late and revived it under a fresh key.
+test('a cash in lieu replayed while its first response is held is not revived when that fails',async({page})=>{
+  const s=await replayedWhileHeld(page,'dropped');
+  s.release();
+  await expect.poll(()=>s.state.released).toBe(true);
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('');
+  await expect(s.record).toHaveCount(0);
+  expect(s.answered).toEqual([undefined,'true']);
+  expect(await s.count()).toBe(s.before+1);
 });
+
+// Review of PR #217, round 3: the held response succeeded after another
+// payment was saved, and closed the form where a third was being typed.
+test('a late success of a replayed cash in lieu leaves a newer draft open',async({page})=>{
+  const s=await replayedWhileHeld(page,'answered');
+  await s.open();
+  await s.fill('0.1','2.00');
+  await s.preview();
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  await s.open();
+  await s.fill('0.1','3.00');
+  // The late answer refreshes the investment reads once it is handled.
+  const handled=page.waitForResponse(response=>response.request().method()==='GET' && response.url().includes('/api/v1/investments/'));
+  s.release();
+  await handled;
+  await expect.poll(()=>s.state.released).toBe(true);
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('3.00');
+  expect(s.answered).toEqual([undefined,'true',undefined]);
+  expect(await s.count()).toBe(s.before+2);
+});
+
+// Review of PR #217, round 3: expiry was noticed only by a form opened after
+// it, so one left open kept offering a repeat that was always refused.
+for (const notice of ['Record is clicked','time passes'] as const) {
+  test(`a cash in lieu form left open past the cutoff offers the expiry actions when ${notice}`,async({page})=>{
+    await page.clock.install();
+    const s=await lostFromSplits(page,post=>post===1);
+    await s.cancel();
+    await s.open();
+    await expect(s.record).toBeEnabled();
+    if (notice==='time passes') await page.clock.fastForward(6*24*60*60*1000);
+    else {
+      await page.clock.setSystemTime(Date.now()+6*24*60*60*1000);
+      await s.record.click();
+    }
+    await expect(s.form.getByRole('button',{name:'I checked: it is recorded',exact:true})).toBeVisible();
+    await expect(s.form.getByRole('button',{name:'I checked: it is not recorded',exact:true})).toBeVisible();
+    await expect(s.record).toBeDisabled();
+    await expect(s.form.getByRole('alert')).toHaveCount(0);
+    expect(s.answered).toHaveLength(1);
+  });
+}

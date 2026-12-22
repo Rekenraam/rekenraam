@@ -183,15 +183,18 @@ describe('request key (#660)', () => {
     const requestKey = new RequestKey();
     const sent: string[] = [];
     const first = held(sent);
-    const waiting = requestKey.send({ n: 1 }, first.save);
+    const recorded: string[] = [];
+    const waiting = requestKey.send({ n: 1 }, first.save, () => recorded.push('first'));
     const arrive = first.answer.ok;
-    const repeat = requestKey.resend({ n: 1 });
+    const repeat = requestKey.resend({ n: 1 }, () => recorded.push('repeat'));
     first.answer.ok();
     await repeat;
     await expect(requestKey.send({ n: 2 }, async () => { throw lost(); })).rejects.toBeInstanceOf(APIClientError);
     const fresh = requestKey.value;
     arrive();
     await waiting;
+    // Only the answer that ended the entry reports it.
+    expect(recorded).toEqual(['repeat']);
     expect(requestKey.value).toBe(fresh);
     expect(requestKey.isUnresolved({ n: 2 })).toBe(true);
   });

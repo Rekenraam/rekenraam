@@ -253,7 +253,9 @@ Keep the key where every remount finds it (a tab switch lost it), keep the
 fields of every unanswered save, and never repeat one past the server's key
 retention: the pruned key records it again (review of PR #217). Bind each
 answer to the key it was sent under: a held response that failed after its
-replay revived the recorded save under a fresh key.
+replay revived the recorded save under a fresh key, and a late success closed
+a newer draft. State that depends on elapsed time needs its own refresh: a
+`$derived` over `Date.now()` stays cached.
 Cases: *a lost … is replayed after the activity is reopened* in
 `create-request-key.spec.ts`, `preview-review.test.ts`.
 

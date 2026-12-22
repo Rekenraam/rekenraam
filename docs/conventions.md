@@ -710,7 +710,8 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
 - An answer belongs to the key its request was sent under. A save counts as
   unresolved from the moment it is sent, so a form reopened meanwhile repeats
   it instead of building another; an answer arriving after that entry was
-  saved changes nothing (`RequestKey`). A 401, 403 or 429 comes before the key
+  saved changes nothing (`RequestKey`), and closes no form: only a form that
+  still shows the recorded entry closes. A 401, 403 or 429 comes before the key
   is read and leaves an earlier unanswered save unresolved.
 - A new create route opts in by wrapping its registration in `withRequestKey`
   and declaring the `IdempotencyKey` parameter in OpenAPI;

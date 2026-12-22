@@ -15,6 +15,9 @@ export type CashInLieuValues = {
   quantities: Record<string, string | undefined>;
 };
 
+/** An open form: the fields it shows, and how it closes once they are saved. */
+export type CashInLieuEntryForm = { values: () => CashInLieuValues; close: () => void };
+
 /**
  * One split's cash-in-lieu entry (#84). Cash in lieu is recorded from its
  * split, outside New transaction, so no entry context keeps its request key.
@@ -27,30 +30,22 @@ export class CashInLieuEntry {
   /** The fields of every save whose outcome was unknown, the latest last. */
   #lost: CashInLieuValues[] = [];
 
-  #recordedKey: string | undefined;
-  #form: (() => void) | undefined;
-
-  /** The open form's way to close; undefined once none is open. */
-  get form(): (() => void) | undefined {
-    return this.#form;
-  }
-
-  set form(close: (() => void) | undefined) {
-    this.#form = close;
-  }
+  /** The form open on this entry, if any. */
+  form: CashInLieuEntryForm | undefined;
 
   /**
    * Sends a save of these fields, remembered from the start so that a form
-   * reopened while it is in flight finds them. False when another attempt
-   * already recorded the entry: this answer belongs to no open form.
+   * reopened while it is in flight finds them. Returns the form to close: the
+   * one still showing the payment this answer recorded. None when another
+   * attempt recorded it first, or when the open form holds a newer draft.
    */
-  async save(values: CashInLieuValues, send: () => Promise<unknown>): Promise<boolean> {
+  async save(values: CashInLieuValues, send: (onRecorded: () => void) => Promise<unknown>): Promise<CashInLieuEntryForm | undefined> {
     this.keep(values);
-    const key = this.requestKey.value;
-    await send();
-    if (this.#recordedKey === key) return false;
-    this.#recordedKey = key;
-    return true;
+    let completed: CashInLieuEntryForm | undefined;
+    await send(() => {
+      if (this.form && JSON.stringify(this.form.values()) === JSON.stringify(values)) completed = this.form;
+    });
+    return completed;
   }
 
   /** Remembers the fields of a save; `lost` offers them while it is unanswered. */

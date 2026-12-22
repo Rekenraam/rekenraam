@@ -1,4 +1,4 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { createSubscriber, SvelteMap } from 'svelte/reactivity';
 import { APIClientError } from '#lib/api/client.ts';
 import { TranslatedFormError } from '#lib/form-errors.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -9,6 +9,9 @@ import { m } from '#lib/paraglide/messages.js';
  * is a second record. A day is kept in hand.
  */
 const repeatableForMs = 6 * 24 * 60 * 60 * 1000;
+
+/** How often an open form looks again whether its unanswered save expired. */
+const expiryCheckMs = 60 * 1000;
 
 /** Nothing was sent: the key's unanswered save is too old to repeat safely. */
 export class RequestKeyExpiredError extends TranslatedFormError {
@@ -54,6 +57,17 @@ export class RequestKey {
   #value = newRequestKey();
   readonly #unresolved = new SvelteMap<string, UnresolvedSave>();
 
+  #expiryChanged: (() => void) | undefined;
+  /** Time alone expires a save, so whatever shows `expired` looks again. */
+  readonly #watchExpiry = createSubscriber((update) => {
+    this.#expiryChanged = update;
+    const timer = setInterval(update, expiryCheckMs);
+    return () => {
+      this.#expiryChanged = undefined;
+      clearInterval(timer);
+    };
+  });
+
   get value(): string {
     return this.#value;
   }
@@ -63,8 +77,9 @@ export class RequestKey {
     return this.#unresolved.has(entryIdentity(entry));
   }
 
-  /** An unanswered save is too old for the server to recognise its repeat. */
+  /** An unanswered save is too old for the server to recognise its repeat. Reactive, as time passes too. */
   get expired(): boolean {
+    this.#watchExpiry();
     return [...this.#unresolved.values()].some(({ sent }) =>
       // The wall clock can be set back; the monotonic one can stop in sleep.
       Math.max(Date.now() - sent.wall, performance.now() - sent.monotonic) >= repeatableForMs);
@@ -85,10 +100,13 @@ export class RequestKey {
    * kept, including on IDEMPOTENCY_KEY_REUSED: the owner changed an entry
    * whose earlier save was recorded, and is told so rather than handed a key
    * that would record it twice.
+   *
+   * `onRecorded` runs when this answer is the one that ended the entry. It
+   * does not run for a success that arrives after another attempt did.
    */
-  async send<T>(entry: unknown, save: (requestKey: string) => Promise<T>): Promise<T> {
+  async send<T>(entry: unknown, save: (requestKey: string) => Promise<T>, onRecorded?: () => void): Promise<T> {
     const identity = entryIdentity(entry);
-    return this.#settle(identity, (this.#unresolved.get(identity)?.attempt as ((requestKey: string) => Promise<T>) | undefined) ?? save);
+    return this.#settle(identity, (this.#unresolved.get(identity)?.attempt as ((requestKey: string) => Promise<T>) | undefined) ?? save, onRecorded);
   }
 
   /**
@@ -96,15 +114,18 @@ export class RequestKey {
    * cannot rebuild it: its preview is gone, or the lost save already moved
    * what it is built from. Only while `isUnresolved(entry)`.
    */
-  async resend(entry: unknown): Promise<void> {
+  async resend(entry: unknown, onRecorded?: () => void): Promise<void> {
     const identity = entryIdentity(entry);
     const attempt = this.#unresolved.get(identity)?.attempt;
     if (!attempt) throw new Error('no unresolved save of this entry');
-    await this.#settle(identity, attempt);
+    await this.#settle(identity, attempt, onRecorded);
   }
 
-  async #settle<T>(identity: string, attempt: (requestKey: string) => Promise<T>): Promise<T> {
-    if (this.expired) throw new RequestKeyExpiredError();
+  async #settle<T>(identity: string, attempt: (requestKey: string) => Promise<T>, onRecorded?: () => void): Promise<T> {
+    if (this.expired) {
+      this.#expiryChanged?.();
+      throw new RequestKeyExpiredError();
+    }
     const key = this.#value;
     // Any attempt may be the one that committed, so the first one's time counts.
     const save: UnresolvedSave = this.#unresolved.get(identity)
@@ -113,7 +134,10 @@ export class RequestKey {
     this.#unresolved.set(identity, save);
     try {
       const result = await attempt(key);
-      if (key === this.#value) this.restart();
+      if (key === this.#value) {
+        this.restart();
+        onRecorded?.();
+      }
       return result;
     } catch (error) {
       save.inFlight -= 1;

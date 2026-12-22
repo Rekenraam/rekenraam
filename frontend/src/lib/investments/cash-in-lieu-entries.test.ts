@@ -55,4 +55,35 @@ describe('cash-in-lieu entries (#84)', () => {
     await expect(edited.requestKey.resend(values('9.00'))).rejects.toBeInstanceOf(APIClientError);
     expect(edited.lost).toEqual(values('8.00'));
   });
+
+  // Review of PR #217, round 3: payment A's held success arrived after A was
+  // replayed and B saved, and closed the form where C was being typed.
+  it('closes only the form that still shows the payment an answer recorded', async () => {
+    const entry = new CashInLieuEntries().of(7);
+    const form = (proceeds: string) => ({ values: () => values(proceeds), close: () => {} });
+    const answers: Array<() => void> = [];
+    const held = () => new Promise<void>((resolve) => { answers.push(resolve); });
+    const save = (proceeds: string) => entry.save(values(proceeds), (onRecorded) => entry.requestKey.send(values(proceeds), held, onRecorded));
+
+    const first = save('8.00');
+    const reopened = entry.form = form('8.00');
+    const replay = save('8.00');
+    answers[1]();
+    expect(await replay).toBe(reopened);
+
+    const second = entry.form = form('2.00');
+    const other = save('2.00');
+    answers[2]();
+    expect(await other).toBe(second);
+
+    entry.form = form('3.00');
+    answers[0]();
+    expect(await first).toBeUndefined();
+
+    // A form reopened on the save in flight, then edited, is a newer draft.
+    const slow = save('4.00');
+    entry.form = form('5.00');
+    answers[3]();
+    expect(await slow).toBeUndefined();
+  });
 });

@@ -3,6 +3,7 @@
   import { autofocus } from '#lib/components/autofocus.ts';
   import { onDestroy, untrack } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { RequestKeyExpiredError } from '#lib/api/request-key.ts';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { currenciesQueryOptions } from '#lib/api/currencies.ts';
@@ -127,19 +128,19 @@
   // The owner found the payment in the ledger: nothing is left to recover.
   function dismiss() { requestKey.restart(); onCancel(); }
   // The form can be closed and reopened while its save is in flight, so an
-  // answer closes whichever form shows the entry now, not the one that asked.
-  const close = () => onSaved();
-  keptEntry.form = close;
-  onDestroy(() => { if (keptEntry.form === close) keptEntry.form = undefined; });
-  async function save(send: () => Promise<unknown>) {
-    const recorded = await keptEntry.save(entry(), send);
-    if (recorded && keptEntry.form !== close) keptEntry.form?.();
+  // answer closes whichever form shows that payment now, not the one that asked.
+  const form = { values: entry, close: () => onSaved() };
+  keptEntry.form = form;
+  onDestroy(() => { if (keptEntry.form === form) keptEntry.form = undefined; });
+  async function save(send: (onRecorded: () => void) => Promise<unknown>) {
+    const completed = await keptEntry.save(entry(), send);
+    if (completed !== form) completed?.close();
     await invalidateInvestmentReads(queryClient);
-    if (recorded && keptEntry.form === close) onSaved();
+    if (completed === form && keptEntry.form === form) form.close();
   }
   async function resend() {
     pending=true;formError=undefined;
-    try {await save(() => requestKey.resend(entry()));}
+    try {await save((onRecorded) => requestKey.resend(entry(), onRecorded));}
     catch(error){formError=error;} finally{pending=false;}
   }
   async function commit(reviewed:ReviewedCheckpoints) {
@@ -151,7 +152,7 @@
       if (initial) {
         await replaceCashInLieu(initial.transaction_id,{reason:reason.trim(),replacement:payload,...guards},csrfToken);
         await invalidateInvestmentReads(queryClient);onSaved();
-      } else await save(() => requestKey.send(entry(), (key) => recordCashInLieu({...payload,...guards},csrfToken, key)));
+      } else await save((onRecorded) => requestKey.send(entry(), (key) => recordCashInLieu({...payload,...guards},csrfToken, key), onRecorded));
     } catch(error) {
       if (isStaleImpactRefusal(error) && preview) {
         try {await runPreview(preview.payload);reviewing=!!preview && impactNeedsReview(preview.result.impact);gainRefreshed=reviewing;}
@@ -216,7 +217,8 @@
     </fieldset>
   {/if}
   {#if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} onDismiss={dismiss} />{/if}
-  <APIFormError error={formError} />
+  <!-- The notice above already says that the save expired. -->
+  <APIFormError error={formError instanceof RequestKeyExpiredError ? undefined : formError} />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel} disabled={pending} class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground">{m.investments_form_cancel()}</button>
     {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken || expired} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
