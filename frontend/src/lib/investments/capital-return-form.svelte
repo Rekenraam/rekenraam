@@ -5,6 +5,7 @@
   import { enteredAllocations, unavailableAllocations, withoutAllocations } from '#lib/investments/lot-allocations.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
+  import { unansweredSettlement } from '#lib/investments/settlement-candidates.ts';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
   import { isSettlementAccount } from '#lib/investments/settlement-accounts.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -258,7 +259,7 @@
 
   // What the owner entered. After a save whose response was lost the holding
   // may be gone, so the payload cannot be rebuilt to recognise it (#84).
-  const entry = () => ({ effectiveOn, paymentOn, positionKey, cashAccount: chooseSettlement.choice(), amount,
+  const entry = () => ({ effectiveOn, paymentOn, positionKey, cashAccount: cashAccountID, amount,
     explicitEntitlement, quantities: enteredAllocations(quantities), reference, memo });
 
   async function record(current: NonNullable<typeof preview>, confirmations: ReviewGuards) {
@@ -287,7 +288,8 @@
   });
   const unresolved = $derived(review.unresolved());
   const chooseSettlement = useSettlementCandidates(() => cashAccountsQuery.data?.accounts,
-    () => selectedPosition?.account_id, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => selectedPosition?.cost_commodity_id);
+    () => selectedPosition?.account_id, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => selectedPosition?.cost_commodity_id,
+    () => unansweredSettlement(requestKey, entry()));
 </script>
 
 {#if reviewModal && preview}
@@ -428,7 +430,7 @@
     </fieldset>
   {/if}
   {#if unavailableLots.length > 0 && !unresolved}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
-  {#if unresolved && !preview}<UnresolvedSave expired={requestKey.expired} />{/if}
+  {#if unresolved && (!preview || requestKey.expired)}<UnresolvedSave expired={requestKey.expired} />{/if}
   <APIFormError error={formError} id="capital-return-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}

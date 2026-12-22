@@ -352,7 +352,7 @@
       </section>
     {/if}
   {/if}
-  {#if unresolved && !preview}<UnresolvedSave expired={requestKey.expired} />{/if}
+  {#if unresolved && (!preview || requestKey.expired)}<UnresolvedSave expired={requestKey.expired} />{/if}
   <APIFormError error={formError} id="split-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}

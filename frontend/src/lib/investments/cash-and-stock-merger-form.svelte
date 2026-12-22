@@ -5,6 +5,7 @@
   import { receivingHolding } from '#lib/investments/receiving-holding.ts';
   import { useEntryActivity, useRequestKey } from '#lib/transactions/entry-context.svelte.ts';
   import EntryAccountStatus from '#lib/investments/entry-account-status.svelte';
+  import { unansweredSettlement } from '#lib/investments/settlement-candidates.ts';
   import { useSettlementCandidates } from '#lib/investments/settlement-candidates.svelte.ts';
   import { isSettlementAccount } from '#lib/investments/settlement-accounts.ts';
   import { isInvestmentHoldingAccount } from '#lib/investments/settlement-accounts.ts';
@@ -328,7 +329,7 @@
   // What the owner entered. After a save whose response was lost the holding
   // may be gone, so the payload cannot be rebuilt to recognise it (#84).
   const entry = () => ({ effectiveOn, payableOn, holdingKey, newCommodityID, chosenDestination, newUnits, oldUnits,
-    cashAccount: chooseSettlement.choice(), chosenCurrencyID, cashAmount, electionPercent, sourceReference, memo });
+    cashAccount: cashAccountID, chosenCurrencyID, cashAmount, electionPercent, sourceReference, memo });
 
   async function record(current: NonNullable<typeof preview>, confirmations: ReviewGuards) {
     if (correction) {
@@ -358,7 +359,8 @@
   });
   const unresolved = $derived(review.unresolved());
   const chooseSettlement = useSettlementCandidates(() => cashAccountsQuery.data?.accounts,
-    () => selectedHolding?.accountID, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => Number(currencyID) || undefined);
+    () => selectedHolding?.accountID, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => Number(currencyID) || undefined,
+    () => unansweredSettlement(requestKey, entry()));
 </script>
 
 {#if reviewModal && preview}
@@ -548,7 +550,7 @@
       </section>
     {/if}
   {/if}
-  {#if unresolved && !preview}<UnresolvedSave expired={requestKey.expired} />{/if}
+  {#if unresolved && (!preview || requestKey.expired)}<UnresolvedSave expired={requestKey.expired} />{/if}
   <APIFormError error={formError} id="merger-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}

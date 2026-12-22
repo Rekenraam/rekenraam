@@ -529,6 +529,69 @@ for (const form of previewFirst) {
   });
 }
 
+// Review of PR #217, round 4: the suggested cash account came from the holding
+// the lost merger had emptied. Once the cached holdings were stale the account
+// was blank, and choosing the same one again made it a different entry.
+test('a lost merger keeps its suggested cash account once the holding is gone', async ({ page }) => {
+  await page.clock.install();
+  const s = await heldShares(page);
+  const merger = previewFirst.find((form) => form.activity === 'cash-and-stock-merger')!;
+  const answered = await loseFirstResponse(page, merger.path);
+  const dialog = page.locator('form').filter({ has: page.locator(merger.date) });
+  const record = dialog.getByRole('button', { name: merger.record, exact: true });
+  const cash = page.locator('#merger-cash-account');
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, merger.activity);
+  await page.locator(merger.date).fill(daysFromTodayISO(-2));
+  await merger.fill(page, s);
+  await dialog.getByRole('button', { name: merger.preview, exact: true }).click();
+  await record.click();
+  await expect(dialog.getByText(networkError)).toBeVisible();
+  const recorded = await s.recorded();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator(merger.date)).toBeHidden();
+
+  await page.clock.fastForward(60_000);
+  await openInvestmentActivity(page, merger.activity);
+  await expect(page.locator(`#merger-holding option[value="${s.holdingKey}"]:not([disabled])`)).toHaveCount(0);
+  await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+  await expect(cash).toHaveValue(String(s.cash.id));
+  // Another account is another entry; the same one chosen by hand is this one.
+  await cash.selectOption('');
+  await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+  await cash.selectOption(String(s.cash.id));
+  await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+  await record.click();
+  await expect(page.locator(merger.date)).toBeHidden();
+  expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
+  expect(await s.recorded()).toEqual(recorded);
+});
+
+// Review of PR #217, round 4: with the preview still open, Record was disabled
+// at the cutoff and nothing said why.
+test('a lost return of capital left open with its preview explains that it expired', async ({ page }) => {
+  await page.clock.install();
+  const s = await heldShares(page);
+  const form = previewFirst.find(({ activity }) => activity === 'capital-return')!;
+  const answered = await loseFirstResponse(page, form.path);
+  const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+  const record = dialog.getByRole('button', { name: form.record, exact: true });
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, form.activity);
+  await page.locator(form.date).fill(daysFromTodayISO(-2));
+  await form.fill(page, s);
+  await dialog.getByRole('button', { name: form.preview, exact: true }).click();
+  await record.click();
+  await expect(dialog.getByText(networkError)).toBeVisible();
+  await expect(record).toBeEnabled();
+  await page.clock.fastForward(6 * 24 * 60 * 60 * 1000);
+  await expect(dialog.getByText(englishMessages.request_key_expired)).toBeVisible();
+  await expect(record).toBeDisabled();
+  expect(answered).toHaveLength(1);
+});
+
 test('an entry changed after a lost transfer previews again and is never recorded twice', async ({ page }) => {
   const s = await heldShares(page);
   const before = await transactionCount(page, s.source.id);

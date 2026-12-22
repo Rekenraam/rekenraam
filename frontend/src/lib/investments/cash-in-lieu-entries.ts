@@ -15,8 +15,17 @@ export type CashInLieuValues = {
   quantities: Record<string, string | undefined>;
 };
 
-/** An open form: the fields it shows, and how it closes once they are saved. */
-export type CashInLieuEntryForm = { values: () => CashInLieuValues; close: () => void };
+export type CashInLieuEntryForm = {
+  /** The fields it shows. */
+  values: () => CashInLieuValues;
+  /** They are saved. */
+  close: () => void;
+  /**
+   * The payment it was opened on is saved, but it shows other values. They may
+   * be meant as its correction, and would now be recorded as a second payment.
+   */
+  superseded: () => void;
+};
 
 /**
  * One split's cash-in-lieu entry (#84). Cash in lieu is recorded from its
@@ -37,13 +46,16 @@ export class CashInLieuEntry {
    * Sends a save of these fields, remembered from the start so that a form
    * reopened while it is in flight finds them. Returns the form to close: the
    * one still showing the payment this answer recorded. None when another
-   * attempt recorded it first, or when the open form holds a newer draft.
+   * attempt recorded it first, or when the open form was changed since: that
+   * form is told at once, before its next save could use the new key.
    */
   async save(values: CashInLieuValues, send: (onRecorded: () => void) => Promise<unknown>): Promise<CashInLieuEntryForm | undefined> {
     this.keep(values);
     let completed: CashInLieuEntryForm | undefined;
     await send(() => {
-      if (this.form && JSON.stringify(this.form.values()) === JSON.stringify(values)) completed = this.form;
+      if (!this.form) return;
+      if (JSON.stringify(this.form.values()) === JSON.stringify(values)) completed = this.form;
+      else this.form.superseded();
     });
     return completed;
   }

@@ -852,6 +852,8 @@
   "request_key_expired": "Un enregistrement précédent est resté sans réponse et est trop ancien pour être répété sans risque. Vérifiez s’il a été enregistré. Sinon, fermez ceci et commencez une nouvelle saisie.",
   "request_key_expired_dismiss": "Vérifié : déjà enregistré",
   "request_key_expired_restart": "Vérifié : non enregistré",
+  "investments_cash_in_lieu_superseded": "Le paiement que vous modifiiez vient d’être enregistré avec ses valeurs précédentes. Pour le corriger, annulez et corrigez le paiement enregistré. Continuez seulement s’il s’agit d’un autre paiement.",
+  "investments_cash_in_lieu_superseded_continue": "C’est un autre paiement",
   "investments_save_unresolved": "Le dernier enregistrement est resté sans réponse : la saisie est peut-être déjà enregistrée. Enregistrez à nouveau pour voir le résultat : elle n’est jamais enregistrée deux fois.",
   "investments_transfer_internal_title": "Déplacer des placements entre portefeuilles",
   "investments_transfer_internal_help": "Choisissez les lots sources et les quantités. Leur coût de revient les suit ; aucun espèces ni gain n'est enregistré.",

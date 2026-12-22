@@ -57,6 +57,11 @@ export class RequestKey {
   #value = newRequestKey();
   readonly #unresolved = new SvelteMap<string, UnresolvedSave>();
 
+  /** Copies of the entries whose save is in flight or unanswered, oldest first. Reactive. */
+  unresolvedEntries(): unknown[] {
+    return [...this.#unresolved.keys()].map((identity) => JSON.parse(identity) as unknown);
+  }
+
   #expiryChanged: (() => void) | undefined;
   /** Time alone expires a save, so whatever shows `expired` looks again. */
   readonly #watchExpiry = createSubscriber((update) => {

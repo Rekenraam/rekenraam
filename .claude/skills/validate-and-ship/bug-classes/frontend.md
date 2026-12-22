@@ -258,7 +258,9 @@ retention: the pruned key records it again (review of PR #217). Bind each
 answer to the key it was sent under: a held response that failed after its
 replay revived the recorded save under a fresh key, and a late success closed
 a newer draft. State that depends on elapsed time needs its own refresh: a
-`$derived` over `Date.now()` stays cached.
+`$derived` over `Date.now()` stays cached. A key that rotates under an open,
+edited form turns a correction into a second record unless the form is told.
+A suggested value in the identity must outlive what it was suggested from.
 Cases: *a lost … is replayed after the activity is reopened* in
 `create-request-key.spec.ts`, `preview-review.test.ts`.
 

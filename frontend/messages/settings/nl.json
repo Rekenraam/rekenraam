@@ -1851,6 +1851,8 @@
   "request_key_expired": "Een eerdere opslag kreeg geen antwoord en is nu te oud om veilig te herhalen. Controleer of deze is vastgelegd. Zo niet, sluit dit en begin een nieuwe invoer.",
   "request_key_expired_dismiss": "Gecontroleerd: wel vastgelegd",
   "request_key_expired_restart": "Gecontroleerd: niet vastgelegd",
+  "investments_cash_in_lieu_superseded": "De betaling die u aan het wijzigen was, is nu vastgelegd met de eerdere waarden. Annuleer en corrigeer de vastgelegde betaling als u die wilt aanpassen. Ga alleen verder als dit een andere betaling is.",
+  "investments_cash_in_lieu_superseded_continue": "Dit is een andere betaling",
   "investments_save_unresolved": "De laatste keer opslaan kreeg geen antwoord, dus deze invoer is mogelijk al vastgelegd. Sla opnieuw op om het resultaat te zien: de invoer wordt nooit dubbel vastgelegd.",
   "investments_activity_lots_unavailable": "Eerder ingevoerde aantallen bevatten lots die deze positie op deze datum niet heeft. Ze worden niet gebruikt: verwijder ze of zet de datum terug.",
   "investments_activity_lots_unavailable_remove": "Die aantallen verwijderen",

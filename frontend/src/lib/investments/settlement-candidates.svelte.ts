@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import type { InvestmentEntryAccount } from '#lib/api/investment-entry.ts';
 import { entryContext } from '#lib/transactions/entry-context.svelte.ts';
 import type { InvestmentPrefill } from './investment-prefill.ts';
@@ -10,7 +11,9 @@ import { settlementCandidates, suggestedSettlement } from './settlement-candidat
  * cash-moving activity opened afterwards starts on it, still validated by its
  * own form, and an automatic suggestion is never shared. Call during the
  * form's initialisation, after its settlement field exists.
- * `choice()` is the owner's choice, or null while the account is only suggested.
+ * `unanswered` is the account an unanswered save of the entry was sent with
+ * (#84). It replaces the suggestion, and on opening also a shared choice made
+ * since, so the reopened entry is the one that was sent.
  */
 export function useSettlementCandidates(
   accounts: () => readonly InvestmentEntryAccount[] | undefined,
@@ -19,20 +22,23 @@ export function useSettlementCandidates(
   setSelected: (id: string) => void,
   prefill: InvestmentPrefill | undefined,
   correction = false,
-  currency?: () => number | undefined
-): (() => void) & { choice(): string | null } {
+  currency?: () => number | undefined,
+  unanswered?: () => string | undefined
+): () => void {
   const context = correction ? undefined : entryContext();
   const chosen = context?.shared.settlementAccountID;
-  if (chosen !== undefined) setSelected(String(chosen));
-  let explicit = $state(correction || chosen !== undefined);
+  const sent = untrack(() => unanswered?.());
+  if (sent !== undefined) setSelected(sent);
+  else if (chosen !== undefined) setSelected(String(chosen));
+  let explicit = $state(correction || (chosen !== undefined && sent === undefined));
   $effect(() => {
     const rows = accounts();
     if (!rows || explicit) return;
-    const next = suggestedSettlement(selected(), explicit,
+    const next = unanswered?.() ?? suggestedSettlement(selected(), explicit,
       settlementCandidates(rows, holding(), prefill?.startingAccountID, currency?.()));
     if (next !== selected()) setSelected(next);
   });
-  const choose = () => {
+  return () => {
     explicit = true;
     // After the select's own binding has stored the choice.
     if (context) queueMicrotask(() => {
@@ -40,5 +46,4 @@ export function useSettlementCandidates(
       context.copies.setShared('settlementAccountID', value ? Number(value) : undefined, true);
     });
   };
-  return Object.assign(choose, { choice: () => (explicit ? selected() : null) });
 }

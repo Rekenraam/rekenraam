@@ -60,7 +60,8 @@ describe('cash-in-lieu entries (#84)', () => {
   // replayed and B saved, and closed the form where C was being typed.
   it('closes only the form that still shows the payment an answer recorded', async () => {
     const entry = new CashInLieuEntries().of(7);
-    const form = (proceeds: string) => ({ values: () => values(proceeds), close: () => {} });
+    const told: string[] = [];
+    const form = (proceeds: string) => ({ values: () => values(proceeds), close: () => {}, superseded: () => { told.push(proceeds); } });
     const answers: Array<() => void> = [];
     const held = () => new Promise<void>((resolve) => { answers.push(resolve); });
     const save = (proceeds: string) => entry.save(values(proceeds), (onRecorded) => entry.requestKey.send(values(proceeds), held, onRecorded));
@@ -79,11 +80,15 @@ describe('cash-in-lieu entries (#84)', () => {
     entry.form = form('3.00');
     answers[0]();
     expect(await first).toBeUndefined();
+    // C was opened after A was saved: it is nobody's correction.
+    expect(told).toEqual([]);
 
-    // A form reopened on the save in flight, then edited, is a newer draft.
+    // A form reopened on the save in flight, then edited, may be correcting it
+    // (round 4): it stays open, and is told that the save was recorded.
     const slow = save('4.00');
     entry.form = form('5.00');
     answers[3]();
     expect(await slow).toBeUndefined();
+    expect(told).toEqual(['5.00']);
   });
 });

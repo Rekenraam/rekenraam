@@ -412,9 +412,9 @@ test('an expired cash in lieu found in the ledger is dismissed without a write',
 
 /**
  * Records 8.00 with its first response held, leaves the splits tab, and
- * replays it from a reopened form. `release` ends the held response.
+ * reopens the form on it. `release` ends the held response.
  */
-async function replayedWhileHeld(page:Page,end:'dropped'|'answered') {
+async function reopenedWhileHeld(page:Page,end:'dropped'|'answered') {
   let release=()=>{};
   const held=new Promise<void>(resolve=>{release=resolve;});
   const p=await setup(page);
@@ -454,15 +454,15 @@ async function replayedWhileHeld(page:Page,end:'dropped'|'answered') {
   await splits.click();
   await open();
   await expect(form.getByLabel('Cash proceeds')).toHaveValue('8.00');
-  await record.click();
-  await expect(form).toBeHidden();
   return {answered,state,release:()=>release(),count,before,form,record,open,fill,preview};
 }
 
 // Review of PR #217, round 2: the held response of a save already replayed by
 // a reopened form failed late and revived it under a fresh key.
 test('a cash in lieu replayed while its first response is held is not revived when that fails',async({page})=>{
-  const s=await replayedWhileHeld(page,'dropped');
+  const s=await reopenedWhileHeld(page,'dropped');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
   s.release();
   await expect.poll(()=>s.state.released).toBe(true);
   await s.open();
@@ -475,7 +475,9 @@ test('a cash in lieu replayed while its first response is held is not revived wh
 // Review of PR #217, round 3: the held response succeeded after another
 // payment was saved, and closed the form where a third was being typed.
 test('a late success of a replayed cash in lieu leaves a newer draft open',async({page})=>{
-  const s=await replayedWhileHeld(page,'answered');
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
   await s.open();
   await s.fill('0.1','2.00');
   await s.preview();
@@ -490,6 +492,32 @@ test('a late success of a replayed cash in lieu leaves a newer draft open',async
   await expect.poll(()=>s.state.released).toBe(true);
   await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('3.00');
   expect(s.answered).toEqual([undefined,'true',undefined]);
+  expect(await s.count()).toBe(s.before+2);
+});
+
+// Review of PR #217, round 4: a correction typed while the first save was in
+// flight was recorded as a second payment once that save was answered.
+test('a cash in lieu changed while its first save is in flight is not recorded as a second payment unasked',async({page})=>{
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.form.getByLabel('Fraction disposed').fill('0.1');
+  await s.form.getByLabel('Cash proceeds').fill('2.00');
+  await s.preview();
+  await expect(s.record).toBeEnabled();
+  s.release();
+  const another=s.form.getByRole('button',{name:'This is another payment',exact:true});
+  await expect(another).toBeVisible();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('2.00');
+  await expect(s.record).toHaveCount(0);
+  await expect(s.form.getByRole('button',{name:'Preview cash in lieu',exact:true})).toBeDisabled();
+  expect(s.answered).toHaveLength(1);
+  expect(await s.count()).toBe(s.before+1);
+  // Said to be another payment, it is recorded as one.
+  await another.click();
+  await expect(another).toBeHidden();
+  await s.preview();
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered).toEqual([undefined,undefined]);
   expect(await s.count()).toBe(s.before+2);
 });
 

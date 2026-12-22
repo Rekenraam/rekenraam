@@ -114,7 +114,7 @@
     preview={result,payload};
   }
   async function handlePreview(event:SubmitEvent) {
-    event.preventDefault(); if (!canPreview) return;
+    event.preventDefault(); if (!canPreview || superseded) return;
     formError=undefined;const payload=buildPayload();if (!payload) return;
     pending=true;
     try {await runPreview(payload);} catch(error){preview=null;formError=error;} finally{pending=false;}
@@ -129,7 +129,10 @@
   function dismiss() { requestKey.restart(); onCancel(); }
   // The form can be closed and reopened while its save is in flight, so an
   // answer closes whichever form shows that payment now, not the one that asked.
-  const form = { values: entry, close: () => onSaved() };
+  // A form changed since then is told instead, and records only once the owner
+  // says that its values are another payment.
+  let superseded = $state(false);
+  const form = { values: entry, close: () => onSaved(), superseded: () => { superseded = true; reviewing = false; clearPreview(); } };
   keptEntry.form = form;
   onDestroy(() => { if (keptEntry.form === form) keptEntry.form = undefined; });
   async function save(send: (onRecorded: () => void) => Promise<unknown>) {
@@ -161,6 +164,7 @@
     } finally{pending=false;}
   }
   function record() {
+    if (superseded) return;
     // Nothing to review: the unchanged entry's lost save is sent again (#84).
     if (unresolved) {void resend();return;}
     if (!preview) return;
@@ -216,12 +220,20 @@
       {/if}
     </fieldset>
   {/if}
-  {#if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} onDismiss={dismiss} />{/if}
+  {#if superseded}
+    <div role="alert" class="space-y-2 rounded-(--radius-control) border border-warning/40 bg-warning-soft p-3 text-sm text-foreground">
+      <p>{m.investments_cash_in_lieu_superseded()}</p>
+      <button type="button" onclick={() => { superseded = false; clearPreview(); }} disabled={pending}
+        class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-semibold text-foreground hover:bg-control-hover">
+        {m.investments_cash_in_lieu_superseded_continue()}
+      </button>
+    </div>
+  {:else if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} onDismiss={dismiss} />{/if}
   <!-- The notice above already says that the save expired. -->
   <APIFormError error={formError instanceof RequestKeyExpiredError ? undefined : formError} />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel} disabled={pending} class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground">{m.investments_form_cancel()}</button>
-    {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken || expired} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
-    {:else}<button type="submit" disabled={!canPreview || pending} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_internal_previewing() : m.investments_cash_in_lieu_preview()}</button>{/if}
+    {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken || expired || superseded} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
+    {:else}<button type="submit" disabled={!canPreview || pending || superseded} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_internal_previewing() : m.investments_cash_in_lieu_preview()}</button>{/if}
   </div>
 </form>
