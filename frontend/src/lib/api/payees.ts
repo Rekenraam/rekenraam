@@ -25,13 +25,6 @@ export function importPayeeLookupQueryKey(normalizedName: string) {
 }
 
 /**
- * Refreshes payee suggestions after a write. A lookup still in flight saw
- * the use before that write; TanStack Query hands a pending first fetch to
- * the invalidation instead of starting a new one, so left alone the older
- * answer would land afterwards and stay fresh. It is cancelled first, as
- * `refreshImportRules` does (#182 review; the shell-wide fix is #119).
- */
-/**
  * Whether a successful write should refresh payee suggestions: any write can
  * change use, except creating a payee. Its callers refresh their own lookups
  * once they have placed the new payee; import review waits until the group
@@ -42,6 +35,13 @@ export function refreshesPayeeSuggestions(method: string, path: string): boolean
   return !(method === 'POST' && path === '/api/v1/payees');
 }
 
+/**
+ * Refreshes payee suggestions after a write. A lookup still in flight saw
+ * the use before that write; TanStack Query hands a pending first fetch to
+ * the invalidation instead of starting a new one, so left alone the older
+ * answer would land afterwards and stay fresh. It is cancelled first, as
+ * `refreshImportRules` does (#182 review; the shell-wide fix is #119).
+ */
 export async function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
   await queryClient.cancelQueries({ queryKey: payeeSuggestionsQueryKey });
   void queryClient.invalidateQueries({ queryKey: payeeSuggestionsQueryKey });
