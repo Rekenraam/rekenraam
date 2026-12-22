@@ -80,17 +80,16 @@ Copy the fixture to a temporary path ending in `.go` and use
 
 ## Published advisories
 
-| Advisory | Upstream version assessment |
-|---|---|
-| [CVE-2026-156329](https://security-tracker.debian.org/tracker/CVE-2026-156329) | VACUUM crash. The upstream fix is in 3.55.0. |
-| [CVE-2026-156330](https://security-tracker.debian.org/tracker/CVE-2026-156330) | FTS5 memory leak. The upstream fix is in 3.55.0. |
-| [CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) | FTS5 heap buffer overflow. The affected range includes 3.55.0. |
+| Advisory | Production 3.54.1 | Candidate 3.55.0 |
+|---|---|---|
+| [CVE-2026-156329](https://security-tracker.debian.org/tracker/CVE-2026-156329), VACUUM crash | Affected | Fixed |
+| [CVE-2026-156330](https://security-tracker.debian.org/tracker/CVE-2026-156330), FTS5 memory leak | Affected | Fixed |
+| [CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740), FTS5 heap buffer overflow | Affected | Affected |
 
-The 3.55.0 candidate narrows the set of known defects and still carries
-published FTS5 issues. These are upstream version findings. For this
-evaluation, the security improvements support prioritizing a tagged driver
-that includes the later FTS5 fixes. The 3.55.0 candidate remains on hold
-given that residual risk and the race-gate evidence.
+These are upstream engine version findings. Keeping 3.54.1 is a short-term
+risk decision for normal operation with trusted book files. The remaining
+FTS5 overflow and the race-gate cost support holding for a tagged driver
+with the later FTS5 fixes.
 
 ## Uncached full backend gate
 
