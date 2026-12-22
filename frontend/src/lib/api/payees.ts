@@ -5,10 +5,8 @@ import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#li
 export type PayeeResponse = components['schemas']['PayeeResponse'];
 export type PayeesResponse = components['schemas']['PayeesResponse'];
 export type PayeeRequest = components['schemas']['PayeeRequest'];
-export type PayeeLifecycleRequest = components['schemas']['PayeeLifecycleRequest'];
 export type PayeeDirectoryResponse = components['schemas']['PayeeDirectoryResponse'];
 export type PayeeDirectoryRow = PayeeDirectoryResponse['payees'][number];
-export type PayeeDirectoryStatus = PayeeDirectoryRow['status'] | 'all';
 
 export const payeesQueryKey = ['api', 'payees'] as const;
 export const payeeDirectoryQueryKey = ['api', 'payee-directory'] as const;
@@ -47,13 +45,13 @@ export async function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'ca
   void queryClient.invalidateQueries({ queryKey: payeeSuggestionsQueryKey });
 }
 
-export function payeeDirectoryQueryOptions(status: PayeeDirectoryStatus, q: string, cursor?: string) {
+export function payeeDirectoryQueryOptions(q: string, cursor?: string) {
   return {
-    queryKey: [...payeeDirectoryQueryKey, { status, q, cursor }] as const,
+    queryKey: [...payeeDirectoryQueryKey, { q, cursor }] as const,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<PayeeDirectoryResponse> => {
       try {
         const { data, error, response } = await apiClient.GET('/api/v1/payees/directory', {
-          params: { query: { status, q: q || undefined, cursor } },
+          params: { query: { q: q || undefined, cursor } },
           signal
         });
         if (data !== undefined) return data;
@@ -66,7 +64,7 @@ export function payeeDirectoryQueryOptions(status: PayeeDirectoryStatus, q: stri
   };
 }
 
-export function payeesQueryOptions(options: { includeArchived?: boolean; q?: string } = {}) {
+export function payeesQueryOptions(options: { q?: string } = {}) {
   return {
     queryKey: [...payeesQueryKey, options] as const,
     queryFn: () => getPayees(options),
@@ -83,12 +81,11 @@ export function payeeQueryOptions(payeeID: number | undefined) {
   };
 }
 
-export async function getPayees(options: { includeArchived?: boolean; q?: string } = {}): Promise<PayeesResponse> {
+export async function getPayees(options: { q?: string } = {}): Promise<PayeesResponse> {
   try {
     const { data, error, response } = await apiClient.GET('/api/v1/payees', {
       params: {
         query: {
-          include_archived: options.includeArchived || undefined,
           q: options.q || undefined
         }
       }
@@ -185,47 +182,6 @@ export async function updatePayee(payeeID: number, input: PayeeRequest, csrfToke
   }
 }
 
-export async function archivePayee(payeeID: number, csrfToken: string, input: PayeeLifecycleRequest = {}): Promise<PayeeResponse> {
-  return payeeLifecycleMutation('/api/v1/payees/{payee_id}/archive', payeeID, csrfToken, input);
-}
-
-export async function restorePayee(payeeID: number, csrfToken: string, input: PayeeLifecycleRequest = {}): Promise<PayeeResponse> {
-  return payeeLifecycleMutation('/api/v1/payees/{payee_id}/restore', payeeID, csrfToken, input);
-}
-
-async function payeeLifecycleMutation(
-  path: '/api/v1/payees/{payee_id}/archive' | '/api/v1/payees/{payee_id}/restore',
-  payeeID: number,
-  csrfToken: string,
-  input: PayeeLifecycleRequest
-): Promise<PayeeResponse> {
-  try {
-    const { data, error, response } = await apiClient.POST(path, {
-      params: {
-        path: {
-          payee_id: payeeID
-        },
-        header: {
-          'X-CSRF-Token': csrfToken
-        }
-      },
-      body: input
-    });
-
-    if (data !== undefined) {
-      return data;
-    }
-
-    throw toAPIClientError(response, error);
-  } catch (error) {
-    if (error instanceof APIClientError) {
-      throw error;
-    }
-
-    throw toNetworkError(error);
-  }
-}
-
 export type PayeeSuggestion = components['schemas']['PayeeSuggestion'];
 
 export function payeeSuggestionsQueryOptions(q: string) {
@@ -281,7 +237,7 @@ export function recentPayeesQueryOptions(enabled: boolean) {
 export const PAYEE_SUGGESTION_BATCH_LIMIT = 100;
 
 /**
- * Ranked active-payee matches for each name, from one request
+ * Ranked payee matches for each name, from one request
  * (https://github.com/Rekenraam/rekenraam/issues/64). Read-only. The result
  * maps each requested name to its matches.
  */

@@ -28,7 +28,6 @@ var (
 type Payee struct {
 	ID                       int64
 	BookID                   int64
-	Status                   string
 	Name                     string
 	DefaultAccountID         *int64
 	DefaultCategoryAccountID *int64
@@ -40,9 +39,7 @@ type Payee struct {
 }
 
 type ListPayeesInput struct {
-	Status          string
-	IncludeArchived bool
-	Query           string
+	Query string
 }
 
 type CreatePayeeInput struct {
@@ -74,16 +71,6 @@ type UpdatePayeeInput struct {
 	MetadataJSON             *string
 	EffectiveFrom            string
 	ChangeReason             string
-}
-
-type PayeeLifecycleInput struct {
-	OwnerUserID   int64
-	AuthSessionID int64
-	RequestID     string
-	OriginType    string
-	PayeeID       int64
-	EffectiveFrom string
-	ChangeReason  string
 }
 
 type PayeeService struct {
@@ -121,17 +108,10 @@ func (s *PayeeService) ListPayees(ctx context.Context, input ListPayeesInput) ([
 		return nil, referenceErr
 	}
 
-	status := strings.TrimSpace(input.Status)
-	if status != "" && status != "active" && status != "archived" {
-		return nil, ValidationError{Message: "payee status is invalid"}
-	}
-
 	records, err := s.repository.ListPayees(ctx, db.ListPayeesParams{
-		BookID:          BookID,
-		Status:          status,
-		IncludeArchived: input.IncludeArchived,
-		Query:           strings.TrimSpace(input.Query),
-		Limit:           payeeListLimit,
+		BookID: BookID,
+		Query:  strings.TrimSpace(input.Query),
+		Limit:  payeeListLimit,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list payees: %w", err)
@@ -145,16 +125,9 @@ type PayeeDirectory struct {
 	NextCursor string
 }
 
-func (s *PayeeService) PayeeDirectory(ctx context.Context, status, query, cursor string) (PayeeDirectory, error) {
-	switch status {
-	case "":
-		status = "active"
-	case "active", "archived", "all":
-	default:
-		return PayeeDirectory{}, ValidationError{Message: "payee status is invalid"}
-	}
+func (s *PayeeService) PayeeDirectory(ctx context.Context, query, cursor string) (PayeeDirectory, error) {
 	params := db.PayeeDirectoryParams{
-		BookID: BookID, Status: status, Query: normalizePayeeNameForMatch(query), Limit: payeeDirectoryPageSize + 1,
+		BookID: BookID, Query: normalizePayeeNameForMatch(query), Limit: payeeDirectoryPageSize + 1,
 	}
 	if cursor != "" {
 		decoded, decodeErr := base64.RawURLEncoding.DecodeString(cursor)
@@ -376,77 +349,6 @@ func (s *PayeeService) UpdatePayee(ctx context.Context, input UpdatePayeeInput) 
 	return toPayee(record), nil
 }
 
-func (s *PayeeService) ArchivePayee(ctx context.Context, input PayeeLifecycleInput) (Payee, error) {
-	return s.changePayeeStatus(ctx, input, "archived", "payee.archive", "archived payee")
-}
-
-func (s *PayeeService) RestorePayee(ctx context.Context, input PayeeLifecycleInput) (Payee, error) {
-	return s.changePayeeStatus(ctx, input, "active", "payee.restore", "restored payee")
-}
-
-func (s *PayeeService) changePayeeStatus(ctx context.Context, input PayeeLifecycleInput, status string, operation string, fallbackReason string) (Payee, error) {
-	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
-	if referenceErr != nil {
-		return Payee{}, referenceErr
-	}
-
-	if input.OwnerUserID <= 0 {
-		return Payee{}, ValidationError{Message: "owner user is required"}
-	}
-	if input.PayeeID <= 0 {
-		return Payee{}, ValidationError{Message: "payee id is required"}
-	}
-
-	current, err := s.repository.PayeeByID(ctx, BookID, input.PayeeID)
-	if err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return Payee{}, ErrPayeeNotFound
-		}
-		return Payee{}, fmt.Errorf("read payee: %w", err)
-	}
-
-	now := s.now().UTC()
-	today, err := pinnedOwnerDay(ctx)
-	if err != nil {
-		return Payee{}, err
-	}
-	effectiveFrom, err := cleanEffectiveFrom(input.EffectiveFrom, today)
-	if err != nil {
-		return Payee{}, err
-	}
-	changeReason, err := cleanChangeReason(input.ChangeReason, fallbackReason)
-	if err != nil {
-		return Payee{}, err
-	}
-
-	record, err := s.repository.UpdatePayee(ctx, db.UpdatePayeeParams{
-		BookID:        BookID,
-		PayeeID:       input.PayeeID,
-		ActorUserID:   input.OwnerUserID,
-		AuthSessionID: input.AuthSessionID,
-		RequestID:     input.RequestID,
-		OriginType:    input.OriginType,
-		Operation:     operation,
-		Spec: db.PayeeSpec{
-			Name:                     current.Name,
-			NormalizedName:           current.NormalizedName,
-			DefaultAccountID:         current.DefaultAccountID,
-			DefaultCategoryAccountID: current.DefaultCategoryAccountID,
-			MetadataJSON:             current.MetadataJSON,
-		},
-		Status:        status,
-		BaseVersionID: current.VersionID,
-		RecordedAt:    now.Format(time.RFC3339),
-		EffectiveFrom: effectiveFrom,
-		ChangeReason:  changeReason,
-	})
-	if err != nil {
-		return Payee{}, mapPayeeDBError(err)
-	}
-
-	return toPayee(record), nil
-}
-
 type payeeSpecInput struct {
 	Name                     string
 	DefaultAccountID         *int64
@@ -549,7 +451,6 @@ func toPayee(record db.PayeeRecord) Payee {
 	return Payee{
 		ID:                       record.ID,
 		BookID:                   record.BookID,
-		Status:                   record.Status,
 		Name:                     record.Name,
 		DefaultAccountID:         nullInt64Ptr(record.DefaultAccountID),
 		DefaultCategoryAccountID: nullInt64Ptr(record.DefaultCategoryAccountID),

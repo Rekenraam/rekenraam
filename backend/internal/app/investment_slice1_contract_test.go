@@ -12,10 +12,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 
 	"rekenraam/backend/internal/app"
 	"rekenraam/backend/internal/db"
+	"rekenraam/backend/migrations"
 )
 
 // The slice 1 economics fixture now pins the slice 2a investment export on
@@ -33,9 +35,14 @@ func TestInvestmentSlice1FreshAndSeededBundleContract(t *testing.T) {
 			database, err := db.Open(ctx, db.SQLiteFileURL(filepath.Join(t.TempDir(), "candidate.sqlite")))
 			require.NoError(t, err)
 			defer database.Close()
-			require.NoError(t, db.Migrate(ctx, database))
 
 			if seeded {
+				// The seed is a migration 0001 book; the upgrade below brings
+				// it to the current schema.
+				provider, err := goose.NewProvider(goose.DialectSQLite3, database, migrations.FS)
+				require.NoError(t, err)
+				_, err = provider.UpTo(ctx, 1)
+				require.NoError(t, err)
 				seed, err := os.ReadFile(filepath.Join("..", "db", "testdata", "v01_seed.sql"))
 				require.NoError(t, err)
 				tx, err := database.BeginTx(ctx, nil)
@@ -47,6 +54,7 @@ func TestInvestmentSlice1FreshAndSeededBundleContract(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, tx.Commit())
 			}
+			require.NoError(t, db.Migrate(ctx, database))
 
 			var out bytes.Buffer
 			require.NoError(t, app.NewExportService(db.NewExportRepository(database)).WriteBundle(ctx, &out, app.ExportFilter{}))
@@ -69,7 +77,7 @@ func TestInvestmentSlice1FreshAndSeededBundleContract(t *testing.T) {
 				} `json:"files"`
 			}
 			require.NoError(t, json.Unmarshal(files["manifest.json"], &manifest))
-			require.Equal(t, 19, manifest.SchemaVersion)
+			require.Equal(t, 20, manifest.SchemaVersion)
 			manifestRows := map[string]int64{}
 			for _, file := range manifest.Files {
 				manifestRows[file.Name] = file.Rows

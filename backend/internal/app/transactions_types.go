@@ -490,8 +490,8 @@ type cleanTransactionOptions struct {
 	// ExistingPayee is the payee link and recorded name the stored
 	// transaction already carries, read by the server
 	// (https://github.com/Rekenraam/rekenraam/issues/66). An edit that
-	// keeps it keeps both, even after the payee is renamed or archived; only
-	// a fresh link must name an active payee. Create and correct leave it nil.
+	// keeps it keeps both, even after the payee is renamed; a fresh link
+	// records the payee's current name. Create and correct leave it nil.
 	ExistingPayee *existingPayee
 	// AllowSubledgerManagedPostings lifts the guard that keeps generic
 	// transaction writes out of accounts the investment subledger owns (T-96).

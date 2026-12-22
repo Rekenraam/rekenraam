@@ -36,7 +36,7 @@ func referenceArchiveImpact(logger *slog.Logger, authService *app.AuthService, i
 			if writeReferenceVersionError(w, err) {
 				return
 			}
-			if errors.Is(err, app.ErrCategoryNotFound) || errors.Is(err, app.ErrPayeeNotFound) || errors.Is(err, app.ErrTagNotFound) {
+			if errors.Is(err, app.ErrCategoryNotFound) || errors.Is(err, app.ErrTagNotFound) {
 				writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "reference not found")
 				return
 			}

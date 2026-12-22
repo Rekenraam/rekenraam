@@ -474,11 +474,13 @@ func keepsAssignment(target, assigned sql.NullInt64) bool {
 	return target.Valid && assigned.Valid && target.Int64 == assigned.Int64
 }
 
-// cleanImportRuleSpec validates a rule's targets. A category, payee or tag in
+// cleanImportRuleSpec validates a rule's targets. A category or tag in
 // assigned is one the stored rule already names: it stays valid after it is
 // archived, so the rule can still be renamed, disabled or have that target
 // removed or replaced (#650, #72). Only a fresh assignment must name an active
-// record. Applying the rule skips it while any of its targets is archived.
+// record. Applying the rule skips it while its category or any tag is
+// archived. A payee has no archive, so it only has to belong to the book
+// (https://github.com/Rekenraam/rekenraam/issues/185).
 func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assigned importRuleAssignments, targets db.ImportRuleTargetReader) (db.ImportRuleSpec, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
@@ -517,7 +519,7 @@ func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportR
 	if !state.CategoryActive && !keepsAssignment(spec.CategoryID, assigned.CategoryID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule category is invalid"}
 	}
-	if !state.PayeeActive && !keepsAssignment(spec.PayeeID, assigned.PayeeID) {
+	if !state.PayeeExists {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule payee is invalid"}
 	}
 	for _, tagID := range spec.TagIDs {
@@ -536,7 +538,7 @@ func toImportRule(record db.ImportRuleRecord) ImportRule {
 		PayeeName: nonEmpty(nullStringPtr(record.PayeeName)), CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
 		CategoryName: nonEmpty(nullStringPtr(record.CategoryName)), CategoryCode: nonEmpty(nullStringPtr(record.CategoryCode)),
 		CategoryBuiltinKey: nonEmpty(nullStringPtr(record.CategoryBuiltinKey)), CategoryState: record.CategoryState,
-		PayeeState: record.PayeeState, Tags: toImportRuleTags(record.Tags), Applicable: record.Applicable,
+		Tags: toImportRuleTags(record.Tags), Applicable: record.Applicable,
 	}
 }
 

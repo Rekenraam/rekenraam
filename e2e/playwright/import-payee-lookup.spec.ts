@@ -243,7 +243,7 @@ test('an over-long exact spelling is linked, and a failed recheck keeps its stat
 // payee API checks it collapsed. Internal padding still lets the owner create
 // the payee, an internal tab still offers the exact payee, and a cached
 // suggestion is not clickable while its recheck has failed.
-test('padded and tabbed spellings resolve, and stale or unchecked choices cannot link an archived payee', async ({ page }) => {
+test('padded and tabbed spellings resolve, and an unchecked choice waits and a stale one links the current name', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const account = await createCashAccount(page, csrfToken, 'Padded checking', currencyID);
   const zebra = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Zebra Market' });
@@ -265,28 +265,11 @@ test('padded and tabbed spellings resolve, and stale or unchecked choices cannot
   // A current exact answer offers the link, not a Create that would conflict.
   await expect(zebraGroup.getByRole('button', { name: /^Create “/ })).toHaveCount(0);
 
-  // Search finds the payee; it is then archived behind the review's back, so
-  // the shown result is stale. The recheck the stale pick starts fails once.
-  const search = zebraGroup.getByLabel('Existing payee');
-  await search.fill('zebra market');
-  const staleResult = zebraGroup.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: zebra.name, exact: true });
-  await expect(staleResult).toBeVisible();
-  await apiJSON(page, 'POST', `/api/v1/payees/${zebra.id}/archive`, csrfToken, {});
+  // Creating the padded group's payee rechecks the other names, and that
+  // check fails once: the cached suggestion waits, the search does not.
   await page.route(`**${batchPath}`, async (route) => {
     await route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } });
   }, { times: 1 });
-  await staleResult.click();
-  await expect(zebraGroup.getByRole('alert')).toHaveText('“Zebra Market” is no longer an active payee. Choose another.');
-  await expect(search).toBeFocused();
-  await expect(page.getByText('Payee names could not be checked')).toBeVisible();
-  await expect(cached).toBeDisabled();
-  await expect(search).toBeEnabled();
-  await expect(page.getByText('All payee names in this import are resolved.')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(page.getByText('Payee names could not be checked')).toHaveCount(0);
-  await expect(cached).toHaveCount(0);
-
   const paddedGroup = page.getByRole('region', { name: /^New padded/ });
   await expect(paddedGroup.getByText('This spelling cannot be stored as written', { exact: false })).toBeVisible();
   const created = page.waitForResponse((response) =>
@@ -295,10 +278,23 @@ test('padded and tabbed spellings resolve, and stale or unchecked choices cannot
   await paddedGroup.getByRole('button', { name: 'Create “New padded shop”', exact: true }).click();
   const newPayee = await (await created).json() as { id: number; name: string };
   expect(newPayee.name).toBe('New padded shop');
+  const search = zebraGroup.getByLabel('Existing payee');
+  await expect(page.getByText('Payee names could not be checked')).toBeVisible();
+  await expect(cached).toBeDisabled();
+  await expect(search).toBeEnabled();
+  await expect(page.getByText('All payee names in this import are resolved.')).toHaveCount(0);
 
-  await apiJSON(page, 'POST', `/api/v1/payees/${zebra.id}/restore`, csrfToken, {});
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByText('Payee names could not be checked')).toHaveCount(0);
+  await expect(cached).toBeEnabled();
+
+  // Search finds the payee; it is then renamed behind the review's back, so
+  // the shown result is stale. The choice links it under its current name.
   await search.fill('zebra market');
-  await zebraGroup.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: zebra.name, exact: true }).click();
+  const staleResult = zebraGroup.getByRole('list', { name: 'Matching payees' }).getByRole('button', { name: zebra.name, exact: true });
+  await expect(staleResult).toBeVisible();
+  const renamed = await apiJSON<{ id: number; name: string }>(page, 'PATCH', `/api/v1/payees/${zebra.id}`, csrfToken, { name: 'Zebra Market BV' });
+  await staleResult.click();
   await expect(page.getByText('All payee names in this import are resolved.')).toBeVisible();
 
   await page.getByLabel('Target account', { exact: true }).selectOption(String(account.id));
@@ -307,7 +303,7 @@ test('padded and tabbed spellings resolve, and stale or unchecked choices cannot
   await page.getByRole('button', { name: 'Apply to all rows' }).click();
   await page.getByRole('button', { name: 'Commit to ledger' }).click();
   await expect(page.getByText('2 transactions committed')).toBeVisible();
-  for (const payee of [newPayee, zebra]) {
+  for (const payee of [newPayee, renamed]) {
     const linked = await apiJSON<{ transactions: Array<{ payee_id: number; payee_name: string }> }>(page, 'GET', `/api/v1/transactions?payee_id=${payee.id}`);
     expect(linked.transactions.map((transaction) => [transaction.payee_id, transaction.payee_name])).toEqual([[payee.id, payee.name]]);
   }
@@ -361,7 +357,6 @@ test('a payee choice being checked holds the controls and Commit, and the latest
   const create = (name: string) => apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/payees', csrfToken, { name });
   const zebra = await create('Zebra Market');
   const harbor = await create('Harbor Shop');
-  const south = await create('South Shop');
 
   await page.goto('/app/ledger/import');
   await page.locator('input[type="file"]').setInputFiles({
@@ -390,16 +385,16 @@ test('a payee choice being checked holds the controls and Commit, and the latest
   await expect(page.locator('#import-payee-error')).toBeVisible();
   await expect(search).toBeFocused();
 
-  // A stale pick of an archived payee starts a refresh, which is held.
-  await search.fill('south shop');
-  const results = group.getByRole('list', { name: 'Matching payees' });
-  await expect(results.getByRole('button', { name: south.name, exact: true })).toBeVisible();
-  await apiJSON(page, 'POST', `/api/v1/payees/${south.id}/archive`, csrfToken, {});
+  // A refused create starts a refresh, which is held.
   let releaseRefresh!: () => void;
   const refreshHeld = new Promise<void>((resolve) => { releaseRefresh = resolve; });
   await page.route(`**${batchPath}`, async (route) => { await refreshHeld; await route.continue(); });
-  await results.getByRole('button', { name: south.name, exact: true }).click();
-  await expect(group.getByRole('alert')).toHaveText('“South Shop” is no longer an active payee. Choose another.');
+  await page.route('**/api/v1/payees', (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'RESOURCE_BUSY', message: 'Try again' } } }), { times: 1 });
+  await group.getByRole('button', { name: 'Create “Zebra Markt”', exact: true }).click();
+  await expect(page.getByText('Checking payee names…')).toBeVisible();
+  await expect(search).toBeFocused();
+  const results = group.getByRole('list', { name: 'Matching payees' });
 
   // The next choice is held while it is read; the earlier refresh landing
   // meanwhile must not release the controls or Commit.

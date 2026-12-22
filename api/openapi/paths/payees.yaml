@@ -6,14 +6,6 @@ get:
   summary: List payees
   parameters:
     - in: query
-      name: status
-      schema:
-        $ref: "../openapi.yaml#/components/schemas/PayeeStatus"
-    - in: query
-      name: include_archived
-      schema:
-        type: boolean
-    - in: query
       name: q
       schema:
         type: string

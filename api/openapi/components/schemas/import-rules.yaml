@@ -47,9 +47,6 @@ ImportRuleResponse:
     category_state:
       $ref: "../../openapi.yaml#/components/schemas/ImportRuleTargetState"
       description: Present whenever category_id is.
-    payee_state:
-      $ref: "../../openapi.yaml#/components/schemas/ImportRuleTargetState"
-      description: Present whenever payee_id is.
     tags:
       type: array
       description: The tags in tag_ids, in the same order, named and with their state, read by ID rather than from the active tag list.
@@ -68,7 +65,7 @@ ImportRuleTargetState:
   type: string
   enum: [active, archived, unavailable]
   description: >-
-    Whether a rule's target can still be applied. archived is a retired record the rule still names;
+    Whether a rule's category or tag can still be applied; a payee always can. archived is a retired record the rule still names;
     the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh.
     unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
 ImportRuleTag:

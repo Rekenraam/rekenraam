@@ -207,8 +207,8 @@ func (s *TransactionService) cleanTransactionSpec(ctx context.Context, input Tra
 		return db.TransactionSpec{}, err
 	}
 
-	// A typed name that already names a payee is linked to it (T-50). Active
-	// payee names are unique by normalized name, so the match is unambiguous —
+	// A typed name that already names a payee is linked to it (T-50). Payee
+	// names are unique by normalized name, so the match is unambiguous —
 	// this resolves what the caller clearly meant, it does not create anything.
 	// Creating a record from an unrecognized name stays a deliberate, confirmed
 	// act in the UI; leaving it unlinked here is what lets an import defer the
@@ -731,11 +731,12 @@ func existingPayeeOf(record db.TransactionRecord) *existingPayee {
 
 // cleanPayeeAssignment resolves the payee fields of a write against the
 // transaction's stored assignment (https://github.com/Rekenraam/rekenraam/issues/66).
-// Archiving or renaming a payee stops new use: an edit that keeps the
-// assignment keeps its id and the exact recorded name, whether it restates the
-// id or repeats the recorded name (compared as active-name matching compares),
-// so the kept link is never replaced by an active namesake. Only a fresh link
-// must name an active payee, and it records that payee's current name.
+// An edit that keeps the assignment keeps its id and the exact recorded name,
+// even after the payee was renamed, whether it restates the id or repeats the
+// recorded name (compared as name matching compares), so the kept link is
+// never replaced by another payee that has since taken the name. A fresh link
+// may name any payee of the book and records that payee's current name:
+// https://github.com/Rekenraam/rekenraam/issues/185.
 func (s *TransactionService) cleanPayeeAssignment(ctx context.Context, input TransactionInput, existing *existingPayee) (sql.NullInt64, string, error) {
 	name := strings.TrimSpace(input.PayeeName)
 	switch {
@@ -748,9 +749,6 @@ func (s *TransactionService) cleanPayeeAssignment(ctx context.Context, input Tra
 				return sql.NullInt64{}, "", ValidationError{Message: "payee is invalid"}
 			}
 			return sql.NullInt64{}, "", fmt.Errorf("read payee: %w", err)
-		}
-		if payee.Status != "active" {
-			return sql.NullInt64{}, "", ValidationError{Message: "payee is archived"}
 		}
 		name = payee.Name
 	case !input.UnlinkPayee && existing != nil && name != "" &&
@@ -821,7 +819,7 @@ func transactionInputFromTransaction(transaction Transaction) TransactionInput {
 		PayeeID:         transaction.PayeeID,
 		PayeeName:       transaction.PayeeName,
 		// Stored free text is restated as text: a promotion, a move or a
-		// repair never links it to an active namesake (PR #111 review).
+		// repair never links it to a payee of that name (PR #111 review).
 		UnlinkPayee:     transaction.PayeeID == nil,
 		Description:     transaction.Description,
 		ExternalRefHint: transaction.ExternalRefHint,

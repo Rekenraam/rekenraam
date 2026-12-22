@@ -466,7 +466,8 @@ Same-date changes remain allowed, ordered by `MAX(version_seq) + 1`.
   against a parent archived later in history.
 - Payees: name, default account/category hints and metadata are descriptive;
   these hints change future entry defaults, never existing postings. Omitted
-  PATCH fields keep their as-of values. Status is lifecycle state. Hints are
+  PATCH fields keep their as-of values. A payee has no lifecycle state: every
+  payee is usable ([#185](https://github.com/Rekenraam/rekenraam/issues/185)). Hints are
   validated on the requested date and, when no later version exists (so the
   new version is today's payee), also today. No first-party screen pre-fills
   from the hints yet, but the payee API returns them. Hard-delete checks count
@@ -501,8 +502,9 @@ institution. Unrelated versions add no dates. The dated cycle walk
 (`requireNoDatedParentCycleTx`, shared with accounts) still visits every later
 account-version date in the book:
 
-- category sibling-name and normalized-payee-name uniqueness, for updates and
-  restore commands (`category_name_taken`, `payee_name_taken`);
+- category sibling-name uniqueness, for updates and restore commands
+  (`category_name_taken`), and normalized-payee-name uniqueness, for every
+  payee update (`payee_name_taken`);
 - a forward category edit's parent must be an active category on every date
   (`category_parent_archived`) and must not make the category its own ancestor
   on any later date (`category_parent_cycle`). This applies when the category
@@ -1029,9 +1031,12 @@ Lifecycle is represented by new versions, not row mutation.
 
 ### Archived references by operation
 
-Archiving an account, category, payee or tag stops *new* use of it. It never
+Archiving an account, category or tag stops *new* use of it. It never
 makes a record that already refers to it uneditable, and it never rewrites
-history. The rules below are shared; each kind's design links here.
+history. The rules below are shared; each kind's design links here. A payee
+has no archive ([#185](https://github.com/Rekenraam/rekenraam/issues/185)): an unused one drops
+out of the suggestions by recent use, a wrong name is a rename, and a
+duplicate is a merge ([#184](https://github.com/Rekenraam/rekenraam/issues/184)).
 
 - **Posting-date eligibility.** `closed_on` is the last day a posting target
   is open. A closed account accepts entries dated on or before `closed_on`
@@ -1112,25 +1117,30 @@ history. The rules below are shared; each kind's design links here.
   posting dated on or before the disable day is a ledger guarantee for the API
   and for history entry, not a picker choice.
 - **Retained versus new links.** An edit that restates a link the record
-  already carries keeps it; naming an archived tag or payee anywhere it is not
+  already carries keeps it; naming an archived tag anywhere it is not
   already assigned is a fresh link and is refused. Tags follow this today
   ([Categories And Tags](#categories-and-tags), #650). A transaction's payee
   follows it on edit, its preview, draft promotion and the imported-dividend
   repair ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): the
   server reads the stored link, and restating its ID keeps the ID and the
-  exact recorded name even after the payee is renamed or archived. A
+  exact recorded name even after the payee is renamed. A
   name-only edit whose name matches the recorded name (normalized as
-  active-name matching is) keeps both before active-name matching runs, so
-  it neither unlinks an archived payee nor moves to an active namesake. An
+  name matching is) keeps both before name matching runs, so
+  it neither unlinks a renamed payee nor moves to a namesake. An
   edit that omits both payee fields clears the payee, as the full spec
   replaces the stored one. Explicit `payee_id: null` is the way to unlink
   while keeping a name: the name stays free text and is never matched. The
   editor's *Unlink payee* sends it, keeps sending it after the text is
   edited until the owner picks a payee, and also sends it when stored free
-  text is saved unchanged, so an unrelated save never links an active
+  text is saved unchanged, so an unrelated save never links a
   namesake. A restatement of the stored transaction (draft promotion,
   posting moves, the dividend repair) keeps free text unlinked the same
-  way. Create and correct still need an active payee for every link.
+  way. Create, correct and an investment reversal make a fresh link, which
+  may name any payee of the book and records its current name. This
+  supersedes the decision in [#66](https://github.com/Rekenraam/rekenraam/issues/66)
+  and [#110](https://github.com/Rekenraam/rekenraam/issues/110) that a fresh link
+  to an archived payee is refused: [#185](https://github.com/Rekenraam/rekenraam/issues/185)
+  (owner decision 2026-12-13) removed payee archiving.
 - **Descriptive edits keep structural links.** A description-only edit, with
   `keep_journal` or restating the same posting lines, writes new posting
   versions, so each is judged against its own entry date: an entry on a

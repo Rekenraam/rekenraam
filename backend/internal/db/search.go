@@ -17,8 +17,10 @@ type SearchCatalogItem struct {
 	// other accounts, categories and instruments (#597 sweep).
 	StarterKey   sql.NullString
 	CurrencyCode sql.NullString
-	Status       string
-	AccountKind  string
+	// Status is NULL for payees, which have no archive
+	// (https://github.com/Rekenraam/rekenraam/issues/185).
+	Status      sql.NullString
+	AccountKind string
 	// The account's institution, for the account switcher's grouping and
 	// its institution and country search ([#19](https://github.com/Rekenraam/rekenraam/issues/19)); NULL for other kinds and
 	// for accounts without one.
@@ -65,7 +67,7 @@ func (r *SearchRepository) Catalog(ctx context.Context, bookID int64, afterKind 
  JOIN `+CurrentReferenceVersions(ctx, "investment_instrument")+` iiv ON iiv.instrument_id=ii.id
  WHERE ii.book_id=?
  UNION ALL
- SELECT 'payee', p.id, pv.name, '', '', NULL, NULL, pv.status, '', NULL, NULL, NULL, NULL, 0
+ SELECT 'payee', p.id, pv.name, '', '', NULL, NULL, NULL, '', NULL, NULL, NULL, NULL, 0
  FROM payees p JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id=p.id
  WHERE p.book_id=?
  ) SELECT kind,id,name,code,builtin_key,starter_key,currency_code,status,account_kind,

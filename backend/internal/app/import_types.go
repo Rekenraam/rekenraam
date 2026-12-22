@@ -220,15 +220,14 @@ type ImportRule struct {
 	TagIDs    []int64
 	CreatedAt string
 	UpdatedAt string
-	// The category's label parts, and the state of each target the rule
-	// sets (db.ImportRuleTarget*), read by ID so the rules screen can name and
+	// The category's label parts, and the state of the category and each tag
+	// (db.ImportRuleTarget*), read by ID so the rules screen can name and
 	// explain a retired target the active-choice catalogs no longer list
 	// (https://github.com/Rekenraam/rekenraam/issues/74).
 	CategoryName       *string
 	CategoryCode       *string
 	CategoryBuiltinKey *string
 	CategoryState      string
-	PayeeState         string
 	Tags               []ImportRuleTag
 	// Applicable is whether imports apply the rule: enabled, with every
 	// target active.

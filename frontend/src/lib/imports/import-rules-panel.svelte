@@ -21,7 +21,7 @@
     categoryChoices,
     retiredTargets,
     ruleCategory,
-    rulePayee,
+    rulePayeeName,
     ruleSkipped,
     ruleTags,
     tagChoices,
@@ -67,16 +67,13 @@
   let savedMessage = $state('');
 
   const heldCategory = $derived(editingRule ? ruleCategory(editingRule) : undefined);
-  const heldPayee = $derived(editingRule ? rulePayee(editingRule) : undefined);
   const heldTags = $derived(editingRule ? ruleTags(editingRule) : []);
   const categoryOptions = $derived(categoryChoices(categories, heldCategory));
   const tagOptions = $derived(tagChoices(tags, heldTags));
-  const keepsHeldPayee = $derived(!!heldPayee && payeeID === String(heldPayee.id));
   // Retired targets still selected in the form: imports keep skipping the
   // rule until each one is removed or replaced.
   const selectedRetired = $derived(
     (!!heldCategory && heldCategory.state !== 'active' && categoryID === String(heldCategory.id)) ||
-      (keepsHeldPayee && heldPayee?.state !== 'active') ||
       heldTags.some((tag) => tag.state !== 'active' && tagIDs.includes(tag.id))
   );
   const targetsReady = $derived(!categoriesQuery.isLoading && !tagsQuery.isLoading);
@@ -173,8 +170,8 @@
     const actions: string[] = [];
     const category = ruleCategory(rule);
     if (category) actions.push(m.import_rules_action_category({ name: targetLabel(category) }));
-    const payee = rulePayee(rule);
-    if (payee) actions.push(m.import_rules_action_payee({ name: targetLabel(payee) }));
+    const payee = rulePayeeName(rule);
+    if (payee) actions.push(m.import_rules_action_payee({ name: payee }));
     const ruleTagList = ruleTags(rule);
     if (ruleTagList.length) actions.push(m.import_rules_action_tags({ names: listNames(ruleTagList.map(targetLabel)) }));
     return actions.join(' · ');
@@ -249,7 +246,7 @@
           <div class="flex flex-col gap-1.5 text-xs font-medium text-muted">
             <span id="import-rule-payee-label">{m.import_rules_payee()}</span>
             <div class="flex min-h-10 items-center gap-2" aria-labelledby="import-rule-payee-label" role="group">
-              <span class="min-w-0 text-sm text-foreground wrap-anywhere">{keepsHeldPayee && heldPayee ? targetLabel(heldPayee) : payeeName || `#${payeeID}`}</span>
+              <span class="min-w-0 text-sm text-foreground wrap-anywhere">{payeeName || `#${payeeID}`}</span>
               <button type="button" class="shrink-0 text-sm text-accent underline" onclick={() => { payeeID = ''; payeeName = ''; payeeFocus = 'search'; }} {@attach (node) => { if (untrack(() => payeeFocus) === 'chosen') node.focus(); }}>{m.import_rules_payee_clear()}</button>
             </div>
           </div>

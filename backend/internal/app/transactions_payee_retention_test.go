@@ -9,19 +9,17 @@ import (
 	"rekenraam/backend/internal/db"
 )
 
-// Archiving or renaming a payee stops new use, never an edit that keeps the
-// transaction's assignment (https://github.com/Rekenraam/rekenraam/issues/66).
+// Renaming a payee never changes an edit that keeps the transaction's
+// assignment (https://github.com/Rekenraam/rekenraam/issues/66).
 // Draft promotion and the imported-dividend repair restate the stored link,
 // so they keep the saved snapshot too. The request table itself is
 // TestTransactionEditKeepsItsPayeeSnapshot (api).
 
-func renameAndArchivePayee(t *testing.T, payees *PayeeService, ownerUserID, payeeID int64) {
+func renameUsedPayee(t *testing.T, payees *PayeeService, ownerUserID, payeeID int64) {
 	t.Helper()
 	ctx := context.Background()
 	renamed := "Renamed after use"
 	_, err := payees.UpdatePayee(ctx, UpdatePayeeInput{OwnerUserID: ownerUserID, OriginType: "browser_api", Operation: "payee.update", PayeeID: payeeID, Name: &renamed})
-	require.NoError(t, err)
-	_, err = payees.ArchivePayee(ctx, PayeeLifecycleInput{OwnerUserID: ownerUserID, OriginType: "browser_api", PayeeID: payeeID})
 	require.NoError(t, err)
 }
 
@@ -37,7 +35,7 @@ func TestDraftPromotionKeepsItsPayeeSnapshot(t *testing.T) {
 	draftSpec.PayeeID = &payee.ID
 	draft, err := f.transactionService.CreateTransaction(ctx, CreateTransactionInput{OwnerUserID: f.ownerUserID, OriginType: "scheduled", Spec: draftSpec})
 	require.NoError(t, err)
-	renameAndArchivePayee(t, payees, f.ownerUserID, payee.ID)
+	renameUsedPayee(t, payees, f.ownerUserID, payee.ID)
 
 	_, err = f.transactionService.ReconciliationImpactForPost(ctx, f.ownerUserID, draft.ID)
 	require.NoError(t, err, "the promotion preview restates the draft's own payee")
@@ -63,7 +61,7 @@ func TestImportedDividendRepairKeepsItsPayeeSnapshot(t *testing.T) {
 		require.NoError(t, err)
 		spec.PayeeID, spec.PayeeName = &payee.ID, ""
 	})
-	renameAndArchivePayee(t, payees, f.ownerUserID, payee.ID)
+	renameUsedPayee(t, payees, f.ownerUserID, payee.ID)
 
 	current, err := f.importService.transactionService.Transaction(ctx, transactionID)
 	require.NoError(t, err)
@@ -78,7 +76,7 @@ func TestImportedDividendRepairKeepsItsPayeeSnapshot(t *testing.T) {
 	require.Equal(t, "Broker Payer", repaired.PayeeName)
 }
 
-// A draft saved with a free-text payee, whose name an active payee takes
+// A draft saved with a free-text payee, whose name a payee takes
 // later, posts with the text it was saved with: promotion restates the draft,
 // it does not match its name again (PR #111 review).
 func TestDraftPromotionKeepsAFreeTextPayeeUnlinked(t *testing.T) {
@@ -99,14 +97,15 @@ func TestDraftPromotionKeepsAFreeTextPayeeUnlinked(t *testing.T) {
 		OwnerUserID: f.ownerUserID, OriginType: "browser_api", TransactionID: draft.ID, ChangeReason: "promoted by the user",
 	})
 	require.NoError(t, err)
-	require.Nil(t, posted.PayeeID, "promotion must not link the draft's free text to an active namesake")
+	require.Nil(t, posted.PayeeID, "promotion must not link the draft's free text to a payee of that name")
 	require.Equal(t, "Corner Garage", posted.PayeeName)
 }
 
 // The repair keeps the original transaction's payee whatever the staged
-// resolution names, so a resolution still carrying the original's archived
-// payee is not judged as a fresh link (PR #111 review).
-func TestImportedDividendRepairIgnoresAnArchivedPayeeInTheResolution(t *testing.T) {
+// resolution names, so a resolution still carrying the original's payee is
+// not judged as a fresh link, which would record the payee's current name
+// (PR #111 review).
+func TestImportedDividendRepairIgnoresThePayeeInTheResolution(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	var payees *PayeeService
@@ -118,7 +117,7 @@ func TestImportedDividendRepairIgnoresAnArchivedPayeeInTheResolution(t *testing.
 		require.NoError(t, err)
 		spec.PayeeID, spec.PayeeName = &payee.ID, ""
 	})
-	renameAndArchivePayee(t, payees, f.ownerUserID, payee.ID)
+	renameUsedPayee(t, payees, f.ownerUserID, payee.ID)
 
 	current, err := f.importService.transactionService.Transaction(ctx, transactionID)
 	require.NoError(t, err)

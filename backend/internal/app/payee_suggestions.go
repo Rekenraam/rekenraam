@@ -32,7 +32,7 @@ type PayeeSuggestion struct {
 	Exact bool
 }
 
-// PayeeSuggestions ranks the active payees against one query. A blank query
+// PayeeSuggestions ranks the payees against one query. A blank query
 // lists the most used payees instead: those used in the last 365 days, by
 // usage weight (https://github.com/Rekenraam/rekenraam/issues/182).
 func (s *PayeeService) PayeeSuggestions(ctx context.Context, query string) ([]PayeeSuggestion, error) {
@@ -54,7 +54,7 @@ func (s *PayeeService) PayeeSuggestions(ctx context.Context, query string) ([]Pa
 	return recentPayees(names), nil
 }
 
-// PayeeSuggestionsFor ranks every query against one read of the active
+// PayeeSuggestionsFor ranks every query against one read of the
 // payees, so import review checks a statement's names in one request
 // (https://github.com/Rekenraam/rekenraam/issues/64). Results follow the
 // order of the queries.
@@ -85,7 +85,7 @@ func (s *PayeeService) PayeeSuggestionsFor(ctx context.Context, queries []string
 	return results, nil
 }
 
-// suggestionCandidates reads every active payee with its usage as of the
+// suggestionCandidates reads every payee with its usage as of the
 // owner's day, which the read pins once for both the names and the usage.
 func (s *PayeeService) suggestionCandidates(ctx context.Context) ([]db.PayeeName, error) {
 	ctx, err := s.settings.referenceContext(ctx, s.now())
@@ -96,7 +96,7 @@ func (s *PayeeService) suggestionCandidates(ctx context.Context) ([]db.PayeeName
 	if err != nil {
 		return nil, err
 	}
-	return s.suggestions.ListAllActivePayeeNames(ctx, BookID, today)
+	return s.suggestions.ListAllPayeeNames(ctx, BookID, today)
 }
 
 // recentPayees lists the payees used in the last 365 days, most used first.

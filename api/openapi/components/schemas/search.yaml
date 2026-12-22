@@ -23,8 +23,9 @@ SearchCatalogItem:
       type: [string, 'null']
       description: The currency code from the starter account's metadata.
     status:
-      type: string
-      enum: [active, closed, archived]
+      type: [string, 'null']
+      enum: [active, closed, archived, null]
+      description: Null for payees, which have no archive ([#185](https://github.com/Rekenraam/rekenraam/issues/185)).
     account_kind:
       type: string
     institution_id:

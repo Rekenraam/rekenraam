@@ -337,7 +337,9 @@ lowercases one code point at a time with the simple mapping and splits on
 sigma, U+0085 and U+FEFF. In a Turkish-locale browser they even disagreed on
 ASCII `I`. Retyping an archived "İstanbul Shop" as "istanbul shop" looked new
 to the editor, which linked the active namesake the server would have kept the
-archived payee over. The next review found the same gap one step earlier:
+archived payee over (payees have no archive since
+[#185](https://github.com/Rekenraam/rekenraam/issues/185); a renamed payee
+and its namesake still show it). The next review found the same gap one step earlier:
 `String.prototype.trim` strips U+FEFF, which Go's `TrimSpace` keeps, so a
 retyped "kiosk\uFEFF" was looked up, saved and grouped in import review as
 "kiosk". A browser copy of a server comparison must reproduce it exactly,
@@ -350,7 +352,7 @@ stalled a frame by about two seconds (*payee name trimming cost*). Named checks:
 `TestPayeeNameNormalizationVectors` and `payee-matching.test.ts` (*agrees with
 the server*), both on `backend/internal/app/testdata/payee_name_normalization.json`,
 `payee-resolution.test.ts` (trailing byte-order mark), and the Unicode case and
-trailing byte-order mark retypes in `transaction-archived-payee.spec.ts`.
+trailing byte-order mark retypes in `transaction-payee-retention.spec.ts`.
 
 ## 94. A read-only POST treated as a write by the shell's cache refresh
 

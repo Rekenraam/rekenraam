@@ -380,6 +380,13 @@ explicit in each row. A final `linked_evidence` column is `recorded` when the
 columns empty) for a link written before evidence was kept whose version could
 not be established from audit order; it is never estimated.
 
+### No payee status (2026-12-22, [#185](https://github.com/Rekenraam/rekenraam/issues/185))
+
+Manifest schema version 20 drops the `status` column of `payees.csv`, which
+now carries `payee_id` and `name`. A payee has no archive, so the column could
+only repeat one value. This uses the pre-release exception above: a column is
+removed, not appended. Every payee of the book stays in the file.
+
 ### Resolvable ids (2026-10-18, #322)
 
 Manifest schema version 15 makes every id column in the archive resolve to a

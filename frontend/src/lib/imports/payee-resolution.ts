@@ -4,7 +4,7 @@ import { PAYEE_SUGGESTION_BATCH_LIMIT, type PayeeSuggestion } from '#lib/api/pay
 import { collapsePayeeName, normalizePayeeName, trimPayeeName } from '#lib/transactions/payee-matching.ts';
 
 /**
- * What import review knows about one name's active-payee matches. Only
+ * What import review knows about one name's payee matches. Only
  * `ready` is a current answer. A pending or failed lookup may still carry the
  * matches of an earlier answer while it is checked again
  * (PR 112 review: TanStack Query reports success while it refetches).
@@ -20,7 +20,7 @@ export interface UnknownImportPayeeGroup {
   lookupName: string;
   rowIDs: number[];
   /**
-   * `ready` only while the server's current answer says no active payee has
+   * `ready` only while the server's current answer says no payee has
    * this name; only then may the owner create one.
    */
   status: PayeeNameLookup['status'];
@@ -84,7 +84,7 @@ const PENDING: PayeeNameLookup = { status: 'pending' };
  * so a statement containing the same shop twenty times needs one decision.
  *
  * Whether a name is an existing payee comes from `lookup`, the server's check
- * against every active payee (https://github.com/Rekenraam/rekenraam/issues/64).
+ * against every payee (https://github.com/Rekenraam/rekenraam/issues/64).
  * Until that check has answered, a group stays `pending` or `failed`: it may
  * still be an existing payee, so the review must not offer to create it. Only
  * a current answer naming an exact payee drops a group: commit links an exact

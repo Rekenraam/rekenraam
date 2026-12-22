@@ -199,7 +199,7 @@ func TestWriteClaimRejectsWriteDescriptions(t *testing.T) {
 		"Preview an unsaved recurring schedule":                              "Read-only enumeration; creates no template, draft, audit or occurrence.",
 		"Preview a write-off (lot selection and realized loss, no writes)":   "",
 		"Preview which reconciliation checkpoints a sell would invalidate":   "Runs the writer in a rolled-back transaction and persists nothing.",
-		"Suggest active payees for several names at once":                    "Creates no payee and writes nothing.",
+		"Suggest payees for several names at once":                           "Creates no payee and writes nothing.",
 		"Analyze a CSV file before configuring its column mapping":           "",
 		"Preview import commit":                                              "Inconsistent amounts return 400 without writes.",
 		"Preview a short cover replacement — reconciliation and gain impact": "The replacement would post an inverse and replay the position.",

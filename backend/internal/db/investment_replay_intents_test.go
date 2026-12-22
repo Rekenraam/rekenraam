@@ -3,8 +3,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -80,20 +78,12 @@ func TestInvestmentReplayIntentsExcludeReversedOperation(t *testing.T) {
 	require.Error(t, err, "a pure reversal cannot be corrected again")
 }
 
+// seedReplayTestBook is the v0.1 book upgraded to the current schema, as an
+// installation of that release reaches it.
 func seedReplayTestBook(t *testing.T) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	database := openTestDatabase(t)
-	require.NoError(t, Migrate(ctx, database))
-	seed, err := os.ReadFile(filepath.Join("testdata", "v01_seed.sql"))
-	require.NoError(t, err)
-	load, err := database.BeginTx(ctx, nil)
-	require.NoError(t, err)
-	_, err = load.ExecContext(ctx, `PRAGMA defer_foreign_keys = ON`)
-	require.NoError(t, err)
-	_, err = load.ExecContext(ctx, string(seed))
-	require.NoError(t, err)
-	require.NoError(t, load.Commit())
+	database := seededBaselineDatabase(t)
+	require.NoError(t, Migrate(context.Background(), database))
 	return database
 }
 

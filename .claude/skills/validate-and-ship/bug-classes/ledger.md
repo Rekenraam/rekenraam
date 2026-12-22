@@ -151,13 +151,20 @@ other capitals or edited the text after *Unlink payee*, an unrelated save or a
 draft promotion matched stored free text again, and the dividend repair judged
 a staged copy of the original's archived payee as a fresh link. Restating
 stored free text sends or sets the unlink signal; a write that keeps the
-original's payee does not validate a staged one. Open siblings are an archived category or payee on an import rule ([#72](https://github.com/Rekenraam/rekenraam/issues/72)),
-archived tags on a correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and retired references on recurring
-templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+original's payee does not validate a staged one. Payees left this class with
+[#185](https://github.com/Rekenraam/rekenraam/issues/185): they have no archive, so
+no payee check can refuse a restated link or skip a rule. A corrected or
+reversed transaction whose payee had been archived was the last copy
+([#110](https://github.com/Rekenraam/rekenraam/issues/110)). What stays for a
+payee is the recorded name. Before adding an archive to reference data, count
+the operations that restate it. Open siblings are archived tags on a
+correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and
+retired references on recurring templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,
 `TestImportedDividendRepairKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsAFreeTextPayeeUnlinked`,
-`TestImportedDividendRepairIgnoresAnArchivedPayeeInTheResolution`, `payee-matching.test.ts`,
-`transaction-archived-payee.spec.ts`,
+`TestImportedDividendRepairIgnoresThePayeeInTheResolution`, `payee-matching.test.ts`,
+`transaction-payee-retention.spec.ts`, `TestReverseSaleLinkedToAPayeePreviewsAndCommits`,
+`TestImportRules_ArchivedCategorySurvivesRuleEdits`,
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,

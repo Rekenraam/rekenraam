@@ -23,7 +23,7 @@ import (
 // BundleSchemaVersion is the archive's own version, carried in manifest.json.
 // Columns are appended within a version; a change that cannot be made by
 // appending increments this and needs an ADR (ADR 0011).
-const BundleSchemaVersion = 19
+const BundleSchemaVersion = 20
 
 // bundleFile is one entry of the archive, recorded in the manifest with the
 // checksum computed while it was written.
@@ -480,14 +480,14 @@ func (s *ExportService) writePayeesCSV(ctx context.Context, out io.Writer, snaps
 	if err != nil {
 		return 0, err
 	}
-	writer, err := newBundleCSV(out, []string{"payee_id", "name", "status"})
+	writer, err := newBundleCSV(out, []string{"payee_id", "name"})
 	if err != nil {
 		return 0, err
 	}
 
 	var rows int64
 	for _, payee := range payees {
-		if err := writer.Write([]string{strconv.FormatInt(payee.PayeeID, 10), payee.Name, payee.Status}); err != nil {
+		if err := writer.Write([]string{strconv.FormatInt(payee.PayeeID, 10), payee.Name}); err != nil {
 			return rows, fmt.Errorf("write payee row: %w", err)
 		}
 		rows++
@@ -1046,6 +1046,8 @@ Both lots.csv and investment-lot-state.csv carry basis_knowledge for remaining
 projected basis. Unknown basis has empty amount/scale fields, never numeric
 zero; known zero remains explicit. Quantity and immutable opening facts remain
 separate from that current knowledge state.
+Bundle schema 20 drops the status column of payees.csv: a payee has no
+archive, so every payee is listed and usable.
 Bundle schema 19 adds import-posting-links.csv (#485): every link from a
 statement row's import identity to an existing posting, keyed by
 transaction_id and posting_line_key, including links later retired by an

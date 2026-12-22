@@ -8972,8 +8972,6 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    status?: components["schemas"]["PayeeStatus"];
-                    include_archived?: boolean;
                     q?: string;
                 };
                 header?: never;
@@ -9104,10 +9102,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    status?: "active" | "archived" | "all";
                     /** @description Case-insensitive substring of the payee name. */
                     q?: string;
-                    /** @description Continue with the same search and status using the previous response's cursor. */
+                    /** @description Continue with the same search using the previous response's cursor. */
                     cursor?: string;
                 };
                 header?: never;
@@ -9283,177 +9280,11 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_DATED_CONFLICT when an active payee holds the name on a date the new version governs; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit. */
+                /** @description REFERENCE_DATED_CONFLICT when another payee holds the name on a date the new version governs; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
         };
-        trace?: never;
-    };
-    "/api/v1/payees/{payee_id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive a payee */
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    "X-CSRF-Token": string;
-                };
-                path: {
-                    payee_id: components["parameters"]["PayeeID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PayeeLifecycleRequest"];
-                };
-            };
-            responses: {
-                /** @description Payee archived */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PayeeResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Authentication is required */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Origin or CSRF validation failed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Payee not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description REFERENCE_VERSION_BACKDATED when dated before the latest version; CONFLICT for a stale edit. */
-                409: components["responses"]["ReferenceVersionConflict"];
-                413: components["responses"]["JSONBodyTooLarge"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/payees/{payee_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Restore a payee */
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    "X-CSRF-Token": string;
-                };
-                path: {
-                    payee_id: components["parameters"]["PayeeID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PayeeLifecycleRequest"];
-                };
-            };
-            responses: {
-                /** @description Payee restored */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PayeeResponse"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Authentication is required */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Origin or CSRF validation failed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Payee not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description REFERENCE_DATED_CONFLICT when an active payee holds the name on a date the restore governs; REFERENCE_VERSION_BACKDATED when dated before the latest version; CONFLICT for a stale edit. */
-                409: components["responses"]["ReferenceVersionConflict"];
-                413: components["responses"]["JSONBodyTooLarge"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/payees/suggestions": {
@@ -9464,8 +9295,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Suggest active payees for transaction entry
-         * @description Searches all currently active payees. Matches rank in three tiers: an exact normalized name first, then matches where every query term is a word of the name or the start of one, then typo matches. Within a tier, a term equal to a whole word beats one that only starts a word; then the payee used more recently and more often comes first, then the one used last, then the name. Usage weighs each use by its age as of the owner's day: 4 when 0-30 days old, 2 when 31-90, 1 when 91-364; older uses weigh nothing. A use is a posted or voided transaction linked to the payee, not soft-deleted, dated on or before the owner's day. An absent or blank q lists instead the payees used in the last 365 days, by usage weight, then last use, then name; none of them is exact.
+         * Suggest payees for transaction entry
+         * @description Searches all payees. Matches rank in three tiers: an exact normalized name first, then matches where every query term is a word of the name or the start of one, then typo matches. Within a tier, a term equal to a whole word beats one that only starts a word; then the payee used more recently and more often comes first, then the one used last, then the name. Usage weighs each use by its age as of the owner's day: 4 when 0-30 days old, 2 when 31-90, 1 when 91-364; older uses weigh nothing. A use is a posted or voided transaction linked to the payee, not soft-deleted, dated on or before the owner's day. An absent or blank q lists instead the payees used in the last 365 days, by usage weight, then last use, then name; none of them is exact.
          */
         get: {
             parameters: {
@@ -9527,8 +9358,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Suggest active payees for several names at once
-         * @description Read-only. Ranks each name against all currently active payees, exactly as GET /api/v1/payees/suggestions does for one name, usage included, from a single read of the payee list and its usage. Names must not be blank. Import review uses it to check a statement's payee names in batches. Results follow the order of the request's names. Creates no payee and writes nothing.
+         * Suggest payees for several names at once
+         * @description Read-only. Ranks each name against all payees, exactly as GET /api/v1/payees/suggestions does for one name, usage included, from a single read of the payee list and its usage. Names must not be blank. Import review uses it to check a statement's payee names in batches. Results follow the order of the request's names. Creates no payee and writes nothing.
          */
         post: {
             parameters: {
@@ -10934,7 +10765,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    kind: "category" | "payee" | "tag";
+                    kind: "category" | "tag";
                     id: number;
                     /** @description Category archive date. Defaults to the owner's current date. */
                     effective_from?: string;
@@ -29695,7 +29526,7 @@ export interface components {
             transaction_kind?: "ordinary" | "transfer";
             /** @description Null clears the payee link and name unless payee_name is also supplied. */
             payee_id?: number | null;
-            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee. */
+            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee. */
             payee_name?: string;
             description?: string;
             note_markdown?: string;
@@ -29734,7 +29565,7 @@ export interface components {
             transaction_kind?: "ordinary" | "transfer";
             /** @description Null clears the payee link and name unless payee_name is also supplied. */
             payee_id?: number | null;
-            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee. */
+            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee. */
             payee_name?: string;
             description?: string;
             note_markdown?: string;
@@ -29776,7 +29607,7 @@ export interface components {
             transaction_kind: "ordinary" | "transfer";
             /** @description Null clears the payee link and name unless payee_name is also supplied. */
             payee_id: number | null;
-            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known active names resolve without creating a payee. */
+            /** @description A supplied name replaces the previous link unless payee_id is also supplied; known payee names resolve without creating a payee. */
             payee_name: string;
             description: string;
             note_markdown: string;
@@ -30317,8 +30148,11 @@ export interface components {
             starter_key: string | null;
             /** @description The currency code from the starter account's metadata. */
             currency_code: string | null;
-            /** @enum {string} */
-            status: "active" | "closed" | "archived";
+            /**
+             * @description Null for payees, which have no archive ([#185](https://github.com/Rekenraam/rekenraam/issues/185)).
+             * @enum {string|null}
+             */
+            status: "active" | "closed" | "archived" | null;
             account_kind: string;
             /**
              * Format: int64
@@ -30571,14 +30405,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @enum {string} */
-        PayeeStatus: "active" | "archived";
         PayeeResponse: {
             /** Format: int64 */
             id: number;
             /** Format: int64 */
             book_id: number;
-            status: components["schemas"]["PayeeStatus"];
             name: string;
             /** Format: int64 */
             default_account_id?: number;
@@ -30603,7 +30434,6 @@ export interface components {
                 /** Format: int64 */
                 id: number;
                 name: string;
-                status: components["schemas"]["PayeeStatus"];
                 /**
                  * Format: int64
                  * @description Number of current, non-deleted transactions in the ordinary Transactions view linked to this payee.
@@ -30628,11 +30458,6 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
-            /** Format: date */
-            effective_from?: string;
-            change_reason?: string;
-        };
-        PayeeLifecycleRequest: {
             /** Format: date */
             effective_from?: string;
             change_reason?: string;
@@ -32574,10 +32399,10 @@ export interface components {
             transaction_date?: string;
             /**
              * Format: int64
-             * @description The linked payee. A fresh link must name an active payee and records its current name. On PATCH and its reconciliation-impact preview ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), omission and null differ. Restating the transaction's own linked id keeps the id and the recorded payee_name exactly, even after the payee was renamed or archived. Explicit null unlinks: any payee_name is kept as free text and is never matched to an active payee, and with no payee_name both are cleared. With neither field the payee is cleared, as the whole spec is replaced. Create and correct treat null as omission.
+             * @description The linked payee. A fresh link records the payee's current name. On PATCH and its reconciliation-impact preview ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), omission and null differ. Restating the transaction's own linked id keeps the id and the recorded payee_name exactly, even after the payee was renamed. Explicit null unlinks: any payee_name is kept as free text and is never matched to a payee, and with no payee_name both are cleared. With neither field the payee is cleared, as the whole spec is replaced. Create and correct treat null as omission.
              */
             payee_id?: number | null;
-            /** @description Used when payee_id is omitted (or null on PATCH, see payee_id). A name matching an active payee's (trimmed, whitespace-collapsed, case-insensitive) links that payee and records its spelling. On PATCH and its preview, a name matching the transaction's own recorded payee name the same way keeps the existing link and the exact recorded spelling first, even when the payee is archived or another active payee has that name. Compatibility ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): a PATCH client that unlinked by repeating the saved name must now send payee_id null. */
+            /** @description Used when payee_id is omitted (or null on PATCH, see payee_id). A name matching a payee's (trimmed, whitespace-collapsed, case-insensitive) links that payee and records its spelling. On PATCH and its preview, a name matching the transaction's own recorded payee name the same way keeps the existing link and the exact recorded spelling first, even when the payee was renamed or another payee now has that name. Compatibility ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): a PATCH client that unlinked by repeating the saved name must now send payee_id null. */
             payee_name?: string;
             description?: string;
             external_ref_hint?: string;
@@ -33308,8 +33133,6 @@ export interface components {
             category_builtin_key?: string;
             /** @description Present whenever category_id is. */
             category_state?: components["schemas"]["ImportRuleTargetState"];
-            /** @description Present whenever payee_id is. */
-            payee_state?: components["schemas"]["ImportRuleTargetState"];
             /** @description The tags in tag_ids, in the same order, named and with their state, read by ID rather than from the active tag list. */
             tags: components["schemas"]["ImportRuleTag"][];
             /** @description Whether imports apply the rule. False when the rule is disabled or any target is not active; an enabled rule with a retired target is skipped until that target is removed, replaced or restored. */
@@ -33320,7 +33143,7 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description Whether a rule's target can still be applied. archived is a retired record the rule still names; the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh. unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
+         * @description Whether a rule's category or tag can still be applied; a payee always can. archived is a retired record the rule still names; the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh. unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
          * @enum {string}
          */
         ImportRuleTargetState: "active" | "archived" | "unavailable";

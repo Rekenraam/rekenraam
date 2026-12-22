@@ -790,12 +790,11 @@ TransactionRequest:
       type: [integer, 'null']
       format: int64
       description: >-
-        The linked payee. A fresh link must name an active payee and records
-        its current name. On PATCH and its reconciliation-impact preview
+        The linked payee. A fresh link records the payee's current name. On PATCH and its reconciliation-impact preview
         ([#66](https://github.com/Rekenraam/rekenraam/issues/66)), omission and null differ. Restating the transaction's own
         linked id keeps the id and the recorded payee_name exactly, even
-        after the payee was renamed or archived. Explicit null unlinks: any
-        payee_name is kept as free text and is never matched to an active
+        after the payee was renamed. Explicit null unlinks: any
+        payee_name is kept as free text and is never matched to a
         payee, and with no payee_name both are cleared. With neither field
         the payee is cleared, as the whole spec is replaced. Create and
         correct treat null as omission.
@@ -803,12 +802,12 @@ TransactionRequest:
       type: string
       description: >-
         Used when payee_id is omitted (or null on PATCH, see payee_id). A
-        name matching an active payee's (trimmed, whitespace-collapsed,
+        name matching a payee's (trimmed, whitespace-collapsed,
         case-insensitive) links that payee and records its spelling. On
         PATCH and its preview, a name matching the transaction's own
         recorded payee name the same way keeps the existing link and the
-        exact recorded spelling first, even when the payee is archived or
-        another active payee has that name. Compatibility ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): a PATCH
+        exact recorded spelling first, even when the payee was renamed or
+        another payee now has that name. Compatibility ([#66](https://github.com/Rekenraam/rekenraam/issues/66)): a PATCH
         client that unlinked by repeating the saved name must now send
         payee_id null.
     description:
