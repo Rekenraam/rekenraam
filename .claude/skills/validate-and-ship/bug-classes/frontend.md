@@ -260,7 +260,8 @@ replay revived the recorded save under a fresh key, and a late success closed
 a newer draft. State that depends on elapsed time needs its own refresh: a
 `$derived` over `Date.now()` stays cached. A key that rotates under an open,
 edited form turns a correction into a second record unless the form is told.
-A suggested value in the identity must outlive what it was suggested from.
+A suggested value in the identity must outlive what it was suggested from, and
+a value the form took over must not be re-derived on a later edit.
 Cases: *a lost … is replayed after the activity is reopened* in
 `create-request-key.spec.ts`, `preview-review.test.ts`.
 

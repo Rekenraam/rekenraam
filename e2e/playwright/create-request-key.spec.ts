@@ -602,6 +602,14 @@ for (const [lost, other] of [['cash-and-stock-merger', 'capital-return'], ['capi
     await openInvestmentActivity(page, lost);
     await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
     await expect(cashOf(lost)).toHaveValue(String(s.cash.id));
+    // An edit elsewhere in the form does not move it to the other account
+    // (round 6), and typing the amount back finds the save again.
+    const amount = page.locator(lost === 'capital-return' ? '#capital-return-amount' : '#merger-cash');
+    await amount.fill('9.00');
+    await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    await expect(cashOf(lost)).toHaveValue(String(s.cash.id));
+    await amount.fill('8.00');
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
     // A choice made in this form still wins.
     await cashOf(lost).selectOption(String(elsewhere.id));
     await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
@@ -611,6 +619,61 @@ for (const [lost, other] of [['cash-and-stock-merger', 'capital-return'], ['capi
     await expect(page.locator(form.date)).toBeHidden();
     expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
     expect(await s.recorded()).toEqual(recorded);
+  });
+}
+
+// Review of PR #217, round 6: the first save never reached the server, and the
+// edited one was posted to the account chosen in the other activity.
+for (const outcome of ['edited', 'refused'] as const) {
+  test(`a return of capital ${outcome} after its save failed is recorded to the account it shows`, async ({ page }) => {
+    const s = await heldShares(page);
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const elsewhere = await createCashAccount(page, csrfToken, `Other cash ${Date.now()}`, currencyID, daysFromTodayISO(-20));
+    const form = previewFirst.find(({ activity }) => activity === 'capital-return')!;
+    const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+    const record = dialog.getByRole('button', { name: form.record, exact: true });
+    const preview = dialog.getByRole('button', { name: form.preview, exact: true });
+    const cash = page.locator('#capital-return-cash');
+    const sent: number[] = [];
+    await page.route(`**${form.path}`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      sent.push((route.request().postDataJSON() as { cash_account_id: number }).cash_account_id);
+      if (sent.length === 1) return route.abort('failed');
+      if (sent.length === 2 && outcome === 'refused') {
+        return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'refused' } } });
+      }
+      return route.continue();
+    });
+
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, form.activity);
+    await page.locator(form.date).fill(daysFromTodayISO(-2));
+    await form.fill(page, s);
+    await preview.click();
+    await record.click();
+    await expect(dialog.getByText(networkError)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(form.date)).toBeHidden();
+    await openInvestmentActivity(page, 'cash-and-stock-merger');
+    await page.locator('#merger-cash-account').selectOption(String(elsewhere.id));
+    await page.locator('form').filter({ has: page.locator('#merger-date') }).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator('#merger-date')).toBeHidden();
+
+    await openInvestmentActivity(page, form.activity);
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    if (outcome === 'refused') {
+      await record.click();
+      await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    } else {
+      await page.locator('#capital-return-amount').fill('9.00');
+    }
+    await expect(preview).toBeEnabled();
+    await expect(cash).toHaveValue(String(s.cash.id));
+    await preview.click();
+    await record.click();
+    await expect(page.locator(form.date)).toBeHidden();
+    expect(new Set(sent)).toEqual(new Set([s.cash.id]));
+    expect(await transactionCount(page, elsewhere.id)).toBe(0);
   });
 }
 
