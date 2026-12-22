@@ -35,7 +35,7 @@ function tag(id: number, name: string, status: TagResponse['status'] = 'active')
 
 const retiredEverything = rule({
   category_id: 7, category_name: 'Old hobby', category_state: 'archived',
-  payee_id: 8, payee_name: 'Closed shop', payee_state: 'archived',
+  payee_id: 8, payee_name: 'Closed shop',
   tag_ids: [9, 10], tags: [{ id: 9, name: 'Old project', state: 'archived' }, { id: 10, name: 'Kept', state: 'active' }],
   applicable: false
 });
@@ -44,7 +44,6 @@ describe('import rule targets', () => {
   it('names every retired target from the rule, not from a catalog', () => {
     expect(retiredTargets(retiredEverything)).toEqual([
       { kind: 'category', id: 7, name: 'Old hobby', state: 'archived' },
-      { kind: 'payee', id: 8, name: 'Closed shop', state: 'archived' },
       { kind: 'tag', id: 9, name: 'Old project', state: 'archived' }
     ]);
     expect(retiredTargets(rule({ category_id: 3, category_name: 'Food', category_state: 'active' }))).toEqual([]);
@@ -95,8 +94,10 @@ describe('import rule targets', () => {
     expect(tagChoices(catalog, []).map((choice) => choice.id)).toEqual([9, 10, 11]);
   });
 
-  it('marks a retired payee and keeps an active one plain', () => {
-    expect(rulePayee(retiredEverything)).toEqual({ kind: 'payee', id: 8, name: 'Closed shop', state: 'archived' });
+  it('marks a payee unavailable only while the rule carries no name for it', () => {
+    expect(rulePayee(retiredEverything)).toEqual({ kind: 'payee', id: 8, name: 'Closed shop', state: 'active' });
+    const notInEffect = rule({ payee_id: 8, applicable: false });
+    expect(retiredTargets(notInEffect)).toEqual([{ kind: 'payee', id: 8, name: '#8', state: 'unavailable' }]);
     expect(rulePayee(rule())).toBeUndefined();
   });
 });

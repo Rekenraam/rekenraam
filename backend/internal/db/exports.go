@@ -97,7 +97,6 @@ type ExportAccountRecord struct {
 type ExportPayeeRecord struct {
 	PayeeID int64
 	Name    string
-	Status  string
 }
 
 type ExportCommodityRecord struct {
@@ -727,7 +726,7 @@ func (r *ExportRepository) StreamTrialBalancePostings(ctx context.Context, trans
 // ExportPayees returns every payee by its current version.
 func (r *ExportRepository) ExportPayees(ctx context.Context, transaction *sql.Tx, bookID int64) ([]ExportPayeeRecord, error) {
 	rows, err := transaction.QueryContext(ctx, `
-		SELECT p.id, pv.name, pv.status
+		SELECT p.id, pv.name
 		FROM payees p
 		JOIN `+CurrentReferenceVersions(ctx, "payee")+` pv ON pv.payee_id = p.id
 		WHERE p.book_id = ?
@@ -741,7 +740,7 @@ func (r *ExportRepository) ExportPayees(ctx context.Context, transaction *sql.Tx
 	var payees []ExportPayeeRecord
 	for rows.Next() {
 		var payee ExportPayeeRecord
-		if err := rows.Scan(&payee.PayeeID, &payee.Name, &payee.Status); err != nil {
+		if err := rows.Scan(&payee.PayeeID, &payee.Name); err != nil {
 			return nil, fmt.Errorf("scan export payee: %w", err)
 		}
 		payees = append(payees, payee)

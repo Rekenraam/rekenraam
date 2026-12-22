@@ -167,7 +167,7 @@
   // filter; this screen owns saying, on paper and in an export, what was picked.
   const contextAccountsQuery = createQuery(() => accountsQueryOptions(true, false));
   const contextCategoriesQuery = createQuery(() => categoriesQueryOptions({ includeArchived: true }));
-  const contextPayeesQuery = createQuery(() => payeesQueryOptions({ includeArchived: true }));
+  const contextPayeesQuery = createQuery(() => payeesQueryOptions());
 
   // An overflow or a rejected query is not something retrying can fix, so the
   // stable code speaks for itself and the retry button stands down.

@@ -85,4 +85,4 @@ patch:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "409":
       $ref: "../openapi.yaml#/components/responses/ReferenceVersionConflict"
-      description: REFERENCE_DATED_CONFLICT when an active payee holds the name on a date the new version governs; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit.
+      description: REFERENCE_DATED_CONFLICT when another payee holds the name on a date the new version governs; REFERENCE_VERSION_BEFORE_FIRST before the first version; CONFLICT for a stale edit.

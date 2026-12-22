@@ -51,15 +51,6 @@ func (s *ImportService) PendingImportArchiveImpact(ctx context.Context, kind str
 		if err != nil {
 			return impact, err
 		}
-	case "payee":
-		payee, err := s.transactionService.payeeRepository.PayeeByID(ctx, BookID, id)
-		if errors.Is(err, db.ErrNotFound) {
-			return impact, ErrPayeeNotFound
-		}
-		if err != nil {
-			return impact, err
-		}
-		active = payee.Status == "active"
 	case "tag":
 		tag, err := s.repository.TagByID(ctx, BookID, id)
 		if errors.Is(err, db.ErrNotFound) {
@@ -118,8 +109,6 @@ func importArchiveChangesPosting(spec TransactionInput, kind string, id int64, c
 	switch kind {
 	case "tag":
 		return slices.Contains(spec.TagIDs, id)
-	case "payee":
-		return spec.PayeeID != nil && *spec.PayeeID == id
 	default:
 		entry := spec.JournalEntries[0]
 		// The requested archive date is on or after the current version,

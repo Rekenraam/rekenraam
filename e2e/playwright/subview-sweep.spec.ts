@@ -186,21 +186,16 @@ const subViews: SubView[] = [
       return dialog;
     }
   },
-  ...(['rename', 'archive', 'restore'] as const).map((action): SubView => ({
-    name: `payee ${action}`, group: 'dialog', path: () => '/app/ledger/payees',
+  {
+    name: 'payee rename', group: 'dialog', path: () => '/app/ledger/payees',
     open: async (c) => {
-      const name = action === 'restore' ? 'Sweep archived payee' : 'Sweep active payee';
-      if (action === 'restore') {
-        await c.page.getByRole('combobox', { name: c.t('payees_status') }).selectOption('archived');
-      }
       const row = c.page.getByRole('listitem').filter({
-        has: c.page.getByRole('link', { name, exact: true })
+        has: c.page.getByRole('link', { name: 'Sweep payee', exact: true })
       });
-      await row.getByRole('button', { name: c.t('payees_action_for') })
-        .filter({ hasText: c.t(`payees_${action}`) }).click();
+      await row.getByRole('button', { name: c.t('payees_action_for') }).click();
       return openDialog(c.page);
     }
-  })),
+  },
   {
     name: 'tags directory', group: 'panel', path: () => '/app/ledger/categories?view=tags',
     open: async (c) => {
@@ -649,12 +644,10 @@ function describeViolations(violations: AxeViolation[]): string {
 async function seedFixture(page: Page): Promise<Fixture> {
   const { ids, transactions } = await seedReferenceBook(page);
   const csrf = await csrfTokenFor(page);
-  await apiJSON(page, 'POST', '/api/v1/payees', csrf, { name: 'Sweep active payee' });
+  await apiJSON(page, 'POST', '/api/v1/payees', csrf, { name: 'Sweep payee' });
   await apiJSON(page, 'POST', '/api/v1/tags', csrf, { name: 'Sweep active tag' });
   const archivedTag = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/tags', csrf, { name: 'Sweep archived tag' });
   await apiJSON(page, 'POST', `/api/v1/tags/${archivedTag.id}/archive`, csrf);
-  const archivedPayee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrf, { name: 'Sweep archived payee' });
-  await apiJSON(page, 'POST', `/api/v1/payees/${archivedPayee.id}/archive`, csrf, {});
   // The server's calendar day, not the browser's: they differ around midnight
   // when the owner's time zone is not the machine's.
   const today = (await apiJSON<{ owner_today: string }>(page, 'GET', '/api/v1/auth/session')).owner_today;

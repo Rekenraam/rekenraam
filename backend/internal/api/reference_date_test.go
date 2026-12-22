@@ -23,9 +23,9 @@ import (
 func fixedReferenceDateInstance(t *testing.T, instant string) testInstance {
 	t.Helper()
 	database, url := testdb.Open(t)
-	instance := newTestInstanceOnDatabase(t, database, url, HandlerOptions{})
 	now, err := time.Parse(time.RFC3339, instant)
 	require.NoError(t, err)
+	instance := newTestInstanceWithImportClock(t, database, url, HandlerOptions{}, func() time.Time { return now })
 	for _, service := range []interface{ SetNowForTest(func() time.Time) }{
 		instance.services.Search, instance.services.Settings, instance.services.Account, instance.services.Institution,
 		instance.services.Category, instance.services.Payee, instance.services.Currency,

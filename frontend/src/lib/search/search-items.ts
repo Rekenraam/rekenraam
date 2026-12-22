@@ -58,11 +58,12 @@ function categoryTree(
     for (let parent = parentOf(item); parent && !seen.has(parent.id); parent = parentOf(parent)) {
       seen.add(parent.id);
       const title = titleOf(parent);
-      path.unshift(parent.status === 'active' ? title : m.search_path_inactive({ name: title, status: accountStatusLabel(parent.status) }));
+      const inactive = inactiveStatus(parent);
+      path.unshift(inactive ? m.search_path_inactive({ name: title, status: accountStatusLabel(inactive) }) : title);
     }
     places.set(item.id, { section: { key: `category-type:${type}`, label: categoryTypeLabel(type), rank: categoryTypeRank(type) }, path });
   }
-  const shown = categories.filter(item => includeInactive || item.status === 'active');
+  const shown = categories.filter(item => includeInactive || !inactiveStatus(item));
   const shownIDs = new Set(shown.map(item => item.id));
   const children = new Map<number | undefined, SearchCatalogItem[]>();
   for (const item of shown) {
@@ -85,6 +86,11 @@ function categoryTree(
   // A cycle has no top level; list what it left out at the top level.
   for (const item of sortedByTitle(shown)) visit(item, 0);
   return places;
+}
+
+/** A payee has no status, so it is always active (https://github.com/Rekenraam/rekenraam/issues/185). */
+function inactiveStatus(item: SearchCatalogItem) {
+  return item.status === 'active' || item.status === null ? undefined : item.status;
 }
 
 function objectTitle(item: SearchCatalogItem): string {
@@ -135,13 +141,14 @@ export function searchItems(catalog: SearchCatalogItem[], hidden: boolean, local
     const code = item.kind === 'category' && item.builtin_key ? undefined
       : item.kind === 'account' ? ownerAccountCode({ code: item.code, starterKey: item.starter_key, currencyCode: item.currency_code })
       : item.code.trim();
-    const status = item.status === 'active' ? undefined : accountStatusLabel(item.status);
+    const inactive = inactiveStatus(item);
+    const status = inactive && accountStatusLabel(inactive);
     return {
       id: `${item.kind}:${item.id}`, group: item.kind, objectId: item.id,
       section: institution?.section ?? place?.section ?? (item.kind === 'instrument' ? instrumentSection(item) : undefined),
       order: place?.order, depth: place?.depth, title: objectTitle(item),
       keywords: `${item.code} ${item.account_kind} ${institution?.keywords ?? ''}`.trim(),
-      detail: [place?.path.join(' › '), code, status].filter(Boolean).join(' · ') || undefined, inactive: item.status !== 'active',
+      detail: [place?.path.join(' › '), code, status].filter(Boolean).join(' · ') || undefined, inactive: !!inactive,
       href: item.kind === 'account' ? `/app/ledger/accounts/${item.id}/register`
         : item.kind === 'category' ? `/app/ledger/categories/${item.id}`
         : item.kind === 'payee' ? payeeTransactionsHref(item.id) : `/app/investments/instruments/${item.id}`

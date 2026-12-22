@@ -80,12 +80,6 @@ func TestPayeeSuggestionsSearchPastTheLegacyListLimit(t *testing.T) {
 	assert.Empty(t, get(" ", http.StatusOK), "a blank query lists used payees, and none is used")
 	get(strings.Repeat("x", 201), http.StatusBadRequest)
 
-	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPost, "/api/v1/payees/"+strconvFormatInt(target.ID)+"/archive", `{}`, http.StatusOK)
-	for _, candidate := range get(target.Name, http.StatusOK) {
-		assert.NotEqual(t, target.ID, candidate.ID)
-		assert.False(t, candidate.Exact)
-	}
-	assert.Equal(t, "archived", readPayeeForSession(t, handler, sessionCookie, target.ID, http.StatusOK).Status)
 }
 
 // seedPayeesPastLegacyListLimit stores Vendor 0000 to Vendor 1999 directly and
@@ -154,9 +148,9 @@ func seedPayeesPastLegacyListLimit(t *testing.T, handler http.Handler, database 
 		INSERT INTO payees (id, book_id, created_at, created_by_user_id)
 		SELECT n + 1, books.id, '2020-01-01T00:00:00Z', books.owner_user_id FROM numbers CROSS JOIN books;
 		INSERT INTO payee_versions (
-			payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason, status, name, normalized_name
+			payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason, name, normalized_name
 		)
-		SELECT id, 1, '2020-01-01', created_at, created_by_user_id, 'seed', 'active',
+		SELECT id, 1, '2020-01-01', created_at, created_by_user_id, 'seed',
 			printf('Vendor %04d', id - 1), printf('vendor %04d', id - 1)
 		FROM payees
 	`)
@@ -164,7 +158,7 @@ func seedPayeesPastLegacyListLimit(t *testing.T, handler http.Handler, database 
 	return createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Vendor 2000"}`)
 }
 
-// Import review checks a statement's names in batches against every active
+// Import review checks a statement's names in batches against every
 // payee (https://github.com/Rekenraam/rekenraam/issues/64).
 func TestPayeeSuggestionBatchSearchesPastTheLegacyListLimit(t *testing.T) {
 	t.Parallel()

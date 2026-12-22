@@ -39,7 +39,7 @@
   } = $props();
 
   const queryClient = useQueryClient();
-  // Each name is checked against every active payee on the server, in
+  // Each name is checked against every payee on the server, in
   // batches (https://github.com/Rekenraam/rekenraam/issues/64). One query per
   // name keeps an answered name answered while other groups are resolved.
   const batcher = createPayeeNameBatcher((names) => suggestPayeesBatch(names));
@@ -81,7 +81,6 @@
 
   let creatingKey = $state<string | null>(null);
   let linkingKey = $state<string | null>(null);
-  let archivedChoice = $state<{ key: string; name: string } | null>(null);
   let mutationError = $state<unknown>(undefined);
   let resolvedAny = $state(false);
   // Once the owner has seen a group, the panel stays to report the outcome,
@@ -148,15 +147,13 @@
     return shownGroups.findIndex((group) => group.key === key);
   }
 
-  // A suggestion or search result may be older than the payee's last change,
-  // and commit refuses an archived payee long after the choice. So a chosen
-  // payee is read again first, and linked under its current name only while
-  // it is active (PR 112 review).
+  // A suggestion or search result may be older than the payee's last rename,
+  // so a chosen payee is read again first and linked under its current name
+  // (PR 112 review).
   async function linkExisting(groupKey: string, rowIDs: number[], payee: { id: number }) {
     if (locked) return;
     const choice = ++latestChoice;
     linkingKey = groupKey;
-    archivedChoice = null;
     mutationError = undefined;
     let current: PayeeResponse;
     try {
@@ -170,12 +167,6 @@
     }
     if (choice !== latestChoice) return;
     linkingKey = null;
-    if (current.status !== 'active') {
-      archivedChoice = { key: groupKey, name: current.name };
-      await focusGroupSearch(groupKey);
-      void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
-      return;
-    }
     resolveWith(groupKey, rowIDs, current);
   }
 
@@ -354,9 +345,6 @@
                 </button>
               {/if}
             </div>
-            {#if archivedChoice?.key === group.key}
-              <p class="mt-2 text-sm text-danger" role="alert">{m.import_payees_choice_archived({ name: archivedChoice.name })}</p>
-            {/if}
           </section>
         {/each}
       </div>

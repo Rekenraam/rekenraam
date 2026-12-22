@@ -16,7 +16,7 @@ import (
 
 func TestReferenceBackdatedLifecycleReturnsCodedConflict(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"category", "payee", "institution"} {
+	for _, kind := range []string{"category", "institution"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			handler, database := newSetupTestHandler(t)
@@ -26,9 +26,6 @@ func TestReferenceBackdatedLifecycleReturnsCodedConflict(t *testing.T) {
 			case "category":
 				v := createCategoryForSession(t, handler, cookie, csrf, `{"name":"Backdated category","category_type":"expense"}`)
 				path, archive, restore = fmt.Sprintf("/api/v1/categories/%d", v.ID), "disable", "restore"
-			case "payee":
-				v := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Backdated payee","effective_from":"2024-01-01"}`)
-				path, archive, restore = fmt.Sprintf("/api/v1/payees/%d", v.ID), "archive", "restore"
 			case "institution":
 				v := createInstitutionForSession(t, handler, cookie, csrf, `{"name":"Backdated institution","kind":"bank","effective_from":"2024-01-01"}`)
 				path, archive, restore = fmt.Sprintf("/api/v1/institutions/%d", v.ID), "archive", "restore"
@@ -43,11 +40,8 @@ func TestReferenceBackdatedLifecycleReturnsCodedConflict(t *testing.T) {
 				handler.ServeHTTP(res, req)
 				return res
 			}
-			if kind != "category" {
+			if kind == "institution" {
 				body := `{"name":"Before existence","kind":"bank","effective_from":"2023-01-01"}`
-				if kind == "payee" {
-					body = `{"name":"Before existence","effective_from":"2023-01-01"}`
-				}
 				res := mutate(http.MethodPatch, path, body)
 				require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
 				assert.JSONEq(t, `{"error":{"code":"REFERENCE_VERSION_BEFORE_FIRST","message":"reference version is dated before the record's first version: the record starts on 2024-01-01","conflict_date":"2024-01-01"}}`, res.Body.String())
@@ -73,6 +67,16 @@ func TestReferenceBackdatedLifecycleReturnsCodedConflict(t *testing.T) {
 			assert.Contains(t, res.Body.String(), `"status":"active"`)
 		})
 	}
+}
+
+func TestPayeeCorrectionBeforeFirstVersionReturnsCodedConflict(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, _ := setupAccountAPITest(t, handler)
+	payee := createPayeeForSession(t, handler, cookie, csrf, `{"name":"Backdated payee","effective_from":"2024-01-01"}`)
+	res := referenceDataRequest(handler, cookie, csrf, http.MethodPatch, fmt.Sprintf("/api/v1/payees/%d", payee.ID), `{"name":"Before existence","effective_from":"2023-01-01"}`)
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	assert.JSONEq(t, `{"error":{"code":"REFERENCE_VERSION_BEFORE_FIRST","message":"reference version is dated before the record's first version: the record starts on 2024-01-01","conflict_date":"2024-01-01"}}`, res.Body.String())
 }
 
 // A stale base version (a version added between the service's read and its

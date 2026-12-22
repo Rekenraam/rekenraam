@@ -15,7 +15,7 @@ export type PayeeInteraction = 'untouched' | 'focused' | 'typed';
  * The lookup a typed payee name needs before saving. A save waits for it only
  * when the name is new: a repeat of the opening name (normalized, as the
  * server compares it) keeps what the transaction has, so the editor must not
- * link an active namesake on its own
+ * link a namesake on its own
  * (https://github.com/Rekenraam/rekenraam/issues/66). After an explicit unlink
  * the name saves as text until the owner picks a payee from the suggestions.
  */
@@ -36,7 +36,7 @@ type PayeeRequestFields = { payee_id?: number | null; payee_name?: string };
  * drop. On an edit, explicit null keeps the name as text
  * (https://github.com/Rekenraam/rekenraam/issues/66): after an
  * unlink, and for stored free text whose name is unchanged, which the server
- * would otherwise match to an active namesake. A repeat of a linked name is
+ * would otherwise match to a namesake. A repeat of a linked name is
  * sent as a name, and the server keeps the link.
  */
 export function payeeRequestFields(input: {

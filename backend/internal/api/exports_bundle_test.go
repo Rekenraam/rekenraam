@@ -162,6 +162,8 @@ func TestExportBundleChecksumsVerify(t *testing.T) {
 		assert.Containsf(t, bundle.files, name, "the archive must carry %s", name)
 	}
 
+	assert.Regexp(t, `^\x{FEFF}payee_id,name\r?\n`, string(bundle.files["payees.csv"]), "a payee has no status")
+
 	require.NotEmpty(t, bundle.manifest.Files)
 	for _, file := range bundle.manifest.Files {
 		content, ok := bundle.files[file.Name]
@@ -172,7 +174,7 @@ func TestExportBundleChecksumsVerify(t *testing.T) {
 		assert.Equalf(t, int64(len(content)), file.Bytes, "%s byte count is wrong", file.Name)
 	}
 
-	assert.Equal(t, 19, bundle.manifest.SchemaVersion)
+	assert.Equal(t, 20, bundle.manifest.SchemaVersion)
 	assert.Equal(t, "journal_entry", bundle.manifest.SelectionUnit)
 	assert.True(t, bundle.manifest.IncludesSystemAccounts)
 	assert.True(t, bundle.manifest.AllTransactionsComplete)

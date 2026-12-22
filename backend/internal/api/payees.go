@@ -13,7 +13,6 @@ import (
 type payeeResponse struct {
 	ID                       int64           `json:"id"`
 	BookID                   int64           `json:"book_id"`
-	Status                   string          `json:"status"`
 	Name                     string          `json:"name"`
 	DefaultAccountID         *int64          `json:"default_account_id,omitempty"`
 	DefaultCategoryAccountID *int64          `json:"default_category_account_id,omitempty"`
@@ -31,7 +30,6 @@ type payeesResponse struct {
 type payeeDirectoryRow struct {
 	ID               int64   `json:"id"`
 	Name             string  `json:"name"`
-	Status           string  `json:"status"`
 	TransactionCount int64   `json:"transaction_count"`
 	LastUsedOn       *string `json:"last_used_on"`
 }
@@ -52,28 +50,13 @@ type payeeRequest struct {
 	ChangeReason             string          `json:"change_reason"`
 }
 
-type payeeLifecycleRequest struct {
-	EffectiveFrom string `json:"effective_from"`
-	ChangeReason  string `json:"change_reason"`
-}
-
 func listPayees(logger *slog.Logger, authService *app.AuthService, payeeService *app.PayeeService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := authenticatedOwner(w, r, logger, authService); !ok {
 			return
 		}
 
-		includeArchived, err := parseOptionalBool(r.URL.Query().Get("include_archived"))
-		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", "include_archived is invalid")
-			return
-		}
-
-		payees, err := payeeService.ListPayees(r.Context(), app.ListPayeesInput{
-			Status:          r.URL.Query().Get("status"),
-			IncludeArchived: includeArchived,
-			Query:           r.URL.Query().Get("q"),
-		})
+		payees, err := payeeService.ListPayees(r.Context(), app.ListPayeesInput{Query: r.URL.Query().Get("q")})
 		if err != nil {
 			writePayeeServiceError(w, r, logger, "list payees", err)
 			return
@@ -89,14 +72,14 @@ func payeeDirectory(logger *slog.Logger, authService *app.AuthService, payeeServ
 			return
 		}
 		query := r.URL.Query()
-		result, err := payeeService.PayeeDirectory(r.Context(), query.Get("status"), query.Get("q"), query.Get("cursor"))
+		result, err := payeeService.PayeeDirectory(r.Context(), query.Get("q"), query.Get("cursor"))
 		if err != nil {
 			writePayeeServiceError(w, r, logger, "read payee directory", err)
 			return
 		}
 		rows := make([]payeeDirectoryRow, 0, len(result.Rows))
 		for _, row := range result.Rows {
-			rows = append(rows, payeeDirectoryRow{ID: row.ID, Name: row.Name, Status: row.Status,
+			rows = append(rows, payeeDirectoryRow{ID: row.ID, Name: row.Name,
 				TransactionCount: row.TransactionCount, LastUsedOn: nonEmptyNullString(row.LastUsedOn)})
 		}
 		writeJSON(w, http.StatusOK, payeeDirectoryResponse{Payees: rows, NextCursor: result.NextCursor})
@@ -212,61 +195,6 @@ func updatePayee(logger *slog.Logger, authService *app.AuthService, payeeService
 	}))
 }
 
-func archivePayee(logger *slog.Logger, authService *app.AuthService, payeeService *app.PayeeService, options HandlerOptions) http.HandlerFunc {
-	return payeeLifecycleMutation(logger, authService, payeeService, options, "archive payee", func(owner app.Owner, payeeID int64, r *http.Request, request payeeLifecycleRequest) (app.Payee, error) {
-		return payeeService.ArchivePayee(r.Context(), app.PayeeLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			PayeeID:       payeeID,
-			EffectiveFrom: request.EffectiveFrom,
-			ChangeReason:  request.ChangeReason,
-		})
-	})
-}
-
-func restorePayee(logger *slog.Logger, authService *app.AuthService, payeeService *app.PayeeService, options HandlerOptions) http.HandlerFunc {
-	return payeeLifecycleMutation(logger, authService, payeeService, options, "restore payee", func(owner app.Owner, payeeID int64, r *http.Request, request payeeLifecycleRequest) (app.Payee, error) {
-		return payeeService.RestorePayee(r.Context(), app.PayeeLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			PayeeID:       payeeID,
-			EffectiveFrom: request.EffectiveFrom,
-			ChangeReason:  request.ChangeReason,
-		})
-	})
-}
-
-func payeeLifecycleMutation(logger *slog.Logger, authService *app.AuthService, payeeService *app.PayeeService, options HandlerOptions, action string, mutate func(app.Owner, int64, *http.Request, payeeLifecycleRequest) (app.Payee, error)) http.HandlerFunc {
-	return requireAuthenticatedMutation(logger, authService, options, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		owner, ok := authenticatedMutationOwner(w, r)
-		if !ok {
-			return
-		}
-		payeeID, ok := readPayeeID(w, r)
-		if !ok {
-			return
-		}
-
-		var request payeeLifecycleRequest
-		if err := decodeJSONBody(r, &request); err != nil {
-			writeDecodeError(w, err)
-			return
-		}
-
-		payee, err := mutate(owner, payeeID, r, request)
-		if err != nil {
-			writePayeeServiceError(w, r, logger, action, err)
-			return
-		}
-
-		writeJSON(w, http.StatusOK, toPayeeResponse(payee))
-	}))
-}
-
 func readPayeeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	payeeID, err := strconv.ParseInt(r.PathValue("payee_id"), 10, 64)
 	if err != nil || payeeID <= 0 {
@@ -298,7 +226,6 @@ func toPayeeResponse(payee app.Payee) payeeResponse {
 	return payeeResponse{
 		ID:                       payee.ID,
 		BookID:                   payee.BookID,
-		Status:                   payee.Status,
 		Name:                     payee.Name,
 		DefaultAccountID:         payee.DefaultAccountID,
 		DefaultCategoryAccountID: payee.DefaultCategoryAccountID,
