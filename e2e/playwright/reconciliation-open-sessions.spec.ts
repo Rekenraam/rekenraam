@@ -252,3 +252,117 @@ test('the open-session list is accessible and fits a phone', async ({ page }) =>
   await resume.click();
   await expect(f.sessionTitle).toBeFocused();
 });
+
+/** Holds the first matching request before it reaches the server. */
+async function holdFirst(page: Page, path: string, method: string) {
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let held = false;
+  await page.route(`**${path}`, async (route) => {
+    if (held || route.request().method() !== method) return route.fallback();
+    held = true;
+    arrived.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  return { arrived: arrived.promise, release: () => release.resolve() };
+}
+
+for (const leave of ['Back', 'another page'] as const) {
+  test(`Resume after ${leave} waits for a pending selection, so Finish cannot use the old one`, async ({ page }) => {
+    const f = await fixture(page);
+    await page.goto(f.url);
+    const sessionPath = await f.start(f.day, '50.00');
+    const saved = page.waitForResponse((response) => response.request().method() === 'PATCH');
+    await f.posting.check();
+    await saved;
+    const finish = page.getByRole('button', { name: 'Finish reconciliation', exact: true });
+    await expect(finish).toBeEnabled();
+
+    const held = await holdFirst(page, sessionPath, 'PATCH');
+    try {
+      await f.posting.uncheck();
+      await held.arrived;
+      if (leave === 'Back') {
+        await f.back.click();
+      } else {
+        // In-app navigation keeps the request alive; a page load would cancel it.
+        await page.getByRole('link', { name: 'Payees', exact: true }).click();
+        await expect(page).toHaveURL(/payees/);
+        await page.goBack();
+      }
+      const reads: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'GET' && new URL(request.url()).pathname === sessionPath) reads.push(request.url());
+      });
+      await f.row(f.day).getByRole('button', { name: 'Resume', exact: true }).click();
+      await expect(f.list.getByRole('button', { name: 'Opening…', exact: true })).toBeVisible();
+      await expect(finish).toHaveCount(0);
+      expect(reads, 'the saved session is read only once the write has settled').toEqual([]);
+      held.release();
+      await expect(f.sessionTitle).toBeFocused();
+      await expect(f.posting).not.toBeChecked();
+      await expect(finish).toBeDisabled();
+      expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'open', selected_postings: [] });
+      expect(await f.checkpoints()).toEqual([]);
+    } finally {
+      held.release();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
+
+test('Resume waits for the status read after a failed Finish and keeps its reason', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.earlierDay, '0.00');
+  const reason = page.getByLabel('Reason', { exact: true });
+  await reason.fill('Verified the earlier statement');
+  await page.route(`**${sessionPath}/finish`, (route) => route.abort('failed'), { times: 1 });
+  const held = await holdFirst(page, sessionPath, 'GET');
+  try {
+    await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+    await held.arrived;
+    await f.back.click();
+    await f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(f.list.getByRole('button', { name: 'Opening…', exact: true })).toBeVisible();
+    await expect(f.sessionTitle).toHaveCount(0);
+    held.release();
+    await expect(f.sessionTitle).toBeFocused();
+    await expect(reason).toHaveValue('Verified the earlier statement');
+  } finally {
+    held.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+test('discarding the only session in a currency still announces the result', async ({ page }) => {
+  const f = await fixture(page);
+  const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');
+  const session = await f.startElsewhere(f.day, '700', euro);
+  await page.goto(f.url);
+  await page.getByLabel('Currency', { exact: true }).selectOption({ label: 'EUR' });
+  await f.row(f.day).getByRole('button', { name: 'Discard', exact: true }).click();
+  const outcome = page.getByRole('status').filter({ hasText: 'Discarded reconciliation' });
+  await expect(outcome).toContainText(mediumDate(f.day));
+  await expect(outcome).toBeFocused();
+  await expect(f.list).toHaveCount(0);
+  expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${session.id}`)).toMatchObject({ status: 'voided' });
+});
+
+test('the first account lookup shows the list loading', async ({ page }) => {
+  const f = await fixture(page);
+  await f.startElsewhere(f.day, '5000');
+  const held = await holdFirst(page, f.lookupPath, 'GET');
+  try {
+    await page.goto(f.url);
+    await held.arrived;
+    await expect(f.list.getByRole('status')).toHaveText('Loading unfinished reconciliations…');
+    held.release();
+    await expect(f.row(f.day)).toBeVisible();
+    await expect(f.list.getByRole('status')).toHaveCount(0);
+  } finally {
+    held.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});

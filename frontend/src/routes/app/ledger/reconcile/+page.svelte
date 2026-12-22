@@ -11,6 +11,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { accountReconciliationQueryOptions, getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import { trackSessionWork } from '#lib/reconcile/session-writes.ts';
   import ReconcileStartForm from '#lib/reconcile/reconcile-start-form.svelte';
   import ReconcileOpenSessions from '#lib/reconcile/reconcile-open-sessions.svelte';
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
@@ -48,13 +49,13 @@
   let mounted = true;
   onDestroy(() => { mounted = false; });
 
-  // The account picked in the start form, so its checkpoints can be shown
-  // (and voided, #248) before a new reconciliation starts.
-  let startSelection = $state<{ accountID: number; commodityID: number } | undefined>(undefined);
+  // The account picked in the start form, so its open sessions and its
+  // checkpoints can be shown (and voided, #248) before a new reconciliation
+  // starts. The commodity can follow later, from the account's lookup.
+  let startSelection = $state<{ accountID: number; commodityID: number | undefined } | undefined>(undefined);
 
   function handleAccountChange(accountID: number | undefined, commodityID: number | undefined) {
-    startSelection =
-      accountID !== undefined && commodityID !== undefined ? { accountID, commodityID } : undefined;
+    startSelection = accountID !== undefined ? { accountID, commodityID } : undefined;
   }
 
   const activeAccountID = $derived(
@@ -88,7 +89,13 @@
     }
   }
 
-  async function checkCloseOutcome(failure: CloseFailure) {
+  // Tracked with the session's writes: read before a Resume and applied after
+  // it, this status would replace a newer selection.
+  function checkCloseOutcome(failure: CloseFailure) {
+    return trackSessionWork(failure.session.id, () => readCloseOutcome(failure));
+  }
+
+  async function readCloseOutcome(failure: CloseFailure) {
     const sessionID = failure.session.id;
     const shown = () => isStartFor(sessionID) || isSessionFor(sessionID);
     if (!shown()) return;
@@ -201,11 +208,13 @@
             onClosed={handleListedClosed}
           />
         {/key}
-        <ReconcileCheckpoints
-          accountID={startSelection.accountID}
-          commodityID={startSelection.commodityID}
-          {csrfToken}
-        />
+        {#if startSelection.commodityID !== undefined}
+          <ReconcileCheckpoints
+            accountID={startSelection.accountID}
+            commodityID={startSelection.commodityID}
+            {csrfToken}
+          />
+        {/if}
       </div>
     {/if}
   </div>

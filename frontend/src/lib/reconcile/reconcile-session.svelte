@@ -12,6 +12,7 @@
   import { formatQuantity } from '#lib/money/format.ts';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import { trackSessionWork } from '#lib/reconcile/session-writes.ts';
   import {
     accountReconciliationQueryOptions,
     reconciliationSessionQueryOptions,
@@ -81,47 +82,64 @@
     return session.candidates.filter((c) => next.has(c.posting_id)).map((c) => c.posting_id);
   }
 
-  async function toggle(postingID: number, checkbox: HTMLInputElement) {
+  // Back does not stop a write, so both kinds are tracked outside this view:
+  // resuming the session waits for them.
+  function toggle(postingID: number, checkbox: HTMLInputElement) {
     if (!csrfToken || !canAct) return;
+    const token = csrfToken;
+    void trackSessionWork(reconciliationID, () => saveSelection(postingID, checkbox, token));
+  }
+
+  async function saveSelection(postingID: number, checkbox: HTMLInputElement, token: string) {
     selectionPending = true;
     actionError = undefined;
-    const { queryKey } = sessionOptions;
+    // Read now: this view may be gone when the write settles.
+    const options = sessionOptions;
+    const { queryKey } = options;
+    const accountQueryKey = accountReconciliationQueryOptions(session.account_id).queryKey;
     try {
       const saved = await updateReconciliationSelection(
         reconciliationID,
         { posting_version_ids: selectionAfterToggle(postingID, checkbox.checked) },
-        csrfToken
+        token
       );
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, saved);
     } catch (error) {
       actionError = error;
       // The server may have committed the selection before the response failed.
-      await sessionQuery.refetch();
+      // A failed read shows through the query's own error state.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.fetchQuery({ ...options, staleTime: 0 }).catch(() => undefined);
     } finally {
       // A native toggle can change the checkbox even when the saved value stays the same.
       checkbox.checked = selectedIDs.has(postingID);
       selectionPending = false;
       // The start form may already list this session again after Back.
-      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(session.account_id).queryKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
     }
   }
 
-  async function closeSession(action: 'finish' | 'discard') {
+  function closeSession(action: 'finish' | 'discard') {
     if (!csrfToken || !(action === 'finish' ? canFinish : canAct)) return;
     const changeReason = reason.trim();
     if (action === 'finish' && changeReason === '') {
       actionError = new Error(m.reconcile_finish_needs_reason());
       return;
     }
+    const token = csrfToken;
+    void trackSessionWork(reconciliationID, () => saveClose(action, changeReason, token));
+  }
+
+  async function saveClose(action: 'finish' | 'discard', changeReason: string, token: string) {
     const submittedSession = session;
     const submittedReason = reason;
     closing = action;
     actionError = undefined;
     try {
       const closed = action === 'finish'
-        ? await finishReconciliation(submittedSession.id, { change_reason: changeReason }, csrfToken)
-        : await voidReconciliation(submittedSession.id, { change_reason: changeReason || 'discarded' }, csrfToken);
+        ? await finishReconciliation(submittedSession.id, { change_reason: changeReason }, token)
+        : await voidReconciliation(submittedSession.id, { change_reason: changeReason || 'discarded' }, token);
       await invalidateClosedSessionReads(queryClient, closed);
       onClosed(closed);
     } catch (error) {

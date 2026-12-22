@@ -9,6 +9,7 @@
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import { sessionWorkSettled } from '#lib/reconcile/session-writes.ts';
   import {
     accountReconciliationQueryOptions,
     getReconciliationSession,
@@ -21,11 +22,12 @@
    * The account's unfinished sessions in one commodity, to resume or discard
    * (https://github.com/Rekenraam/rekenraam/issues/71). It reads the lookup the start form already reads, so the start view
    * makes one request however many sessions are open. Mount it keyed by
-   * account and commodity.
+   * account and commodity. Until the lookup answers, the form may not know the
+   * commodity yet; the list then shows only that it is loading.
    */
   let { accountID, commodityID, csrfToken, disabled, onResume, onClosed }: {
     accountID: number;
-    commodityID: number;
+    commodityID: number | undefined;
     csrfToken: string | undefined;
     /** A start is being saved: it owns the next view change. */
     disabled: boolean;
@@ -47,8 +49,10 @@
   onDestroy(() => { mounted = false; });
 
   async function closed(session: ReconciliationSessionResponse) {
-    await invalidateClosedSessionReads(queryClient, session);
+    // Announce first: the refresh can drop the commodity from the form, and
+    // this list with it, when the session was all it had.
     if (mounted) onClosed(session);
+    await invalidateClosedSessionReads(queryClient, session);
   }
 
   async function resume(id: number) {
@@ -56,6 +60,10 @@
     pending = { id, action: 'resume' };
     actionError = undefined;
     try {
+      // The owner may have left the session while a write was in flight; read
+      // before it settles, the saved selection would be the one it replaces.
+      await sessionWorkSettled(id);
+      if (!mounted) return;
       // The list can be older than another device's Finish or Discard, so the
       // saved session decides whether there is anything to resume.
       const session = await getReconciliationSession(id);
@@ -97,7 +105,8 @@
     'inline-flex min-h-11 items-center rounded-(--radius-control) border border-border bg-control px-3 text-sm font-semibold transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60';
 </script>
 
-{#if lookupQuery.isError || lookupQuery.data === undefined || sessions.length > 0 || actionError !== undefined}
+<!-- Without a commodity, a failed lookup shows in the start form, which needs it to go on. -->
+{#if (lookupQuery.isError && commodityID !== undefined) || (lookupQuery.data === undefined && !lookupQuery.isError) || sessions.length > 0 || actionError !== undefined}
   <Panel>
     <section aria-labelledby="reconcile-open-title">
       <h3 id="reconcile-open-title" class="text-sm font-semibold text-foreground">{m.reconcile_open_title()}</h3>
