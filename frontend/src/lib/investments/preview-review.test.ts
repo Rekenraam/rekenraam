@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APIClientError } from '#lib/api/client.ts';
+import { RequestKey } from '#lib/api/request-key.ts';
 import type { GainImpact } from '#lib/api/investments.ts';
 import { previewReview, reviewGuards, type ReviewGuards, type ReviewModal } from './preview-review';
 
@@ -24,8 +25,11 @@ function harness(initial: Preview | null, options: {
     error: undefined as unknown,
     modal: null as ReviewModal | null,
     writes: [] as { preview: Preview; guards: ReviewGuards }[],
-    refreshed: [] as { n: number }[]
+    refreshed: [] as { n: number }[],
+    // What the owner typed: not the payload, which a reopened form cannot build.
+    entry: { typed: '1' }
   };
+  const requestKey = new RequestKey();
   const writes = [...(options.writes ?? [])];
   const refreshes = [...(options.refreshes ?? [])];
   const review = previewReview<{ n: number }, Preview>({
@@ -36,12 +40,14 @@ function harness(initial: Preview | null, options: {
       if (!next) throw new Error('unexpected refresh');
       state.preview = await next();
     },
-    async write(preview, guards) {
+    requestKey,
+    entry: () => state.entry,
+    write: (preview, guards) => requestKey.send(state.entry, async () => {
       state.writes.push({ preview, guards });
       const next = writes.shift();
       if (next) await next();
-      log.push('saved');
-    },
+    }),
+    async saved() { log.push('saved'); },
     discardPreview() { state.preview = null; },
     setPending(pending) { state.pending = pending; log.push(`pending:${pending}`); },
     setError(error) { state.error = error; },
@@ -178,6 +184,59 @@ describe('previewReview', () => {
     review.record();
     await settle();
     expect(state.error).toBeUndefined();
+  });
+
+  describe('a save whose outcome is unknown (#84)', () => {
+    const lost = () => Promise.reject(new APIClientError({ status: 0 }));
+    const reviewed = () => ({ impacts: [{ checkpoint_id: 4 }], gainImpact: gains('ack-1'), payload: { n: 1 } });
+
+    it('is sent again without a preview or a review, with the guards it was confirmed with', async () => {
+      const { state, review, log } = harness(reviewed(), { writes: [lost] });
+      review.record();
+      review.confirm();
+      await settle();
+      expect(state.error).toBeInstanceOf(APIClientError);
+
+      // The activity was closed and reopened: the preview is gone, the entry is not.
+      state.preview = null;
+      state.entry = { typed: '1' };
+      expect(review.unresolved()).toBe(true);
+      review.record();
+      await settle();
+      expect(state.modal).toBeNull();
+      expect(state.refreshed).toEqual([]);
+      expect(state.writes).toHaveLength(2);
+      expect(state.writes[1]).toEqual(state.writes[0]);
+      expect(log.filter((step) => step === 'saved')).toHaveLength(1);
+      expect(state.error).toBeUndefined();
+      expect(review.unresolved()).toBe(false);
+    });
+
+    it('is not sent for a changed entry, which needs its own preview', async () => {
+      const { state, review } = harness({ impacts: [], gainImpact: null, payload: { n: 1 } }, { writes: [lost] });
+      review.record();
+      await settle();
+      state.preview = null;
+      state.entry = { typed: '2' };
+      expect(review.unresolved()).toBe(false);
+      review.record();
+      await settle();
+      expect(state.writes).toHaveLength(1);
+    });
+
+    it('is forgotten once refused with a code: nothing was written, so the entry previews again', async () => {
+      const { state, review } = harness(reviewed(), { writes: [lost, () => Promise.reject(stale())] });
+      review.record();
+      review.confirm();
+      await settle();
+      state.preview = null;
+      review.record();
+      await settle();
+      expect(state.error).toMatchObject({ code: 'INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_STALE' });
+      expect(state.refreshed).toEqual([]);
+      expect(state.pending).toBe(false);
+      expect(review.unresolved()).toBe(false);
+    });
   });
 });
 

@@ -245,9 +245,25 @@ keyboard selection (`home-entry.spec.ts`).
 Creates that duplicate on retry (#660) are guarded by request keys
 (`docs/conventions.md` → *Create Request Keys*): a retry resends the exact
 unresolved save under the same key, including after a 5xx on an edited save
-or `IDEMPOTENCY_KEY_RESULT_UNAVAILABLE` (committed, result not stored yet). Open instance: a preview-first investment
-create reopened after a lost response must preview again, and that preview
-refuses what the lost save already moved ([#84](https://github.com/Rekenraam/rekenraam/issues/84)).
+or `IDEMPOTENCY_KEY_RESULT_UNAVAILABLE` (committed, result not stored yet). A form that cannot reach that resend is the same bug: a
+preview-first investment create reopened after a lost response demanded a new
+preview, which refused what the lost save had already moved
+([#84](https://github.com/Rekenraam/rekenraam/issues/84)). Identify the entry
+by what the owner typed, not by a payload built from server state the save
+changed, and compute a save's guards before `requestKey.send`, not inside its
+callback: write-off entry read them from a preview discarded by the retry.
+Keep the key where every remount finds it (a tab switch lost it), keep the
+fields of every unanswered save, and never repeat one past the server's key
+retention: the pruned key records it again (review of PR #217). Bind each
+answer to the key it was sent under: a held response that failed after its
+replay revived the recorded save under a fresh key, and a late success closed
+a newer draft. State that depends on elapsed time needs its own refresh: a
+`$derived` over `Date.now()` stays cached. A key that rotates under an open,
+edited form turns a correction into a second record unless the form is told.
+A suggested value in the identity must outlive what it was suggested from, and
+a value the form took over must not be re-derived on a later edit.
+Cases: *a lost … is replayed after the activity is reopened* in
+`create-request-key.spec.ts`, `preview-review.test.ts`.
 
 Reconcile could write a checkpoint while a posting deselection was still
 being saved (#633). Use the same readiness check in the button and its

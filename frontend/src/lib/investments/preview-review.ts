@@ -1,3 +1,4 @@
+import type { RequestKey } from '#lib/api/request-key.ts';
 import type { GainImpact } from '#lib/api/investments.ts';
 import {
   checkpointOverride,
@@ -11,13 +12,19 @@ import {
  * The preview-then-record review protocol shared by the investment forms whose
  * preview names both affected checkpoints and changed gains (#400): split,
  * capital return, spin-off, share exchange, cash-and-stock merger, internal
- * transfer and external transfer out. Correction, resolution and provider
- * completion flows review at commit instead and keep their own protocols.
+ * transfer, external transfer out and write-off. Correction, resolution and
+ * provider completion flows review at commit instead and keep their own
+ * protocols.
  *
  * The server recomputes everything at commit. A stale refusal previews the
  * same payload again and re-opens the review with the current figures; it
  * never retries the write or reuses an acknowledgement. The host keeps its own
  * reactive state: this only moves it.
+ *
+ * A create whose outcome is unknown needs no preview (#84). While the owner's
+ * entry is unchanged, `record` sends that save again as it was, with the guards
+ * it was confirmed with. A new preview would be refused for what the lost save
+ * already moved.
  */
 export type ReviewablePreview<P> = {
   impacts: ReviewedCheckpoints;
@@ -38,8 +45,17 @@ export type PreviewReviewHost<P, T extends ReviewablePreview<P>> = {
   readonly preview: T | null;
   /** Previews the payload again, replacing the host's preview. */
   refresh(payload: P): Promise<void>;
-  /** Records the reviewed preview once; may invalidate reads and close. */
+  /** The entry's request key; a correction's key simply never holds a save. */
+  readonly requestKey: RequestKey;
+  /**
+   * What the owner entered, as typed: the identity `write` saves under. Never
+   * the payload, which is built from holdings the lost save may have emptied.
+   */
+  entry(): unknown;
+  /** Records the reviewed preview once; a create through `requestKey.send(entry(), …)`. */
   write(preview: T, guards: ReviewGuards): Promise<void>;
+  /** After a save: refreshes the reads it changed and closes the form. */
+  saved(): Promise<void>;
   discardPreview(): void;
   setPending(pending: boolean): void;
   setError(error: unknown): void;
@@ -59,13 +75,14 @@ function needsReview<P>(preview: ReviewablePreview<P>): boolean {
 }
 
 export function previewReview<P, T extends ReviewablePreview<P>>(host: PreviewReviewHost<P, T>) {
-  async function commit(reviewed: ReviewedCheckpoints) {
-    const current = host.preview;
-    if (!current) return;
+  const unresolved = () => host.requestKey.isUnresolved(host.entry());
+
+  async function commit(save: () => Promise<void>) {
     host.setPending(true);
     host.setError(undefined);
     try {
-      await host.write(current, reviewGuards(reviewed, current.gainImpact));
+      await save();
+      await host.saved();
     } catch (error) {
       if (isStaleImpactRefusal(error) && host.preview) {
         try {
@@ -84,16 +101,27 @@ export function previewReview<P, T extends ReviewablePreview<P>>(host: PreviewRe
     }
   }
 
+  function write(current: T, reviewed: ReviewedCheckpoints) {
+    const guards = reviewGuards(reviewed, current.gainImpact);
+    void commit(() => host.write(current, guards));
+  }
+
   return {
+    /** The unchanged entry's last save has an unknown outcome: `record` sends it again. */
+    unresolved,
     /** Opens the review when the preview needs a decision; otherwise records. */
     record() {
+      if (unresolved()) {
+        void commit(() => host.requestKey.resend(host.entry()));
+        return;
+      }
       const current = host.preview;
       if (!current) return;
       if (needsReview(current)) {
         host.setModal({ gainRefreshed: false });
         return;
       }
-      void commit([]);
+      write(current, []);
     },
     /** Records with exactly the checkpoints and gain set the review showed. */
     confirm() {
@@ -101,7 +129,7 @@ export function previewReview<P, T extends ReviewablePreview<P>>(host: PreviewRe
       if (!current) return;
       const reviewed = current.impacts;
       host.setModal(null);
-      void commit(reviewed);
+      write(current, reviewed);
     },
     cancel() {
       host.setModal(null);
