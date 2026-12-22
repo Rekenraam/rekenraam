@@ -619,11 +619,13 @@ func TestImportRules_FormerlyArchivedPayeeAppliesAfterUpgrade(t *testing.T) {
 // TestImportRules_SkipPayeeNotYetInEffect: Kiritimati's day is always one
 // ahead of Honolulu's, so after the move the payee's first version starts
 // tomorrow and commit would refuse it. The rule must be skipped, and refused as
-// a fresh assignment, on the same day commit uses (PR 215 review).
+// a fresh assignment, on the same day commit uses. The clock is frozen just
+// before both zones change day, so no step can see the next one (PR 215 review).
 func TestImportRules_SkipPayeeNotYetInEffect(t *testing.T) {
 	t.Parallel()
 
-	handler, database := newSetupTestHandler(t)
+	instance := fixedReferenceDateInstance(t, testdb.UTCDayInstant(testdb.RealUTCToday(), 0, "09:59:59.999"))
+	handler, database := instance.handler, instance.database
 	setZone := func(zone string) {
 		_, err := database.ExecContext(context.Background(), `UPDATE user_preferences SET time_zone = ? WHERE user_id = 1`, zone)
 		require.NoError(t, err)
