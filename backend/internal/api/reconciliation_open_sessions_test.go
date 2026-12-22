@@ -24,7 +24,7 @@ func openSessionsForAccount(t *testing.T, f reentryFixture, accountID int64) []o
 }
 
 // The Reconcile start form offers an account's unfinished sessions from the
-// lookup it already reads (#71): open ones only, newest statement first, with
+// lookup it already reads (https://github.com/Rekenraam/rekenraam/issues/71): open ones only, newest statement first, with
 // the saved selection's size and difference in the account's normal sign.
 func TestAccountReconciliationListsOpenSessions(t *testing.T) {
 	t.Parallel()

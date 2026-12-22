@@ -367,7 +367,7 @@ func (s *TransactionService) VoidReconciliationSession(ctx context.Context, inpu
 }
 
 // OpenReconciliationSession is one unfinished session on the Reconcile start
-// form, where the owner resumes or discards it (#71).
+// form, where the owner resumes or discards it (https://github.com/Rekenraam/rekenraam/issues/71).
 type OpenReconciliationSession struct {
 	ID                   int64
 	CommodityID          int64

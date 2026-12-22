@@ -114,7 +114,7 @@ type accountReconciliationLookupResponse struct {
 	// a holding's is its instrument, which the currency list does not hold.
 	DefaultCommodity *statementCommodityResponse `json:"default_commodity"`
 	// OpenSessions are the account's unfinished sessions in every commodity,
-	// so the start form can offer them back in this one read (#71).
+	// so the start form can offer them back in this one read (https://github.com/Rekenraam/rekenraam/issues/71).
 	OpenSessions []openReconciliationSessionResponse `json:"open_sessions"`
 }
 
@@ -136,7 +136,7 @@ type statementCommodityResponse struct {
 
 // readAccountReconciliation is one account's judgement, read through that
 // account alone, for the Reconcile form's commodity choice (#594 review) and
-// its open sessions (#71).
+// its open sessions (https://github.com/Rekenraam/rekenraam/issues/71).
 func readAccountReconciliation(logger *slog.Logger, authService *app.AuthService, transactionService *app.TransactionService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		owner, ok := authenticatedOwner(w, r, logger, authService)

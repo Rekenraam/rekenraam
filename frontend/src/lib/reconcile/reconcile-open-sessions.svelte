@@ -19,7 +19,7 @@
 
   /**
    * The account's unfinished sessions in one commodity, to resume or discard
-   * (#71). It reads the lookup the start form already reads, so the start view
+   * (https://github.com/Rekenraam/rekenraam/issues/71). It reads the lookup the start form already reads, so the start view
    * makes one request however many sessions are open. Mount it keyed by
    * account and commodity.
    */

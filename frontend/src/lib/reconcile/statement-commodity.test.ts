@@ -71,7 +71,7 @@ describe('lookupStatementCommodities', () => {
   });
 });
 
-describe('open sessions in the lookup (#71)', () => {
+describe('open sessions in the lookup', () => {
   it('offers an open session\'s currency even when the account has no activity left in it', () => {
     const lookup = {
       reconciliation: { commodities: [{ commodity_id: 1, commodity_code: 'USD' }] },

@@ -6,7 +6,7 @@ import { daysFromTodayISO, todayISO } from './support/dates';
 import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
 
 /**
- * Rekenraam/rekenraam#71: the Reconcile start form lists the selected
+ * https://github.com/Rekenraam/rekenraam/issues/71: the Reconcile start form lists the selected
  * account's unfinished sessions, to resume with their saved selection or
  * discard.
  */
@@ -66,7 +66,7 @@ async function fixture(page: Page) {
 }
 
 for (const leave of ['a reload', 'Back'] as const) {
-  test(`an open session resumes with its saved selection after ${leave} (#71)`, async ({ page }) => {
+  test(`an open session resumes with its saved selection after ${leave}`, async ({ page }) => {
     const f = await fixture(page);
     await f.startElsewhere(f.earlierDay, '1700');
     await page.goto(f.url);
@@ -101,7 +101,7 @@ for (const leave of ['a reload', 'Back'] as const) {
   });
 }
 
-test('Resume shows the selection saved on another device, not this tab\'s earlier copy (#71)', async ({ page }) => {
+test('Resume shows the selection saved on another device, not this tab\'s earlier copy', async ({ page }) => {
   const f = await fixture(page);
   await page.goto(f.url);
   const sessionPath = await f.start(f.day, '50.00');
@@ -119,7 +119,7 @@ test('Resume shows the selection saved on another device, not this tab\'s earlie
   await expect(f.posting).toBeChecked();
 });
 
-test('discarding listed sessions voids them without a checkpoint or a reload (#71)', async ({ page }) => {
+test('discarding listed sessions voids them without a checkpoint or a reload', async ({ page }) => {
   const f = await fixture(page);
   const later = await f.startElsewhere(f.day, '5000');
   const earlier = await f.startElsewhere(f.earlierDay, '0');
@@ -139,7 +139,7 @@ test('discarding listed sessions voids them without a checkpoint or a reload (#7
   expect(await f.checkpoints()).toEqual([]);
 });
 
-test('an open session shows only with its own currency selected (#71)', async ({ page }) => {
+test('an open session shows only with its own currency selected', async ({ page }) => {
   const f = await fixture(page);
   const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');
   await f.startElsewhere(f.day, '5000');
@@ -153,7 +153,7 @@ test('an open session shows only with its own currency selected (#71)', async ({
   await expect(f.list.getByRole('listitem')).toHaveCount(1);
 });
 
-test('a session whose late Finish failed is listed after Back from a newer one (#71)', async ({ page }) => {
+test('a session whose late Finish failed is listed after Back from a newer one', async ({ page }) => {
   const f = await fixture(page);
   await page.goto(f.url);
   const earlierSession = await f.start(f.earlierDay, '0.00');
@@ -187,7 +187,7 @@ test('a session whose late Finish failed is listed after Back from a newer one (
 });
 
 for (const action of ['Resume', 'Discard'] as const) {
-  test(`${action} on a session finished on another device shows it finished and drops it (#71)`, async ({ page }) => {
+  test(`${action} on a session finished on another device shows it finished and drops it`, async ({ page }) => {
     const f = await fixture(page);
     const session = await f.startElsewhere(f.earlierDay, '0');
     await page.goto(f.url);
@@ -202,14 +202,14 @@ for (const action of ['Resume', 'Discard'] as const) {
     await expect(page.getByRole('status').filter({ hasText: 'Finished reconciliation' })).toContainText(f.account.name);
     await expect(f.list).toHaveCount(0);
     await expect(f.startTitle).toBeVisible();
-    // Discard's own request is refused (#70); Resume sends no write at all.
+    // Discard's own request is refused (https://github.com/Rekenraam/rekenraam/issues/70); Resume sends no write at all.
     expect(writes).toEqual(action === 'Resume' ? [] : [`/api/v1/reconciliations/${session.id}/void`]);
     expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${session.id}`)).toMatchObject({ status: 'finished' });
     expect(await f.checkpoints()).toEqual([expect.objectContaining({ status: 'active' })]);
   });
 }
 
-test('a started session whose response was lost is listed (#71)', async ({ page }) => {
+test('a started session whose response was lost is listed', async ({ page }) => {
   const f = await fixture(page);
   await page.goto(f.url);
   await f.fillStart(f.day, '50.00');
@@ -224,7 +224,7 @@ test('a started session whose response was lost is listed (#71)', async ({ page 
   await expect(f.row(f.day)).toBeVisible();
 });
 
-test('a failed list refresh hides the old sessions and offers a retry (#71)', async ({ page }) => {
+test('a failed list refresh hides the old sessions and offers a retry', async ({ page }) => {
   const f = await fixture(page);
   await f.startElsewhere(f.day, '5000');
   await f.startElsewhere(f.earlierDay, '0');
@@ -240,7 +240,7 @@ test('a failed list refresh hides the old sessions and offers a retry (#71)', as
   await expect(f.row(f.earlierDay)).toBeVisible();
 });
 
-test('the open-session list is accessible and fits a phone (#71)', async ({ page }) => {
+test('the open-session list is accessible and fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const f = await fixture(page);
   await f.startElsewhere(f.day, '5000');

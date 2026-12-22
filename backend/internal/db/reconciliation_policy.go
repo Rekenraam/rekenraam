@@ -295,7 +295,7 @@ type OpenReconciliationSessionRecord struct {
 }
 
 // OpenReconciliationSessions lists the account's open sessions in every
-// commodity, newest statement first, in one query (#71). Several may be open
+// commodity, newest statement first, in one query (https://github.com/Rekenraam/rekenraam/issues/71). Several may be open
 // at once; finished and voided ones are left out.
 func (r *TransactionRepository) OpenReconciliationSessions(ctx context.Context, bookID int64, accountID int64) ([]OpenReconciliationSessionRecord, error) {
 	rows, err := r.database.QueryContext(ctx, `
