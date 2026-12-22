@@ -92,6 +92,9 @@ are generated, never hand-written.
   CSRF token — the middleware enforces this; don't route around it.
 - Optional-on-update fields in PATCH requests must be nullable/omittable and
   map to pointer types in Go so omission preserves the existing value.
+- A PATCH whose editor sends the whole form takes a version from the read
+  (`expected_version_id`, or `expected_updated_at` for a record updated in
+  place) and answers `409` when the record changed, writing nothing (#117).
 - Financial creates (transactions, investment operations, manual prices)
   accept an `Idempotency-Key` header (#660): registration wraps the handler in
   `withRequestKey`, OpenAPI declares the `IdempotencyKey` parameter and

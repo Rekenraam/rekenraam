@@ -11386,6 +11386,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description The rule changed since `expected_updated_at` (CONFLICT) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 413: components["responses"]["JSONBodyTooLarge"];
             };
         };
@@ -33157,7 +33166,10 @@ export interface components {
             applicable: boolean;
             /** Format: date-time */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Changes with every update of the rule. Send it back unchanged as `expected_updated_at`.
+             */
             updated_at: string;
         };
         /**
@@ -33201,6 +33213,11 @@ export interface components {
             payee_id?: number;
             clear_payee?: boolean;
             tag_ids?: number[];
+            /**
+             * Format: date-time
+             * @description The `updated_at` of the rule this edit is based on, exactly as read. When the rule changed since, the update is refused with 409 CONFLICT and writes nothing. Omitted, no check is made.
+             */
+            expected_updated_at?: string;
         };
         ImportConnectionResponse: {
             /** Format: int64 */

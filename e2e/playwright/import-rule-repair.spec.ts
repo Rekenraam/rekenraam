@@ -235,3 +235,67 @@ test('the archive guidance link waits for a pending archive and its result', asy
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+// https://github.com/Rekenraam/rekenraam/issues/117: a form opened before
+// another tab changed the rule restated every field of its older copy and
+// silently put them back.
+test('an edit opened before another change is refused, kept and can restart from the current rule', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Groceries here', category_type: 'expense' });
+  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Corner shop' });
+  const rule = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Shared rule', priority: 10, match_field: 'payee', contains_text: 'shop', category_id: category.id, payee_id: payee.id
+  });
+  const stored = async () =>
+    (await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules')).rules.find((candidate) => candidate.id === rule.id);
+
+  const other = await page.context().newPage();
+  for (const tab of [page, other]) {
+    await tab.goto('/app/ledger/import?view=rules');
+    await tab.getByRole('listitem').filter({ hasText: 'Shared rule' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  }
+  await other.getByRole('button', { name: 'Clear payee' }).click();
+  await other.getByLabel('Priority').fill('30');
+  await other.getByRole('button', { name: 'Save rule' }).click();
+  await expect(other.getByText('Import rule saved.')).toBeVisible();
+  const afterOther = await stored();
+  expect(afterOther).toMatchObject({ name: 'Shared rule', priority: 30 });
+
+  // The older form still holds the payee. Its save is refused, writes
+  // nothing and keeps what was typed.
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Shared rule renamed');
+  const refused = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await refused).status()).toBe(409);
+  await expect(page.getByRole('alert').getByText(/This rule has changed since you opened it/)).toBeVisible();
+  await expect(name).toHaveValue('Shared rule renamed');
+  expect(await stored()).toEqual(afterOther);
+
+  // Saving again cannot push the older copy through either.
+  const refusedAgain = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await refusedAgain).status()).toBe(409);
+
+  await page.getByRole('button', { name: 'Load the current rule' }).click();
+  await expect(name).toHaveValue('Shared rule');
+  await expect(name).toBeFocused();
+  await expect(page.getByLabel('Priority')).toHaveValue('30');
+  await expect(page.getByRole('button', { name: 'Clear payee' })).toHaveCount(0);
+  await expect(page.getByText(/This rule has changed since you opened it/)).toHaveCount(0);
+  await name.fill('Shared rule renamed');
+  const accepted = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await accepted).status()).toBe(200);
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  const renamed = await stored();
+  expect(renamed).toMatchObject({ name: 'Shared rule renamed', priority: 30, category_id: category.id });
+  expect(renamed?.payee_id).toBeUndefined();
+
+  // A rule deleted meanwhile says so, and there is nothing to load.
+  await page.getByRole('listitem').filter({ hasText: 'Shared rule renamed' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await apiJSON(page, 'DELETE', `/api/v1/import-rules/${rule.id}`, csrfToken, undefined, [204]);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load the current rule' })).toHaveCount(0);
+});

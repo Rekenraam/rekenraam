@@ -6,6 +6,7 @@
   import Panel from '#lib/components/panel.svelte';
   import StatusBadge from '#lib/components/status-badge.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
+  import { APIClientError } from '#lib/api/client.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
   import { tagsQueryOptions } from '#lib/api/tags.ts';
@@ -40,7 +41,9 @@
 
   let showForm = $state(false);
   let editingID = $state<number | null>(null);
-  // The rule as read when editing began: its targets are named and stated by
+  // The rule as read when editing began. Its updated_at goes with a save, so
+  // the fields and the version always come from the same read
+  // (https://github.com/Rekenraam/rekenraam/issues/117). Its targets are named and stated by
   // ID, so a retired one the catalogs no longer list stays visible, kept and
   // removable (https://github.com/Rekenraam/rekenraam/issues/74).
   let editingRule = $state.raw<ImportRule | null>(null);
@@ -65,6 +68,11 @@
   let confirmDeleteID = $state<number | null>(null);
   let mutationError = $state<unknown>(undefined);
   let savedMessage = $state('');
+  // Why the last save of an edit was refused: the rule changed, or was
+  // deleted, after this form read it.
+  let staleEdit = $state<'changed' | 'deleted' | null>(null);
+  let loadingCurrent = $state(false);
+  let nameField = $state<HTMLInputElement>();
 
   const heldCategory = $derived(editingRule ? ruleCategory(editingRule) : undefined);
   const heldPayee = $derived(editingRule ? rulePayee(editingRule) : undefined);
@@ -80,6 +88,8 @@
       heldTags.some((tag) => tag.state !== 'active' && tagIDs.includes(tag.id))
   );
   const targetsReady = $derived(!categoriesQuery.isLoading && !tagsQuery.isLoading);
+  // The form belongs to one rule until its request is answered.
+  const busy = $derived(saving || loadingCurrent);
   const valid = $derived(!!name.trim() && !!containsText.trim() && (!!categoryID || !!payeeID || tagIDs.length > 0));
 
   function resetForm() {
@@ -97,6 +107,7 @@
     payeeFocus = null;
     tagIDs = [];
     mutationError = undefined;
+    staleEdit = null;
   }
 
   function beginCreate() {
@@ -120,6 +131,7 @@
     payeeFocus = null;
     tagIDs = [...rule.tag_ids];
     mutationError = undefined;
+    staleEdit = null;
     savedMessage = '';
   }
 
@@ -131,15 +143,17 @@
     if (!valid) return;
     saving = true;
     mutationError = undefined;
+    staleEdit = null;
     try {
       const common = {
         name: name.trim(), priority, enabled, match_field: matchField, contains_text: containsText.trim(),
         tag_ids: tagIDs, ...(categoryID ? { category_id: Number(categoryID) } : {}),
         ...(payeeID ? { payee_id: Number(payeeID) } : {})
       };
-      if (editingID) {
-        await updateImportRule(editingID, {
-          ...common, clear_category: !categoryID, clear_payee: !payeeID
+      if (editingRule) {
+        await updateImportRule(editingRule.id, {
+          ...common, clear_category: !categoryID, clear_payee: !payeeID,
+          expected_updated_at: editingRule.updated_at
         }, csrfToken);
       } else {
         await createImportRule(common, csrfToken);
@@ -148,9 +162,40 @@
       resetForm();
       savedMessage = m.import_rules_saved();
     } catch (error) {
-      mutationError = error;
+      const code = editingRule && error instanceof APIClientError ? error.code : undefined;
+      if (code === 'CONFLICT' || code === 'NOT_FOUND') {
+        staleEdit = code === 'CONFLICT' ? 'changed' : 'deleted';
+        // The list beside the form shows what is stored now.
+        void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+      } else {
+        mutationError = error;
+      }
     } finally {
       saving = false;
+    }
+  }
+
+  /** Restarts the edit from the stored rule, replacing what the form holds. */
+  async function loadCurrentRule() {
+    if (!editingRule || loadingCurrent) return;
+    const ruleID = editingRule.id;
+    loadingCurrent = true;
+    mutationError = undefined;
+    try {
+      // A read already in flight may predate the change, so it is not reused.
+      await queryClient.cancelQueries({ queryKey: importRulesQueryKey });
+      const { rules } = await queryClient.fetchQuery({ ...importRulesQueryOptions(), staleTime: 0 });
+      const current = rules.find((rule) => rule.id === ruleID);
+      if (current) {
+        beginEdit(current);
+        nameField?.focus();
+      } else {
+        staleEdit = 'deleted';
+      }
+    } catch (error) {
+      mutationError = error;
+    } finally {
+      loadingCurrent = false;
     }
   }
 
@@ -191,7 +236,7 @@
       <p class="text-sm font-semibold text-foreground">{m.import_rules_title()}</p>
       <p class="mt-1 text-sm text-muted">{m.import_rules_copy()}</p>
     </div>
-    <button type="button" class="inline-flex items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground hover:bg-control-hover" onclick={beginCreate}>
+    <button type="button" class="inline-flex items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground hover:bg-control-hover disabled:opacity-60" disabled={busy} onclick={beginCreate}>
       <Plus size={14} aria-hidden="true" /> {m.import_rules_add()}
     </button>
   </div>
@@ -216,7 +261,7 @@
               <p class="mt-1 text-xs text-muted wrap-anywhere">{actionSummary(rule)}</p>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" class="text-sm text-muted hover:text-foreground" onclick={() => beginEdit(rule)}>{m.import_rules_edit()}</button>
+              <button type="button" class="text-sm text-muted hover:text-foreground disabled:opacity-60" disabled={busy} onclick={() => beginEdit(rule)}>{m.import_rules_edit()}</button>
               {#if confirmDeleteID === rule.id}
                 <button type="button" class="text-sm text-muted hover:text-foreground" onclick={() => { confirmDeleteID = null; }}>{m.import_rules_cancel()}</button>
                 <button type="button" class="text-sm font-semibold text-warning disabled:opacity-60" disabled={deletingID === rule.id} onclick={() => removeRule(rule.id)}>{m.import_rules_delete_confirm()}</button>
@@ -240,7 +285,7 @@
     <fieldset class="mt-4 space-y-4 rounded-(--radius-control) border border-border p-4">
       <legend class="px-1 text-sm font-semibold text-foreground">{editingID ? m.import_rules_edit_title() : m.import_rules_add_title()}</legend>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_name()}<input class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={name} /></label>
+        <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_name()}<input class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={name} bind:this={nameField} /></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_priority()}<input type="number" min="0" max="1000000" class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={priority} /></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_field()}<select class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={matchField}><option value="payee">{m.import_rules_field_payee()}</option><option value="description">{m.import_rules_field_description()}</option></select></label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-muted">{m.import_rules_contains()}<input class="rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground" bind:value={containsText} /></label>
@@ -264,10 +309,18 @@
       <label class="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" bind:checked={enabled} />{m.import_rules_enabled()}</label>
       {#if selectedRetired}<p class="flex items-start gap-1.5 text-xs text-warning"><CircleExclamationPoint size={14} class="mt-px shrink-0" aria-hidden="true" /><span>{m.import_rules_repair_hint()}</span></p>{/if}
       {#if !valid}<p class="text-xs text-muted">{m.import_rules_action_required()}</p>{/if}
+      {#if staleEdit}
+        <div role="alert" class="space-y-2 rounded-(--radius-control) border border-border p-3 text-sm text-foreground">
+          <p>{staleEdit === 'changed' ? m.import_rules_changed() : m.import_rules_deleted_elsewhere()}</p>
+          {#if staleEdit === 'changed'}
+            <button type="button" class="text-sm font-semibold text-accent underline" aria-busy={loadingCurrent} onclick={loadCurrentRule}>{loadingCurrent ? m.import_rules_loading_current() : m.import_rules_load_current()}</button>
+          {/if}
+        </div>
+      {/if}
       <APIFormError error={mutationError} id="import-rule-error" />
       <div class="flex gap-3">
-        <button type="button" class="rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground disabled:opacity-60" disabled={!valid || saving || !targetsReady} onclick={saveRule}>{saving ? m.import_rules_saving() : m.import_rules_save()}</button>
-        <button type="button" class="text-sm text-muted hover:text-foreground" onclick={resetForm}>{m.import_rules_cancel()}</button>
+        <button type="button" class="rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground disabled:opacity-60" disabled={!valid || busy || !targetsReady} onclick={saveRule}>{saving ? m.import_rules_saving() : m.import_rules_save()}</button>
+        <button type="button" class="text-sm text-muted hover:text-foreground disabled:opacity-60" disabled={busy} onclick={resetForm}>{m.import_rules_cancel()}</button>
       </div>
     </fieldset>
   {/if}

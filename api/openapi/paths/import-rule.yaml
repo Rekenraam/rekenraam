@@ -52,6 +52,12 @@ patch:
         application/json:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: The rule changed since `expected_updated_at` (CONFLICT)
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
 delete:
   summary: Delete a preview-time import rule
   parameters:

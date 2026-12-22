@@ -611,6 +611,15 @@ frozen baseline.
   (`POST /reconciliations/{id}/preview`) stays unmarked and says so in its
   description. `read_only_posts_test.go` enforces all of this.
 - Stable `/api/v1` endpoints are OpenAPI-first. `api/openapi/openapi.yaml` is the checked source of truth, handler changes and OpenAPI changes land together, and frontend API types must be generated from the checked OpenAPI artifact once frontend API client code lands.
+- An editor that restates a whole record sends the version it read, taken from
+  the same read as its fields, and the update refuses a changed record in its
+  write transaction, before writing or auditing anything. A record with
+  immutable versions uses its version ID (`expected_version_id`); one updated
+  in place uses `expected_updated_at`, and its `updated_at` then changes with
+  every update even when the clock does not move. The check is made only when
+  the field is sent, unless the endpoint requires it. The editor keeps the
+  form open and offers to load the current record; it never resends the older
+  copy by itself ([#117](https://github.com/Rekenraam/rekenraam/issues/117)).
 - Page-level and reusable-component read models should be backend-composed when a screen would otherwise issue repeated per-row/per-card requests. Prefer one request per page, or at most one request per shareable component, with the backend preparing the JSON shape needed by that surface.
 - Date fields in request and response bodies use ISO 8601 (`YYYY-MM-DD`) for calendar dates and RFC 3339 for timestamps, consistent with the data layer convention.
 - List endpoints that can return large result sets must use **cursor-based pagination**, not offset pagination. Cursors must be stable under concurrent inserts. Return `next_cursor` in the response; a missing or null `next_cursor` means the last page.
