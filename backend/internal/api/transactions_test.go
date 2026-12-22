@@ -547,7 +547,7 @@ func TestReconciliationWorkflowAndCheckpointInvalidation(t *testing.T) {
 func TestVoidReconciliationIdempotencyReturnsCompleteRecords(t *testing.T) {
 	t.Parallel()
 
-	handler, _ := newSetupTestHandler(t)
+	handler, database := newSetupTestHandler(t)
 	sessionCookie, csrfToken, commodityID := setupAccountAPITest(t, handler)
 	checking := createLedgerAccount(t, handler, sessionCookie, csrfToken, "Void Reconciliation Checking", "asset", "checking", commodityID, 2)
 	income := createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Void Reconciliation Income","category_type":"income"}`)
@@ -581,11 +581,71 @@ func TestVoidReconciliationIdempotencyReturnsCompleteRecords(t *testing.T) {
 	require.Len(t, voided.SelectedPostings, 1)
 	assert.Equal(t, clearedPosting.ID, voided.SelectedPostings[0].PostingID)
 
+	assert.Empty(t, listReconciliationCheckpointsForSession(t, handler, sessionCookie, checking.ID, "").Checkpoints)
+	auditEvents := func() int {
+		var count int
+		require.NoError(t, database.QueryRow("SELECT COUNT(*) FROM audit_events").Scan(&count))
+		return count
+	}
+	auditEventsBefore := auditEvents()
+
 	repeatedVoid := voidReconciliationForSession(t, handler, sessionCookie, csrfToken, session.ID, `{"change_reason":"entered in error"}`, http.StatusOK)
+	assert.Equal(t, auditEventsBefore, auditEvents(), "a repeated discard records nothing")
 	assert.Equal(t, "voided", repeatedVoid.Status)
 	require.Len(t, repeatedVoid.Candidates, 1)
 	require.Len(t, repeatedVoid.SelectedPostings, 1)
 	assert.Equal(t, clearedPosting.ID, repeatedVoid.SelectedPostings[0].PostingID)
+}
+
+// Discard is for open sessions only. A finished statement is undone through its
+// checkpoint: discarding the session once marked it voided while its checkpoint
+// stayed active (https://github.com/Rekenraam/rekenraam/issues/70).
+func TestVoidReconciliationRefusesFinishedSession(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	sessionCookie, csrfToken, commodityID := setupAccountAPITest(t, handler)
+	checking := createLedgerAccount(t, handler, sessionCookie, csrfToken, "Finished Reconciliation Checking", "asset", "checking", commodityID, 2)
+
+	// Nothing moved and the statement says zero, so the session is balanced.
+	session := startReconciliationForSession(t, handler, sessionCookie, csrfToken, checking.ID, `{
+		"commodity_id":`+strconvFormatInt(commodityID)+`,
+		"source_kind":"statement",
+		"statement_date":"2026-06-07",
+		"statement_balance_value":0,
+		"statement_balance_scale":2
+	}`, http.StatusCreated)
+	finishReconciliationForSession(t, handler, sessionCookie, csrfToken, session.ID, `{"change_reason":"matched statement"}`, http.StatusOK)
+
+	type savedState struct {
+		SessionStatus, SessionReason, CheckpointStatus string
+		SessionVoided                                  bool
+		AuditEvents                                    int
+	}
+	saved := func() savedState {
+		var state savedState
+		require.NoError(t, database.QueryRow(`
+			SELECT s.status, s.change_reason, s.voided_at IS NOT NULL, c.status, (SELECT COUNT(*) FROM audit_events)
+			FROM reconciliation_sessions s
+			JOIN reconciliation_checkpoints c ON c.session_id = s.id
+			WHERE s.id = ?
+		`, session.ID).Scan(&state.SessionStatus, &state.SessionReason, &state.SessionVoided, &state.CheckpointStatus, &state.AuditEvents))
+		return state
+	}
+	before := saved()
+	require.Equal(t, "finished", before.SessionStatus)
+	require.Equal(t, "active", before.CheckpointStatus)
+
+	voidReconciliationForSession(t, handler, sessionCookie, csrfToken, session.ID, `{"change_reason":"entered in error"}`, http.StatusConflict)
+	assert.Equal(t, before, saved(), "a refused discard changes nothing")
+
+	// The refusal holds once the statement itself is undone: the session did
+	// finish, and its checkpoint carries the void.
+	checkpoints := listReconciliationCheckpointsForSession(t, handler, sessionCookie, checking.ID, "").Checkpoints
+	require.Len(t, checkpoints, 1)
+	voidReconciliationCheckpointForSession(t, handler, sessionCookie, csrfToken, checkpoints[0].ID, `{"change_reason":"bad statement"}`, http.StatusOK)
+	voidReconciliationForSession(t, handler, sessionCookie, csrfToken, session.ID, `{"change_reason":"entered in error"}`, http.StatusConflict)
+	assert.Equal(t, "finished", saved().SessionStatus)
 }
 
 func TestVoidReconciliationCheckpointIdempotencyReturnsRecord(t *testing.T) {

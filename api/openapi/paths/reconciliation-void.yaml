@@ -17,7 +17,9 @@ post:
     "413":
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"
     "200":
-      description: Reconciliation voided
+      description: >-
+        Reconciliation voided. Repeating the request for an already voided
+        session returns it unchanged.
       content:
         application/json:
           schema:
@@ -36,6 +38,20 @@ post:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "403":
       description: Origin or CSRF validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "404":
+      description: Reconciliation not found
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: >-
+        Reconciliation is finished (CONFLICT). Only an open session can be
+        discarded; a finished statement is undone by voiding its checkpoint.
       content:
         application/json:
           schema:
