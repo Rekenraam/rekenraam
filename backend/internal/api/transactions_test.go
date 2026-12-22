@@ -599,7 +599,7 @@ func TestVoidReconciliationIdempotencyReturnsCompleteRecords(t *testing.T) {
 
 // Discard is for open sessions only. A finished statement is undone through its
 // checkpoint: discarding the session once marked it voided while its checkpoint
-// stayed active (#70).
+// stayed active (https://github.com/Rekenraam/rekenraam/issues/70).
 func TestVoidReconciliationRefusesFinishedSession(t *testing.T) {
 	t.Parallel()
 
