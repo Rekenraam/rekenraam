@@ -285,11 +285,7 @@
     setError: (error) => { formError = error; },
     setModal: (modal) => { reviewModal = modal; }
   });
-  // The request key is not reactive: each save's end is a change of `pending`.
-  const unresolved = $derived.by(() => {
-    void pending;
-    return review.unresolved();
-  });
+  const unresolved = $derived(review.unresolved());
   const chooseSettlement = useSettlementCandidates(() => cashAccountsQuery.data?.accounts,
     () => selectedPosition?.account_id, () => cashAccountID, (id) => { cashAccountID = id; }, entryPrefill, untrack(() => !!correction), () => selectedPosition?.cost_commodity_id);
 </script>

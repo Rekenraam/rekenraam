@@ -850,6 +850,7 @@
   "investments_record_external_transfer_in": "Transférer des placements entrants",
   "investments_record_internal_transfer": "Déplacer entre portefeuilles",
   "request_key_expired": "Un enregistrement précédent est resté sans réponse et est trop ancien pour être répété sans risque. Vérifiez s’il a été enregistré. Sinon, fermez ceci et commencez une nouvelle saisie.",
+  "request_key_expired_dismiss": "Vérifié : déjà enregistré",
   "request_key_expired_restart": "Vérifié : non enregistré",
   "investments_save_unresolved": "Le dernier enregistrement est resté sans réponse : la saisie est peut-être déjà enregistrée. Enregistrez à nouveau pour voir le résultat : elle n’est jamais enregistrée deux fois.",
   "investments_transfer_internal_title": "Déplacer des placements entre portefeuilles",

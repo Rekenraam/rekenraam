@@ -251,7 +251,9 @@ changed, and compute a save's guards before `requestKey.send`, not inside its
 callback: write-off entry read them from a preview discarded by the retry.
 Keep the key where every remount finds it (a tab switch lost it), keep the
 fields of every unanswered save, and never repeat one past the server's key
-retention: the pruned key records it again (review of PR #217).
+retention: the pruned key records it again (review of PR #217). Bind each
+answer to the key it was sent under: a held response that failed after its
+replay revived the recorded save under a fresh key.
 Cases: *a lost … is replayed after the activity is reopened* in
 `create-request-key.spec.ts`, `preview-review.test.ts`.
 

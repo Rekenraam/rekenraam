@@ -1849,6 +1849,7 @@
   "investments_activity_position_unavailable_option": "Earlier choice, not available on this date",
   "investments_activity_position_unavailable": "The position chosen earlier is not available on this date. Choose another one, or change the date.",
   "request_key_expired": "An earlier save got no answer and is now too old to repeat safely. Check whether it was recorded. If it was not, close this and start a new entry.",
+  "request_key_expired_dismiss": "I checked: it is recorded",
   "request_key_expired_restart": "I checked: it is not recorded",
   "investments_save_unresolved": "The last save of this entry got no answer, so it may already be recorded. Save again to see its result: it is never recorded twice.",
   "investments_activity_lots_unavailable": "Quantities entered earlier include lots this position does not hold on this date. They are not used: remove them, or change the date back.",

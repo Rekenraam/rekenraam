@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { APIClientError } from '#lib/api/client.ts';
 import { TranslatedFormError } from '#lib/form-errors.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -40,19 +41,24 @@ export class RequestKeyExpiredError extends TranslatedFormError {
  * Inside a New transaction entry the key lives with the activity's working
  * copy (`useRequestKey`), so closing and reopening an activity keeps it.
  *
+ * A save in flight has an unknown outcome too: a form reopened meanwhile sees
+ * it. An answer counts only for the key it was sent under. One arriving after
+ * another attempt was saved, or after `restart`, belongs to a finished entry
+ * and changes nothing.
+ *
  * The server keeps a key for a limited time. Once an unanswered save is older
  * than that, nothing more is sent under its key, changed entry or not: the
  * owner checks whether it was recorded, and `restart` begins a new entry.
  */
 export class RequestKey {
   #value = newRequestKey();
-  readonly #unresolved = new Map<string, UnresolvedSave>();
+  readonly #unresolved = new SvelteMap<string, UnresolvedSave>();
 
   get value(): string {
     return this.#value;
   }
 
-  /** Whether a save of exactly this entry has an unknown outcome. */
+  /** Whether a save of exactly this entry is in flight or has an unknown outcome. Reactive. */
   isUnresolved(entry: unknown): boolean {
     return this.#unresolved.has(entryIdentity(entry));
   }
@@ -64,7 +70,7 @@ export class RequestKey {
       Math.max(Date.now() - sent.wall, performance.now() - sent.monotonic) >= repeatableForMs);
   }
 
-  /** The owner checked that no unanswered save was recorded: a new entry begins. */
+  /** Forgets the unanswered saves, whose outcome is now known: a new entry begins. */
   restart(): void {
     this.#unresolved.clear();
     this.#value = newRequestKey();
@@ -99,16 +105,24 @@ export class RequestKey {
 
   async #settle<T>(identity: string, attempt: (requestKey: string) => Promise<T>): Promise<T> {
     if (this.expired) throw new RequestKeyExpiredError();
+    const key = this.#value;
     // Any attempt may be the one that committed, so the first one's time counts.
-    const sent = this.#unresolved.get(identity)?.sent ?? { wall: Date.now(), monotonic: performance.now() };
+    const save: UnresolvedSave = this.#unresolved.get(identity)
+      ?? { attempt, sent: { wall: Date.now(), monotonic: performance.now() }, inFlight: 0, unanswered: false };
+    save.inFlight += 1;
+    this.#unresolved.set(identity, save);
     try {
-      const result = await attempt(this.#value);
-      this.#unresolved.clear();
-      this.#value = newRequestKey();
+      const result = await attempt(key);
+      if (key === this.#value) this.restart();
       return result;
     } catch (error) {
-      if (saveOutcomeUnknown(error) || resultNotYetStored(error)) this.#unresolved.set(identity, { attempt, sent });
-      else this.#unresolved.delete(identity);
+      save.inFlight -= 1;
+      if (key === this.#value) {
+        if (saveOutcomeUnknown(error) || resultNotYetStored(error)) save.unanswered = true;
+        else if (!refusedBeforeKey(error)) save.unanswered = false;
+        if (save.unanswered || save.inFlight > 0) this.#unresolved.set(identity, save);
+        else this.#unresolved.delete(identity);
+      }
       throw error;
     }
   }
@@ -118,6 +132,10 @@ type UnresolvedSave = {
   attempt: (requestKey: string) => Promise<unknown>;
   /** When its first attempt was sent. */
   sent: { wall: number; monotonic: number };
+  /** Attempts still waiting for an answer. */
+  inFlight: number;
+  /** An attempt ended without one, and nothing has settled it since. */
+  unanswered: boolean;
 };
 
 /**
@@ -138,6 +156,14 @@ export function saveOutcomeUnknown(error: unknown): boolean {
  */
 function resultNotYetStored(error: unknown): boolean {
   return error instanceof APIClientError && error.code === 'IDEMPOTENCY_KEY_RESULT_UNAVAILABLE';
+}
+
+/**
+ * Refused before the server looked at the key (signed out, a stale CSRF token,
+ * throttled): it says nothing about an earlier attempt of the same save.
+ */
+function refusedBeforeKey(error: unknown): boolean {
+  return error instanceof APIClientError && [401, 403, 429].includes(error.status);
 }
 
 function entryIdentity(entry: unknown): string {

@@ -208,11 +208,7 @@
     },
     setModal: (modal) => { reviewModal = modal; }
   });
-  // The request key is not reactive: each save's end is a change of `pending`.
-  const unresolved = $derived.by(() => {
-    void pending;
-    return review.unresolved();
-  });
+  const unresolved = $derived(review.unresolved());
 </script>
 
 <ModalDialog labelledby="write-off-title" {pending} onCancel={close} class="max-w-lg p-6">

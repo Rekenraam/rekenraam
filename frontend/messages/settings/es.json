@@ -850,6 +850,7 @@
   "investments_record_external_transfer_in": "Transferir inversiones entrantes",
   "investments_record_internal_transfer": "Mover entre cuentas de inversión",
   "request_key_expired": "Un guardado anterior no recibió respuesta y ya no se puede repetir con seguridad. Compruebe si se registró. Si no, cierre esto y empiece una nueva operación.",
+  "request_key_expired_dismiss": "Comprobado: ya está registrado",
   "request_key_expired_restart": "Comprobado: no está registrado",
   "investments_save_unresolved": "El último guardado no recibió respuesta, por lo que es posible que la operación ya esté registrada. Vuelva a guardar para ver el resultado: nunca se registra dos veces.",
   "investments_transfer_internal_title": "Mover inversiones entre cuentas",

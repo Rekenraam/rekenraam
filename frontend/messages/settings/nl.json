@@ -1849,6 +1849,7 @@
   "investments_activity_position_unavailable_option": "Eerdere keuze, niet beschikbaar op deze datum",
   "investments_activity_position_unavailable": "De eerder gekozen positie is op deze datum niet beschikbaar. Kies een andere of wijzig de datum.",
   "request_key_expired": "Een eerdere opslag kreeg geen antwoord en is nu te oud om veilig te herhalen. Controleer of deze is vastgelegd. Zo niet, sluit dit en begin een nieuwe invoer.",
+  "request_key_expired_dismiss": "Gecontroleerd: wel vastgelegd",
   "request_key_expired_restart": "Gecontroleerd: niet vastgelegd",
   "investments_save_unresolved": "De laatste keer opslaan kreeg geen antwoord, dus deze invoer is mogelijk al vastgelegd. Sla opnieuw op om het resultaat te zien: de invoer wordt nooit dubbel vastgelegd.",
   "investments_activity_lots_unavailable": "Eerder ingevoerde aantallen bevatten lots die deze positie op deze datum niet heeft. Ze worden niet gebruikt: verwijder ze of zet de datum terug.",

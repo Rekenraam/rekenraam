@@ -1,7 +1,7 @@
 <script lang="ts">
   import { accountLabelByID, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { autofocus } from '#lib/components/autofocus.ts';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
@@ -120,15 +120,26 @@
   }
   const entry = (): CashInLieuValues => ({ disposalOn, paymentOn, cashAccountID, currencyID, quantity, proceeds, method, memo,
     quantities: enteredAllocations(quantities) });
-  // The request key is not reactive: each save's end is a change of `pending`.
-  let restarts = $state(0);
-  const unresolved = $derived.by(() => { void pending; void restarts; return requestKey.isUnresolved(entry()); });
+  const unresolved = $derived(requestKey.isUnresolved(entry()));
   // An expired key blocks every entry of this split, changed or not.
-  const expired = $derived.by(() => { void pending; void restarts; return requestKey.expired; });
-  function restart() { requestKey.restart(); restarts += 1; clearPreview(); }
+  const expired = $derived(requestKey.expired);
+  function restart() { requestKey.restart(); clearPreview(); }
+  // The owner found the payment in the ledger: nothing is left to recover.
+  function dismiss() { requestKey.restart(); onCancel(); }
+  // The form can be closed and reopened while its save is in flight, so an
+  // answer closes whichever form shows the entry now, not the one that asked.
+  const close = () => onSaved();
+  keptEntry.form = close;
+  onDestroy(() => { if (keptEntry.form === close) keptEntry.form = undefined; });
+  async function save(send: () => Promise<unknown>) {
+    const recorded = await keptEntry.save(entry(), send);
+    if (recorded && keptEntry.form !== close) keptEntry.form?.();
+    await invalidateInvestmentReads(queryClient);
+    if (recorded && keptEntry.form === close) onSaved();
+  }
   async function resend() {
     pending=true;formError=undefined;
-    try {await requestKey.resend(entry());await invalidateInvestmentReads(queryClient);onSaved();}
+    try {await save(() => requestKey.resend(entry()));}
     catch(error){formError=error;} finally{pending=false;}
   }
   async function commit(reviewed:ReviewedCheckpoints) {
@@ -136,11 +147,12 @@
     try {
       const acknowledgement=gainAcknowledgement(gainImpact);
       const guards={...checkpointOverride(reviewed),gain_impact_acknowledgement:acknowledgement || undefined};
-      if (initial) await replaceCashInLieu(initial.transaction_id,{reason:reason.trim(),replacement:preview.payload,...guards},csrfToken);
-      else { const payload=preview.payload; await requestKey.send(entry(), (key) => recordCashInLieu({...payload,...guards},csrfToken, key)); }
-      await invalidateInvestmentReads(queryClient);onSaved();
+      const payload=preview.payload;
+      if (initial) {
+        await replaceCashInLieu(initial.transaction_id,{reason:reason.trim(),replacement:payload,...guards},csrfToken);
+        await invalidateInvestmentReads(queryClient);onSaved();
+      } else await save(() => requestKey.send(entry(), (key) => recordCashInLieu({...payload,...guards},csrfToken, key)));
     } catch(error) {
-      keptEntry.keep(entry());
       if (isStaleImpactRefusal(error) && preview) {
         try {await runPreview(preview.payload);reviewing=!!preview && impactNeedsReview(preview.result.impact);gainRefreshed=reviewing;}
         catch(refreshError){preview=null;formError=refreshError;}
@@ -203,7 +215,7 @@
       {/if}
     </fieldset>
   {/if}
-  {#if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} />{/if}
+  {#if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} onDismiss={dismiss} />{/if}
   <APIFormError error={formError} />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel} disabled={pending} class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground">{m.investments_form_cancel()}</button>

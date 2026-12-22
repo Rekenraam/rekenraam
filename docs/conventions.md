@@ -705,7 +705,13 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   second record, so `RequestKey` stops one day earlier: once its oldest
   unanswered save is six days old it sends nothing, changed entry or not
   (`RequestKeyExpiredError`). The owner checks whether the save was recorded
-  and starts a new entry. Change both limits together.
+  and starts a new entry, or dismisses a kept one that was. Change both limits
+  together.
+- An answer belongs to the key its request was sent under. A save counts as
+  unresolved from the moment it is sent, so a form reopened meanwhile repeats
+  it instead of building another; an answer arriving after that entry was
+  saved changes nothing (`RequestKey`). A 401, 403 or 429 comes before the key
+  is read and leaves an earlier unanswered save unresolved.
 - A new create route opts in by wrapping its registration in `withRequestKey`
   and declaring the `IdempotencyKey` parameter in OpenAPI;
   `TestRequestKeyRoutesMatchTheContract` keeps the two lists equal. Reference

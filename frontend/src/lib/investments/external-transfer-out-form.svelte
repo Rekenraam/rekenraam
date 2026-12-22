@@ -255,11 +255,7 @@
     setError: (error) => { formError = error; },
     setModal: (modal) => { reviewModal = modal; }
   });
-  // The request key is not reactive: each save's end is a change of `pending`.
-  const unresolved = $derived.by(() => {
-    void pending;
-    return review.unresolved();
-  });
+  const unresolved = $derived(review.unresolved());
 </script>
 
 {#if reviewModal && preview}

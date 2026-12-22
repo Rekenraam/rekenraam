@@ -145,6 +145,69 @@ describe('request key (#660)', () => {
     expect(requestKey.value).not.toBe(sent[0][1]);
   });
 
+  /** A save answered when the test says so. */
+  function held(sent: string[]) {
+    const answer: { ok: () => void; fail: (error: unknown) => void } = { ok() {}, fail() {} };
+    return { answer, save: (key: string) => new Promise<void>((resolve, reject) => {
+      sent.push(key);
+      answer.ok = resolve;
+      answer.fail = reject;
+    }) };
+  }
+
+  // Review of PR #217, round 2: a committed save's response was held, the
+  // reopened form replayed it, and the held response then failed. That put
+  // the recorded save back under the fresh key, and a retry recorded it again.
+  it('ignores an answer that arrives after another attempt was saved', async () => {
+    const requestKey = new RequestKey();
+    const sent: string[] = [];
+    const first = held(sent);
+    const waiting = requestKey.send({ n: 1 }, first.save);
+    // A reopened form sees the save in flight and repeats it exactly.
+    expect(requestKey.isUnresolved({ n: 1 })).toBe(true);
+    const drop = first.answer.fail;
+    const repeat = requestKey.resend({ n: 1 });
+    first.answer.ok();
+    await repeat;
+    expect(sent[1]).toBe(sent[0]);
+    const fresh = requestKey.value;
+    expect(fresh).not.toBe(sent[0]);
+
+    drop(lost());
+    await expect(waiting).rejects.toBeInstanceOf(APIClientError);
+    expect(requestKey.isUnresolved({ n: 1 })).toBe(false);
+    expect(requestKey.value).toBe(fresh);
+  });
+
+  it('a late success does not end the entry that followed it', async () => {
+    const requestKey = new RequestKey();
+    const sent: string[] = [];
+    const first = held(sent);
+    const waiting = requestKey.send({ n: 1 }, first.save);
+    const arrive = first.answer.ok;
+    const repeat = requestKey.resend({ n: 1 });
+    first.answer.ok();
+    await repeat;
+    await expect(requestKey.send({ n: 2 }, async () => { throw lost(); })).rejects.toBeInstanceOf(APIClientError);
+    const fresh = requestKey.value;
+    arrive();
+    await waiting;
+    expect(requestKey.value).toBe(fresh);
+    expect(requestKey.isUnresolved({ n: 2 })).toBe(true);
+  });
+
+  it('keeps an unanswered save when its repeat is refused before the key is read', async () => {
+    const requestKey = new RequestKey();
+    const refusals = [lost(), new APIClientError({ status: 401, code: 'UNAUTHENTICATED' })];
+    const save = async () => { throw refusals.shift(); };
+    await expect(requestKey.send({ n: 1 }, save)).rejects.toMatchObject({ status: 0 });
+    await expect(requestKey.resend({ n: 1 })).rejects.toMatchObject({ status: 401 });
+    expect(requestKey.isUnresolved({ n: 1 })).toBe(true);
+    // A first save refused that way wrote nothing.
+    await expect(requestKey.send({ n: 2 }, async () => { throw new APIClientError({ status: 401, code: 'UNAUTHENTICATED' }); })).rejects.toMatchObject({ status: 401 });
+    expect(requestKey.isUnresolved({ n: 2 })).toBe(false);
+  });
+
   // Review of PR #217: the server prunes a key after seven days, so a repeat
   // after that recorded the entry a second time.
   describe('when an unanswered save is older than the server keeps keys', () => {

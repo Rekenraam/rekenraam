@@ -27,9 +27,34 @@ export class CashInLieuEntry {
   /** The fields of every save whose outcome was unknown, the latest last. */
   #lost: CashInLieuValues[] = [];
 
-  /** Remembers the fields of a failed save, if its outcome is unknown. */
+  #recordedKey: string | undefined;
+  #form: (() => void) | undefined;
+
+  /** The open form's way to close; undefined once none is open. */
+  get form(): (() => void) | undefined {
+    return this.#form;
+  }
+
+  set form(close: (() => void) | undefined) {
+    this.#form = close;
+  }
+
+  /**
+   * Sends a save of these fields, remembered from the start so that a form
+   * reopened while it is in flight finds them. False when another attempt
+   * already recorded the entry: this answer belongs to no open form.
+   */
+  async save(values: CashInLieuValues, send: () => Promise<unknown>): Promise<boolean> {
+    this.keep(values);
+    const key = this.requestKey.value;
+    await send();
+    if (this.#recordedKey === key) return false;
+    this.#recordedKey = key;
+    return true;
+  }
+
+  /** Remembers the fields of a save; `lost` offers them while it is unanswered. */
   keep(values: CashInLieuValues): void {
-    if (!this.requestKey.isUnresolved(values)) return;
     const identity = JSON.stringify(values);
     this.#lost = [...this.#lost.filter((other) => JSON.stringify(other) !== identity), values];
   }
