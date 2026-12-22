@@ -27,7 +27,7 @@
     csrfToken: string; onSaved: () => void; onCancel: () => void;
     split?: { transactionID?: number; operationID?: number; holdingAccountID: number; commodityID: number; effectiveOn: string; historical?: boolean };
     correction?: InvestmentTradeCorrectionContextResponse;
-    /** This split's entry, kept by the page so a lost save survives a reopened form (#84). */
+    /** This split's entry, kept by the app shell so a lost save survives a reopened form (#84). */
     kept?: CashInLieuEntry;
   } = $props();
   const initial = untrack(() => correction);
@@ -121,7 +121,11 @@
   const entry = (): CashInLieuValues => ({ disposalOn, paymentOn, cashAccountID, currencyID, quantity, proceeds, method, memo,
     quantities: enteredAllocations(quantities) });
   // The request key is not reactive: each save's end is a change of `pending`.
-  const unresolved = $derived.by(() => { void pending; return requestKey.isUnresolved(entry()); });
+  let restarts = $state(0);
+  const unresolved = $derived.by(() => { void pending; void restarts; return requestKey.isUnresolved(entry()); });
+  // An expired key blocks every entry of this split, changed or not.
+  const expired = $derived.by(() => { void pending; void restarts; return requestKey.expired; });
+  function restart() { requestKey.restart(); restarts += 1; clearPreview(); }
   async function resend() {
     pending=true;formError=undefined;
     try {await requestKey.resend(entry());await invalidateInvestmentReads(queryClient);onSaved();}
@@ -199,11 +203,11 @@
       {/if}
     </fieldset>
   {/if}
-  {#if unresolved && !preview}<UnresolvedSave />{/if}
+  {#if expired || (unresolved && !preview)}<UnresolvedSave {expired} onRestart={restart} />{/if}
   <APIFormError error={formError} />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel} disabled={pending} class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground">{m.investments_form_cancel()}</button>
-    {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
+    {#if preview || unresolved}<button type="button" onclick={record} disabled={pending || !csrfToken || expired} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_pending() : initial ? m.investments_cash_in_lieu_correct_submit() : m.investments_cash_in_lieu_submit()}</button>
     {:else}<button type="submit" disabled={!canPreview || pending} class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">{pending ? m.investments_transfer_internal_previewing() : m.investments_cash_in_lieu_preview()}</button>{/if}
   </div>
 </form>

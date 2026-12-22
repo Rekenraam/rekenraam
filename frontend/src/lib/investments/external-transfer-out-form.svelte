@@ -390,7 +390,7 @@
     {/if}
   {/if}
   {#if unavailableLots.length > 0 && !unresolved}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
-  {#if unresolved && !preview}<UnresolvedSave />{/if}
+  {#if unresolved && !preview}<UnresolvedSave expired={requestKey.expired} />{/if}
   <APIFormError error={formError} id="external-transfer-out-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}
@@ -398,7 +398,7 @@
       {m.investments_form_cancel()}
     </button>
     {#if preview || unresolved}
-      <button type="button" onclick={review.record} disabled={pending || !csrfToken}
+      <button type="button" onclick={review.record} disabled={pending || !csrfToken || (unresolved && requestKey.expired)}
         class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
         {pending ? m.investments_transfer_pending() : m.investments_transfer_submit()}
       </button>

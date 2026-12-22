@@ -1,4 +1,20 @@
 import { APIClientError } from '#lib/api/client.ts';
+import { TranslatedFormError } from '#lib/form-errors.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+/**
+ * How long a save without an answer may be repeated. The server forgets a key
+ * seven days after its write (`RequestKeyRetention`), and a repeat after that
+ * is a second record. A day is kept in hand.
+ */
+const repeatableForMs = 6 * 24 * 60 * 60 * 1000;
+
+/** Nothing was sent: the key's unanswered save is too old to repeat safely. */
+export class RequestKeyExpiredError extends TranslatedFormError {
+  constructor() {
+    super(m.request_key_expired());
+  }
+}
 
 /**
  * A create's request key (#660). One entry keeps one key for every retry, so
@@ -23,10 +39,14 @@ import { APIClientError } from '#lib/api/client.ts';
  *
  * Inside a New transaction entry the key lives with the activity's working
  * copy (`useRequestKey`), so closing and reopening an activity keeps it.
+ *
+ * The server keeps a key for a limited time. Once an unanswered save is older
+ * than that, nothing more is sent under its key, changed entry or not: the
+ * owner checks whether it was recorded, and `restart` begins a new entry.
  */
 export class RequestKey {
   #value = newRequestKey();
-  readonly #unresolved = new Map<string, (requestKey: string) => Promise<unknown>>();
+  readonly #unresolved = new Map<string, UnresolvedSave>();
 
   get value(): string {
     return this.#value;
@@ -35,6 +55,19 @@ export class RequestKey {
   /** Whether a save of exactly this entry has an unknown outcome. */
   isUnresolved(entry: unknown): boolean {
     return this.#unresolved.has(entryIdentity(entry));
+  }
+
+  /** An unanswered save is too old for the server to recognise its repeat. */
+  get expired(): boolean {
+    return [...this.#unresolved.values()].some(({ sent }) =>
+      // The wall clock can be set back; the monotonic one can stop in sleep.
+      Math.max(Date.now() - sent.wall, performance.now() - sent.monotonic) >= repeatableForMs);
+  }
+
+  /** The owner checked that no unanswered save was recorded: a new entry begins. */
+  restart(): void {
+    this.#unresolved.clear();
+    this.#value = newRequestKey();
   }
 
   /**
@@ -49,7 +82,7 @@ export class RequestKey {
    */
   async send<T>(entry: unknown, save: (requestKey: string) => Promise<T>): Promise<T> {
     const identity = entryIdentity(entry);
-    return this.#settle(identity, (this.#unresolved.get(identity) as ((requestKey: string) => Promise<T>) | undefined) ?? save);
+    return this.#settle(identity, (this.#unresolved.get(identity)?.attempt as ((requestKey: string) => Promise<T>) | undefined) ?? save);
   }
 
   /**
@@ -59,24 +92,33 @@ export class RequestKey {
    */
   async resend(entry: unknown): Promise<void> {
     const identity = entryIdentity(entry);
-    const attempt = this.#unresolved.get(identity);
+    const attempt = this.#unresolved.get(identity)?.attempt;
     if (!attempt) throw new Error('no unresolved save of this entry');
     await this.#settle(identity, attempt);
   }
 
   async #settle<T>(identity: string, attempt: (requestKey: string) => Promise<T>): Promise<T> {
+    if (this.expired) throw new RequestKeyExpiredError();
+    // Any attempt may be the one that committed, so the first one's time counts.
+    const sent = this.#unresolved.get(identity)?.sent ?? { wall: Date.now(), monotonic: performance.now() };
     try {
       const result = await attempt(this.#value);
       this.#unresolved.clear();
       this.#value = newRequestKey();
       return result;
     } catch (error) {
-      if (saveOutcomeUnknown(error) || resultNotYetStored(error)) this.#unresolved.set(identity, attempt);
+      if (saveOutcomeUnknown(error) || resultNotYetStored(error)) this.#unresolved.set(identity, { attempt, sent });
       else this.#unresolved.delete(identity);
       throw error;
     }
   }
 }
+
+type UnresolvedSave = {
+  attempt: (requestKey: string) => Promise<unknown>;
+  /** When its first attempt was sent. */
+  sent: { wall: number; monotonic: number };
+};
 
 /**
  * A save whose outcome is unknown: no answer arrived, or the server failed

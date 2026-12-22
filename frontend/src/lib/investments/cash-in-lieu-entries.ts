@@ -1,3 +1,4 @@
+import { createContext } from 'svelte';
 import { RequestKey } from '#lib/api/request-key.ts';
 import type { CashInLieuRequest } from '#lib/api/investments.ts';
 
@@ -17,26 +18,32 @@ export type CashInLieuValues = {
 /**
  * One split's cash-in-lieu entry (#84). Cash in lieu is recorded from its
  * split, outside New transaction, so no entry context keeps its request key.
- * The page that opens the form keeps this instead: closing and reopening the
- * form finds the key and the fields of a save whose response was lost, and
- * saving again returns the first result. A cancelled entry is not kept.
+ * This does: closing and reopening the form finds the key and the fields of a
+ * save whose response was lost, and saving again returns the first result. A
+ * cancelled entry is not kept.
  */
 export class CashInLieuEntry {
   readonly requestKey = new RequestKey();
-  #lost: CashInLieuValues | undefined;
+  /** The fields of every save whose outcome was unknown, the latest last. */
+  #lost: CashInLieuValues[] = [];
 
   /** Remembers the fields of a failed save, if its outcome is unknown. */
   keep(values: CashInLieuValues): void {
-    if (this.requestKey.isUnresolved(values)) this.#lost = values;
+    if (!this.requestKey.isUnresolved(values)) return;
+    const identity = JSON.stringify(values);
+    this.#lost = [...this.#lost.filter((other) => JSON.stringify(other) !== identity), values];
   }
 
-  /** The fields to reopen with, while their save's outcome is still unknown. */
+  /**
+   * The fields to reopen with: the latest save still without an answer.
+   * Settling one save leaves the others to recover.
+   */
   get lost(): CashInLieuValues | undefined {
-    return this.#lost && this.requestKey.isUnresolved(this.#lost) ? this.#lost : undefined;
+    return this.#lost.findLast((values) => this.requestKey.isUnresolved(values));
   }
 }
 
-/** A page's cash-in-lieu entries, one per split operation. */
+/** The cash-in-lieu entries, one per split operation. */
 export class CashInLieuEntries {
   readonly #entries = new Map<number, CashInLieuEntry>();
 
@@ -49,3 +56,12 @@ export class CashInLieuEntries {
     return entry;
   }
 }
+
+/**
+ * The app shell keeps the entries: a tab, a transaction's detail or a page can
+ * unmount while a save is unanswered, and every place that records a split's
+ * cash in lieu must find the same key. They end with the signed-in session.
+ */
+const [getEntries, setEntries] = createContext<CashInLieuEntries>();
+export const provideCashInLieuEntries = setEntries;
+export const useCashInLieuEntries = getEntries;

@@ -308,3 +308,86 @@ test('a cash in lieu whose response was lost reopens with its fields and is reco
   expect(answered).toEqual([{status:201,replayed:undefined},{status:201,replayed:'true'}]);
   expect(await count()).toBe(before+1);
 });
+
+/** Reaches Record cash in lieu from Investments → Splits, and drops the responses `lose` names. */
+async function lostFromSplits(page:Page,lose:(post:number)=>boolean) {
+  const p=await setup(page);
+  const answered:Array<{status:number;replayed:string|undefined}>=[];
+  await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
+    if (route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    answered.push({status:response.status(),replayed:response.headers()['idempotent-replayed']});
+    return lose(answered.length) ? route.abort('failed') : route.fulfill({response});
+  });
+  const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
+  const before=await count();
+  await page.goto('/app/investments?tab=splits');
+  const open=()=>page.getByRole('article').filter({hasText:p.name}).getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Record cash in lieu',exact:true});
+  const record=form.getByRole('button',{name:'Record cash in lieu',exact:true});
+  const preview=form.getByRole('button',{name:'Preview cash in lieu',exact:true});
+  const cancel=async()=>{await form.getByRole('button',{name:'Cancel',exact:true}).click();await expect(form).toBeHidden();};
+  await open();
+  await form.getByLabel('Fraction disposed').fill('0.5');
+  await form.getByLabel('Received into').selectOption(String(p.cash.id));
+  await form.getByLabel('Cash proceeds').fill('8.00');
+  await preview.click();
+  await record.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  return {p,answered,count,before,open,form,record,preview,cancel};
+}
+
+// Review of PR #217: the splits tab held the key, so leaving it lost the save.
+test('a lost cash in lieu is replayed after switching investment tabs',async({page})=>{
+  const s=await lostFromSplits(page,post=>post===1);
+  await s.cancel();
+  await page.locator('a[href="/app/investments"]').filter({hasText:'Portfolio'}).click();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.locator('a[href="/app/investments?tab=splits"]').click();
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered).toEqual([{status:201,replayed:undefined},{status:201,replayed:'true'}]);
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217: settling an edited save that was lost too hid the first.
+test('a lost cash in lieu stays recoverable after an edited save is lost and refused',async({page})=>{
+  const s=await lostFromSplits(page,post=>post<=2);
+  await s.form.getByLabel('Cash proceeds').fill('9.00');
+  await s.preview.click();
+  await s.record.click();
+  await expect.poll(()=>s.answered.length).toBe(2);
+  await expect(s.record).toBeEnabled();
+  await s.record.click();
+  await expect.poll(()=>s.answered.length).toBe(3);
+  await expect(s.form.getByRole('button',{name:'Cancel',exact:true})).toBeEnabled();
+  await s.cancel();
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered.map(answer=>answer.status)).toEqual([201,409,409,201]);
+  expect(s.answered[3].replayed).toBe('true');
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217: the server forgets a key after seven days, and the same
+// save sent again was recorded a second time.
+test('a lost cash in lieu too old to repeat is checked by the owner, never sent again',async({page})=>{
+  await page.clock.install();
+  const s=await lostFromSplits(page,post=>post===1);
+  await s.cancel();
+  await page.clock.setSystemTime(Date.now()+6*24*60*60*1000);
+  await s.open();
+  const restart=s.form.getByRole('button',{name:'I checked: it is not recorded',exact:true});
+  await expect(restart).toBeVisible();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await expect(s.record).toBeDisabled();
+  expect(s.answered).toHaveLength(1);
+  expect(await s.count()).toBe(s.before+1);
+  await restart.click();
+  await expect(restart).toBeHidden();
+  await expect(s.preview).toBeEnabled();
+});

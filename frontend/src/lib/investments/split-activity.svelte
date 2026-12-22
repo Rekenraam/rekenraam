@@ -9,7 +9,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import SplitForm from './split-form.svelte';
   import CashInLieuForm from './cash-in-lieu-form.svelte';
-  import { CashInLieuEntries } from './cash-in-lieu-entries';
+  import { useCashInLieuEntries } from './cash-in-lieu-entries';
   import ReconciliationConfirm from './reconciliation-confirm.svelte';
   import { invalidateInvestmentReads } from './invalidate';
   import { checkpointOverride, gainAcknowledgement, gainImpactCurrency, gainImpactRows, impactNeedsReview, isStaleImpactRefusal } from './gain-impact';
@@ -19,7 +19,7 @@
 
   let { csrfToken }: {csrfToken: string} = $props();
   const client = useQueryClient();
-  const cashInLieuEntries = new CashInLieuEntries();
+  const cashInLieuEntries = useCashInLieuEntries();
   const targetOperation = $derived.by(() => {
     const value=page.url.searchParams.get('split_operation_id');
     if(!value || !/^[1-9][0-9]*$/.test(value))return undefined;

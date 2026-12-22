@@ -14,7 +14,7 @@
   import CapitalReturnSummary from '#lib/investments/capital-return-summary.svelte';
   import CapitalReturnForm from '#lib/investments/capital-return-form.svelte';
   import CashInLieuForm from '#lib/investments/cash-in-lieu-form.svelte';
-  import { CashInLieuEntries } from '#lib/investments/cash-in-lieu-entries.ts';
+  import { useCashInLieuEntries } from '#lib/investments/cash-in-lieu-entries.ts';
   import BuyForm from '#lib/investments/buy-form.svelte';
   import SellForm from '#lib/investments/sell-form.svelte';
   import SplitForm from '#lib/investments/split-form.svelte';
@@ -180,7 +180,7 @@
     ? chainQuery.data.effective_cash_and_stock_merger ?? null : null);
   const mergerCorrectable = $derived(merger !== null && chainQuery.data?.can_correct_cash_and_stock_merger === true);
   // Entry pins the selected action's original scope, including historical parents.
-  const cashInLieuEntries = new CashInLieuEntries();
+  const cashInLieuEntries = useCashInLieuEntries();
   const cashInLieuSettles = $derived.by(() => {
     const parent = chainQuery.data?.cash_in_lieu_parent;
     return parent ? { transactionID, operationID: parent.operation_id,

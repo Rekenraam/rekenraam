@@ -313,13 +313,13 @@
       {/if}
     </fieldset>
     {#if unavailableLots.length > 0 && !unresolved}<UnavailableAllocations onRemove={() => { quantities = withoutAllocations(quantities, unavailableLots); }} />{/if}
-    {#if unresolved && !preview}<UnresolvedSave />{/if}
+    {#if unresolved && !preview}<UnresolvedSave expired={requestKey.expired} />{/if}
     <APIFormError error={formError} id="write-off-error" />
     <div class="flex flex-wrap justify-end gap-3">
       <button type="button" onclick={close} disabled={pending || reviewing}
         class="min-h-10 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold">{m.investments_form_cancel()}</button>
       {#if preview || unresolved}
-        <button type="button" bind:this={recordButton} onclick={review.record} disabled={pending || reviewing || !csrfToken}
+        <button type="button" bind:this={recordButton} onclick={review.record} disabled={pending || reviewing || !csrfToken || (unresolved && requestKey.expired)}
           class="min-h-10 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground disabled:opacity-50">
           {pending ? m.investments_transfer_pending() : m.investments_record_write_off()}
         </button>

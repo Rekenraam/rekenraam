@@ -41,4 +41,18 @@ describe('cash-in-lieu entries (#84)', () => {
     expect(calls).toBe(2);
     expect(entry.lost).toBeUndefined();
   });
+
+  // Review of PR #217: an edited save that was lost too hid the first one.
+  it('returns to the first lost save once a second lost one is settled', async () => {
+    let answer: () => Promise<void> = refuse(0);
+    const edited = new CashInLieuEntries().of(8);
+    await expect(edited.requestKey.send(values('8.00'), refuse(0))).rejects.toBeInstanceOf(APIClientError);
+    edited.keep(values('8.00'));
+    await expect(edited.requestKey.send(values('9.00'), () => answer())).rejects.toBeInstanceOf(APIClientError);
+    edited.keep(values('9.00'));
+    expect(edited.lost).toEqual(values('9.00'));
+    answer = refuse(409, 'IDEMPOTENCY_KEY_REUSED');
+    await expect(edited.requestKey.resend(values('9.00'))).rejects.toBeInstanceOf(APIClientError);
+    expect(edited.lost).toEqual(values('8.00'));
+  });
 });

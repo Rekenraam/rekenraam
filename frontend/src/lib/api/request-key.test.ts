@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APIClientError } from '#lib/api/client.ts';
-import { RequestKey, newRequestKey, saveOutcomeUnknown } from '#lib/api/request-key.ts';
+import { RequestKey, RequestKeyExpiredError, newRequestKey, saveOutcomeUnknown } from '#lib/api/request-key.ts';
 
 const lost = () => new APIClientError({ status: 0 });
 
@@ -143,5 +143,45 @@ describe('request key (#660)', () => {
     // Saved: nothing is left to resend, and the next entry has a new key.
     await expect(requestKey.resend({ n: 1 })).rejects.toThrow('no unresolved save');
     expect(requestKey.value).not.toBe(sent[0][1]);
+  });
+
+  // Review of PR #217: the server prunes a key after seven days, so a repeat
+  // after that recorded the entry a second time.
+  describe('when an unanswered save is older than the server keeps keys', () => {
+    const day = 24 * 60 * 60 * 1000;
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('sends nothing more under the key, changed entry or not, until the owner restarts', async () => {
+      vi.useFakeTimers();
+      const requestKey = new RequestKey();
+      const sent: Array<[string, string]> = [];
+      const alwaysLost = async (key: string) => { sent.push(['first', key]); throw lost(); };
+      await expect(requestKey.send({ n: 1 }, alwaysLost)).rejects.toBeInstanceOf(APIClientError);
+      vi.advanceTimersByTime(5 * day);
+      expect(requestKey.expired).toBe(false);
+      // A failed repeat does not renew the time: the first may have committed.
+      await expect(requestKey.resend({ n: 1 })).rejects.toBeInstanceOf(APIClientError);
+      vi.advanceTimersByTime(day);
+      expect(requestKey.expired).toBe(true);
+      await expect(requestKey.resend({ n: 1 })).rejects.toBeInstanceOf(RequestKeyExpiredError);
+      await expect(requestKey.send({ n: 2 }, alwaysLost)).rejects.toBeInstanceOf(RequestKeyExpiredError);
+      expect(sent).toHaveLength(2);
+      expect(requestKey.isUnresolved({ n: 1 })).toBe(true);
+
+      requestKey.restart();
+      expect(requestKey.expired).toBe(false);
+      expect(requestKey.isUnresolved({ n: 1 })).toBe(false);
+      await requestKey.send({ n: 1 }, async (key) => { sent.push(['new', key]); });
+      expect(sent[2][1]).not.toBe(sent[0][1]);
+    });
+
+    it('still expires after the wall clock was set back', async () => {
+      vi.useFakeTimers();
+      const requestKey = new RequestKey();
+      await expect(requestKey.send({ n: 1 }, async () => { throw lost(); })).rejects.toBeInstanceOf(APIClientError);
+      vi.advanceTimersByTime(8 * day);
+      vi.setSystemTime(Date.now() - 8 * day);
+      expect(requestKey.expired).toBe(true);
+    });
   });
 });

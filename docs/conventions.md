@@ -691,8 +691,9 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   payload: the payload is built from holdings the lost save may have emptied,
   so a reopened form cannot rebuild it. A field that fills itself (a suggested
   cash account) is left out until the owner chooses it. Cash in lieu is
-  recorded outside New transaction, so the page that opens it keeps its key
-  and lost fields per split (`CashInLieuEntries`).
+  recorded outside New transaction, so the app shell keeps its key and the
+  fields of each unanswered save per split (`CashInLieuEntries`), across tab
+  and transaction-detail remounts. A page reload loses them, as for every form.
 - Two requests racing with one key cannot both write: the in-transaction claim
   finds the committed key and rolls the second write back, and the response
   becomes the replay.
@@ -700,7 +701,11 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   to the signed-in owner. A route that does not accept keys refuses the header
   with 400 rather than ignoring it.
 - Keys are request bookkeeping, not financial records: rows older than seven
-  days are pruned when a new key is claimed.
+  days are pruned when a new key is claimed. A repeat after that would be a
+  second record, so `RequestKey` stops one day earlier: once its oldest
+  unanswered save is six days old it sends nothing, changed entry or not
+  (`RequestKeyExpiredError`). The owner checks whether the save was recorded
+  and starts a new entry. Change both limits together.
 - A new create route opts in by wrapping its registration in `withRequestKey`
   and declaring the `IdempotencyKey` parameter in OpenAPI;
   `TestRequestKeyRoutesMatchTheContract` keeps the two lists equal. Reference

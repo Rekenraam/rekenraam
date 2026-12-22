@@ -849,6 +849,8 @@
   "investments_lots_detail_label": "Postendetail",
   "investments_record_external_transfer_in": "Anlagen einbuchen",
   "investments_record_internal_transfer": "Zwischen Depots übertragen",
+  "request_key_expired": "Ein früheres Speichern blieb ohne Antwort und kann nicht mehr sicher wiederholt werden. Prüfen Sie, ob es erfasst wurde. Falls nicht, schließen Sie dies und beginnen Sie eine neue Eingabe.",
+  "request_key_expired_restart": "Geprüft: nicht erfasst",
   "investments_save_unresolved": "Das letzte Speichern blieb ohne Antwort, die Eingabe ist also möglicherweise schon erfasst. Speichern Sie erneut, um das Ergebnis zu sehen: Sie wird nie doppelt erfasst.",
   "investments_transfer_internal_title": "Anlagen zwischen Depots übertragen",
   "investments_transfer_internal_help": "Quelllose und Mengen auswählen. Ihre Anschaffungskosten werden mit übertragen; es entstehen weder Geldbewegung noch Gewinn.",
