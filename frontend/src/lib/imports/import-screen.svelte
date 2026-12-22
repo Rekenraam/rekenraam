@@ -1843,7 +1843,7 @@
             </div>
 
             {#if addConnectionError}
-              {@const errCode = (addConnectionError as { code?: string })?.code}
+              {const errCode = $derived((addConnectionError as { code?: string })?.code)}
               <p class="text-sm text-warning">
                 {#if errCode === 'PROVIDER_ERROR'}
                   {m.import_connections_error_provider()}
@@ -2186,17 +2186,16 @@
           </thead>
           <tbody>
             {#each previewData.rows as row, rowIndex (row.id)}
-              {@const norm = parseNormalized(row)}
-              {@const cryptoSummary = cryptoCSVSummary(row.raw, getLocale())}
-              {@const res = getResolution(row.id)}
-              {@const isDuplicate = row.dedupe_status === 'duplicate'}
-              {@const unsupportedFill = !norm.investment && unsupportedSourceFill(row)}
-              {@const isBlocked = unsupportedFill || isDuplicate || row.source_changed || !rowReviewable(row) || !batchReviewable(previewData.batch.status)}
-              {@const isExcluded = res.exclude || row.dedupe_status === 'excluded'}
-              {@const isTransfer = !!norm.transfer_hint}
+              {const norm = $derived(parseNormalized(row))}
+              {const cryptoSummary = $derived(cryptoCSVSummary(row.raw, getLocale()))}
+              {const res = $derived(getResolution(row.id))}
+              {const isDuplicate = $derived(row.dedupe_status === 'duplicate')}
+              {const unsupportedFill = $derived(!norm.investment && unsupportedSourceFill(row))}
+              {const isBlocked = $derived(unsupportedFill || isDuplicate || row.source_changed || !rowReviewable(row) || !batchReviewable(previewData.batch.status))}
+              {const isExcluded = $derived(res.exclude || row.dedupe_status === 'excluded')}
+              {const isTransfer = $derived(!!norm.transfer_hint)}
               <tr
-                class:opacity-40={isDuplicate || isExcluded}
-                class="border-b border-border last:border-b-0"
+                class={['border-b border-border last:border-b-0', { 'opacity-40': isDuplicate || isExcluded }]}
               >
                 <td class="px-4 py-2.5 tabular-nums text-muted">{norm.date}</td>
                 <td class="px-4 py-2.5 font-medium text-foreground">{cryptoSummary || res.payee_name || norm.payee_hint || '—'}</td>
@@ -2209,9 +2208,13 @@
                 </td>
                 <td class="px-4 py-2.5">
                   <span
-                    class:text-warning={unsupportedFill || row.source_changed || row.dedupe_status === 'needs_attention' || !!norm.parse_errors?.length}
-                    class:text-muted={row.dedupe_status === 'duplicate' || row.dedupe_status === 'excluded'}
-                    class="text-xs font-medium"
+                    class={[
+                      'text-xs font-medium',
+                      {
+                        'text-warning': unsupportedFill || row.source_changed || row.dedupe_status === 'needs_attention' || !!norm.parse_errors?.length,
+                        'text-muted': row.dedupe_status === 'duplicate' || row.dedupe_status === 'excluded'
+                      }
+                    ]}
                   >
                     {row.commit_status === 'committed' && unsupportedFill
                       ? (linkedFillKind(row) === 'split' ? m.import_preview_split_linked() : m.import_preview_short_linked())

@@ -34,10 +34,10 @@
   })}</p>
   <ul class="space-y-2 text-sm text-foreground" aria-label={m.investments_exchange_lots_label()}>
     {#each plan.links as link (link.source_lot_id)}
-      {@const quantities = {
+      {const quantities = $derived({
         old: formatQuantity(link.source_quantity_value, link.source_quantity_scale, locale), oldName,
         new: formatQuantity(link.destination_quantity_value, link.destination_quantity_scale, locale), newName
-      }}
+      })}
       <li class="rounded-(--radius-control) border border-border px-3 py-2">
         <span class="block break-words font-mono">{m.investments_exchange_lot_units(quantities)}</span>
         <span class="block text-xs text-muted">

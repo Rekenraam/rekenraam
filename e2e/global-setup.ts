@@ -34,8 +34,11 @@ export default function globalSetup(): void {
       }
     }
   } finally {
+    // One clock reading for both spans: two readings let build_ms exceed
+    // duration_ms when setup starts the build at once.
+    const end = performance.now();
     writeFileSync(path.join(timingDirectory, 'global-setup.json'), JSON.stringify({
-      duration_ms: performance.now() - start, build_ms: performance.now() - buildStart,
+      duration_ms: end - start, build_ms: end - buildStart,
       reference_server_build_ms: referenceServerBuildMS,
       external_app: Boolean(process.env.E2E_BASE_URL), reused_binary: process.env.E2E_SKIP_BUILD === '1'
     }) + '\n');

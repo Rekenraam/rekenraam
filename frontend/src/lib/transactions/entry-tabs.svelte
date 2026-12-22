@@ -70,8 +70,8 @@
 
 <div role="tablist" aria-label={label} class="entry-tabs grid grid-cols-4 gap-1 border-b border-border">
   {#each tabs as tab (tab.id)}
-    {@const selected = tab.id === active}
-    {@const Icon = icons[tab.id]}
+    {const selected = $derived(tab.id === active)}
+    {const Icon = $derived(icons[tab.id])}
     <button
       type="button"
       role="tab"

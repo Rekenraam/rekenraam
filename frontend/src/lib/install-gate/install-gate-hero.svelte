@@ -50,11 +50,7 @@
           <p class="text-xs uppercase tracking-[0.2em] text-muted">{m.home_foundation_check()}</p>
         </div>
         <span
-          class:text-danger={healthState === 'error'}
-          class:bg-danger-soft={healthState === 'error'}
-          class:text-accent={healthState !== 'error'}
-          class:status-accent-soft={healthState !== 'error'}
-          class="rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em]"
+          class={['rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em]', { 'text-danger bg-danger-soft': healthState === 'error', 'text-accent status-accent-soft': healthState !== 'error' }]}
         >
           {healthStateLabel}
         </span>

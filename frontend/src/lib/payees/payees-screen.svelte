@@ -155,7 +155,7 @@
     <Panel padding="none">
       <ul class="divide-y divide-border">
         {#each directory.data.payees as row (row.id)}
-          {@const lifecycle = row.status === 'archived' ? 'restore' : 'archive'}
+          {const lifecycle = $derived(row.status === 'archived' ? 'restore' : 'archive')}
           <li class="grid min-w-0 items-center gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,auto)_auto]">
             <div class="min-w-0">
               <a class="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 wrap-anywhere"

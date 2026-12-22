@@ -207,7 +207,7 @@
       {#each rulesQuery.data?.rules ?? [] as rule (rule.id)}
         <li class="rounded-(--radius-control) border border-border p-3">
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0" class:opacity-60={!rule.enabled}>
+            <div class={['min-w-0', { 'opacity-60': !rule.enabled }]}>
               <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                 <span class="wrap-anywhere">{rule.name}</span>
                 {#if !rule.enabled}<StatusBadge>{m.import_rules_disabled()}</StatusBadge>{/if}

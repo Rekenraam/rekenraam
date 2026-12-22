@@ -52,12 +52,10 @@
 <nav aria-label={m.nav_section_pages({ section: sectionTitle })}>
   <ul
     {@attach trackTabs(current)}
-    class="-mx-2.5 flex h-10 scroll-px-10 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]"
-    class:shell-tabs-fade-start={fadeStart}
-    class:shell-tabs-fade-end={fadeEnd}
+    class={['-mx-2.5 flex h-10 scroll-px-10 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]', { 'shell-tabs-fade-start': fadeStart, 'shell-tabs-fade-end': fadeEnd }]}
   >
     {#each tabs as tab (tab.route)}
-      {@const badge = badges.get(tab.route)}
+      {const badge = $derived(badges.get(tab.route))}
       <li class="flex shrink-0">
         <a
           href={tabHref(tab, entry, search)}

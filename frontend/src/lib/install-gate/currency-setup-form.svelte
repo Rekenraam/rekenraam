@@ -60,16 +60,11 @@
       <span class="text-sm font-medium text-foreground">{m.install_gate_quick_currencies_label()}</span>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {#each quickCodes as code}
-          {@const currency = catalog.find((entry) => entry.code === code)}
+          {const currency = $derived(catalog.find((entry) => entry.code === code))}
           {#if currency}
             <button
               type="button"
-              class:border-accent={defaultCode === code}
-              class:bg-accent={defaultCode === code}
-              class:text-accent-foreground={defaultCode === code}
-              class:bg-surface-strong={defaultCode !== code}
-              class:text-foreground={defaultCode !== code}
-              class="min-h-16 rounded-2xl border px-3 py-2 text-left transition hover:border-accent"
+              class={['min-h-16 rounded-2xl border px-3 py-2 text-left transition hover:border-accent', { 'border-accent bg-accent text-accent-foreground': defaultCode === code, 'bg-surface-strong text-foreground': defaultCode !== code }]}
               aria-pressed={defaultCode === code}
               onclick={() => (defaultCode = code)}
             >

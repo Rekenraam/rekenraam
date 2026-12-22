@@ -159,7 +159,7 @@
     <Panel padding="none">
       <ul class="divide-y divide-border">
         {#each tags as tag (tag.id)}
-          {@const lifecycle = tag.status === 'archived' ? 'restore' : 'archive'}
+          {const lifecycle = $derived(tag.status === 'archived' ? 'restore' : 'archive')}
           <li class="grid min-w-0 items-center gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <div class="min-w-0">
               <a class="inline-flex max-w-full min-h-11 items-center font-semibold text-accent underline underline-offset-2 wrap-anywhere"

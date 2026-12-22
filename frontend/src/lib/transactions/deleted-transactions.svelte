@@ -188,7 +188,7 @@
   {/snippet}
 
   {#snippet amountCell(row: DeletedTransactionResponse)}
-    {@const p = primaryPosting(row)}
+    {const p = $derived(primaryPosting(row))}
     {#if p}
       <span class={`font-medium tabular-nums ${p.quantity_value.startsWith('-') ? 'text-danger' : 'text-foreground'}`}>
         {joinCommodityAmount(

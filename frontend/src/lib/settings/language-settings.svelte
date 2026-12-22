@@ -40,9 +40,7 @@
             type="button"
             lang={locale}
             aria-pressed={locale === currentLocale}
-            class:border-accent={locale === currentLocale}
-            class:bg-control-hover={locale === currentLocale}
-            class="flex min-w-0 items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover"
+            class={['flex min-w-0 items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover', { 'border-accent bg-control-hover': locale === currentLocale }]}
             onclick={() => selectLocale(locale)}
           >
             <span class="min-w-0 truncate">{localeAutonym(locale)}</span>

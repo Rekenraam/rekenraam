@@ -287,8 +287,7 @@
       id="import-payees-status"
       tabindex="-1"
       role="status"
-      class="text-sm text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
-      class:mt-4={checking || groups.length === 0}
+      class={['text-sm text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground', { 'mt-4': checking || groups.length === 0 }]}
     >{#if checking}{m.import_payees_loading()}{:else if groups.length === 0}{m.import_payees_all_resolved()}{/if}</p>
     {#if failed}
       <div class="mt-4 rounded-(--radius-control) border border-danger/25 bg-danger-soft p-4" role="alert">
@@ -344,7 +343,7 @@
                 />
               </div>
               {#if group.createName}
-                {@const createName = group.createName}
+                {const createName = $derived(group.createName)}
                 <button
                   type="button"
                   class="mt-5 rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"

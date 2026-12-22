@@ -34,7 +34,7 @@
       ? getAPIClientErrorMessage(impact.error)
       : m.import_archive_warning_error()}</p>
   {:else if pendingImports}
-    {@const result = pendingImports}
+    {const result = $derived(pendingImports)}
     {#if result.affected_batches === 0}
       <p>{m.import_archive_warning_zero()}</p>
     {:else}

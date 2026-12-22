@@ -344,7 +344,7 @@
             />
             {/key}
           {:else if panel.type === 'just-deleted'}
-            {@const deleted = panel.transaction}
+            {const deleted = $derived(panel.transaction)}
             <div class="space-y-3 py-2">
               <p class="text-sm text-muted">{m.transactions_detail_just_deleted()}</p>
               <div class="flex gap-2">

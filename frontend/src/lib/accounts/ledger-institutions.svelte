@@ -21,7 +21,7 @@
   <label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" bind:checked={showArchived} />{m.recurring_show_archived()}</label>
   {#if institutions.length === 0}<Panel><p class="text-sm text-muted">{m.ledger_no_institutions()}</p></Panel>{/if}
   {#each visibleInstitutions as institution (institution.id)}
-    {@const members = accounts.filter(row => row.account.institution_id === institution.id)}
+    {const members = $derived(accounts.filter(row => row.account.institution_id === institution.id))}
     <Panel>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0"><h2 class="wrap-anywhere font-semibold">{institution.name}</h2><p class="text-sm text-muted">{institutionCountryLabel(institution, countries)}</p></div>

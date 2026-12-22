@@ -193,9 +193,9 @@
               <h3 id="home-customize-shortcuts" class="font-semibold">{m.home_shortcuts_label()}</h3>
               <HomeLayoutOrder id="customize-shortcut" items={draft.shortcuts.map(item => item.id)} onMove={moveShortcut}>
                 {#snippet children(id)}
-                  {@const item = draft?.shortcuts.find(shortcut => shortcut.id === id)}
+                  {const item = $derived(draft?.shortcuts.find(shortcut => shortcut.id === id))}
                   {#if item}
-                    {@const base = homeShortcuts([{ ...item, label: undefined }], source?.accounts)[0]?.label ?? ''}
+                    {const base = $derived(homeShortcuts([{ ...item, label: undefined }], source?.accounts)[0]?.label ?? '')}
                     <div class="flex flex-wrap items-center gap-1">
                       <input type="text" bind:value={item.label} maxlength="80" placeholder={base}
                         aria-label={m.home_layout_label({ item: base })} class="{fieldClass} flex-1" />
@@ -263,8 +263,8 @@
           {/if}
 
           {#if widget}
-            {@const id = widget.id}
-            {@const options = draft.widget_options[id] ?? {}}
+            {const id = $derived(widget.id)}
+            {const options = $derived(draft.widget_options[id] ?? {})}
             {#if wideWidgets.includes(id)}
               <label class="block space-y-1 text-sm">
                 <span>{m.home_layout_size()}</span>

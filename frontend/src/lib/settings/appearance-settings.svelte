@@ -66,9 +66,7 @@
             <button
               type="button"
               aria-pressed={themeState.baseColor === option.name}
-              class:border-accent={themeState.baseColor === option.name}
-              class:bg-control-hover={themeState.baseColor === option.name}
-              class="flex items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover"
+              class={['flex items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover', { 'border-accent bg-control-hover': themeState.baseColor === option.name }]}
               onclick={() => setBaseColor(option.name)}
             >
               <span class="flex min-w-0 items-center gap-3">
@@ -91,9 +89,7 @@
             <button
               type="button"
               aria-pressed={themeState.accentColor === option.name}
-              class:border-accent={themeState.accentColor === option.name}
-              class:bg-control-hover={themeState.accentColor === option.name}
-              class="flex items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover"
+              class={['flex items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-left text-sm font-semibold text-foreground transition hover:bg-control-hover', { 'border-accent bg-control-hover': themeState.accentColor === option.name }]}
               onclick={() => setAccentColor(option.name)}
             >
               <span class="flex min-w-0 items-center gap-3">

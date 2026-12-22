@@ -51,9 +51,9 @@
 {#if query.isPending}
   <p role="status" class="text-sm text-muted">{m.overview_loading()}</p>
 {:else if !query.isError && overview}
-  {@const { as_of: asOf, month_start: start, reporting_currency_id: currency } = overview}
-  {@const date = formatCalendarDate(asOf, locale)}
-  {@const period = m.overview_period({ from: formatCalendarDate(start, locale), to: date })}
+  {const { as_of: asOf, month_start: start, reporting_currency_id: currency } = $derived(overview)}
+  {const date = $derived(formatCalendarDate(asOf, locale))}
+  {const period = $derived(m.overview_period({ from: formatCalendarDate(start, locale), to: date }))}
   <div class="space-y-4" data-testid="reports-overview">
     <div class="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {@render headline(overview.spending, m.reports_view_spending(), reportHref('spending', start, asOf, currency), period, m.overview_spending_scope())}

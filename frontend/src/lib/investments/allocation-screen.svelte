@@ -208,7 +208,7 @@
       <p class="mt-1 text-sm text-muted">{m.allocation_history_help()}</p>
       {#if data.revisions.length === 0}<p class="mt-2 text-sm text-muted">{m.allocation_no_history()}</p>{/if}
       <ol class="mt-3 space-y-3">{#each data.revisions as revision, index (revision.id)}
-        {@const previous = previousRevision(index)}
+        {const previous = $derived(previousRevision(index))}
         <li><details open={selectedRevision === revision.id}><summary id={`allocation-revision-${revision.id}`} class="min-h-11 cursor-pointer text-sm font-semibold text-foreground">{m.allocation_saved_change({ date: instant(revision.saved_at) })}</summary>
           <p class="my-2 text-sm text-muted">{m.allocation_pool()}: {revision.account_ids.map(id => accountName(id)).join(', ') || m.allocation_empty_pool()}</p>
           <ul class="space-y-1 text-sm text-foreground">{#each [...new Set([...revision.targets.map(t => t.commodity_id), ...(previous?.targets.map(t => t.commodity_id) ?? [])])] as id (id)}<li class="wrap-anywhere">{instrumentName(id)} · {m.allocation_previous()}: {previous?.targets.length ? percent(previous.targets.find(t => t.commodity_id === id)?.units ?? 0) : m.allocation_no_target()} · {m.allocation_new()}: {revision.targets.length ? percent(revision.targets.find(t => t.commodity_id === id)?.units ?? 0) : m.allocation_no_target()}</li>{/each}</ul>

@@ -213,24 +213,24 @@
   {/snippet}
 
   {#snippet amountCell(entry: AccountRegisterEntryResponse)}
-    {@const amt = formatAmount(entry)}
-    {@const isNeg = entry.posting.quantity_value.startsWith('-')}
-    {@const assetOrExpense = entry.posting.account_class === 'asset' || entry.posting.account_class === 'expense'}
-    {@const displayNeg = assetOrExpense ? isNeg : !isNeg}
+    {const amt = $derived(formatAmount(entry))}
+    {const isNeg = $derived(entry.posting.quantity_value.startsWith('-'))}
+    {const assetOrExpense = $derived(entry.posting.account_class === 'asset' || entry.posting.account_class === 'expense')}
+    {const displayNeg = $derived(assetOrExpense ? isNeg : !isNeg)}
     <span class={`font-medium tabular-nums ${displayNeg ? 'text-danger' : 'text-foreground'}`}>
       {commodityPrefix(entry)}{amt}
     </span>
   {/snippet}
 
   {#snippet balanceCell(entry: AccountRegisterEntryResponse)}
-    {@const bal = registerBalanceView(entry.running_balance, locale)}
+    {const bal = $derived(registerBalanceView(entry.running_balance, locale))}
     <span class={`tabular-nums ${bal.negative ? 'text-danger' : 'text-foreground'}`}>
       {bal.text}
     </span>
   {/snippet}
 
   {#snippet reconciliationCell(entry: AccountRegisterEntryResponse)}
-    {@const status = entry.posting.reconciliation_status}
+    {const status = $derived(entry.posting.reconciliation_status)}
     <span class="inline-flex items-center gap-1 text-xs" title={
       status === 'reconciled' ? m.register_recon_reconciled()
       : status === 'cleared' ? m.register_recon_cleared()

@@ -116,8 +116,8 @@
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium text-foreground">{isCover ? m.import_preview_short_link_choose_cover() : m.import_preview_short_link_choose_sale()}</legend>
         {#each candidates as candidate (candidate.operation_id)}
-          {@const descriptionID = `short-link-note-${rowId}-${candidate.operation_id}`}
-          <label class="flex items-start gap-2 text-sm text-foreground" class:opacity-60={!linkable(candidate)}>
+          {const descriptionID = $derived(`short-link-note-${rowId}-${candidate.operation_id}`)}
+          <label class={['flex items-start gap-2 text-sm text-foreground', { 'opacity-60': !linkable(candidate) }]}>
             <input type="radio" name={`short-link-${rowId}`} value={String(candidate.operation_id)}
               bind:group={selected} disabled={!linkable(candidate) || pending} class="mt-1 h-4 w-4"
               aria-describedby={linkable(candidate) ? undefined : descriptionID} />
