@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -12,11 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"rekenraam/backend/internal/app"
+	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/testdb"
+	"rekenraam/backend/migrations"
 )
 
 // --- Bootstrap ---
@@ -27,9 +31,15 @@ import (
 func bootstrapImportAPITest(t *testing.T, handler http.Handler) (sessionCookie *http.Cookie, csrfToken string, commodityID int64, checking accountResponse, groceries categoryResponse) {
 	t.Helper()
 	sessionCookie, csrfToken, commodityID = setupAccountAPITest(t, handler)
+	checking, groceries = createImportTargets(t, handler, sessionCookie, csrfToken, commodityID)
+	return sessionCookie, csrfToken, commodityID, checking, groceries
+}
+
+func createImportTargets(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, commodityID int64) (checking accountResponse, groceries categoryResponse) {
+	t.Helper()
 	checking = createLedgerAccount(t, handler, sessionCookie, csrfToken, "Checking", "asset", "checking", commodityID, 2)
 	groceries = createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Groceries","category_type":"expense"}`)
-	return sessionCookie, csrfToken, commodityID, checking, groceries
+	return checking, groceries
 }
 
 // --- Request helpers ---
@@ -577,39 +587,122 @@ func TestImportRules_ArchivedCategorySurvivesRuleEdits(t *testing.T) {
 	patch(rule.ID, `{"category_id":`+id(retiredCategory.ID)+`}`, http.StatusBadRequest)
 }
 
-// TestImportRules_APayeeNeverMakesARuleSkip: a rule on an archived payee used
-// to be skipped, and the next matching rule applied silently. A payee has no
-// archive now (https://github.com/Rekenraam/rekenraam/issues/185), so the
-// first matching rule always applies and its row commits with the payee.
-func TestImportRules_APayeeNeverMakesARuleSkip(t *testing.T) {
+// TestImportRules_FormerlyArchivedPayeeAppliesAfterUpgrade: a rule on an
+// archived payee used to be skipped, and the next matching rule applied
+// silently. After 0022 drops the archive
+// (https://github.com/Rekenraam/rekenraam/issues/185) the first rule wins and
+// its row commits with that payee.
+func TestImportRules_FormerlyArchivedPayeeAppliesAfterUpgrade(t *testing.T) {
 	t.Parallel()
 
-	handler, _ := newSetupTestHandler(t)
-	sessionCookie, csrfToken, commodityID, checking, groceries := bootstrapImportAPITest(t, handler)
-	id := strconvFormatInt
-	payee := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Corner shop"}`)
-	other := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Other shop"}`)
-	first := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"First","priority":10,"match_field":"payee","contains_text":"shop","payee_id":`+id(payee.ID)+`}`)
-	createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Second","priority":20,"match_field":"payee","contains_text":"shop","payee_id":`+id(other.ID)+`}`)
-	mutatePayee(t, handler, sessionCookie, csrfToken, http.MethodPatch, "/api/v1/payees/"+id(payee.ID), `{"name":"Corner shop BV"}`, http.StatusOK)
+	ctx := context.Background()
+	handler, database := newSetupTestHandler(t)
+	f := newPayeeRuleFixture(t, handler)
 
-	started := startQIFImportForSession(t, handler, sessionCookie, csrfToken, "bank.qif", qifRow("08/28/26", "-4.00", "THE SHOP 123"), http.StatusCreated)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migrations.FS)
+	require.NoError(t, err)
+	_, err = provider.DownTo(ctx, 21)
+	require.NoError(t, err)
+	archived, err := database.ExecContext(ctx, `
+		INSERT INTO payee_versions (payee_id, version_seq, effective_from, recorded_at, changed_by_user_id, change_reason, name, normalized_name, metadata_json, status)
+		SELECT payee_id, version_seq + 1, effective_from, recorded_at, changed_by_user_id, 'archive', name, normalized_name, metadata_json, 'archived'
+		FROM payee_versions WHERE payee_id = ?`, f.payee.ID)
+	require.NoError(t, err)
+	changed, err := archived.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, changed)
+	require.NoError(t, db.Migrate(ctx, database))
+
+	f.assertRuleWinsAndCommits(t, f.first, f.payee.ID)
+}
+
+// TestImportRules_SkipPayeeNotYetInEffect: Kiritimati's day is always one
+// ahead of Honolulu's, so after the move the payee's first version starts
+// tomorrow and commit would refuse it. The rule must be skipped, and refused as
+// a fresh assignment, on the same day commit uses (PR 215 review).
+func TestImportRules_SkipPayeeNotYetInEffect(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	setZone := func(zone string) {
+		_, err := database.ExecContext(context.Background(), `UPDATE user_preferences SET time_zone = ? WHERE user_id = 1`, zone)
+		require.NoError(t, err)
+	}
+	f := payeeRuleFixture{handler: handler}
+	f.cookie, f.csrf, f.commodityID = setupAccountAPITest(t, handler)
+	// Everything the commit needs starts on Honolulu's day; only the first
+	// payee starts on Kiritimati's.
+	setZone("Pacific/Honolulu")
+	f.checking, f.groceries = createImportTargets(t, handler, f.cookie, f.csrf, f.commodityID)
+	f.addSecond(t)
+	setZone("Pacific/Kiritimati")
+	f.addFirst(t)
+	assert.True(t, listImportRulesByID(t, handler, f.cookie)[f.first.ID].Applicable, "in effect today")
+
+	setZone("Pacific/Honolulu")
+	rule := listImportRulesByID(t, handler, f.cookie)[f.first.ID]
+	assert.False(t, rule.Applicable)
+	assert.Empty(t, rule.PayeeName)
+	patchImportRuleStatus(t, handler, f.cookie, f.csrf, f.first.ID, `{"name":"Renamed"}`, http.StatusOK)
+	patchImportRuleStatus(t, handler, f.cookie, f.csrf, f.second.ID, `{"payee_id":`+strconvFormatInt(f.payee.ID)+`}`, http.StatusBadRequest)
+	f.assertRuleWinsAndCommits(t, f.second, f.other.ID)
+}
+
+// payeeRuleFixture is two rules matching the same text, the first on payee and
+// the second on other.
+type payeeRuleFixture struct {
+	handler       http.Handler
+	cookie        *http.Cookie
+	csrf          string
+	commodityID   int64
+	checking      accountResponse
+	groceries     categoryResponse
+	payee, other  payeeResponse
+	first, second importRuleResponse
+}
+
+func newPayeeRuleFixture(t *testing.T, handler http.Handler) payeeRuleFixture {
+	t.Helper()
+	f := payeeRuleFixture{handler: handler}
+	f.cookie, f.csrf, f.commodityID, f.checking, f.groceries = bootstrapImportAPITest(t, handler)
+	f.addFirst(t)
+	f.addSecond(t)
+	return f
+}
+
+// addFirst and addSecond each create a payee, in effect from the owner's
+// today, and its rule.
+func (f *payeeRuleFixture) addFirst(t *testing.T) {
+	t.Helper()
+	f.payee = createPayeeForSession(t, f.handler, f.cookie, f.csrf, `{"name":"Corner shop"}`)
+	f.first = createImportRuleForSession(t, f.handler, f.cookie, f.csrf, `{"name":"First","priority":10,"match_field":"payee","contains_text":"shop","payee_id":`+strconvFormatInt(f.payee.ID)+`}`)
+}
+
+func (f *payeeRuleFixture) addSecond(t *testing.T) {
+	t.Helper()
+	f.other = createPayeeForSession(t, f.handler, f.cookie, f.csrf, `{"name":"Other shop"}`)
+	f.second = createImportRuleForSession(t, f.handler, f.cookie, f.csrf, `{"name":"Second","priority":20,"match_field":"payee","contains_text":"shop","payee_id":`+strconvFormatInt(f.other.ID)+`}`)
+}
+
+func (f payeeRuleFixture) assertRuleWinsAndCommits(t *testing.T, rule importRuleResponse, payeeID int64) {
+	t.Helper()
+	started := startQIFImportForSession(t, f.handler, f.cookie, f.csrf, "bank.qif", qifRow("08/28/26", "-4.00", "THE SHOP 123"), http.StatusCreated)
 	require.Len(t, started.Rows, 1)
 	var resolution app.ImportRowResolution
 	require.NoError(t, json.Unmarshal([]byte(started.Rows[0].ResolutionJSON), &resolution))
 	require.NotNil(t, resolution.AppliedRuleID)
-	assert.Equal(t, first.ID, *resolution.AppliedRuleID)
-	assert.Equal(t, &payee.ID, resolution.PayeeID)
+	assert.Equal(t, rule.ID, *resolution.AppliedRuleID)
+	assert.Equal(t, &payeeID, resolution.PayeeID)
 
-	resolution.AccountID, resolution.CommodityID, resolution.CategoryID = checking.ID, commodityID, &groceries.ID
+	resolution.AccountID, resolution.CommodityID, resolution.CategoryID = f.checking.ID, f.commodityID, &f.groceries.ID
 	resolved, err := json.Marshal(resolution)
 	require.NoError(t, err)
 	patch, err := json.Marshal(patchImportBatchRequest{RowResolutions: []rowResolutionPatchRequest{{RowID: started.Rows[0].ID, ResolutionJSON: string(resolved)}}})
 	require.NoError(t, err)
-	patchImportBatchForSession(t, handler, sessionCookie, csrfToken, started.Batch.ID, string(patch), http.StatusNoContent)
-	commit := commitImportBatchForSession(t, handler, sessionCookie, csrfToken, started.Batch.ID, "", http.StatusOK)
+	patchImportBatchForSession(t, f.handler, f.cookie, f.csrf, started.Batch.ID, string(patch), http.StatusNoContent)
+	commit := commitImportBatchForSession(t, f.handler, f.cookie, f.csrf, started.Batch.ID, "", http.StatusOK)
 	assert.Equal(t, 1, commit.CommittedCount)
-	assert.Len(t, listTransactionsForSession(t, handler, sessionCookie, "?payee_id="+id(payee.ID)).Transactions, 1)
+	assert.Len(t, listTransactionsForSession(t, f.handler, f.cookie, "?payee_id="+strconvFormatInt(payeeID)).Transactions, 1)
 }
 
 // TestImportRules_ConcurrentEditCannotReattachAClearedTarget pauses a rename
@@ -1503,7 +1596,7 @@ func listImportRulesByID(t *testing.T, handler http.Handler, sessionCookie *http
 // applicable rule beside a retired target, or the reverse (PR 118 review).
 func assertRuleApplicabilityMatchesTargets(t *testing.T, rule importRuleResponse) {
 	t.Helper()
-	allActive := rule.CategoryState != "archived" && rule.CategoryState != "unavailable"
+	allActive := rule.CategoryState != "archived" && rule.CategoryState != "unavailable" && (rule.PayeeID == nil || rule.PayeeName != nil)
 	for _, tag := range rule.Tags {
 		allActive = allActive && tag.State == "active"
 	}

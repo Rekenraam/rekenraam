@@ -154,12 +154,13 @@ type ImportRuleRecord struct {
 	CategoryState      string
 	Tags               []ImportRuleTagRecord
 	// Applicable is whether imports apply the rule: it is enabled and every
-	// target is active. ListApplicableImportRules returns exactly these rules.
+	// category and tag is active and its payee has a version in effect.
+	// ListApplicableImportRules returns exactly these rules.
 	Applicable bool
 }
 
 // ImportRuleTargetReader reports which of the given targets are active, or for a
-// payee whether it exists.
+// payee whether it has a version in effect.
 type ImportRuleTargetReader func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error)
 
 // ImportRuleTagRecord is one tag a rule assigns, named by ID.
@@ -181,9 +182,11 @@ const (
 
 type ImportRuleTargetState struct {
 	CategoryActive bool
-	// PayeeExists is whether the payee belongs to the book; a payee has no
-	// archive (https://github.com/Rekenraam/rekenraam/issues/185).
-	PayeeExists  bool
+	// PayeeCurrent is whether the payee has a version in effect on the owner's
+	// day, which is what import commit requires. A payee has no archive
+	// (https://github.com/Rekenraam/rekenraam/issues/185), but a time-zone
+	// change can move the owner's day before its first version.
+	PayeeCurrent bool
 	ActiveTagIDs map[int64]bool
 }
 
@@ -533,7 +536,7 @@ type targetStateQueryer interface {
 }
 
 func importRuleTargetState(ctx context.Context, database targetStateQueryer, bookID int64, categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
-	state := ImportRuleTargetState{CategoryActive: !categoryID.Valid, PayeeExists: !payeeID.Valid, ActiveTagIDs: make(map[int64]bool)}
+	state := ImportRuleTargetState{CategoryActive: !categoryID.Valid, PayeeCurrent: !payeeID.Valid, ActiveTagIDs: make(map[int64]bool)}
 	if categoryID.Valid {
 		err := database.QueryRowContext(ctx, `
 			SELECT EXISTS (
@@ -551,8 +554,13 @@ func importRuleTargetState(ctx context.Context, database targetStateQueryer, boo
 	}
 	if payeeID.Valid {
 		err := database.QueryRowContext(ctx, `
-			SELECT EXISTS (SELECT 1 FROM payees WHERE book_id = ? AND id = ?)
-		`, bookID, payeeID.Int64).Scan(&state.PayeeExists)
+			SELECT EXISTS (
+				SELECT 1
+				FROM payees payee
+				JOIN `+CurrentReferenceVersions(ctx, "payee")+` version ON version.payee_id = payee.id
+				WHERE payee.book_id = ? AND payee.id = ?
+			)
+		`, bookID, payeeID.Int64).Scan(&state.PayeeCurrent)
 		if err != nil {
 			return ImportRuleTargetState{}, fmt.Errorf("check import rule payee: %w", err)
 		}
@@ -728,6 +736,7 @@ func listImportRules(ctx context.Context, queryer queryer, bookID int64, applica
 			SELECT targets.*,
 			       (enabled = 1
 			        AND category_state IN ('', 'active')
+			        AND (payee_id IS NULL OR payee_name IS NOT NULL)
 			        AND NOT has_inactive_tag) AS applicable
 			FROM (
 				SELECT rule.id, rule.book_id, rule.name, rule.priority, rule.enabled,

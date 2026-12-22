@@ -33141,7 +33141,7 @@ export interface components {
             category_id?: number;
             /** Format: int64 */
             payee_id?: number;
-            /** @description Current name of the rule's payee, present whenever payee_id is. */
+            /** @description Current name of the rule's payee. Absent beside a payee_id when the payee has no version in effect on the owner's current date; imports skip the rule until it does. */
             payee_name?: string;
             tag_ids: number[];
             /** @description The category's own name. A built-in or starter category omits it until renamed; label it from category_builtin_key, then category_code. */
@@ -33153,7 +33153,7 @@ export interface components {
             category_state?: components["schemas"]["ImportRuleTargetState"];
             /** @description The tags in tag_ids, in the same order, named and with their state, read by ID rather than from the active tag list. */
             tags: components["schemas"]["ImportRuleTag"][];
-            /** @description Whether imports apply the rule. False when the rule is disabled or any target is not active; an enabled rule with a retired target is skipped until that target is removed, replaced or restored. */
+            /** @description Whether imports apply the rule. False when the rule is disabled, its category or any tag is not active, or its payee has no version in effect on the owner's current date; an enabled rule with a retired target is skipped until that target is removed, replaced or restored. */
             applicable: boolean;
             /** Format: date-time */
             created_at: string;
@@ -33161,7 +33161,7 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description Whether a rule's category or tag can still be applied; a payee always can. archived is a retired record the rule still names; the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh. unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
+         * @description Whether a rule's category or tag can still be applied; a payee has no state, and is unavailable only while payee_name is absent. archived is a retired record the rule still names; the rule keeps it through edits, and it can be removed or replaced, but not assigned afresh. unavailable exists but cannot be assigned (a category that no longer takes postings, or one not in effect today).
          * @enum {string}
          */
         ImportRuleTargetState: "active" | "archived" | "unavailable";

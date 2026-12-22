@@ -12,7 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 export type TargetState = ImportRule['tags'][number]['state'];
 
 export type RuleTarget = {
-  kind: 'category' | 'tag';
+  kind: 'category' | 'payee' | 'tag';
   id: number;
   name: string;
   state: TargetState;
@@ -32,9 +32,14 @@ export function ruleCategory(rule: ImportRule): RuleTarget | undefined {
   return { kind: 'category', id: rule.category_id, name: ruleCategoryName(rule), state: rule.category_state ?? 'active' };
 }
 
-/** The name of a rule's payee. A payee has no archive, so it is never retired (https://github.com/Rekenraam/rekenraam/issues/185). */
-export function rulePayeeName(rule: Pick<ImportRule, 'payee_id' | 'payee_name'>): string | undefined {
-  return rule.payee_id ? (rule.payee_name ?? `#${rule.payee_id}`) : undefined;
+/**
+ * A payee has no archive (https://github.com/Rekenraam/rekenraam/issues/185).
+ * The rule omits its name while it has no version in effect on the owner's
+ * day, and imports skip the rule until it does.
+ */
+export function rulePayee(rule: ImportRule): RuleTarget | undefined {
+  if (!rule.payee_id) return undefined;
+  return { kind: 'payee', id: rule.payee_id, name: rule.payee_name ?? `#${rule.payee_id}`, state: rule.payee_name === undefined ? 'unavailable' : 'active' };
 }
 
 export function ruleTags(rule: ImportRule): RuleTarget[] {
@@ -43,7 +48,7 @@ export function ruleTags(rule: ImportRule): RuleTarget[] {
 
 /** Targets that keep an enabled rule from being applied. */
 export function retiredTargets(rule: ImportRule): RuleTarget[] {
-  return [ruleCategory(rule), ...ruleTags(rule)]
+  return [ruleCategory(rule), rulePayee(rule), ...ruleTags(rule)]
     .filter((target): target is RuleTarget => !!target && target.state !== 'active');
 }
 

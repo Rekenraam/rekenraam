@@ -7,7 +7,7 @@ import {
   retiredTargets,
   ruleCategory,
   ruleCategoryName,
-  rulePayeeName,
+  rulePayee,
   ruleSkipped,
   ruleTags,
   tagChoices
@@ -94,9 +94,10 @@ describe('import rule targets', () => {
     expect(tagChoices(catalog, []).map((choice) => choice.id)).toEqual([9, 10, 11]);
   });
 
-  it('names the payee, which is never a retired target', () => {
-    expect(rulePayeeName(retiredEverything)).toBe('Closed shop');
-    expect(rulePayeeName(rule({ payee_id: 8 }))).toBe('#8');
-    expect(rulePayeeName(rule())).toBeUndefined();
+  it('marks a payee unavailable only while the rule carries no name for it', () => {
+    expect(rulePayee(retiredEverything)).toEqual({ kind: 'payee', id: 8, name: 'Closed shop', state: 'active' });
+    const notInEffect = rule({ payee_id: 8, applicable: false });
+    expect(retiredTargets(notInEffect)).toEqual([{ kind: 'payee', id: 8, name: '#8', state: 'unavailable' }]);
+    expect(rulePayee(rule())).toBeUndefined();
   });
 });

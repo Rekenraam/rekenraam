@@ -479,8 +479,8 @@ func keepsAssignment(target, assigned sql.NullInt64) bool {
 // archived, so the rule can still be renamed, disabled or have that target
 // removed or replaced (#650, #72). Only a fresh assignment must name an active
 // record. Applying the rule skips it while its category or any tag is
-// archived. A payee has no archive, so it only has to belong to the book
-// (https://github.com/Rekenraam/rekenraam/issues/185).
+// archived, or its payee has no version in effect on the owner's day. A payee
+// has no archive (https://github.com/Rekenraam/rekenraam/issues/185).
 func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportRuleSpec, assigned importRuleAssignments, targets db.ImportRuleTargetReader) (db.ImportRuleSpec, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
@@ -519,7 +519,7 @@ func (s *ImportService) cleanImportRuleSpec(ctx context.Context, spec db.ImportR
 	if !state.CategoryActive && !keepsAssignment(spec.CategoryID, assigned.CategoryID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule category is invalid"}
 	}
-	if !state.PayeeExists {
+	if !state.PayeeCurrent && !keepsAssignment(spec.PayeeID, assigned.PayeeID) {
 		return db.ImportRuleSpec{}, ValidationError{Message: "import rule payee is invalid"}
 	}
 	for _, tagID := range spec.TagIDs {
