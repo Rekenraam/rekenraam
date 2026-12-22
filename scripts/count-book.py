@@ -56,7 +56,7 @@ import sys
 import urllib.parse
 import zoneinfo
 
-SCRIPT_VERSION = 4
+SCRIPT_VERSION = 5
 WINDOW_DAYS = 90
 # The earliest window end whose whole window is a real date.
 EARLIEST_WINDOW_END = dt.date.min + dt.timedelta(days=WINDOW_DAYS - 1)
