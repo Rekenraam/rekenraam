@@ -14160,7 +14160,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Reconciliation voided */
+                /** @description Reconciliation voided. Repeating the request for an already voided session returns it unchanged. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -14205,7 +14205,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Reconciliation is finished (CONFLICT). Only an open session can be discarded; a finished statement is undone by voiding its checkpoint. Repeating the request for an already voided session returns it unchanged. */
+                /** @description Reconciliation is finished (CONFLICT). Only an open session can be discarded; a finished statement is undone by voiding its checkpoint. */
                 409: {
                     headers: {
                         [name: string]: unknown;

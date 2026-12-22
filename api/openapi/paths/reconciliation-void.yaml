@@ -17,7 +17,9 @@ post:
     "413":
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"
     "200":
-      description: Reconciliation voided
+      description: >-
+        Reconciliation voided. Repeating the request for an already voided
+        session returns it unchanged.
       content:
         application/json:
           schema:
@@ -50,8 +52,6 @@ post:
       description: >-
         Reconciliation is finished (CONFLICT). Only an open session can be
         discarded; a finished statement is undone by voiding its checkpoint.
-        Repeating the request for an already voided session returns it
-        unchanged.
       content:
         application/json:
           schema:
