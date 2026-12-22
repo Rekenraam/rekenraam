@@ -266,5 +266,146 @@
       "baseline_elapsed": ["7.331281239s", "7.743071589s", "8.63020506s", "3.7198362s", "3.717104527s", "3.545859202s"],
       "candidate_elapsed": ["5.337654166s", "4.110178135s", "5.311167658s", "4.003479765s", "3.713192307s", "3.514483879s"]
     }
+  },
+  "driver_cancellation": {
+    "fixture": "fixtures/sqlite-driver-cancelled-transactions.go.txt",
+    "runs": [
+      {
+        "engine": "3.54.1",
+        "cancellations": 20,
+        "physical_opens": 21,
+        "committed_rows": 1
+      },
+      {
+        "engine": "3.55.0",
+        "cancellations": 20,
+        "physical_opens": 1,
+        "committed_rows": 1
+      }
+    ]
+  },
+  "large_book": {
+    "command": "./scripts/measure-large-book.sh",
+    "application_commit": "3937648c857e4301ce36155e9b3b315e7c9dc729",
+    "candidate_module_pin_commit": "23a560275e1ff63100f648d3fb701083d9b888f6",
+    "postings": 250000,
+    "sample_fields": ["wall", "allocated_mib", "peak_heap_mib"],
+    "runs": [
+      {
+        "pair": 1,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:21:04+01:00",
+        "load_average_before_run": [7.83, 3.21, 1.24],
+        "exit_status": 1,
+        "samples": {
+          "bundle export": ["20.994s", 433, 14],
+          "self-check": ["16.421s", 137, 40],
+          "attention": ["5.157s", 114, 4],
+          "home": ["8.894s", 299, 126],
+          "ledger overview": ["5.279s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["231ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["16ms", 1, 0],
+          "investment entry accounts": ["78ms", 10, 7]
+        },
+        "failure": "Attention wall time 5.157014081s exceeded the 5s ceiling"
+      },
+      {
+        "pair": 1,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:22:27+01:00",
+        "load_average_before_run": [10.4, 5.13, 2.08],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.703s", 433, 13],
+          "self-check": ["11.43s", 137, 41],
+          "attention": ["2.812s", 114, 3],
+          "home": ["4.513s", 299, 126],
+          "ledger overview": ["3.38s", 333, 93],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["119ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["11ms", 1, 0],
+          "investment entry accounts": ["38ms", 10, 5]
+        }
+      },
+      {
+        "pair": 2,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:23:42+01:00",
+        "load_average_before_run": [6.56, 5.31, 2.4],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.722s", 433, 12],
+          "self-check": ["11.308s", 137, 40],
+          "attention": ["2.758s", 114, 3],
+          "home": ["4.507s", 299, 126],
+          "ledger overview": ["3.282s", 333, 94],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["107ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["11ms", 1, 0],
+          "investment entry accounts": ["36ms", 10, 5]
+        }
+      },
+      {
+        "pair": 2,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:24:32+01:00",
+        "load_average_before_run": [4.63, 4.98, 2.44],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.822s", 433, 13],
+          "self-check": ["11.723s", 137, 40],
+          "attention": ["2.706s", 114, 4],
+          "home": ["4.403s", 299, 126],
+          "ledger overview": ["3.181s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["116ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["10ms", 1, 0],
+          "investment entry accounts": ["34ms", 10, 5]
+        }
+      },
+      {
+        "pair": 3,
+        "tree": "baseline",
+        "driver": "v1.14.53",
+        "started_at": "2026-12-22T09:25:38+01:00",
+        "load_average_before_run": [3.33, 4.54, 2.47],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.743s", 433, 13],
+          "self-check": ["11.244s", 137, 38],
+          "attention": ["3.024s", 114, 4],
+          "home": ["4.563s", 299, 114],
+          "ledger overview": ["3.48s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["121ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["10ms", 1, 0],
+          "investment entry accounts": ["36ms", 10, 5]
+        }
+      },
+      {
+        "pair": 3,
+        "tree": "candidate",
+        "driver": "v1.14.55",
+        "started_at": "2026-12-22T09:26:28+01:00",
+        "load_average_before_run": [3.26, 4.34, 2.51],
+        "exit_status": 0,
+        "samples": {
+          "bundle export": ["12.286s", 433, 13],
+          "self-check": ["11.094s", 137, 39],
+          "attention": ["2.753s", 114, 4],
+          "home": ["4.319s", 299, 114],
+          "ledger overview": ["3.402s", 333, 140],
+          "reconciliation ages (book-wide, part of home and ledger overview)": ["129ms", 1, 1],
+          "account reconciliation lookup": ["3ms", 0, 0],
+          "account register page": ["12ms", 1, 0],
+          "investment entry accounts": ["45ms", 10, 5]
+        }
+      }
+    ]
   }
 }

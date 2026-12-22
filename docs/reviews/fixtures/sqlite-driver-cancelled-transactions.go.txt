@@ -1,0 +1,78 @@
+package main
+
+// Copy this file to a temporary .go path and run it with
+// ./scripts/go-backend.sh run <path> on each driver pin.
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	sqlite "github.com/mattn/go-sqlite3"
+)
+
+func main() {
+	dir, err := os.MkdirTemp("", "rekenraam-cancel-check-")
+	must(err)
+	defer os.RemoveAll(dir)
+
+	var opened atomic.Int32
+	sql.Register("cancel-check", &sqlite.SQLiteDriver{
+		ConnectHook: func(_ *sqlite.SQLiteConn) error {
+			opened.Add(1)
+			return nil
+		},
+	})
+	params := url.Values{
+		"_busy_timeout":    {"5000"},
+		"_foreign_keys":    {"1"},
+		"_journal_mode":    {"WAL"},
+		"_stmt_cache_size": {"0"},
+		"_synchronous":     {"FULL"},
+		"_txlock":          {"deferred"},
+	}
+	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, "check.sqlite"), RawQuery: params.Encode()}
+	database, err := sql.Open("cancel-check", dsn.String())
+	must(err)
+	defer database.Close()
+	database.SetMaxOpenConns(1)
+	database.SetMaxIdleConns(1)
+
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stop()
+	_, err = database.ExecContext(ctx, "CREATE TABLE example (id INTEGER PRIMARY KEY)")
+	must(err)
+	_, err = database.ExecContext(ctx, "INSERT INTO example VALUES (1)")
+	must(err)
+
+	const cancellations = 20
+	for attempt := 1; attempt <= cancellations; attempt++ {
+		txCtx, cancel := context.WithCancel(ctx)
+		tx, err := database.BeginTx(txCtx, nil)
+		must(err)
+		_, err = tx.ExecContext(txCtx, "INSERT INTO example VALUES (?)", attempt+1)
+		cancel()
+		must(err)
+
+		// With one open connection, this read waits for database/sql to roll
+		// back the cancelled transaction and either reuse or replace the connection.
+		var rows, id int
+		must(database.QueryRowContext(ctx, "SELECT count(*), coalesce(min(id), 0) FROM example").Scan(&rows, &id))
+		if rows != 1 || id != 1 {
+			panic(fmt.Sprintf("after cancellation %d: got %d rows with minimum id %d, want only id 1", attempt, rows, id))
+		}
+	}
+	version, _, _ := sqlite.Version()
+	fmt.Printf("engine=%s cancellations=%d physical_opens=%d committed_rows=1\n", version, cancellations, opened.Load())
+}
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}

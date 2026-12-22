@@ -3,6 +3,7 @@
 [Issue #149](https://github.com/Rekenraam/rekenraam/issues/149) evaluates
 [go-sqlite3 v1.14.55](https://github.com/mattn/go-sqlite3/releases/tag/v1.14.55),
 the version proposed in [#200](https://github.com/Rekenraam/rekenraam/pull/200).
+That dependency bump was closed without merging.
 The matched comparison uses canonical main at `3937648c` (v1.14.53 / SQLite
 3.54.1) and the original [PR #210](https://github.com/Rekenraam/rekenraam/pull/210)
 head `23a56027` (v1.14.55 / SQLite 3.55.0). Both use the same schema, native
@@ -50,6 +51,47 @@ Provider split ratios use integer columns whose schema bounds are 1 to
 1,000,000,000. SQLite 3.55.0's conversion of out-of-range JSON integers to
 floating point leaves these comparisons unchanged.
 
+## Go driver changes
+
+The v1.14.53 to v1.14.55 driver update retains healthy connections after
+transaction cancellation. If cleanup leaves a transaction open, the driver
+invalidates the connection. Other wrapper changes reset successfully
+executed statements promptly and release SQLite's locks before re-raising
+panics from registered Go callbacks.
+[Cancellation and rollback](https://github.com/mattn/go-sqlite3/pull/1464) ·
+[Statement reset](https://github.com/mattn/go-sqlite3/pull/1469) ·
+[Callback panics](https://github.com/mattn/go-sqlite3/pull/1477)
+
+The [retained cancellation probe](fixtures/sqlite-driver-cancelled-transactions.go.txt)
+uses a temporary file with WAL, FULL synchronous mode, the statement cache
+disabled and one writer connection. It counts physical opens after 20
+cancelled write transactions and verifies after each cancellation that the
+original committed row is the only row present.
+
+| Driver | Engine | Physical connections opened | Final committed rows |
+|---|---|---:|---:|
+| v1.14.53 | 3.54.1 | 21 | 1 |
+| v1.14.55 | 3.55.0 | 1 | 1 |
+
+This demonstrates less connection churn after successful rollback. It
+measures connection reuse, with the same transactional result in both runs.
+Copy the fixture to a temporary path ending in `.go` and use
+`./scripts/go-backend.sh run <path>` with each module pin.
+
+## Published advisories
+
+| Advisory | Upstream version assessment |
+|---|---|
+| [CVE-2026-156329](https://security-tracker.debian.org/tracker/CVE-2026-156329) | VACUUM crash. The upstream fix is in 3.55.0. |
+| [CVE-2026-156330](https://security-tracker.debian.org/tracker/CVE-2026-156330) | FTS5 memory leak. The upstream fix is in 3.55.0. |
+| [CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) | FTS5 heap buffer overflow. The affected range includes 3.55.0. |
+
+The 3.55.0 candidate narrows the set of known defects and still carries
+published FTS5 issues. These are upstream version findings. For this
+evaluation, the security improvements support prioritizing a tagged driver
+that includes the later FTS5 fixes. The 3.55.0 candidate remains on hold
+given that residual risk and the race-gate evidence.
+
 ## Uncached full backend gate
 
 ### Eight-CPU workspace
@@ -78,6 +120,8 @@ time outside the gate at about **1,626** and **1,119** CPU-seconds,
 respectively, compared with about **1,642** and **1,564** CPU-seconds in the
 gate itself (GNU time user plus system). The second baseline run had an
 estimated **1,357** CPU-seconds outside the gate and **1,598** in it. The
+first baseline run lacks a competing CPU estimate. Its starting one-minute
+load average was **16.53**. The
 variable load and timeouts prevent a reliable estimate of the driver's
 relative race cost from these runs. The earlier admission used a six-CPU
 reference host.
@@ -152,11 +196,32 @@ slower in one pair and 47.1% faster in another. The medians describe this
 fixture on this workspace; the spread leaves the direction of the driver's
 effect unresolved.
 
-The original cloud samples measured windows as short as 18 ms and showed
+The original cloud samples measured windows as short as 29 ms and showed
 large between-run swings. The reviewer's five additional cloud pairs
 produced median changes of +1.6%, +3.5%, +17.7%, −7.9%, +0.2% and −6.7% in
 the path order above. In particular, the original list and enrichment
 speedups failed to reproduce on that host.
+
+## Large-book workloads
+
+Ran the standard [large-book measurement](../developer-workflow.md#large-book-measurement)
+on the same application revision (`3937648c`) for both drivers. A temporary
+module override selected the candidate from `23a56027`. The 250,000-posting
+fixture ran without race instrumentation on the eight-CPU workspace. The
+first pair started with 3.54.1, the second with 3.55.0 and the third with
+3.54.1. The structured evidence retains wall times, allocated memory, peak
+heap and the test result for all six runs.
+
+| Operation | Baseline per pair (s) | Candidate per pair (s) |
+|---|---:|---:|
+| Bundle export | 20.994, 12.822, 12.743 | 12.703, 12.722, 12.286 |
+| Self-check | 16.421, 11.723, 11.244 | 11.430, 11.308, 11.094 |
+| Home | 8.894, 4.403, 4.563 | 4.513, 4.507, 4.319 |
+
+The first baseline exceeded the five-second Attention ceiling at 5.157 s.
+The other five runs passed. The two later pairs show a small self-check
+improvement and broadly comparable large-book timings. The larger differences
+in the first pair show how much wall time varied on the shared host.
 
 ## Admission status
 
@@ -164,10 +229,13 @@ Hold go-sqlite3 v1.14.55 / SQLite 3.55.0. The official source and correctness
 checks passed. The reviewer's four-CPU comparison showed two candidate
 breaches of the 270 s act threshold and about a 10% median race cost. Both
 candidate runs on the eight-CPU workspace hit the deadline under competing
-load. The evidence supports keeping go-sqlite3 v1.14.53 / SQLite 3.54.1 as
-the production pin.
+load. The cancellation probe establishes a writer reliability benefit. The
+measured large-book gains are modest, and published FTS5 advisories still
+affect the candidate. Keep go-sqlite3 v1.14.53 / SQLite 3.54.1 as the
+production pin.
 
 [#149](https://github.com/Rekenraam/rekenraam/issues/149) remains open for a
-later 3.55.x patch or a measured mitigation. Admitting 3.55.0 with the
-observed performance cost requires explicit owner acceptance in the
-applicable ADRs, as for the 3.54.1 admission.
+tagged driver with the later FTS5 fixes, subject to the same admission
+checks. Admitting 3.55.0 with the observed performance cost requires
+explicit owner acceptance in the applicable ADRs, as for the 3.54.1
+admission.
