@@ -2587,6 +2587,7 @@
   "reconcile_open_loading": "Загружаем незавершённые сверки…",
   "reconcile_open_statement": "Выписка от {date}",
   "reconcile_open_started": "начата {when}",
+  "reconcile_open_stale": "Начальный баланс счёта изменился после начала этой сверки, поэтому её нельзя завершить. Отмените её и начните новую.",
   "reconcile_open_resume": "Продолжить",
   "reconcile_open_resuming": "Открываем…",
   "reconcile_open_selected": [

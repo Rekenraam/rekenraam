@@ -45,6 +45,10 @@
   // owner left with Back. A failed Finish or Discard may have committed, so its
   // saved status is read again before either view offers another write.
   let closeOutcome = $state.raw<StartOutcome | undefined>(undefined);
+  // The latest session closed from the open-session list. Kept apart from
+  // closeOutcome, whose Return, typed reason or status retry can belong to
+  // another session.
+  let listOutcome = $state.raw<StartOutcome | undefined>(undefined);
   let startPending = $state(false);
   let mounted = true;
   onDestroy(() => { mounted = false; });
@@ -93,6 +97,7 @@
 
   function handleStarted(session: ReconciliationSessionResponse) {
     closeOutcome = undefined;
+    listOutcome = undefined;
     view = { type: 'session', session };
   }
 
@@ -181,11 +186,14 @@
   function resumeSession(session: ReconciliationSessionResponse) {
     const failed = closeOutcome !== undefined && closeOutcome.state !== 'closed' && closeOutcome.session.id === session.id ? closeOutcome : undefined;
     closeOutcome = undefined;
+    listOutcome = undefined;
     view = { type: 'session', session, resumed: true, initialReason: failed?.reason, initialError: failed?.error };
   }
 
   function handleListedClosed(session: ReconciliationSessionResponse, focus: boolean) {
-    closeOutcome = { state: 'closed', session, focus };
+    listOutcome = { state: 'closed', session, focus };
+    // Settled, or about the session that is closed now: nothing left to offer.
+    if (closeOutcome?.state === 'closed' || closeOutcome?.session.id === session.id) closeOutcome = undefined;
   }
 
   // While a session (open or finished) is shown, the URL names it: its
@@ -220,6 +228,11 @@
 {#if view.type === 'start'}
   <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
     <div class="min-w-0">
+      {#if listOutcome}
+        <div class="mb-4">
+          <ReconcileStartOutcome outcome={listOutcome} accountLabel={accountLabel(listOutcome.session.account_id)} {startPending} onRetry={retryStatus} onReturn={returnToSession} />
+        </div>
+      {/if}
       {#if closeOutcome}
         <div class="mb-4">
           <ReconcileStartOutcome outcome={closeOutcome} accountLabel={accountLabel(closeOutcome.session.account_id)} {startPending} onRetry={retryStatus} onReturn={returnToSession} />

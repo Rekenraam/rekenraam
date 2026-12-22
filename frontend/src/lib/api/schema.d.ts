@@ -33384,6 +33384,8 @@ export interface components {
             difference: components["schemas"]["BalanceQuantity"];
             /** @description Postings in the session's saved selection. */
             selected_posting_count: number;
+            /** @description Whether the account still stands on the session's starting balance. When false, Finish refuses the session with RECONCILIATION_START_STALE and its difference is measured from a superseded balance. */
+            start_is_current: boolean;
             /** Format: date-time */
             created_at: string;
         };

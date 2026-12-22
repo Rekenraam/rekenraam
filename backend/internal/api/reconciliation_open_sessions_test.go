@@ -74,3 +74,45 @@ func TestAccountReconciliationListsOpenSessions(t *testing.T) {
 	require.Len(t, checking, 1)
 	assert.Equal(t, otherAccount.ID, checking[0].ID)
 }
+
+// The list says which sessions Finish would refuse because the account no
+// longer stands on their starting balance. Each case is checked against Finish
+// itself, so the two rules cannot drift apart.
+func TestAccountReconciliationOpenSessionsMatchFinishOnStaleStarts(t *testing.T) {
+	t.Parallel()
+	f := newReentryFixture(t)
+	start := func(date string) int64 {
+		return startReconciliationForSession(t, f.handler, f.cookie, f.csrf, f.checking.ID, `{
+			"commodity_id":`+strconvFormatInt(f.usd)+`,"source_kind":"statement","statement_date":"`+date+`",
+			"statement_balance_value":"0","statement_balance_scale":2
+		}`, http.StatusCreated).ID
+	}
+	current := func() map[int64]bool {
+		byID := map[int64]bool{}
+		for _, session := range openSessionsForAccount(t, f, f.checking.ID) {
+			byID[session.ID] = session.StartIsCurrent
+		}
+		return byID
+	}
+	finish := func(id int64, status int) {
+		finishReconciliationForSession(t, f.handler, f.cookie, f.csrf, id, `{"change_reason":"matched statement"}`, status)
+	}
+
+	june, july := start("2025-06-30"), start("2025-07-31")
+	assert.Equal(t, map[int64]bool{june: true, july: true}, current(), "no checkpoint yet, and none expected")
+
+	finish(june, http.StatusOK)
+	assert.Equal(t, map[int64]bool{july: false}, current(), "started without a checkpoint, and one is active now")
+	finish(july, http.StatusConflict)
+
+	august, september := start("2025-08-31"), start("2025-09-30")
+	finish(august, http.StatusOK)
+	assert.Equal(t, map[int64]bool{july: false, september: false}, current(), "started from June, and August is active now")
+	finish(september, http.StatusConflict)
+
+	latest := listCheckpointsForSession(t, f.handler, f.cookie, f.checking.ID)[0]
+	require.Equal(t, "2025-08-31", latest.StatementDate)
+	voidReconciliationCheckpointForSession(t, f.handler, f.cookie, f.csrf, latest.ID, `{"change_reason":"wrong statement"}`, http.StatusOK)
+	assert.Equal(t, map[int64]bool{july: false, september: true}, current(), "voiding August puts the account back on June")
+	finish(september, http.StatusOK)
+}

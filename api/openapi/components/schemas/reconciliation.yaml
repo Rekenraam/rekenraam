@@ -390,7 +390,7 @@ AccountReconciliationLookupResponse:
         $ref: "../../openapi.yaml#/components/schemas/OpenReconciliationSession"
 OpenReconciliationSession:
   type: object
-  required: [id, commodity_id, commodity_code, statement_date, statement_balance, difference, selected_posting_count, created_at]
+  required: [id, commodity_id, commodity_code, statement_date, statement_balance, difference, selected_posting_count, start_is_current, created_at]
   properties:
     id: { type: integer, format: int64 }
     commodity_id: { type: integer, format: int64 }
@@ -404,6 +404,12 @@ OpenReconciliationSession:
       type: integer
       minimum: 0
       description: Postings in the session's saved selection.
+    start_is_current:
+      type: boolean
+      description: >-
+        Whether the account still stands on the session's starting balance.
+        When false, Finish refuses the session with RECONCILIATION_START_STALE
+        and its difference is measured from a superseded balance.
     created_at: { type: string, format: date-time }
 StatementCommodity:
   type: object

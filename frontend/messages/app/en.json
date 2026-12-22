@@ -2505,6 +2505,7 @@
   "reconcile_open_loading": "Loading unfinished reconciliations…",
   "reconcile_open_statement": "Statement dated {date}",
   "reconcile_open_started": "started {when}",
+  "reconcile_open_stale": "This account's starting balance has changed since this was started, so it can't be finished. Discard it and start a new one.",
   "reconcile_open_resume": "Resume",
   "reconcile_open_resuming": "Opening…",
   "reconcile_open_selected": [

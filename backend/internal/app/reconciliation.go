@@ -376,7 +376,10 @@ type OpenReconciliationSession struct {
 	StatementBalance     BalanceQuantity
 	Difference           BalanceQuantity
 	SelectedPostingCount int
-	CreatedAt            string
+	// StartIsCurrent is false when Finish would refuse the session, because the
+	// account no longer stands on its starting balance.
+	StartIsCurrent bool
+	CreatedAt      string
 }
 
 // OpenReconciliationSessions lists an account's open sessions, newest
@@ -399,6 +402,7 @@ func (s *TransactionService) OpenReconciliationSessions(ctx context.Context, acc
 			StatementBalance:     reconciliationQuantity(record.CommodityID, record.StatementBalanceValue, record.StatementBalanceScale, record.AccountClass),
 			Difference:           reconciliationQuantity(record.CommodityID, record.DifferenceValue, record.DifferenceScale, record.AccountClass),
 			SelectedPostingCount: record.SelectedPostingCount,
+			StartIsCurrent:       record.StartIsCurrent,
 			CreatedAt:            record.CreatedAt,
 		})
 	}

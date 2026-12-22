@@ -207,6 +207,9 @@
     pending = true;
     try {
       const session = await startReconciliation(selectedAccount.id, req, csrfToken);
+      // The lookup was read before this session existed. Marked stale, it is
+      // read again when the owner next sees this form, however they return.
+      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(selectedAccount.id).queryKey, exact: true, refetchType: 'none' });
       onStarted(session);
     } catch (error) {
       formError = error;

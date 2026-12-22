@@ -498,6 +498,62 @@ for (const last of ['Resume', 'Return'] as const) {
   });
 }
 
+test('a session whose starting balance is out of date offers only Discard', async ({ page }) => {
+  const f = await fixture(page);
+  const stale = await f.startElsewhere(f.day, '0');
+  await f.startElsewhere(f.earlierDay, '0');
+  await page.goto(f.url);
+  await f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true }).click();
+  await page.getByLabel('Reason', { exact: true }).fill('Matched the earlier statement');
+  await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Reconciliation complete', exact: true })).toBeVisible();
+  await page.goto(f.url);
+
+  const row = f.row(f.day);
+  await expect(row).toContainText("so it can't be finished");
+  await expect(row).not.toContainText('Difference');
+  await expect(row.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
+  await expectNoAccessibilityViolations(page, 'reconcile stale open session');
+  await row.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discarded reconciliation' })).toBeFocused();
+  expect(await apiJSON(page, 'GET', `/api/v1/reconciliations/${stale.id}`)).toMatchObject({ status: 'voided' });
+});
+
+test('discarding another session keeps Return and its reason', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.earlierDay, '0.00');
+  const reason = page.getByLabel('Reason', { exact: true });
+  await reason.fill('Verified the earlier statement');
+  const finishing = await holdFirst(page, `${sessionPath}/finish`, 'POST', 'abort');
+  await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+  await finishing.arrived;
+  await f.startElsewhere(f.day, '5000');
+  await f.back.click();
+  await expect(f.startTitle).toBeVisible();
+  finishing.release();
+  const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+  await expect(back).toBeVisible();
+
+  await f.row(f.day).getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Discarded reconciliation' })).toBeFocused();
+  await expect(f.row(f.day)).toHaveCount(0);
+  await back.click();
+  await expect(f.sessionTitle).toBeFocused();
+  await expect(reason).toHaveValue('Verified the earlier statement');
+});
+
+test('a session just started is listed after leaving by the navigation', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  await f.start(f.day, '50.00');
+  await expect(f.sessionTitle).toBeVisible();
+  await page.getByRole('link', { name: 'Payees', exact: true }).click();
+  await expect(page).toHaveURL(/payees/);
+  await page.goBack();
+  await expect(f.row(f.day)).toBeVisible();
+});
+
 test('a status retry started during Resume cannot restore an older selection', async ({ page }) => {
   const f = await fixture(page);
   await page.goto(f.url);

@@ -291,17 +291,25 @@ type OpenReconciliationSessionRecord struct {
 	DifferenceValue       exact.Coefficient
 	DifferenceScale       int
 	SelectedPostingCount  int
+	StartIsCurrent        bool
 	CreatedAt             string
 }
 
 // OpenReconciliationSessions lists the account's open sessions in every
 // commodity, newest statement first, in one query (https://github.com/Rekenraam/rekenraam/issues/71). Several may be open
-// at once; finished and voided ones are left out.
+// at once; finished and voided ones are left out. StartIsCurrent applies the
+// rule FinishReconciliationSession enforces: the session's starting checkpoint
+// is still the latest active one, or both are absent.
 func (r *TransactionRepository) OpenReconciliationSessions(ctx context.Context, bookID int64, accountID int64) ([]OpenReconciliationSessionRecord, error) {
 	rows, err := r.database.QueryContext(ctx, `
 		SELECT r.id, `+reconciliationAccountClassSQL+`, r.commodity_id, c.code, r.statement_date,
 			r.statement_balance_value, r.statement_balance_scale, r.difference_value, r.difference_scale,
 			(SELECT COUNT(*) FROM reconciliation_session_postings sp WHERE sp.session_id = r.id),
+			r.starting_checkpoint_id IS (
+				SELECT id FROM reconciliation_checkpoints
+				WHERE book_id = r.book_id AND account_id = r.account_id AND commodity_id = r.commodity_id AND status = 'active'
+				`+latestActiveCheckpointOrderSQL+`
+			),
 			r.created_at
 		FROM reconciliation_sessions r
 		JOIN commodities c ON c.id = r.commodity_id
@@ -317,7 +325,7 @@ func (r *TransactionRepository) OpenReconciliationSessions(ctx context.Context, 
 		var session OpenReconciliationSessionRecord
 		if err := rows.Scan(&session.ID, &session.AccountClass, &session.CommodityID, &session.CommodityCode, &session.StatementDate,
 			&session.StatementBalanceValue, &session.StatementBalanceScale, &session.DifferenceValue, &session.DifferenceScale,
-			&session.SelectedPostingCount, &session.CreatedAt); err != nil {
+			&session.SelectedPostingCount, &session.StartIsCurrent, &session.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan open reconciliation session: %w", err)
 		}
 		sessions = append(sessions, session)

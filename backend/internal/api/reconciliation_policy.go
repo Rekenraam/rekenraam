@@ -126,6 +126,7 @@ type openReconciliationSessionResponse struct {
 	StatementBalance     balanceQuantityResponse `json:"statement_balance"`
 	Difference           balanceQuantityResponse `json:"difference"`
 	SelectedPostingCount int                     `json:"selected_posting_count"`
+	StartIsCurrent       bool                    `json:"start_is_current"`
 	CreatedAt            string                  `json:"created_at"`
 }
 
@@ -175,7 +176,7 @@ func readAccountReconciliation(logger *slog.Logger, authService *app.AuthService
 			openSessions = append(openSessions, openReconciliationSessionResponse{
 				ID: session.ID, CommodityID: session.CommodityID, CommodityCode: session.CommodityCode, StatementDate: session.StatementDate,
 				StatementBalance: toBalanceQuantityResponse(session.StatementBalance), Difference: toBalanceQuantityResponse(session.Difference),
-				SelectedPostingCount: session.SelectedPostingCount, CreatedAt: session.CreatedAt,
+				SelectedPostingCount: session.SelectedPostingCount, StartIsCurrent: session.StartIsCurrent, CreatedAt: session.CreatedAt,
 			})
 		}
 		statementCommodities := make([]statementCommodityResponse, 0, len(commodities.Statements))

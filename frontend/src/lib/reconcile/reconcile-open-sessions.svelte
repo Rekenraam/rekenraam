@@ -154,21 +154,29 @@
                     <dt class="text-muted">{m.reconcile_summary_statement_balance()}</dt>
                     <dd class="tabular-nums text-foreground">{formatQuantity(session.statement_balance.normal_quantity_value, session.statement_balance.quantity_scale, locale)}</dd>
                   </div>
-                  <div class="flex justify-between gap-3">
-                    <dt class="text-muted">{m.reconcile_summary_difference()}</dt>
-                    <dd class="tabular-nums text-foreground">{formatQuantity(session.difference.normal_quantity_value, session.difference.quantity_scale, locale)}</dd>
-                  </div>
+                  {#if session.start_is_current}
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-muted">{m.reconcile_summary_difference()}</dt>
+                      <dd class="tabular-nums text-foreground">{formatQuantity(session.difference.normal_quantity_value, session.difference.quantity_scale, locale)}</dd>
+                    </div>
+                  {/if}
                 </dl>
                 <p class="mt-1 text-xs text-muted">
                   {m.reconcile_open_selected({ count: session.selected_posting_count, n: session.selected_posting_count.toLocaleString(locale) })}
                   · {m.reconcile_open_started({ when: dateTime.format(parseISO(session.created_at)) })}
                 </p>
+                {#if !session.start_is_current}
+                  <p class="mt-1 text-sm text-warning">{m.reconcile_open_stale()}</p>
+                {/if}
               </div>
               <div class="mt-2 flex flex-wrap gap-2">
-                <button type="button" class={[buttonClass, 'text-foreground']} aria-describedby={detailsID}
-                  disabled={disabled || pending !== undefined} onclick={() => resume(session.id)}>
-                  {pending?.id === session.id && pending.action === 'resume' ? m.reconcile_open_resuming() : m.reconcile_open_resume()}
-                </button>
+                <!-- Finish refuses a stale start, so resuming it would only cost the owner's work. -->
+                {#if session.start_is_current}
+                  <button type="button" class={[buttonClass, 'text-foreground']} aria-describedby={detailsID}
+                    disabled={disabled || pending !== undefined} onclick={() => resume(session.id)}>
+                    {pending?.id === session.id && pending.action === 'resume' ? m.reconcile_open_resuming() : m.reconcile_open_resume()}
+                  </button>
+                {/if}
                 <button type="button" class={[buttonClass, 'text-muted']} aria-describedby={detailsID}
                   disabled={disabled || pending !== undefined || !csrfToken} onclick={() => discard(session.id)}>
                   {pending?.id === session.id && pending.action === 'discard' ? m.reconcile_voiding() : m.reconcile_void()}
