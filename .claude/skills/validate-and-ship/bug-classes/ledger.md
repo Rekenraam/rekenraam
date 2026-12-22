@@ -153,7 +153,9 @@ a staged copy of the original's archived payee as a fresh link. Restating
 stored free text sends or sets the unlink signal; a write that keeps the
 original's payee does not validate a staged one. Payees left this class with
 [#185](https://github.com/Rekenraam/rekenraam/issues/185): they have no archive, so
-no payee check can refuse a restated link or skip a rule. A corrected or
+no archive check can refuse a restated link or skip a rule.
+Dropping a state must not drop the *in effect on the owner's day* check it
+was joined to (`TestImportRules_SkipPayeeNotYetInEffect`, PR 215 review). A corrected or
 reversed transaction whose payee had been archived was the last copy
 ([#110](https://github.com/Rekenraam/rekenraam/issues/110)). What stays for a
 payee is the recorded name. Before adding an archive to reference data, count
