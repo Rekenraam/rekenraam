@@ -239,7 +239,7 @@ func TestConcurrentTemplateEditCannotAdvanceAStaleGenerationWatermark(t *testing
 			}
 			require.NoError(t, err)
 			before := recurringCounts(t, f.database)
-			_, err = s.materializeOccurrence(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID}, captured, "2026-09-01")
+			_, err = s.materializeOccurrence(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID}, captured, "2026-09-01", nil)
 			require.ErrorIs(t, err, db.ErrRecurringTemplateConflict)
 			err = s.repository.AdvanceRecurringGeneration(ctx, BookID, captured.ID, captured.Revision, "2026-09-05", "2026-08-30T12:00:00Z")
 			require.ErrorIs(t, err, db.ErrRecurringTemplateConflict)

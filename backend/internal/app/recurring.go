@@ -65,6 +65,9 @@ type RecurringService struct {
 	transactions *TransactionService
 	settings     *SettingsService
 	now          func() time.Time
+	// occurrencePreparedForTest, when set, runs after an occurrence has been
+	// validated and before its write transaction begins.
+	occurrencePreparedForTest func()
 }
 
 func NewRecurringService(repository *db.RecurringRepository, transactions *TransactionService, settings *SettingsService) *RecurringService {
@@ -72,6 +75,13 @@ func NewRecurringService(repository *db.RecurringRepository, transactions *Trans
 }
 
 func (s *RecurringService) SetNowForTest(now func() time.Time) { s.now = now }
+
+// SetOccurrencePreparedForTest installs a deterministic interleaving between
+// an occurrence's validation and its write. Set it before serving requests;
+// production leaves it nil.
+func (s *RecurringService) SetOccurrencePreparedForTest(hook func()) {
+	s.occurrencePreparedForTest = hook
+}
 
 func (s *RecurringService) localToday(ctx context.Context, ownerID int64) (string, error) {
 	if ownerID <= 0 {
