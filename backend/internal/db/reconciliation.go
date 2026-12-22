@@ -609,6 +609,11 @@ func (r *TransactionRepository) VoidReconciliationSession(ctx context.Context, p
 		committed = true
 		return session, nil
 	}
+	// #70. A finished session is undone by voiding its checkpoint; voiding the
+	// session itself would leave that checkpoint active behind it.
+	if session.Status != "open" {
+		return ReconciliationSessionRecord{}, ErrReconciliationClosed
+	}
 	auditEventID, err := insertAuditEvent(ctx, tx, AuditEventParams{
 		BookID:        params.BookID,
 		ActorUserID:   params.ActorUserID,

@@ -40,3 +40,19 @@ post:
         application/json:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "404":
+      description: Reconciliation not found
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: >-
+        Reconciliation is finished (CONFLICT). Only an open session can be
+        discarded; a finished statement is undone by voiding its checkpoint.
+        Repeating the request for an already voided session returns it
+        unchanged.
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
