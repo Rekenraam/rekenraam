@@ -13,7 +13,7 @@
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
   import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import ReconcileStartForm from '#lib/reconcile/reconcile-start-form.svelte';
-  import ReconcileOpenSessions from '#lib/reconcile/reconcile-open-sessions.svelte';
+  import ReconcileOpenSessions, { type StartAction } from '#lib/reconcile/reconcile-open-sessions.svelte';
   import ReconcileStartOutcome, { type CloseFailure, type StartOutcome } from '#lib/reconcile/reconcile-start-outcome.svelte';
   import ReconcileSession from '#lib/reconcile/reconcile-session.svelte';
   import ReconcileCheckpoints from '#lib/reconcile/reconcile-checkpoints.svelte';
@@ -54,16 +54,31 @@
   // starts. The commodity can follow later, from the account's lookup.
   let startSelection = $state<{ accountID: number; commodityID: number | undefined } | undefined>(undefined);
 
-  // Counts the owner's edits to the start form. Resume and Return wait for the
-  // session's read while the form stays usable, so an edit made meanwhile
-  // keeps the form: opening the session would throw the new draft away.
-  let formEdits = $state(0);
+  // Resume and Return wait for their session's read while the start view stays
+  // usable, so a read can answer after the owner has gone on to something else.
+  // A session opens only for the owner's latest action: a form edit (opening
+  // would throw the new draft away), a Start, or another Resume, Return or
+  // Discard, of any session, supersedes it.
+  let latestAction = 0;
+  let latestFormEdit = 0;
+
+  function claimStartAction(): StartAction {
+    const action = ++latestAction;
+    return {
+      isLatest: () => mounted && view.type === 'start' && !startPending && latestAction === action,
+      formUntouched: () => latestFormEdit < action
+    };
+  }
+
+  function formEdited() {
+    latestFormEdit = ++latestAction;
+  }
 
   function handleAccountChange(accountID: number | undefined, commodityID: number | undefined) {
     // The form settling on its first account is not an edit. Untracked: the
     // form calls this from an effect, which must not follow what it writes.
     untrack(() => {
-      if (startSelection !== undefined && startSelection.accountID !== accountID) formEdits++;
+      if (startSelection !== undefined && startSelection.accountID !== accountID) formEdited();
     });
     startSelection = accountID !== undefined ? { accountID, commodityID } : undefined;
   }
@@ -99,17 +114,15 @@
     }
   }
 
-  // `returning`: the owner asked to open the session again if it is still open.
-  function checkCloseOutcome(failure: CloseFailure, returning = false) {
+  // `returning`: the Return that asked to open the session if it is still open.
+  function checkCloseOutcome(failure: CloseFailure, returning?: StartAction) {
     const sessionID = failure.session.id;
     if (!isStartFor(sessionID) && !isSessionFor(sessionID)) return;
     closeOutcome = { ...failure, state: 'checking' };
-    const editsBefore = formEdits;
-    const wanted = () => returning && formEdits === editsBefore;
-    void runSessionWork(sessionID, () => readCloseOutcome(failure, wanted));
+    void runSessionWork(sessionID, () => readCloseOutcome(failure, returning));
   }
 
-  async function readCloseOutcome(failure: CloseFailure, returnWanted: () => boolean) {
+  async function readCloseOutcome(failure: CloseFailure, returning: StartAction | undefined) {
     const sessionID = failure.session.id;
     const shown = () => isStartFor(sessionID) || isSessionFor(sessionID);
     // While this waited its turn, a Resume or a Discard from the list may have
@@ -134,12 +147,12 @@
       // The open session keeps its selection, reason and error and can retry.
       if (isStartFor(sessionID)) {
         closeOutcome = { ...failure, session: saved, state: 'open' };
-        if (returnWanted() && !startPending) resumeSession(saved);
+        if (returning?.isLatest()) resumeSession(saved);
       }
       else if (isSessionFor(sessionID)) closeOutcome = undefined;
     } else {
       await invalidateClosedSessionReads(queryClient, saved);
-      handleClosed(saved, returnWanted());
+      handleClosed(saved, returning?.formUntouched());
     }
   }
 
@@ -159,7 +172,7 @@
   // list since, so Return reads the session again, in its queue, like Resume.
   function returnToSession() {
     if (startPending || closeOutcome?.state !== 'open' || !isStartFor(closeOutcome.session.id)) return;
-    checkCloseOutcome(closeOutcome, true);
+    checkCloseOutcome(closeOutcome, claimStartAction());
   }
 
   // Return (after a failed Finish or Discard) and Resume (the open-session
@@ -213,7 +226,7 @@
         </div>
       {/if}
       <Panel>
-        <div oninput={() => { formEdits++; }}>
+        <div oninput={formEdited} onsubmit={formEdited}>
           <ReconcileStartForm {csrfToken} {requestedAccountID} {requestedCommodityID} bind:pending={startPending} onStarted={handleStarted} onAccountChange={handleAccountChange} />
         </div>
       </Panel>
@@ -226,7 +239,7 @@
             commodityID={startSelection.commodityID}
             {csrfToken}
             disabled={startPending}
-            {formEdits}
+            claimAction={claimStartAction}
             onResume={resumeSession}
             onClosed={handleListedClosed}
           />

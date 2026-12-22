@@ -451,6 +451,53 @@ for (const [action, edit] of [['Return', 'another account'], ['Return', 'a typed
   });
 }
 
+for (const last of ['Resume', 'Return'] as const) {
+  test(`the last of two overlapping open actions wins: ${last}`, async ({ page }) => {
+    const f = await fixture(page);
+    await page.goto(f.url);
+    // Return offers the earlier statement; Resume is used on the later one.
+    const returning = await f.start(f.earlierDay, '0.00');
+    await page.getByLabel('Reason', { exact: true }).fill('Verified the earlier statement');
+    const finishing = await holdFirst(page, `${returning}/finish`, 'POST', 'abort');
+    await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+    await finishing.arrived;
+    const other = await f.startElsewhere(f.day, '5000');
+    const resuming = `/api/v1/reconciliations/${other.id}`;
+    await f.back.click();
+    await expect(f.startTitle).toBeVisible();
+    finishing.release();
+    const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+    await expect(back).toBeVisible();
+    const resume = f.row(f.day).getByRole('button', { name: 'Resume', exact: true });
+    await expect(resume).toBeVisible();
+
+    const reads = { Return: await holdFirst(page, returning, 'GET'), Resume: await holdFirst(page, resuming, 'GET') };
+    const paths = { Return: returning, Resume: resuming };
+    const buttons = { Return: back, Resume: resume };
+    const first = last === 'Resume' ? 'Return' : 'Resume';
+    try {
+      for (const action of [first, last] as const) {
+        await buttons[action].click();
+        await reads[action].arrived;
+      }
+      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === paths[first]);
+      reads[first].release();
+      await answered;
+      // The first action has ended without opening its session.
+      if (first === 'Return') await expect(back).toBeVisible();
+      else await expect(resume).toBeEnabled();
+      await expect(f.sessionTitle).toHaveCount(0);
+      reads[last].release();
+      await expect(f.sessionTitle).toBeFocused();
+      await expect(page.getByText('Statement date:').locator('span').last()).toHaveText(last === 'Resume' ? f.day : f.earlierDay);
+    } finally {
+      reads.Return.release();
+      reads.Resume.release();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
+
 test('a status retry started during Resume cannot restore an older selection', async ({ page }) => {
   const f = await fixture(page);
   await page.goto(f.url);

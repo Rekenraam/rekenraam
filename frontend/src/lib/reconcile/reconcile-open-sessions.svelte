@@ -1,3 +1,13 @@
+<script module lang="ts">
+  /** One Resume, Return or Discard on the start view, asked again when its answer arrives. */
+  export type StartAction = {
+    /** Still the last thing the owner did there, so it may open a session. */
+    isLatest: () => boolean;
+    /** The form was not edited since, so a result may take focus. */
+    formUntouched: () => boolean;
+  };
+</script>
+
 <script lang="ts">
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { onDestroy } from 'svelte';
@@ -25,14 +35,13 @@
    * account and commodity. Until the lookup answers, the form may not know the
    * commodity yet; the list then shows only that it is loading.
    */
-  let { accountID, commodityID, csrfToken, disabled, formEdits, onResume, onClosed }: {
+  let { accountID, commodityID, csrfToken, disabled, claimAction, onResume, onClosed }: {
     accountID: number;
     commodityID: number | undefined;
     csrfToken: string | undefined;
     /** A start is being saved: it owns the next view change. */
     disabled: boolean;
-    /** Changes whenever the owner edits the start form, which then stays on screen. */
-    formEdits: number;
+    claimAction: () => StartAction;
     onResume: (session: ReconciliationSessionResponse) => void;
     /** The session is finished or voided: discarded here, or closed elsewhere since the list loaded. */
     onClosed: (session: ReconciliationSessionResponse, focus: boolean) => void;
@@ -50,13 +59,10 @@
   let mounted = true;
   onDestroy(() => { mounted = false; });
 
-  let editsBefore = 0;
-  const formUntouched = () => formEdits === editsBefore;
-
-  async function closed(session: ReconciliationSessionResponse) {
+  async function closed(session: ReconciliationSessionResponse, action: StartAction) {
     // Announce first: the refresh can drop the commodity from the form, and
     // this list with it, when the session was all it had.
-    if (mounted) onClosed(session, formUntouched());
+    if (mounted) onClosed(session, action.formUntouched());
     await invalidateClosedSessionReads(queryClient, session);
   }
 
@@ -66,28 +72,28 @@
   function resume(id: number) {
     if (pending || disabled) return;
     pending = { id, action: 'resume' };
-    editsBefore = formEdits;
     actionError = undefined;
-    void runSessionWork(id, () => openSaved(id));
+    const action = claimAction();
+    void runSessionWork(id, () => openSaved(id, action));
   }
 
-  async function openSaved(id: number) {
+  async function openSaved(id: number, action: StartAction) {
     try {
       if (!mounted) return;
       // The list can be older than another device's Finish or Discard, so the
       // saved session decides whether there is anything to resume.
       const session = await getReconciliationSession(id);
       if (session.status !== 'open') {
-        await closed(session);
+        await closed(session, action);
         return;
       }
-      if (!mounted || disabled || !formUntouched()) return;
+      if (!mounted || !action.isLatest()) return;
       // The session view prefers its cached copy, which can hold an earlier
       // selection from this tab.
       const { queryKey } = reconciliationSessionQueryOptions(id);
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, session);
-      if (mounted && !disabled && formUntouched()) onResume(session);
+      if (mounted && action.isLatest()) onResume(session);
     } catch (error) {
       actionError = error;
     } finally {
@@ -99,19 +105,19 @@
     if (pending || disabled || !csrfToken) return;
     const token = csrfToken;
     pending = { id, action: 'discard' };
-    editsBefore = formEdits;
     actionError = undefined;
-    void runSessionWork(id, () => saveDiscard(id, token));
+    const action = claimAction();
+    void runSessionWork(id, () => saveDiscard(id, token, action));
   }
 
-  async function saveDiscard(id: number, token: string) {
+  async function saveDiscard(id: number, token: string, action: StartAction) {
     try {
-      await closed(await voidReconciliation(id, { change_reason: 'discarded' }, token));
+      await closed(await voidReconciliation(id, { change_reason: 'discarded' }, token), action);
     } catch (error) {
       // The write may have committed, or the session was finished elsewhere:
       // its saved status says which before the list offers it again.
       const saved = await getReconciliationSession(id).catch(() => undefined);
-      if (saved !== undefined && saved.status !== 'open') await closed(saved);
+      if (saved !== undefined && saved.status !== 'open') await closed(saved, action);
       else actionError = error;
     } finally {
       pending = undefined;
