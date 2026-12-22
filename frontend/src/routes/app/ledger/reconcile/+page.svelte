@@ -79,9 +79,9 @@
     return mounted && view.type === 'session' && view.session.id === sessionID;
   }
 
-  function handleClosed(session: ReconciliationSessionResponse) {
+  function handleClosed(session: ReconciliationSessionResponse, focus = false) {
     if (isStartFor(session.id)) {
-      closeOutcome = { state: 'closed', session };
+      closeOutcome = { state: 'closed', session, focus };
     } else if (isSessionFor(session.id)) {
       closeOutcome = undefined;
       if (session.status === 'finished') view = { type: 'finished', session };
@@ -89,17 +89,19 @@
     }
   }
 
-  function checkCloseOutcome(failure: CloseFailure) {
+  // `returning`: the owner asked to open the session again if it is still open.
+  function checkCloseOutcome(failure: CloseFailure, returning = false) {
     const sessionID = failure.session.id;
     if (!isStartFor(sessionID) && !isSessionFor(sessionID)) return;
     closeOutcome = { ...failure, state: 'checking' };
-    void runSessionWork(sessionID, () => readCloseOutcome(failure));
+    void runSessionWork(sessionID, () => readCloseOutcome(failure, returning));
   }
 
-  async function readCloseOutcome(failure: CloseFailure) {
+  async function readCloseOutcome(failure: CloseFailure, returning: boolean) {
     const sessionID = failure.session.id;
     const shown = () => isStartFor(sessionID) || isSessionFor(sessionID);
-    // While this waited its turn, a Resume may have read the session already.
+    // While this waited its turn, a Resume or a Discard from the list may have
+    // opened or closed the session already.
     if (!shown() || closeOutcome?.state !== 'checking' || closeOutcome.session.id !== sessionID) return;
 
     let saved: ReconciliationSessionResponse;
@@ -118,11 +120,14 @@
 
     if (saved.status === 'open') {
       // The open session keeps its selection, reason and error and can retry.
-      if (isStartFor(sessionID)) closeOutcome = { ...failure, session: saved, state: 'open' };
+      if (isStartFor(sessionID)) {
+        closeOutcome = { ...failure, session: saved, state: 'open' };
+        if (returning && !startPending) resumeSession(saved);
+      }
       else if (isSessionFor(sessionID)) closeOutcome = undefined;
     } else {
       await invalidateClosedSessionReads(queryClient, saved);
-      handleClosed(saved);
+      handleClosed(saved, returning);
     }
   }
 
@@ -138,9 +143,11 @@
       : undefined
   );
 
+  // The status that offered Return can be older than a Discard sent from the
+  // list since, so Return reads the session again, in its queue, like Resume.
   function returnToSession() {
     if (startPending || closeOutcome?.state !== 'open' || !isStartFor(closeOutcome.session.id)) return;
-    resumeSession(closeOutcome.session);
+    checkCloseOutcome(closeOutcome, true);
   }
 
   // Return (after a failed Finish or Discard) and Resume (the open-session

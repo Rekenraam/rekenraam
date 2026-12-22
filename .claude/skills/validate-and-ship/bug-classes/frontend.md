@@ -605,7 +605,8 @@ owner had already changed
 ([#71](https://github.com/Rekenraam/rekenraam/issues/71)). When a record can be
 opened again, run its writes, and every read that reopens it or replaces its
 cached copy, one at a time in a queue kept by record ID outside the view and
-the page. Tracking only the writes someone thought of left two more gaps in the
-same review: a Discard sent from the list, and a status retry whose late answer
-put an older selection back. Named checks: `session-queue.test.ts` and the
+the page. Tracking only the writes someone thought of left more gaps in the same
+review: a Discard sent from the list, a status retry whose late answer put an
+older selection back, and a second button (*Return*) that opened the record from
+an earlier read. List every way to open the record, not only every write. Named checks: `session-queue.test.ts` and the
 *waits for* and *status retry* cases in `reconciliation-open-sessions.spec.ts`.

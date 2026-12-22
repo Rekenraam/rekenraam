@@ -254,7 +254,7 @@ test('the open-session list is accessible and fits a phone', async ({ page }) =>
 });
 
 /** Holds the first matching request before it reaches the server. */
-async function holdFirst(page: Page, path: string, method: string) {
+async function holdFirst(page: Page, path: string, method: string, then: 'continue' | 'abort' = 'continue') {
   const arrived = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let held = false;
@@ -263,7 +263,7 @@ async function holdFirst(page: Page, path: string, method: string) {
     held = true;
     arrived.resolve();
     await release.promise;
-    await route.continue();
+    await (then === 'abort' ? route.abort('failed') : route.continue());
   });
   return { arrived: arrived.promise, release: () => release.resolve() };
 }
@@ -364,6 +364,48 @@ test('Resume waits for a Discard still pending from the list, even after a curre
     await page.unrouteAll({ behavior: 'wait' });
   }
 });
+
+for (const result of ['commits', 'fails'] as const) {
+  test(`Return waits for a Discard still pending from the list that ${result}`, async ({ page }) => {
+    const f = await fixture(page);
+    await page.goto(f.url);
+    const sessionPath = await f.start(f.earlierDay, '0.00');
+    const reason = page.getByLabel('Reason', { exact: true });
+    await reason.fill('Verified the earlier statement');
+    const finishing = await holdFirst(page, `${sessionPath}/finish`, 'POST', 'abort');
+    const discarding = await holdFirst(page, `${sessionPath}/void`, 'POST', result === 'fails' ? 'abort' : 'continue');
+    try {
+      await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+      await finishing.arrived;
+      await f.back.click();
+      await expect(f.startTitle).toBeVisible();
+      finishing.release();
+      const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+      await expect(back).toBeVisible();
+      await f.row(f.earlierDay).getByRole('button', { name: 'Discard', exact: true }).click();
+      await discarding.arrived;
+      await back.click();
+      await expect(page.getByRole('status').filter({ hasText: 'Checking' })).toBeVisible();
+      await expect(f.sessionTitle).toHaveCount(0);
+      discarding.release();
+      if (result === 'commits') {
+        await expect(page.getByRole('status').filter({ hasText: 'Discarded reconciliation' })).toBeFocused();
+        await expect(f.sessionTitle).toHaveCount(0);
+        await expect(f.list).toHaveCount(0);
+        expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'voided' });
+      } else {
+        await expect(f.sessionTitle).toBeFocused();
+        await expect(reason).toHaveValue('Verified the earlier statement');
+        await expect(page.getByRole('button', { name: 'Finish reconciliation', exact: true })).toBeEnabled();
+      }
+      expect(await f.checkpoints()).toEqual([]);
+    } finally {
+      finishing.release();
+      discarding.release();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
 
 test('a status retry started during Resume cannot restore an older selection', async ({ page }) => {
   const f = await fixture(page);
