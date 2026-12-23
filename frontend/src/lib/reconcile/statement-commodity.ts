@@ -24,12 +24,15 @@ export function statementCommodityOptions(
  * (weakest first), then those of active statements the judgement leaves out,
  * such as one dated after today. A register link names such a statement's
  * commodity, and Reconcile must open in it so it can be voided (#594 review).
+ * An open session's commodity comes last: it may have no activity left, and
+ * the session is still offered back (https://github.com/Rekenraam/rekenraam/issues/71).
  */
 export function lookupStatementCommodities(lookup: {
   reconciliation: { commodities: readonly { commodity_id: number; commodity_code: string }[] } | null;
   statement_commodities: readonly { commodity_id: number; commodity_code: string }[];
+  open_sessions: readonly { commodity_id: number; commodity_code: string }[];
 }): { commodity_id: number; commodity_code: string }[] {
-  return [...(lookup.reconciliation?.commodities ?? []), ...lookup.statement_commodities];
+  return [...(lookup.reconciliation?.commodities ?? []), ...lookup.statement_commodities, ...lookup.open_sessions.map(({ commodity_id, commodity_code }) => ({ commodity_id, commodity_code }))];
 }
 
 /**

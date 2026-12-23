@@ -337,6 +337,7 @@
   "reconcile_start_submitting": "Starting…",
   "reconcile_start_invalid_balance": "Enter a valid amount, for example 1234.56.",
   "reconcile_start_finished": "Finished reconciliation for {account} (statement dated {date}).",
+  "reconcile_start_stale": "Reconciliation for {account} (statement dated {date}) wasn't opened: another statement was reconciled or voided since it was started, so it can't be finished.",
   "reconcile_start_discarded": "Discarded reconciliation for {account} (statement dated {date}).",
   "reconcile_start_checking_result": "Checking the reconciliation result for {account} (statement dated {date})…",
   "reconcile_start_result_unknown": "Could not verify the reconciliation result for {account} (statement dated {date}).",
@@ -2504,5 +2505,48 @@
   "import_archive_warning_repair": "Change their selections or restore the archived item before importing them as new transactions.",
   "import_archive_warning_review": "Investment rows that may need review: {count}",
   "import_archive_warning_dividend_defaults": "The count does not include imported dividends that use this category through a default.",
-  "import_archive_warning_open_imports": "Open Imports"
+  "import_archive_warning_open_imports": "Open Imports",
+  "reconcile_open_title": "Unfinished reconciliations",
+  "reconcile_open_copy": "Resume one with its saved selection, or discard it.",
+  "reconcile_open_loading": "Loading unfinished reconciliations…",
+  "reconcile_open_statement": "Statement dated {date}",
+  "reconcile_open_started": "started {when}",
+  "reconcile_open_stale": "This account's starting balance has changed since this was started, so it can't be finished. Discard it and start a new one.",
+  "reconcile_open_stale_later": "A statement dated {date} is already reconciled, so this can't be finished. To reconcile this statement, void the later one first.",
+  "reconcile_open_resume": "Resume",
+  "reconcile_open_resuming": "Opening…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} posting selected",
+        "countPlural=*": "{n} postings selected"
+      }
+    }
+  ],
+  "reconcile_discard_title": "Discard the reconciliation dated {date}?",
+  "reconcile_discard_keep": "Keep it",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} selected posting will be cleared from it. This can't be undone. Your transactions don't change.",
+        "countPlural=*": "{n} selected postings will be cleared from it. This can't be undone. Your transactions don't change."
+      }
+    }
+  ]
 }

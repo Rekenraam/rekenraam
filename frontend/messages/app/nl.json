@@ -301,6 +301,7 @@
   "reconcile_start_submitting": "Starten…",
   "reconcile_start_invalid_balance": "Vul een geldig bedrag in, bijvoorbeeld 1234,56.",
   "reconcile_start_finished": "Afstemming voor {account} voltooid (afschrift van {date}).",
+  "reconcile_start_stale": "Afstemming voor {account} (afschrift van {date}) is niet geopend: sinds het begin ervan is een ander afschrift afgestemd of vervallen, dus deze kan niet worden voltooid.",
   "reconcile_start_discarded": "Afstemming voor {account} verworpen (afschrift van {date}).",
   "reconcile_start_checking_result": "Resultaat van de afstemming voor {account} controleren (afschrift van {date})…",
   "reconcile_start_result_unknown": "Het resultaat van de afstemming voor {account} kon niet worden gecontroleerd (afschrift van {date}).",
@@ -2504,5 +2505,48 @@
   "import_archive_warning_repair": "Wijzig de keuzes of herstel het gearchiveerde item voordat je deze regels als nieuwe transacties importeert.",
   "import_archive_warning_review": "Beleggingsregels die mogelijk moeten worden beoordeeld: {count}",
   "import_archive_warning_dividend_defaults": "Geïmporteerde dividenden die deze categorie via een standaardinstelling gebruiken, zijn niet meegeteld.",
-  "import_archive_warning_open_imports": "Importeren openen"
+  "import_archive_warning_open_imports": "Importeren openen",
+  "reconcile_open_title": "Niet-voltooide afstemmingen",
+  "reconcile_open_copy": "Hervat een afstemming met de opgeslagen selectie, of verwerp deze.",
+  "reconcile_open_loading": "Niet-voltooide afstemmingen laden…",
+  "reconcile_open_statement": "Afschrift van {date}",
+  "reconcile_open_started": "gestart op {when}",
+  "reconcile_open_stale": "Het beginsaldo van deze rekening is gewijzigd sinds het begin van deze afstemming, dus deze kan niet worden voltooid. Verwerp deze en begin een nieuwe.",
+  "reconcile_open_stale_later": "Het afschrift van {date} is al afgestemd, dus deze afstemming kan niet worden voltooid. Laat eerst dat latere afschrift vervallen om dit afschrift af te stemmen.",
+  "reconcile_open_resume": "Hervatten",
+  "reconcile_open_resuming": "Openen…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} boekingsregel geselecteerd",
+        "countPlural=*": "{n} boekingsregels geselecteerd"
+      }
+    }
+  ],
+  "reconcile_discard_title": "Afstemming van {date} verwerpen?",
+  "reconcile_discard_keep": "Behouden",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "De selectie van {n} boekingsregel gaat verloren. Dit kan niet ongedaan worden gemaakt. Je transacties veranderen niet.",
+        "countPlural=*": "De selectie van {n} boekingsregels gaat verloren. Dit kan niet ongedaan worden gemaakt. Je transacties veranderen niet."
+      }
+    }
+  ]
 }

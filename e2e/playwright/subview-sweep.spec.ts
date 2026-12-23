@@ -275,6 +275,10 @@ const subViews: SubView[] = [
     }
   },
   {
+    name: 'unfinished reconciliation discard', group: 'dialog', path: (fx) => `/app/ledger/reconcile?account=${fx.ids.get('savings')}`,
+    open: (c) => clickAndDialog(c, 'reconcile_void')
+  },
+  {
     name: 'Deleted restore override', group: 'dialog', path: () => '/app/ledger/transactions?view=deleted',
     open: async (c) => {
       // Phone rows repeat the action for the stacked layout; take the visible one.
@@ -691,6 +695,13 @@ async function seedFixture(page: Page): Promise<Fixture> {
     posting_version_ids: session.candidates.map((candidate) => candidate.posting_id), change_reason: 'sweep'
   });
   await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrf, { change_reason: 'sweep' });
+  // Left open with a selection, so its Discard asks first.
+  const unfinished = await apiJSON<Session>(page, 'POST', `/api/v1/accounts/${ids.get('savings')}/reconciliations/start`, csrf, {
+    commodity_id: ids.get('EUR'), source_kind: 'statement', statement_date: today, statement_balance_value: '0', statement_balance_scale: 2
+  });
+  await apiJSON(page, 'PATCH', `/api/v1/reconciliations/${unfinished.id}`, csrf, {
+    posting_version_ids: [unfinished.candidates[0].posting_id], change_reason: 'sweep'
+  });
   const deleted = await apiJSON<{ transactions: Array<{ id: number; restore_blocked_by_reconciliation?: boolean }> }>(
     page, 'GET', '/api/v1/transactions/deleted');
   const blocked = deleted.transactions.find((row) => row.id === restoreSubject.id)?.restore_blocked_by_reconciliation;

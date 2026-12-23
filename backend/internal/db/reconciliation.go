@@ -1202,6 +1202,11 @@ func reconciliationSessionByID(ctx context.Context, queryer interface {
 	return session, nil
 }
 
+// latestActiveCheckpointOrderSQL picks the checkpoint the account currently
+// stands on. Finish and the open-session list share it, so the list never
+// offers a session Finish would refuse as started from another one.
+const latestActiveCheckpointOrderSQL = `ORDER BY statement_date DESC, id DESC LIMIT 1`
+
 func latestActiveReconciliationCheckpoint(ctx context.Context, queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, bookID int64, accountID int64, commodityID int64) (ReconciliationCheckpointRecord, error) {
@@ -1211,9 +1216,7 @@ func latestActiveReconciliationCheckpoint(ctx context.Context, queryer interface
 			AND account_id = ?
 			AND commodity_id = ?
 			AND status = 'active'
-		ORDER BY statement_date DESC, id DESC
-		LIMIT 1
-	`, bookID, accountID, commodityID), &checkpoint); err != nil {
+		`+latestActiveCheckpointOrderSQL, bookID, accountID, commodityID), &checkpoint); err != nil {
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrNotFound) {
 			return ReconciliationCheckpointRecord{}, ErrReconciliationCheckpoint
 		}

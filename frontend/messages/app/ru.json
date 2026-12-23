@@ -301,6 +301,7 @@
   "reconcile_start_submitting": "Начинаем…",
   "reconcile_start_invalid_balance": "Введите корректную сумму, например 1234,56.",
   "reconcile_start_finished": "Сверка по счёту {account} завершена (выписка от {date}).",
+  "reconcile_start_stale": "Сверка по счёту {account} (выписка от {date}) не открыта: после её начала была сверена или аннулирована другая выписка, поэтому её нельзя завершить.",
   "reconcile_start_discarded": "Сверка по счёту {account} отменена (выписка от {date}).",
   "reconcile_start_checking_result": "Проверяем результат сверки по счёту {account} (выписка от {date})…",
   "reconcile_start_result_unknown": "Не удалось проверить результат сверки по счёту {account} (выписка от {date}).",
@@ -2586,5 +2587,52 @@
   "import_archive_warning_repair": "Измените выбор в этих строках или восстановите архивный элемент, прежде чем импортировать их как новые операции.",
   "import_archive_warning_review": "Строки инвестиций, которые могут потребовать проверки: {count}",
   "import_archive_warning_dividend_defaults": "Импортированные дивиденды, использующие эту категорию по умолчанию, не учтены.",
-  "import_archive_warning_open_imports": "Открыть импорт"
+  "import_archive_warning_open_imports": "Открыть импорт",
+  "reconcile_open_title": "Незавершённые сверки",
+  "reconcile_open_copy": "Продолжите сверку с сохранённым выбором или отмените её.",
+  "reconcile_open_loading": "Загружаем незавершённые сверки…",
+  "reconcile_open_statement": "Выписка от {date}",
+  "reconcile_open_started": "начата {when}",
+  "reconcile_open_stale": "Начальный баланс счёта изменился после начала этой сверки, поэтому её нельзя завершить. Отмените её и начните новую.",
+  "reconcile_open_stale_later": "Выписка от {date} уже сверена, поэтому эту сверку нельзя завершить. Чтобы сверить эту выписку, сначала аннулируйте более позднюю.",
+  "reconcile_open_resume": "Продолжить",
+  "reconcile_open_resuming": "Открываем…",
+  "reconcile_open_selected": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Выбрана {n} проводка",
+        "countPlural=few": "Выбрано {n} проводки",
+        "countPlural=many": "Выбрано {n} проводок",
+        "countPlural=*": "Выбрано {n} проводки"
+      }
+    }
+  ],
+  "reconcile_discard_title": "Отменить сверку от {date}?",
+  "reconcile_discard_keep": "Оставить",
+  "reconcile_discard_copy": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Выбор {n} проводки будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=few": "Выбор {n} проводок будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=many": "Выбор {n} проводок будет потерян. Это действие необратимо. Сами операции не изменятся.",
+        "countPlural=*": "Выбор {n} проводки будет потерян. Это действие необратимо. Сами операции не изменятся."
+      }
+    }
+  ]
 }
