@@ -379,7 +379,10 @@ type OpenReconciliationSession struct {
 	// StartIsCurrent is false when Finish would refuse the session, because the
 	// account no longer stands on its starting balance.
 	StartIsCurrent bool
-	CreatedAt      string
+	// ReconciledThrough is the account's latest active statement date in this
+	// commodity, nil without one. Start refuses a statement dated before it.
+	ReconciledThrough *string
+	CreatedAt         string
 }
 
 // OpenReconciliationSessions lists an account's open sessions, newest
@@ -403,6 +406,7 @@ func (s *TransactionService) OpenReconciliationSessions(ctx context.Context, acc
 			Difference:           reconciliationQuantity(record.CommodityID, record.DifferenceValue, record.DifferenceScale, record.AccountClass),
 			SelectedPostingCount: record.SelectedPostingCount,
 			StartIsCurrent:       record.StartIsCurrent,
+			ReconciledThrough:    nullStringPtr(record.ReconciledThrough),
 			CreatedAt:            record.CreatedAt,
 		})
 	}

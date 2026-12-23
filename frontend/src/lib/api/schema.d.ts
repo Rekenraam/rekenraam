@@ -33403,6 +33403,11 @@ export interface components {
             selected_posting_count: number;
             /** @description Whether the account still stands on the session's starting balance. When false, Finish refuses the session with RECONCILIATION_START_STALE and its difference is measured from a superseded balance. */
             start_is_current: boolean;
+            /**
+             * Format: date
+             * @description Statement date of the account's latest active checkpoint in this commodity; null when there is none. Start refuses a statement dated before it, so a session dated earlier cannot be started again until that checkpoint is voided.
+             */
+            reconciled_through: string | null;
             /** Format: date-time */
             created_at: string;
         };

@@ -667,6 +667,79 @@ test('Discard asks about a selection still being saved when the list loaded', as
   }
 });
 
+test('Discard does not interrupt typing to ask about a late selection', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.day, '50.00');
+  await expect(f.posting).toBeEnabled();
+  const saving = await holdFirst(page, sessionPath, 'PATCH');
+  try {
+    await f.posting.click();
+    await saving.arrived;
+    await f.back.click();
+    const discard = f.row(f.day).getByRole('button', { name: 'Discard', exact: true });
+    await discard.click();
+    const balance = page.getByLabel('Statement ending balance', { exact: true });
+    await balance.fill('12');
+    saving.release();
+    await expect(f.row(f.day)).toContainText('1 posting selected');
+    await expect(discard).toBeEnabled();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(balance).toBeFocused();
+    await discard.click();
+    await expect(page.getByRole('alertdialog')).toContainText('1 selected posting will be cleared');
+    expect(await apiJSON(page, 'GET', sessionPath)).toMatchObject({ status: 'open' });
+  } finally {
+    saving.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+test('Resume does not open a session that became stale after the list loaded', async ({ page }) => {
+  const f = await fixture(page);
+  await f.startElsewhere(f.day, '5000');
+  const earlier = await f.startElsewhere(f.earlierDay, '0');
+  await page.goto(f.url);
+  const resume = f.row(f.day).getByRole('button', { name: 'Resume', exact: true });
+  await expect(resume).toBeEnabled();
+  await apiJSON(page, 'POST', `/api/v1/reconciliations/${earlier.id}/finish`, f.csrfToken, { change_reason: 'finished elsewhere' });
+  await resume.click();
+  await expect(page.getByRole('status').filter({ hasText: "wasn't opened" })).toBeFocused();
+  await expect(f.sessionTitle).toHaveCount(0);
+  await expect(f.row(f.day)).toContainText('Discard it and start a new one');
+  await expect(resume).toHaveCount(0);
+});
+
+test('Return keeps a stale session closed, and voiding the later statement brings it back', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.earlierDay, '0.00');
+  const reason = page.getByLabel('Reason', { exact: true });
+  await reason.fill('Verified the earlier statement');
+  const finishing = await holdFirst(page, `${sessionPath}/finish`, 'POST', 'abort');
+  await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+  await finishing.arrived;
+  await f.back.click();
+  finishing.release();
+  const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+  await expect(back).toBeVisible();
+  const later = await f.startElsewhere(f.day, '0');
+  await apiJSON(page, 'PATCH', `/api/v1/reconciliations/${later.id}`, f.csrfToken, { posting_version_ids: [], change_reason: 'none' });
+  await apiJSON(page, 'POST', `/api/v1/reconciliations/${later.id}/finish`, f.csrfToken, { change_reason: 'finished elsewhere' });
+
+  await back.click();
+  await expect(page.getByRole('status').filter({ hasText: "wasn't opened" })).toBeFocused();
+  await expect(f.sessionTitle).toHaveCount(0);
+  await expect(back).toHaveCount(0);
+  await expect(f.row(f.earlierDay)).toContainText(`A statement dated ${mediumDate(f.day)} is already reconciled`);
+
+  const [checkpoint] = (await f.checkpoints()) as Array<{ id: number }>;
+  await apiJSON(page, 'POST', `/api/v1/reconciliation-checkpoints/${checkpoint.id}/void`, f.csrfToken, { change_reason: 'wrong statement' });
+  await page.goto(f.url);
+  await f.row(f.earlierDay).getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(f.sessionTitle).toBeFocused();
+});
+
 test('discarding the only session in a currency still announces the result', async ({ page }) => {
   const f = await fixture(page);
   const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');

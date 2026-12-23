@@ -100,6 +100,7 @@ func TestAccountReconciliationOpenSessionsMatchFinishOnStaleStarts(t *testing.T)
 
 	june, july := start("2025-06-30"), start("2025-07-31")
 	assert.Equal(t, map[int64]bool{june: true, july: true}, current(), "no checkpoint yet, and none expected")
+	assert.Nil(t, openSessionsForAccount(t, f, f.checking.ID)[0].ReconciledThrough)
 
 	finish(june, http.StatusOK)
 	assert.Equal(t, map[int64]bool{july: false}, current(), "started without a checkpoint, and one is active now")
@@ -109,6 +110,15 @@ func TestAccountReconciliationOpenSessionsMatchFinishOnStaleStarts(t *testing.T)
 	finish(august, http.StatusOK)
 	assert.Equal(t, map[int64]bool{july: false, september: false}, current(), "started from June, and August is active now")
 	finish(september, http.StatusConflict)
+
+	for _, session := range openSessionsForAccount(t, f, f.checking.ID) {
+		require.NotNil(t, session.ReconciledThrough)
+		assert.Equal(t, "2025-08-31", *session.ReconciledThrough)
+	}
+	startReconciliationForSession(t, f.handler, f.cookie, f.csrf, f.checking.ID, `{
+		"commodity_id":`+strconvFormatInt(f.usd)+`,"source_kind":"statement","statement_date":"2025-07-31",
+		"statement_balance_value":"0","statement_balance_scale":2
+	}`, http.StatusBadRequest)
 
 	latest := listCheckpointsForSession(t, f.handler, f.cookie, f.checking.ID)[0]
 	require.Equal(t, "2025-08-31", latest.StatementDate)

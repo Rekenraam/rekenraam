@@ -11,6 +11,7 @@
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { accountReconciliationQueryOptions, getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import { readSessionToOpen } from '#lib/reconcile/open-session.ts';
   import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import ReconcileStartForm from '#lib/reconcile/reconcile-start-form.svelte';
   import ReconcileOpenSessions, { type StartAction } from '#lib/reconcile/reconcile-open-sessions.svelte';
@@ -135,11 +136,13 @@
     if (!shown() || closeOutcome?.state !== 'checking' || closeOutcome.session.id !== sessionID) return;
 
     let saved: ReconciliationSessionResponse;
+    let startIsCurrent = true;
     try {
       // A request of its own, not the cache's fetch: another session's refresh
       // cancels the cache's reads, and a cancelled fetch resolves with the
       // cached state from before this write (#644 review).
-      saved = await getReconciliationSession(sessionID);
+      if (returning) ({ session: saved, startIsCurrent } = await readSessionToOpen(queryClient, failure.session.account_id, sessionID));
+      else saved = await getReconciliationSession(sessionID);
     } catch {
       if (shown()) closeOutcome = { ...failure, state: 'unknown' };
       return;
@@ -150,7 +153,9 @@
 
     if (saved.status === 'open') {
       // The open session keeps its selection, reason and error and can retry.
-      if (isStartFor(sessionID)) {
+      if (isStartFor(sessionID) && !startIsCurrent) {
+        closeOutcome = { state: 'stale', session: saved, reason: failure.reason, focus: returning?.formUntouched() };
+      } else if (isStartFor(sessionID)) {
         closeOutcome = { ...failure, session: saved, state: 'open' };
         if (returning?.isLatest()) resumeSession(saved);
       }
@@ -187,7 +192,16 @@
     const failed = closeOutcome !== undefined && closeOutcome.state !== 'closed' && closeOutcome.session.id === session.id ? closeOutcome : undefined;
     closeOutcome = undefined;
     listOutcome = undefined;
-    view = { type: 'session', session, resumed: true, initialReason: failed?.reason, initialError: failed?.error };
+    view = { type: 'session', session, resumed: true, initialReason: failed?.reason, initialError: failed && 'error' in failed ? failed.error : undefined };
+  }
+
+  function handleListedStale(session: ReconciliationSessionResponse, focus: boolean) {
+    if (closeOutcome?.session.id === session.id) {
+      // One result per session: its Return would find the same.
+      closeOutcome = { state: 'stale', session, reason: 'reason' in closeOutcome ? closeOutcome.reason : undefined, focus };
+    } else {
+      listOutcome = { state: 'stale', session, focus };
+    }
   }
 
   function handleListedClosed(session: ReconciliationSessionResponse, focus: boolean) {
@@ -254,6 +268,7 @@
             disabled={startPending}
             claimAction={claimStartAction}
             onResume={resumeSession}
+            onStale={handleListedStale}
             onClosed={handleListedClosed}
           />
         {/key}

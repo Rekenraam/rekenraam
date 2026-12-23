@@ -20,6 +20,7 @@
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
+  import { readSessionToOpen } from '#lib/reconcile/open-session.ts';
   import { runSessionWork } from '#lib/reconcile/session-queue.ts';
   import {
     accountReconciliationQueryOptions,
@@ -36,7 +37,7 @@
    * account and commodity. Until the lookup answers, the form may not know the
    * commodity yet; the list then shows only that it is loading.
    */
-  let { accountID, commodityID, csrfToken, disabled, claimAction, onResume, onClosed }: {
+  let { accountID, commodityID, csrfToken, disabled, claimAction, onResume, onStale, onClosed }: {
     accountID: number;
     commodityID: number | undefined;
     csrfToken: string | undefined;
@@ -44,6 +45,8 @@
     disabled: boolean;
     claimAction: () => StartAction;
     onResume: (session: ReconciliationSessionResponse) => void;
+    /** The session is open but can no longer be finished, so it was not opened. */
+    onStale: (session: ReconciliationSessionResponse, focus: boolean) => void;
     /** The session is finished or voided: discarded here, or closed elsewhere since the list loaded. */
     onClosed: (session: ReconciliationSessionResponse, focus: boolean) => void;
   } = $props();
@@ -83,11 +86,16 @@
   async function openSaved(id: number, action: StartAction) {
     try {
       if (!mounted) return;
-      // The list can be older than another device's Finish or Discard, so the
-      // saved session decides whether there is anything to resume.
-      const session = await getReconciliationSession(id);
+      // The list can be older than another device's Finish or Discard, of this
+      // session or of another one, so the saved state decides whether there is
+      // anything to resume.
+      const { session, startIsCurrent } = await readSessionToOpen(queryClient, accountID, id);
       if (session.status !== 'open') {
         await closed(session, action);
+        return;
+      }
+      if (!startIsCurrent) {
+        if (mounted) onStale(session, action.formUntouched());
         return;
       }
       if (!mounted || !action.isLatest()) return;
@@ -140,7 +148,10 @@
         // Back or on another device. Ask about that one too.
         const saved = await getReconciliationSession(id);
         if (saved.status === 'open' && saved.selected_postings.length > 0) {
-          if (mounted) confirming = { id, date: saved.statement_date, count: saved.selected_postings.length };
+          // The refreshed row shows the selection, and its Discard asks. Ask
+          // now only if the owner has not gone on: the question takes focus.
+          void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(accountID).queryKey, exact: true });
+          if (mounted && action.isLatest()) confirming = { id, date: saved.statement_date, count: saved.selected_postings.length };
           return;
         }
       }
@@ -198,7 +209,11 @@
                   · {m.reconcile_open_started({ when: dateTime.format(parseISO(session.created_at)) })}
                 </p>
                 {#if !session.start_is_current}
-                  <p class="mt-1 text-sm text-warning">{m.reconcile_open_stale()}</p>
+                  <p class="mt-1 text-sm text-warning">
+                    {session.reconciled_through !== null && session.statement_date < session.reconciled_through
+                      ? m.reconcile_open_stale_later({ date: formatCalendarDate(session.reconciled_through, locale) })
+                      : m.reconcile_open_stale()}
+                  </p>
                 {/if}
               </div>
               <div class="mt-2 flex flex-wrap gap-2">

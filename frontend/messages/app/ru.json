@@ -301,6 +301,7 @@
   "reconcile_start_submitting": "Начинаем…",
   "reconcile_start_invalid_balance": "Введите корректную сумму, например 1234,56.",
   "reconcile_start_finished": "Сверка по счёту {account} завершена (выписка от {date}).",
+  "reconcile_start_stale": "Сверка по счёту {account} (выписка от {date}) не открыта: после её начала была сверена или аннулирована другая выписка, поэтому её нельзя завершить.",
   "reconcile_start_discarded": "Сверка по счёту {account} отменена (выписка от {date}).",
   "reconcile_start_checking_result": "Проверяем результат сверки по счёту {account} (выписка от {date})…",
   "reconcile_start_result_unknown": "Не удалось проверить результат сверки по счёту {account} (выписка от {date}).",
@@ -2593,6 +2594,7 @@
   "reconcile_open_statement": "Выписка от {date}",
   "reconcile_open_started": "начата {when}",
   "reconcile_open_stale": "Начальный баланс счёта изменился после начала этой сверки, поэтому её нельзя завершить. Отмените её и начните новую.",
+  "reconcile_open_stale_later": "Выписка от {date} уже сверена, поэтому эту сверку нельзя завершить. Чтобы сверить эту выписку, сначала аннулируйте более позднюю.",
   "reconcile_open_resume": "Продолжить",
   "reconcile_open_resuming": "Открываем…",
   "reconcile_open_selected": [

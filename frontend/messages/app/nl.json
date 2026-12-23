@@ -301,6 +301,7 @@
   "reconcile_start_submitting": "Starten…",
   "reconcile_start_invalid_balance": "Vul een geldig bedrag in, bijvoorbeeld 1234,56.",
   "reconcile_start_finished": "Afstemming voor {account} voltooid (afschrift van {date}).",
+  "reconcile_start_stale": "Afstemming voor {account} (afschrift van {date}) is niet geopend: sinds het begin ervan is een ander afschrift afgestemd of vervallen, dus deze kan niet worden voltooid.",
   "reconcile_start_discarded": "Afstemming voor {account} verworpen (afschrift van {date}).",
   "reconcile_start_checking_result": "Resultaat van de afstemming voor {account} controleren (afschrift van {date})…",
   "reconcile_start_result_unknown": "Het resultaat van de afstemming voor {account} kon niet worden gecontroleerd (afschrift van {date}).",
@@ -2511,6 +2512,7 @@
   "reconcile_open_statement": "Afschrift van {date}",
   "reconcile_open_started": "gestart op {when}",
   "reconcile_open_stale": "Het beginsaldo van deze rekening is gewijzigd sinds het begin van deze afstemming, dus deze kan niet worden voltooid. Verwerp deze en begin een nieuwe.",
+  "reconcile_open_stale_later": "Het afschrift van {date} is al afgestemd, dus deze afstemming kan niet worden voltooid. Laat eerst dat latere afschrift vervallen om dit afschrift af te stemmen.",
   "reconcile_open_resume": "Hervatten",
   "reconcile_open_resuming": "Openen…",
   "reconcile_open_selected": [

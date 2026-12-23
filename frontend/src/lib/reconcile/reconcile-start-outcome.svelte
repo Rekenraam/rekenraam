@@ -4,6 +4,8 @@
   export type CloseFailure = { session: ReconciliationSessionResponse; reason: string; error: unknown };
   export type StartOutcome =
     | { state: 'closed'; session: ReconciliationSessionResponse; focus?: boolean }
+    /** Read again to open it, and no longer able to finish: it stays in the list, and keeps a typed reason. */
+    | { state: 'stale'; session: ReconciliationSessionResponse; reason?: string; focus?: boolean }
     | (CloseFailure & { state: 'checking' | 'unknown' | 'open' });
 </script>
 
@@ -33,6 +35,10 @@
       <p role="status" tabindex="-1" class="text-sm font-semibold text-positive" {@attach outcome.focus ? autofocus : undefined}>
         {outcome.session.status === 'finished' ? m.reconcile_start_finished(statement) : m.reconcile_start_discarded(statement)}
       </p>
+    {/key}
+  {:else if outcome.state === 'stale'}
+    {#key outcome.session.id}
+      <p role="status" tabindex="-1" class="text-sm font-semibold text-warning" {@attach outcome.focus ? autofocus : undefined}>{m.reconcile_start_stale(statement)}</p>
     {/key}
   {:else if outcome.state === 'checking'}
     <p role="status" class="text-sm text-muted">{m.reconcile_start_checking_result(statement)}</p>
