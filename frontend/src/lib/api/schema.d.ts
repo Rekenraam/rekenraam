@@ -14090,7 +14090,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Reconciliation checkpoint voided */
+                /** @description Reconciliation checkpoint voided. Repeating the request for an already voided checkpoint returns it unchanged, with its first reason. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -14128,6 +14128,15 @@ export interface paths {
                 };
                 /** @description Checkpoint not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Checkpoint was already invalidated by another change (CONFLICT). Only an active checkpoint can be voided; nothing is written. */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

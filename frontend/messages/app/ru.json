@@ -374,6 +374,7 @@
   "reconcile_checkpoint_void_confirm": "Аннулировать выписку",
   "reconcile_checkpoint_voiding": "Аннулирование…",
   "reconcile_checkpoint_voided": "Выписка от {date} аннулирована.",
+  "reconcile_checkpoint_already_invalidated": "Выписка от {date} уже признана недействительной из-за другого изменения, поэтому она не была аннулирована.",
   "import_connections_title": "Онлайн-подключения",
   "import_connections_copy": "Подключите онлайн-провайдера, чтобы импортировать транзакции автоматически.",
   "import_connections_add": "Добавить подключение",

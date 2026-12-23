@@ -18,6 +18,9 @@ var (
 	ErrReconciliationPosting     = errors.New("reconciliation posting is invalid")
 	ErrReconciliationCheckpoint  = errors.New("reconciliation checkpoint is invalid")
 	ErrReconciliationStartStale  = errors.New("reconciliation starting checkpoint is no longer current")
+	// ErrReconciliationCheckpointInvalidated refuses to void a checkpoint that
+	// a guarded write already ended.
+	ErrReconciliationCheckpointInvalidated = errors.New("reconciliation checkpoint was already invalidated")
 	// ErrReconciliationStatementBeforeStart refuses a statement dated before
 	// the checkpoint it would chain from: its boundary would move the
 	// reconciled period backwards (#596 review).
@@ -696,6 +699,12 @@ func (r *TransactionRepository) VoidReconciliationCheckpoint(ctx context.Context
 		}
 		committed = true
 		return checkpoint, nil
+	}
+	// An invalidated checkpoint is history: a guarded write already ended it
+	// and recorded why. Voiding it would relabel that outcome.
+	// https://github.com/Rekenraam/rekenraam/issues/212
+	if checkpoint.Status != "active" {
+		return ReconciliationCheckpointRecord{}, ErrReconciliationCheckpointInvalidated
 	}
 	auditEventID, err := insertAuditEvent(ctx, tx, AuditEventParams{
 		BookID:        params.BookID,

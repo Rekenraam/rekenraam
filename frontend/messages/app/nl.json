@@ -374,6 +374,7 @@
   "reconcile_checkpoint_void_confirm": "Afschrift laten vervallen",
   "reconcile_checkpoint_voiding": "Bezig…",
   "reconcile_checkpoint_voided": "Het afschrift van {date} is vervallen.",
+  "reconcile_checkpoint_already_invalidated": "Het afschrift van {date} was al ongeldig gemaakt door een andere wijziging. Het is niet als vervallen gemarkeerd.",
   "import_connections_title": "Onlinekoppelingen",
   "import_connections_copy": "Koppel een onlineaanbieder om transacties automatisch te importeren.",
   "import_connections_add": "Koppeling toevoegen",

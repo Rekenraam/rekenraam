@@ -7,6 +7,7 @@
   import StatusBadge from '#lib/components/status-badge.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import ModalDialog from '#lib/components/modal-dialog.svelte';
+  import { autofocus } from '#lib/components/autofocus.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { afterStatementVoided } from '#lib/reconcile/invalidate.ts';
   import { coveredByLaterActiveCheckpoint } from '#lib/reconcile/checkpoint-chain.ts';
@@ -76,7 +77,8 @@
   let voidPending = $state(false);
   let voidError = $state<unknown>(undefined);
   let voidNeedsReason = $state(false);
-  let voidedNotice = $state<string | undefined>(undefined);
+  // What became of the last statement the owner asked to void.
+  let ended = $state.raw<ReconciliationCheckpointResponse | undefined>(undefined);
   let reasonInput = $state<HTMLTextAreaElement | undefined>(undefined);
 
   const voidTargetChained = $derived(
@@ -88,7 +90,7 @@
     voidReason = '';
     voidError = undefined;
     voidNeedsReason = false;
-    voidedNotice = undefined;
+    ended = undefined;
   }
 
   function cancelVoid() {
@@ -109,25 +111,30 @@
     voidPending = true;
     const target = voidTarget;
     try {
-      await closeVoided(await voidReconciliationCheckpoint(target.id, { change_reason: voidReason.trim() }, csrfToken));
+      await closeEnded(await voidReconciliationCheckpoint(target.id, { change_reason: voidReason.trim() }, csrfToken));
     } catch (error) {
       voidError = error;
       // The void may have committed before its response was lost: a fresh
       // list read shows it. Retrying is safe either way; voiding is idempotent.
+      // Or another change invalidated the statement after this list loaded:
+      // then nothing is left to void, whether or not the refusal arrived
+      // (https://github.com/Rekenraam/rekenraam/issues/212).
       const saved = await savedCheckpoint(target.id).catch(() => undefined);
-      if (saved?.status === 'voided' && voidTarget === target) {
+      if (saved && saved.status !== 'active' && voidTarget === target) {
         voidError = undefined;
-        await closeVoided(saved);
+        await closeEnded(saved);
       }
     } finally {
       voidPending = false;
     }
   }
 
-  async function closeVoided(voided: ReconciliationCheckpointResponse) {
-    voidedNotice = m.reconcile_checkpoint_voided({ date: voided.statement_date });
+  // A voided and an invalidated statement leave the same reads behind: neither
+  // anchors the account any more.
+  async function closeEnded(checkpoint: ReconciliationCheckpointResponse) {
+    ended = checkpoint;
     voidTarget = undefined;
-    await afterStatementVoided(queryClient, voided.account_id, voided.id);
+    await afterStatementVoided(queryClient, checkpoint.account_id, checkpoint.id);
   }
 
   async function savedCheckpoint(checkpointID: number) {
@@ -141,8 +148,13 @@
 <Panel>
   <h3 class="text-sm font-semibold text-foreground">{m.reconcile_checkpoints_title()}</h3>
 
-  {#if voidedNotice}
-    <p class="mt-2 text-sm text-positive" role="status">{voidedNotice}</p>
+  {#if ended}
+    <!-- The row whose button opened the dialog is leaving the list, so focus moves here. -->
+    <p class={['mt-2 text-sm', ended.status === 'voided' ? 'text-positive' : 'text-warning']} role="status" tabindex="-1" {@attach autofocus}>
+      {ended.status === 'voided'
+        ? m.reconcile_checkpoint_voided({ date: ended.statement_date })
+        : m.reconcile_checkpoint_already_invalidated({ date: ended.statement_date })}
+    </p>
   {/if}
 
   {#if checkpointsQuery.isPending}

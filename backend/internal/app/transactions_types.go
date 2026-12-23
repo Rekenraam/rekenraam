@@ -39,6 +39,9 @@ var (
 	ErrReconciliationNotBalanced = errors.New("reconciliation difference must be zero")
 	ErrReconciliationPosting     = errors.New("reconciliation posting is invalid")
 	ErrReconciliationStartStale  = errors.New("reconciliation starting balance is no longer current")
+	// ErrReconciliationCheckpointInvalidated refuses to void a checkpoint that
+	// a guarded write already ended.
+	ErrReconciliationCheckpointInvalidated = errors.New("reconciliation checkpoint was already invalidated")
 )
 
 // TransactionTagError names the tags a write refused: each is archived, or
