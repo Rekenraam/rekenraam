@@ -246,7 +246,7 @@ The user must be able to leave with their data.
 Plan early for:
 
 - Database backup instructions.
-- Full export of books, accounts, commodities, transactions, postings, categories, budgets, and settings.
+- Export of books, accounts, commodities, transactions, postings and categories. Budgets and settings travel only in the SQLite backup (decided 2026-10-18, `docs/product-requirements.md`).
 - CSV import first unless a feature slice deliberately chooses another format.
 - Preservation of original import source data where practical.
 - Duplicate detection that can improve over time without changing the transaction schema.
