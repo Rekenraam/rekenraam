@@ -123,10 +123,10 @@ operation link rather than guessed semantics. Split linking already supports
 that pattern, and explicit manual short/cover linking ships under #245. Verified automatic
 split, cancellation and short mappings remain their own adapter issues.
 
-The legacy missing-dividend-default cash fallback still loses a resolved payer
-(#242). It is an app review/repair gap, not missing upstream evidence. #244 owns
-visible attribution/economics coverage. Both shipped on 2026-10-15; see
-[the capability ledger](../implemented.md). Keep original provider evidence, owner choices and import
+The legacy missing-dividend-default cash fallback used to lose a resolved payer.
+That was an app review/repair gap, not missing upstream evidence: #242 fixed it,
+and #244 added visible attribution/economics coverage. Both shipped on
+2026-10-15; see [the capability ledger](../implemented.md). Keep original provider evidence, owner choices and import
 identity separate; subsequent imports must not duplicate manual work or erase
 corrections. A cash-only amount never establishes a gross/tax breakdown by itself.
 

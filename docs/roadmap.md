@@ -120,9 +120,9 @@ below continue alongside it and do not block it.
      successful `main` CI runs put `internal/app` at a median of 225.012 s,
      above 210 s. [#168](https://github.com/Rekenraam/rekenraam/issues/168)
      owns the investigation.
-   - **Investigate, method (a)** is still pending: three interleaved uncached
-     `internal/app` runs on the ten-CPU reference host. Investigate fires if
-     either median exceeds 210 s, so it cannot be ruled out until this runs.
+   - **Investigate, method (a)** has not run: three interleaved uncached
+     `internal/app` runs on the ten-CPU reference host. Either median above
+     210 s is enough, so it is no longer needed to decide the trigger.
 
    The 30% headroom objective also remains open.
 
@@ -143,9 +143,9 @@ with its [v3 mockup](design/home-mockup/README.md). The design is approved;
 its header, registry, tab-route, hide-amounts, shared-search and attention slices
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
 and the shell #436 closed on 2026-11-09. The owner made the overhaul the
-current initiative on 2026-10-29, after the remaining maintenance items ([#14](https://github.com/Rekenraam/rekenraam/issues/14), [#15](https://github.com/Rekenraam/rekenraam/issues/15))
-were judged not to block it; they, owner-dependent readiness and release
-evidence continue in parallel.
+current initiative on 2026-10-29, after the maintenance items then remaining were judged not to
+block it. [#14](https://github.com/Rekenraam/rekenraam/issues/14), owner-dependent
+readiness and release evidence continue in parallel.
 
 Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18), in this order:
 

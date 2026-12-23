@@ -1356,7 +1356,7 @@ validation.
   unavailable; Chromium installation has per-phase deadlines and one retry.
   These bound runner setup stalls without removing validation.
 
-Remaining follow-ups [#14](https://github.com/Rekenraam/rekenraam/issues/14)/[#15](https://github.com/Rekenraam/rekenraam/issues/15) and explicitly deferred candidates 7–13
+The remaining follow-up [#14](https://github.com/Rekenraam/rekenraam/issues/14) and explicitly deferred candidates 7–13
 belong to the [roadmap](roadmap.md); completed maintenance does not close the
 separate release gates.
 
