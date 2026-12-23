@@ -607,7 +607,8 @@ func TestFetchOrdersKeepsFillTaxesExactlyAsSent(t *testing.T) {
 		"empty list":   {`"fxRate": 1, "taxes": [ ]`, "1", "[]"},
 		"not sent":     {`"realisedProfitLoss": 1`, "", ""},
 		"null":         {`"fxRate": null, "taxes": null`, "", ""},
-		"unknown kind": {`"taxes": {"later": "shape"}`, "", `{"later":"shape"}`},
+		"unknown kind": {`"fxRate": {"rate": 1.10}, "taxes": {"later": "shape"}`, `{"rate":1.10}`, `{"later":"shape"}`},
+		"other text":   {`"fxRate": "", "taxes": "n/a"`, `""`, `"n/a"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

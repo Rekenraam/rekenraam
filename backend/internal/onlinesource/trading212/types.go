@@ -84,7 +84,8 @@ type OrderFill struct {
 	// they differ. Always pair NetValue with NetValueCurrency, never Currency.
 	NetValue         string
 	NetValueCurrency string
-	// FXRate is fill.walletImpact.fxRate as sent; empty when not sent.
+	// FXRate is the JSON text of fill.walletImpact.fxRate as sent; empty when
+	// not sent.
 	FXRate string
 	// Taxes is fill.walletImpact.taxes: the provider's list of fees and taxes
 	// ({name, quantity (the amount), currency, chargedAt}) as compact JSON

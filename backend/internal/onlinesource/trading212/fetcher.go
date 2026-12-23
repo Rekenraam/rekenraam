@@ -242,12 +242,13 @@ type rawInstrument struct {
 }
 
 // rawFillWalletImpact mirrors Fill.walletImpact — netValue is the fill's
-// actual net cash effect. Taxes stays undecoded so that unknown names, extra
-// fields and exact number text survive.
+// actual net cash effect. FXRate and Taxes are evidence only and stay
+// undecoded: unknown names, extra fields and exact number text survive, and an
+// unexpected shape cannot stop the page's trades from importing.
 type rawFillWalletImpact struct {
 	Currency string          `json:"currency"`
 	NetValue json.Number     `json:"netValue"`
-	FXRate   json.Number     `json:"fxRate"`
+	FXRate   json.RawMessage `json:"fxRate"`
 	Taxes    json.RawMessage `json:"taxes"`
 }
 
@@ -339,6 +340,10 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 		if ticker == "" {
 			ticker = item.Order.Instrument.Ticker
 		}
+		fxRate, err := sentJSONText(item.Fill.WalletImpact.FXRate)
+		if err != nil {
+			return nil, "", 0, false, fmt.Errorf("trading212: read fill exchange rate: %w", err)
+		}
 		taxes, err := sentJSONText(item.Fill.WalletImpact.Taxes)
 		if err != nil {
 			return nil, "", 0, false, fmt.Errorf("trading212: read fill taxes: %w", err)
@@ -357,7 +362,7 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 			FilledAt:         item.Fill.FilledAt,
 			NetValue:         item.Fill.WalletImpact.NetValue.String(),
 			NetValueCurrency: item.Fill.WalletImpact.Currency,
-			FXRate:           item.Fill.WalletImpact.FXRate.String(),
+			FXRate:           fxRate,
 			Taxes:            taxes,
 		})
 	}
