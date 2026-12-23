@@ -1831,8 +1831,8 @@ func disposeFIFOOrLIFOTx(ctx context.Context, tx *sql.Tx, params DisposeLotsPara
 		}
 		lots = append(lots, lot)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close %s lots: %w", method, err)
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read %s lots: %w", method, err)
 	}
 
 	// Lots can carry a different quantity_scale than the sale (e.g. imported
@@ -1935,8 +1935,8 @@ func disposeAverageCostTx(ctx context.Context, tx *sql.Tx, params DisposeLotsPar
 		unknownPool = unknownPool || lot.unknownBasis
 		lots = append(lots, lot)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close average-cost lots: %w", err)
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read average-cost lots: %w", err)
 	}
 	if len(lots) == 0 {
 		return nil, ErrInsufficientLots

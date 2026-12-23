@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -67,8 +68,8 @@ func (r *BudgetRepository) Snapshot(ctx context.Context, bookID int64, start, en
 		}
 		out.Categories = append(out.Categories, v)
 	}
-	if err := rows.Close(); err != nil {
-		return out, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, fmt.Errorf("read budget categories: %w", err)
 	}
 
 	rows, err = r.database.QueryContext(ctx, `
@@ -94,8 +95,8 @@ func (r *BudgetRepository) Snapshot(ctx context.Context, bookID int64, start, en
 		}
 		out.Accounts = append(out.Accounts, v)
 	}
-	if err := rows.Close(); err != nil {
-		return out, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, fmt.Errorf("read budget accounts: %w", err)
 	}
 
 	rows, err = r.database.QueryContext(ctx, `SELECT c.id,c.code,COALESCE(NULLIF(cv.display_symbol,''),cv.symbol),cv.standard_scale
@@ -112,8 +113,8 @@ func (r *BudgetRepository) Snapshot(ctx context.Context, bookID int64, start, en
 		}
 		out.Commodities = append(out.Commodities, v)
 	}
-	if err := rows.Close(); err != nil {
-		return out, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, fmt.Errorf("read budget currencies: %w", err)
 	}
 
 	rows, err = r.database.QueryContext(ctx, `SELECT category_account_id,commodity_id,quantity_value,quantity_scale FROM budget_targets WHERE book_id=? AND period_start=? ORDER BY category_account_id,commodity_id`, bookID, start)
@@ -128,8 +129,8 @@ func (r *BudgetRepository) Snapshot(ctx context.Context, bookID int64, start, en
 		}
 		out.Targets = append(out.Targets, v)
 	}
-	if err := rows.Close(); err != nil {
-		return out, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, fmt.Errorf("read budget targets: %w", err)
 	}
 
 	// A category posting is funded by an on-budget asset/liability leg in its
@@ -188,8 +189,8 @@ func (r *BudgetRepository) Snapshot(ctx context.Context, bookID int64, start, en
 		}
 		out.Actuals = append(out.Actuals, v)
 	}
-	if err := rows.Close(); err != nil {
-		return out, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return out, fmt.Errorf("read budget actuals: %w", err)
 	}
 	return out, nil
 }
