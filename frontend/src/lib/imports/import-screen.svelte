@@ -4,6 +4,7 @@
   import { accountLabelByID, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { maskFinancialText } from '#lib/money/format.ts';
   import { onDestroy, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import SegmentedControl from '#lib/components/segmented-control.svelte';
@@ -1373,16 +1374,17 @@
   let addConnectionError = $state<unknown>(undefined);
 
   // Delete connection
-  let deletingConnectionId = $state<number | null>(null);
+  // Changes to different connections can overlap, so each row has its own lock.
+  const deletingConnections = new SvelteSet<number>();
   let confirmDeleteConnectionId = $state<number | null>(null);
   let deleteConnectionError = $state<unknown>(undefined);
 
   // Auto-refresh toggle
-  let togglingAutoRefreshId = $state<number | null>(null);
+  const togglingAutoRefresh = new SvelteSet<number>();
   let autoRefreshError = $state<unknown>(undefined);
 
   // Cash account picker
-  let updatingCashAccountId = $state<number | null>(null);
+  const updatingCashAccounts = new SvelteSet<number>();
   let cashAccountError = $state<unknown>(undefined);
 
   // Accounts the preview offers as a row's account or transfer side; one
@@ -1440,7 +1442,7 @@
   async function handleSetCashAccount(conn: ImportConnection, picker: HTMLSelectElement) {
     const accountId = picker.value;
     if (!accountId) return;
-    updatingCashAccountId = conn.id;
+    updatingCashAccounts.add(conn.id);
     cashAccountError = undefined;
     try {
       await updateImportConnection(
@@ -1456,7 +1458,7 @@
       const stored = await storedConnection(conn);
       picker.value = String(stored.cash_account_id ?? '');
     } finally {
-      updatingCashAccountId = null;
+      updatingCashAccounts.delete(conn.id);
     }
   }
 
@@ -1466,7 +1468,7 @@
   }
 
   async function handleDeleteConnection(id: number) {
-    deletingConnectionId = id;
+    deletingConnections.add(id);
     deleteConnectionError = undefined;
     try {
       await deleteImportConnection(id, csrfToken);
@@ -1478,12 +1480,12 @@
       if (list && !list.connections.some((candidate) => candidate.id === id)) closeDeleteQuestion(id);
       else deleteConnectionError = err;
     } finally {
-      deletingConnectionId = null;
+      deletingConnections.delete(id);
     }
   }
 
   async function handleToggleAutoRefresh(conn: ImportConnection) {
-    togglingAutoRefreshId = conn.id;
+    togglingAutoRefresh.add(conn.id);
     autoRefreshError = undefined;
     try {
       await updateImportConnection(
@@ -1496,7 +1498,7 @@
       autoRefreshError = err;
       await storedConnection(conn);
     } finally {
-      togglingAutoRefreshId = null;
+      togglingAutoRefresh.delete(conn.id);
     }
   }
 
@@ -1725,7 +1727,7 @@
                         ? 'bg-accent'
                         : 'bg-control'} border border-border"
                       onclick={() => handleToggleAutoRefresh(conn)}
-                      disabled={togglingAutoRefreshId === conn.id}
+                      disabled={togglingAutoRefresh.has(conn.id)}
                     >
                       <span
                         class="inline-block h-3.5 w-3.5 transform rounded-full bg-background transition {conn.auto_refresh_enabled
@@ -1739,7 +1741,7 @@
                       aria-label={m.import_connections_col_cash_account()}
                       class="rounded-(--radius-control) border border-border bg-control px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-foreground disabled:cursor-not-allowed disabled:opacity-60"
                       value={conn.cash_account_id ?? ''}
-                      disabled={updatingCashAccountId === conn.id}
+                      disabled={updatingCashAccounts.has(conn.id)}
                       onchange={(e) => handleSetCashAccount(conn, e.currentTarget)}
                     >
                       <option value="" disabled>{m.import_connections_cash_account_placeholder()}</option>
@@ -1793,7 +1795,7 @@
                           type="button"
                           class="inline-flex items-center gap-1 rounded-(--radius-control) bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground transition hover:opacity-95 disabled:opacity-60"
                           onclick={() => handleDeleteConnection(conn.id)}
-                          disabled={deletingConnectionId === conn.id}
+                          disabled={deletingConnections.has(conn.id)}
                         >
                           <Trash size={12} aria-hidden="true" />
                           {m.import_connections_delete_confirm_button()}
