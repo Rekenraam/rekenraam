@@ -159,12 +159,13 @@
   /**
    * The rule as stored now, or undefined once deleted. A request of its own:
    * `fetchQuery` waits while offline instead of failing, and a refresh
-   * elsewhere can cancel it and answer with the older cached copy.
+   * elsewhere can cancel it and answer with the older cached copy. A new rule
+   * can take a deleted one's ID, so created_at must match as well.
    */
-  async function readStoredRule(ruleID: number): Promise<ImportRule | undefined> {
+  async function readStoredRule({ id, created_at }: ImportRule): Promise<ImportRule | undefined> {
     const { rules } = await listImportRules();
     showRules(() => rules);
-    return rules.find((rule) => rule.id === ruleID);
+    return rules.find((rule) => rule.id === id && rule.created_at === created_at);
   }
 
   async function updateRule(rule: ImportRule, edit: ImportRuleEdit) {
@@ -180,7 +181,7 @@
       if (!(error instanceof APIClientError) || error.code !== 'CONFLICT' || unanswered.length === 0) throw error;
       // The change may be this form's own earlier save, whose response was
       // lost. Then nothing of anyone else's is replaced by going on from it.
-      const stored = await readStoredRule(rule.id);
+      const stored = await readStoredRule(rule);
       if (stored && holdsEdit(stored, edit)) return;
       if (!stored || !unanswered.some((earlier) => holdsEdit(stored, earlier))) throw error;
       await send(stored.updated_at);
@@ -227,7 +228,7 @@
     loadingCurrent = true;
     mutationError = undefined;
     try {
-      const current = await readStoredRule(editingRule.id);
+      const current = await readStoredRule(editingRule);
       if (current) beginEdit(current);
       else staleEdit = 'deleted';
     } catch (error) {

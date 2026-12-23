@@ -825,6 +825,7 @@ func TestImportRules_StaleEditCannotReachARuleThatReusedTheID(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
 	reused := create("Another rule")
 	require.Equal(t, deleted.ID, reused.ID)
+	assert.NotEqual(t, deleted.CreatedAt, reused.CreatedAt, "the editor tells the two rules apart by created_at")
 
 	patchImportRuleStatus(t, handler, sessionCookie, csrfToken, reused.ID, `{"expected_updated_at":"`+deleted.UpdatedAt+`","name":"Deleted, renamed"}`, http.StatusConflict)
 	assert.Equal(t, "Another rule", listImportRulesByID(t, handler, sessionCookie)[reused.ID].Name)

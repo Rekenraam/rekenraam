@@ -387,3 +387,24 @@ test('loading the current rule fails at once offline and keeps focus when the ru
   await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
   await expect(cancel).toBeFocused();
 });
+
+// PR 220 review: a new rule can take a deleted rule's ID. Loading it as "the
+// current rule" would let the next save overwrite an unrelated rule.
+test('loading the current rule never opens another rule that took its ID', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Replaced rule');
+  await apiJSON(page, 'DELETE', `/api/v1/import-rules/${rule.id}`, csrfToken, undefined, [204]);
+  const other = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Unrelated rule', priority: 10, match_field: 'payee', contains_text: 'cafe', category_id: rule.category_id
+  });
+  expect(other.id).toBe(rule.id);
+
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await page.getByRole('button', { name: 'Load the current rule' }).click();
+  await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Replaced rule');
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('button', { name: 'Load the current rule' })).toBeVisible();
+  const { rules } = await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules');
+  expect(rules.map((stored) => stored.name)).toEqual(['Unrelated rule']);
+});

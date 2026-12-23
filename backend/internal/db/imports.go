@@ -612,14 +612,16 @@ func (r *ImportRepository) CreateImportRule(ctx context.Context, params CreateIm
 	if _, err := readBookForUpdate(ctx, tx, params.BookID); err != nil {
 		return ImportRuleRecord{}, err
 	}
-	createdAt := params.CreatedAt.UTC().Format(time.RFC3339)
-	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: createdAt, RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.create", Reason: "import rule created"}); err != nil {
+	// With fractions of a second: created_at tells a rule from an earlier,
+	// deleted one that had the same ID.
+	createdAt := params.CreatedAt.UTC().Format(time.RFC3339Nano)
+	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.CreatedAt.UTC().Format(time.RFC3339), RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.create", Reason: "import rule created"}); err != nil {
 		return ImportRuleRecord{}, err
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO import_rules (book_id, name, priority, enabled, match_field, contains_text, category_id, payee_id, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, params.BookID, params.Spec.Name, params.Spec.Priority, params.Spec.Enabled, params.Spec.MatchField, params.Spec.ContainsText, params.Spec.CategoryID, params.Spec.PayeeID, createdAt, params.CreatedAt.UTC().Format(time.RFC3339Nano))
+	`, params.BookID, params.Spec.Name, params.Spec.Priority, params.Spec.Enabled, params.Spec.MatchField, params.Spec.ContainsText, params.Spec.CategoryID, params.Spec.PayeeID, createdAt, createdAt)
 	if err != nil {
 		return ImportRuleRecord{}, fmt.Errorf("insert import rule: %w", err)
 	}
