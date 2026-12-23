@@ -7,7 +7,7 @@ made before the re-freeze is disposable. The first supported installation is
 the household database
 ([#10](https://github.com/Rekenraam/rekenraam/issues/10)), built from a
 candidate at or after the commit that collapses and re-freezes the migration
-chain; `v0.1.0` re-freezes it at the latest. Later builds preserve that
+chain ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); `v0.1.0` re-freezes it at the latest. Later builds preserve that
 baseline generation and upgrade the installation in place.
 
 Startup and restore refuse databases or backups from earlier baseline
@@ -20,7 +20,7 @@ the HTTP server starts and stops startup if migration fails.
 ## Before upgrading
 
 Use a **backup**, not an export, as your safety copy. Only a backup restores the
-whole installation; the Settings → Data exports cannot be imported back.
+whole installation; the files from Reports → Export cannot be imported back.
 
 The first two steps need the old version **running**; the rest need it
 **stopped**. Taking the backup is not something a stopped app can do — the copy
@@ -28,7 +28,7 @@ is made by the running process through SQLite's online backup API, and there is
 no `backup` subcommand to reach for instead.
 
 1. **With the current version still running**, create a backup: Settings → Data
-   → **Back up now**, then wait for it to show up under **Last backup**. The
+   and backups → **Back up now**, then wait for it to show up under **Last backup**. The
    button only queues the copy — the screen says so — and the backup worker
    picks it up within a minute, so stopping the app before it lands means no
    backup was taken. A recent nightly backup is just as good; the point is a
@@ -60,7 +60,7 @@ no `backup` subcommand to reach for instead.
 5. Record the release currently running and read the target release notes. Each
    release note must state the highest included migration.
 
-If the Data screen cannot be reached, stop the app and create a compact
+If the Data and backups screen cannot be reached, stop the app and create a compact
 SQLite-aware operator backup. Replace the example paths with your actual
 `DATABASE_URL` path and a new backup path on separate storage:
 
@@ -79,8 +79,8 @@ WAL-mode database file.
 ## Upgrade
 
 Start the new binary against the existing database. It applies every pending
-migration in order before listening. After startup, run Settings → Data →
-Self-check and retain the pre-upgrade backup until the result is `passed`, or
+migration in order before listening. After startup, run the self-check
+in Settings → Data and backups and retain the pre-upgrade backup until the result is `passed`, or
 `incomplete` with no failed check (a book holding unknown investment basis
 stays `incomplete`; the unavailable count should match what it was before the
 upgrade). Keep the backup after any `failed` result.
@@ -111,7 +111,7 @@ or a schema newer than the binary understands.
 ## Maintainer release checklist
 
 - Confirm the migration chain is frozen (`migrationsFrozen` in
-  `backend/migrations/freeze_test.go`, [#197](https://github.com/Rekenraam/rekenraam/issues/197)). Each migration since the last
+  `backend/migrations/freeze_test.go`, [#199](https://github.com/Rekenraam/rekenraam/issues/199)). Each migration since the last
   release was appended with its SHA-256 pinned there in the same PR.
 - Run `./scripts/test-backend.sh`; checksum and historical upgrade tests must
   pass. Preserve the baseline generation and frozen fixtures.
