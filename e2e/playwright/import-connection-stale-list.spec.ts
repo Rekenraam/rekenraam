@@ -53,3 +53,17 @@ for (const action of ['toggle', 'cash account'] as const) {
     });
   });
 }
+
+test('a cash account that could not be saved is not left selected', async ({ page }) => {
+  const { first, second, connection, row, stored } = await openConnection(page, 'Failed cash account');
+  await page.route(`**/api/v1/import-connections/${connection.id}`, route =>
+    route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } } }));
+  const picker = row.getByRole('combobox');
+  await expect(picker).toHaveValue(String(first.id));
+
+  await picker.selectOption(String(second.id));
+
+  await expect(page.getByText('Could not set the cash account.')).toBeVisible();
+  await expect(picker).toHaveValue(String(first.id));
+  expect((await stored()).cash_account_id).toBe(first.id);
+});

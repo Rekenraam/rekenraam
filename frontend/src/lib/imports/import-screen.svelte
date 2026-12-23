@@ -1403,7 +1403,8 @@
     }
   }
 
-  async function handleSetCashAccount(conn: ImportConnection, accountId: string) {
+  async function handleSetCashAccount(conn: ImportConnection, picker: HTMLSelectElement) {
+    const accountId = picker.value;
     if (!accountId) return;
     updatingCashAccountId = conn.id;
     cashAccountError = undefined;
@@ -1416,6 +1417,8 @@
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
     } catch (err) {
       cashAccountError = err;
+      // The picker still shows the account that was not saved.
+      picker.value = String(conn.cash_account_id ?? '');
     } finally {
       updatingCashAccountId = null;
     }
@@ -1692,7 +1695,7 @@
                       class="rounded-(--radius-control) border border-border bg-control px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-foreground disabled:cursor-not-allowed disabled:opacity-60"
                       value={conn.cash_account_id ?? ''}
                       disabled={updatingCashAccountId === conn.id}
-                      onchange={(e) => handleSetCashAccount(conn, e.currentTarget.value)}
+                      onchange={(e) => handleSetCashAccount(conn, e.currentTarget)}
                     >
                       <option value="" disabled>{m.import_connections_cash_account_placeholder()}</option>
                       {#each postableAccounts as account (account.id)}
