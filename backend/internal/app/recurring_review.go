@@ -257,7 +257,7 @@ func (s *RecurringService) RetryOccurrence(ctx context.Context, input ReviewRecu
 	if current == nil || current.Status != "blocked" || !current.LastAuditEventID.Valid {
 		return RecurringGenerationResult{}, ErrRecurringOccurrenceMaterialized
 	}
-	blocked, err := s.materializeOccurrenceAttempt(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID, TemplateID: template.ID}, template, input.OccurrenceDate, &current.LastAuditEventID.Int64)
+	blocked, err := s.materializeOccurrence(ctx, GenerateRecurringInput{OwnerUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID, TemplateID: template.ID}, template, input.OccurrenceDate, &current.LastAuditEventID.Int64)
 	if err != nil {
 		return RecurringGenerationResult{}, mapRecurringError(err)
 	}

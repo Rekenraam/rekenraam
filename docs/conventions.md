@@ -611,6 +611,17 @@ frozen baseline.
   (`POST /reconciliations/{id}/preview`) stays unmarked and says so in its
   description. `read_only_posts_test.go` enforces all of this.
 - Stable `/api/v1` endpoints are OpenAPI-first. `api/openapi/openapi.yaml` is the checked source of truth, handler changes and OpenAPI changes land together, and frontend API types must be generated from the checked OpenAPI artifact once frontend API client code lands.
+- An editor that restates a whole record sends the version it read, taken from
+  the same read as its fields, and the update refuses a changed record in its
+  write transaction, before writing or auditing anything. A record with
+  immutable versions uses its version ID (`expected_version_id`); one updated
+  in place uses `expected_updated_at`, and its `updated_at` then changes with
+  every update even when the clock does not move. The check is made only when
+  the field is sent, unless the endpoint requires it. The editor keeps the
+  form open and offers to load the current record; it never resends the older
+  copy over someone else's change. After a save with no definite answer, a
+  refusal may come from that save itself: read the stored record and compare
+  it with what was sent before reporting a conflict ([#117](https://github.com/Rekenraam/rekenraam/issues/117)).
 - Page-level and reusable-component read models should be backend-composed when a screen would otherwise issue repeated per-row/per-card requests. Prefer one request per page, or at most one request per shareable component, with the backend preparing the JSON shape needed by that surface.
 - Date fields in request and response bodies use ISO 8601 (`YYYY-MM-DD`) for calendar dates and RFC 3339 for timestamps, consistent with the data layer convention.
 - List endpoints that can return large result sets must use **cursor-based pagination**, not offset pagination. Cursors must be stable under concurrent inserts. Return `next_cursor` in the response; a missing or null `next_cursor` means the last page.
@@ -683,9 +694,17 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   entry, `commitReview.submit` goes straight to the write, which resends it.
   Likewise the dividend form skips its review and the transaction editor
   skips its payee question. A changed entry, or a refusal with a code, asks for the impact
-  again. Preview-then-record forms resend their reviewed preview unchanged
-  while it is open; after the activity is closed and reopened they must
-  preview again, and recovering that save is [#84](https://github.com/Rekenraam/rekenraam/issues/84).
+  again. A preview-then-record form (`previewReview`) needs no new preview
+  while its entry has an unresolved save
+  ([#84](https://github.com/Rekenraam/rekenraam/issues/84)): it offers to save
+  again, and `record` resends that save with the guards it was confirmed with.
+  Such a form identifies the entry by the fields as typed, never by the
+  payload: the payload is built from holdings the lost save may have emptied,
+  so a reopened form cannot rebuild it. A field that fills itself (a suggested
+  cash account) is left out until the owner chooses it. Cash in lieu is
+  recorded outside New transaction, so the app shell keeps its key and the
+  fields of each unanswered save per split (`CashInLieuEntries`), across tab
+  and transaction-detail remounts. A page reload loses them, as for every form.
 - Two requests racing with one key cannot both write: the in-transaction claim
   finds the committed key and rolls the second write back, and the response
   becomes the replay.
@@ -693,7 +712,20 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
   to the signed-in owner. A route that does not accept keys refuses the header
   with 400 rather than ignoring it.
 - Keys are request bookkeeping, not financial records: rows older than seven
-  days are pruned when a new key is claimed.
+  days are pruned when a new key is claimed. A repeat after that would be a
+  second record, so `RequestKey` stops one day earlier: once its oldest
+  unanswered save is six days old it sends nothing, changed entry or not
+  (`RequestKeyExpiredError`). The owner checks whether the save was recorded
+  and starts a new entry, or dismisses a kept one that was. Change both limits
+  together.
+- An answer belongs to the key its request was sent under. A save counts as
+  unresolved from the moment it is sent, so a form reopened meanwhile repeats
+  it instead of building another; an answer arriving after that entry was
+  saved changes nothing (`RequestKey`), and closes no form: only a form that
+  still shows the recorded entry closes. A form changed since it was opened on
+  that entry may be correcting it, so it is told, and records only after the
+  owner says that its values are another payment. A 401, 403 or 429 comes
+  before the key is read and leaves an earlier unanswered save unresolved.
 - A new create route opts in by wrapping its registration in `withRequestKey`
   and declaring the `IdempotencyKey` parameter in OpenAPI;
   `TestRequestKeyRoutesMatchTheContract` keeps the two lists equal. Reference

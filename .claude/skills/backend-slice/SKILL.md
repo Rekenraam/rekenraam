@@ -145,6 +145,10 @@ enum in the same change. Never return raw Go error strings to the client.
   the db package), then append query options such as `?mode=ro`. Reuse this
   constructor for fresh migration, recovery and restore fixtures as well as
   auxiliary readers; raw `file:` concatenation breaks on `#`, `?` and `%`.
+- Never cause a file error with permission bits (`0o500`, `Chmod`): root ignores
+  them, and containers and cloud sessions run as root
+  ([#150](https://github.com/Rekenraam/rekenraam/issues/150)). Put a regular file
+  where a directory belongs, or point a path at a symlink loop.
 - Every top-level test in `internal/app` and `internal/db` starts with
   `t.Parallel()` (T-125: serial tests were 654 of the app package's 866
   race-gate seconds). Opt out only with a `// serial: <reason>` comment above

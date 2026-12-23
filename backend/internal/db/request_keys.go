@@ -13,7 +13,9 @@ import (
 // RequestKeyRetention is how long a create's request key answers a repeat
 // (#660). A browser retries within seconds or minutes of a lost response; a
 // week also covers a form left open with its error showing. Older rows are
-// pruned when a new key is claimed.
+// pruned when a new key is claimed. The browser stops repeating a save a day
+// earlier (repeatableForMs in frontend/src/lib/api/request-key.ts): a repeat
+// after pruning is a second record. Shorten this only together with that.
 const RequestKeyRetention = 7 * 24 * time.Hour
 
 // ErrRequestKeyRepeated reports that a committed write already holds the

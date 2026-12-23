@@ -79,6 +79,20 @@ func seedBackupBook(t *testing.T, database *sql.DB) {
 	require.NoError(t, err)
 }
 
+// blockDirectory puts a regular file where the backup directory belongs, so
+// every attempt fails to create it, before any copy starts, until the returned
+// function clears it. A read-only directory would not do: root ignores
+// permission bits (https://github.com/Rekenraam/rekenraam/issues/150).
+func (h *backupHarness) blockDirectory(t *testing.T) func() {
+	t.Helper()
+
+	require.NoError(t, os.WriteFile(h.directory, []byte("not a directory"), 0o600))
+	return func() {
+		t.Helper()
+		require.NoError(t, os.Remove(h.directory))
+	}
+}
+
 func (h *backupHarness) runManualBackup(t *testing.T) db.BackupRunRecord {
 	t.Helper()
 
@@ -373,11 +387,10 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	harness := newBackupHarness(t)
 	ctx := context.Background()
 
-	// A directory that cannot be written to stands in for a full disk: the
-	// preflight has no way to fabricate free space, but the copy's failure
-	// takes the same path.
-	require.NoError(t, os.MkdirAll(harness.directory, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(harness.directory, 0o700) })
+	// A backup directory that cannot be created stands in for a full disk: any
+	// error from producing a backup is recorded and retried the same way. The
+	// preflight and the copy itself have their own tests below.
+	unblock := harness.blockDirectory(t)
 
 	run, err := harness.service.RequestBackup(ctx, 1)
 	require.NoError(t, err)
@@ -391,7 +404,7 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	assert.Equal(t, 1, failed.Attempts)
 
 	// Space returns; the identical work now succeeds without being re-created.
-	require.NoError(t, os.Chmod(harness.directory, 0o700))
+	unblock()
 	require.NoError(t, harness.service.RunBackup(ctx, run.ID))
 
 	recovered, err := harness.repository.BackupRunByID(ctx, run.ID)
@@ -399,6 +412,64 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	assert.Equal(t, "completed", recovered.Status)
 	assert.True(t, recovered.Verified)
 	assert.Equal(t, 2, recovered.Attempts, "the retry is the same run, not a new one")
+}
+
+// The preflight turns a disk that is already full into a clear refusal before
+// anything is copied. The service is told the book is a sparse file as large as
+// the free space, which needs more than that once the safety factor is applied.
+// The copy itself reads the read-only pool, so the real book is not involved.
+func TestBackupThatWouldNotFitIsRefusedByThePreflight(t *testing.T) {
+	t.Parallel()
+
+	harness := newBackupHarness(t)
+	ctx := context.Background()
+
+	root := filepath.Dir(harness.directory)
+	available, known := availableBytes(root)
+	if !known {
+		t.Skip("free space is not reported on this platform")
+	}
+	oversized := filepath.Join(root, "oversized.sqlite")
+	require.NoError(t, os.WriteFile(oversized, nil, 0o600))
+	require.NoError(t, os.Truncate(oversized, available))
+	harness.service.databaseURL = db.SQLiteFileURL(oversized)
+
+	run, err := harness.service.RequestBackup(ctx, 1)
+	require.NoError(t, err)
+	require.ErrorIs(t, harness.service.RunBackup(ctx, run.ID), ErrBackupSpaceUnavailable)
+	assert.NoFileExists(t, run.TargetPath)
+
+	failed, err := harness.repository.BackupRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", failed.Status)
+
+	// The same run succeeds once the book fits.
+	harness.service.databaseURL = harness.databaseURL
+	require.NoError(t, harness.service.RunBackup(ctx, run.ID))
+	assert.FileExists(t, run.TargetPath)
+}
+
+// A copy that fails is a failed backup. Were its error lost, the run
+// would be recorded as completed and verified with no file behind it.
+func TestFailedCopyIsRecordedAsAFailedBackup(t *testing.T) {
+	t.Parallel()
+
+	harness := newBackupHarness(t)
+	ctx := context.Background()
+
+	run, err := harness.service.RequestBackup(ctx, 1)
+	require.NoError(t, err)
+	// The copy reads from this pool, so closing it fails the copy and nothing
+	// before it.
+	require.NoError(t, harness.readOnly.Close())
+	require.ErrorContains(t, harness.service.RunBackup(ctx, run.ID), "acquire backup source connection")
+	assert.NoFileExists(t, run.TargetPath)
+
+	failed, err := harness.repository.BackupRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", failed.Status)
+	assert.False(t, failed.Verified)
+	assert.NotEmpty(t, failed.ErrorSummary)
 }
 
 // A copy that cannot complete never publishes a final-named file.
@@ -641,10 +712,9 @@ func TestWorkerRetriesToTheCapAndThenStops(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	work := db.NewBackgroundWorkRepository(harness.writer)
 
-	// An unwritable backup directory: every attempt fails the same way, which
+	// An unusable backup directory: every attempt fails the same way, which
 	// is what a full disk looks like to this worker.
-	require.NoError(t, os.MkdirAll(harness.directory, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(harness.directory, 0o700) })
+	unblock := harness.blockDirectory(t)
 
 	run, err := harness.service.RequestBackup(ctx, 1)
 	require.NoError(t, err)
@@ -667,7 +737,7 @@ func TestWorkerRetriesToTheCapAndThenStops(t *testing.T) {
 
 	// The way back: space returns, the owner retries, and the same run
 	// succeeds without being recreated.
-	require.NoError(t, os.Chmod(harness.directory, 0o700))
+	unblock()
 	_, err = harness.service.RetryBackupRun(ctx, run.ID)
 	require.NoError(t, err)
 
@@ -754,18 +824,16 @@ func TestPruningFailureStillLeavesASelfCheckBehind(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// The second run adopts a file already in place, so it needs no write of
-	// its own — which lets the backup directory be read-only for the whole
-	// call. Publishing succeeds; unlinking the older backup cannot.
+	// The older backup's path becomes a symlink to itself. It cannot be
+	// resolved, whoever runs the test, so pruning fails outright instead of
+	// skipping a path it judged unsafe. The new copy is unaffected.
+	// https://github.com/Rekenraam/rekenraam/issues/150
+	require.NoError(t, os.Remove(first.TargetPath))
+	require.NoError(t, os.Symlink(first.TargetPath, first.TargetPath))
 	harness.service.SetSelfCheck(selfCheck)
 	harness.now = harness.now.Add(24 * time.Hour)
 	second, err := harness.service.RequestBackup(ctx, 1)
 	require.NoError(t, err)
-	_, err = db.OnlineBackupSQLiteDatabase(ctx, harness.readOnly, second.TargetPath, db.OnlineBackupOptions{})
-	require.NoError(t, err)
-
-	require.NoError(t, os.Chmod(harness.directory, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(harness.directory, 0o700) })
 
 	require.NoError(t, harness.service.RunBackup(ctx, second.ID))
 
@@ -774,7 +842,12 @@ func TestPruningFailureStillLeavesASelfCheckBehind(t *testing.T) {
 	assert.Equal(t, "completed", settled.Status, "a copy that exists and verifies is still a backup")
 
 	// The point of the test: the prune failed, and the check ran anyway.
-	assert.FileExists(t, first.TargetPath, "the prune must really have been unable to unlink")
+	pruneErr := harness.service.pruneBackups(ctx)
+	require.Error(t, pruneErr, "the older backup must really be impossible to prune")
+	require.NotErrorIs(t, pruneErr, ErrBackupDirectoryUnsafe)
+	prunable, err := harness.repository.PrunableBackupRuns(ctx, BookID)
+	require.NoError(t, err)
+	assert.Len(t, prunable, 2, "a backup that was not removed is not recorded as pruned")
 	run, hasRun, err := selfCheck.LatestSelfCheck(ctx)
 	require.NoError(t, err)
 	require.True(t, hasRun, "an untidy backup directory is no reason to skip the integrity check")

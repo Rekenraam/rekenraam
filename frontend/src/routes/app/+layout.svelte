@@ -19,6 +19,7 @@
   import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
+  import { CashInLieuEntries, provideCashInLieuEntries } from '#lib/investments/cash-in-lieu-entries.ts';
   import { provideAttention } from '#lib/attention/context.ts';
   import { attentionSummary, sourceBadge } from '#lib/attention/model.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -45,6 +46,9 @@
   const personalization = createHomePersonalization(() => sessionQuery.data?.csrf_token);
 
   provideOwnerToday(() => sessionOwnerToday(sessionQuery.data!));
+
+  // Unanswered cash-in-lieu saves outlive the tab or detail they began in (#84).
+  provideCashInLieuEntries(new CashInLieuEntries());
 
   let logoutError = $state<unknown>(undefined);
   let logoutPending = $state(false);

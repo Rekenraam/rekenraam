@@ -61,6 +61,7 @@ ImportRuleResponse:
     updated_at:
       type: string
       format: date-time
+      description: Changes with every update of the rule. Send it back unchanged as `expected_updated_at`.
 ImportRuleTargetState:
   type: string
   enum: [active, archived, unavailable]
@@ -152,4 +153,11 @@ UpdateImportRuleRequest:
       items:
         type: integer
         format: int64
+    expected_updated_at:
+      type: string
+      format: date-time
+      description: >-
+        The `updated_at` of the rule this edit is based on, exactly as read.
+        When the rule changed since, the update is refused with 409 CONFLICT
+        and writes nothing. Omitted, no check is made.
   additionalProperties: false

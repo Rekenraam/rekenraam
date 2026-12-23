@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InvestmentEntryAccount } from '#lib/api/investment-entry.ts';
-import { settlementCandidates, suggestedSettlement } from './settlement-candidates.ts';
+import { RequestKey } from '#lib/api/request-key.ts';
+import { settlementCandidates, suggestedSettlement, unansweredSettlement } from './settlement-candidates.ts';
 
 function account(id: number, kind: string, parent?: number, eligible = false, liability = false): InvestmentEntryAccount {
   return { id, account_kind: kind, parent_account_id: parent, investment_settlement: eligible,
@@ -53,5 +54,24 @@ describe('explicit settlement candidates', () => {
   it('does not walk through arbitrary nested groups or unrelated cash siblings', () => {
     const group = account(7, 'other_asset', 1);
     expect(settlementCandidates([brokerage, group, { ...holding, parent_account_id: 7 }, cash], 2)).toEqual([]);
+  });
+});
+
+// Review of PR #217, round 4.
+describe('unansweredSettlement', () => {
+  const entry = (cashAccount: string, memo = '') => ({ date: '2026-01-02', cashAccount, memo });
+
+  it('finds the account a lost save was sent with, whatever the form shows now', async () => {
+    const requestKey = new RequestKey();
+    const lose = (cashAccount: string) => requestKey.send(entry(cashAccount), async () => { throw new Error('lost'); }).catch(() => {});
+    expect(unansweredSettlement(requestKey, entry('3'))).toBeUndefined();
+    await lose('3');
+    expect(unansweredSettlement(requestKey, entry(''))).toBe('3');
+    expect(unansweredSettlement(requestKey, entry('', 'changed'))).toBeUndefined();
+    await lose('4');
+    expect(unansweredSettlement(requestKey, entry(''))).toBe('4');
+    expect(unansweredSettlement(requestKey, entry('3'))).toBe('3');
+    requestKey.restart();
+    expect(unansweredSettlement(requestKey, entry(''))).toBeUndefined();
   });
 });

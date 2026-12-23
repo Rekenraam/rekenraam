@@ -1,4 +1,5 @@
 import type { InvestmentEntryAccount } from '#lib/api/investment-entry.ts';
+import type { RequestKey } from '#lib/api/request-key.ts';
 
 /** Only the explicit direct-child hierarchy is evidence for a suggestion. */
 export function settlementCandidates(
@@ -22,4 +23,18 @@ export function suggestedSettlement(
 ): string {
   if (explicit) return current;
   return candidates.length === 1 && candidates[0].account_class === 'asset' ? String(candidates[0].id) : '';
+}
+
+/**
+ * The cash account an unanswered save of this entry was sent with (#84). That
+ * save may have emptied the holding the account was suggested from, so the
+ * suggestion cannot come back; the entry is recognised by its other fields.
+ */
+export function unansweredSettlement(
+  requestKey: RequestKey, entry: { cashAccount: string }
+): string | undefined {
+  const others = (value: { cashAccount: string }) => JSON.stringify({ ...value, cashAccount: '' });
+  const accounts = (requestKey.unresolvedEntries() as Array<{ cashAccount: string }>)
+    .filter((lost) => others(lost) === others(entry)).map((lost) => lost.cashAccount);
+  return accounts.includes(entry.cashAccount) ? entry.cashAccount : accounts.at(-1);
 }
