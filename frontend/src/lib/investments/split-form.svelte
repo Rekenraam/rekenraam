@@ -24,6 +24,7 @@
   } from './gain-impact';
   import { previewReview, type ReviewGuards } from './preview-review';
   import ReconciliationConfirm from './reconciliation-confirm.svelte';
+  import UnresolvedSave from './unresolved-save.svelte';
   import { evidenceText, newSourceEvidence, sourceEvidenceEdits } from './source-evidence';
   import { parseSplitRatio } from './split-ratio';
   import { TranslatedFormError } from '#lib/form-errors.ts';
@@ -212,14 +213,16 @@
     }
   }
 
+  // What the owner entered. After a save whose response was lost the holding
+  // may be gone, so the payload cannot be rebuilt to recognise it (#84).
+  const entry = () => ({ effectiveOn, holdingKey, newUnits, oldUnits, sourceReference, memo });
+
   async function record(current: NonNullable<typeof preview>, confirmations: ReviewGuards) {
     if (correction) {
       await (correction.operationID ? replaceSplitOperation(correction.operationID, { ...replacementRequest(current.payload), ...confirmations }, csrfToken) : replaceSplit(correction.transactionID!, { ...replacementRequest(current.payload), ...confirmations }, csrfToken));
     } else {
-      await requestKey.send(current.payload, (key) => recordInvestmentSplit({ ...current.payload, ...confirmations }, csrfToken, key));
+      await requestKey.send(entry(), (key) => recordInvestmentSplit({ ...current.payload, ...confirmations }, csrfToken, key));
     }
-    await invalidateInvestmentReads(queryClient);
-    onSaved();
   }
 
   // The server recomputes everything at commit. A changed gain or checkpoint
@@ -228,12 +231,19 @@
   const review = previewReview<SplitPayload, NonNullable<typeof preview>>({
     get preview() { return preview; },
     refresh: runPreview,
+    requestKey,
+    entry,
     write: record,
+    saved: async () => {
+      await invalidateInvestmentReads(queryClient);
+      onSaved();
+    },
     discardPreview: () => { preview = null; },
     setPending: (value) => { pending = value; },
     setError: (error) => { formError = error; },
     setModal: (modal) => { reviewModal = modal; }
   });
+  const unresolved = $derived(review.unresolved());
 </script>
 
 {#if reviewModal && preview}
@@ -276,7 +286,7 @@
         {/each}
       </select>
       <SelectedChoice for="split-holding" label={selectedHolding && holdingLabels.get(selectedHolding)} />
-      {#if positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
+      {#if !unresolved && positionsQuery.data && holdingKey && !holdings.some((item) => item.key === holdingKey)}<p role="alert" class="mt-1 text-sm text-danger">{m.investments_activity_position_unavailable()}</p>{/if}
       <p id="split-holding-hint" class="mt-1 text-xs text-muted">{m.investments_split_holding_hint()}</p>
       {/if}
     </div>
@@ -342,14 +352,15 @@
       </section>
     {/if}
   {/if}
+  {#if unresolved && (!preview || requestKey.expired)}<UnresolvedSave expired={requestKey.expired} />{/if}
   <APIFormError error={formError} id="split-form-error" />
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" onclick={onCancel}
       class="rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover">
       {m.investments_form_cancel()}
     </button>
-    {#if preview}
-      <button type="button" onclick={review.record} disabled={pending || !csrfToken}
+    {#if preview || unresolved}
+      <button type="button" onclick={review.record} disabled={pending || !csrfToken || (unresolved && requestKey.expired)}
         class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
         {pending ? m.investments_split_pending() : correction ? m.investments_split_replace_submit() : m.investments_split_submit()}
       </button>

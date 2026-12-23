@@ -19,3 +19,8 @@ export function unavailableAllocations(
 export function withoutAllocations<Q extends Record<string, string | undefined>>(quantities: Q, lots: readonly string[]): Q {
   return Object.fromEntries(Object.entries(quantities).filter(([lot]) => !lots.includes(lot))) as Q;
 }
+
+/** The quantities the owner entered; an emptied field reads as never filled. */
+export function enteredAllocations(quantities: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(quantities).filter(([, quantity]) => !!quantity?.trim()));
+}

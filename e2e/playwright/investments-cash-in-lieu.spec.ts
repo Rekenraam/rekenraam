@@ -281,3 +281,299 @@ for (const locale of translationLocales) {
     }
   }
 }
+
+// #84: the form kept its request key only while open, so closing it after a
+// lost response lost the way back to the recorded payment.
+test('a cash in lieu whose response was lost reopens with its fields and is recorded once',async({page})=>{
+  const p=await setup(page);
+  const answered:Array<{status:number;replayed:string|undefined}>=[];
+  await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
+    if (route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    answered.push({status:response.status(),replayed:response.headers()['idempotent-replayed']});
+    return answered.length===1 ? route.abort('failed') : route.fulfill({response});
+  });
+  const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
+  const before=await count();
+  const form=await entry(page,p);
+  await form.getByRole('button',{name:'Preview cash in lieu',exact:true}).click();
+  await form.getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await form.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(form).toBeHidden();
+  await page.getByRole('button',{name:'Record cash in lieu…',exact:true}).click();
+  await expect(form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await form.getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  await expect(form).toBeHidden();
+  expect(answered).toEqual([{status:201,replayed:undefined},{status:201,replayed:'true'}]);
+  expect(await count()).toBe(before+1);
+});
+
+/** Reaches Record cash in lieu from Investments → Splits, and drops the responses `lose` names. */
+async function lostFromSplits(page:Page,lose:(post:number)=>boolean) {
+  const p=await setup(page);
+  const answered:Array<{status:number;replayed:string|undefined}>=[];
+  await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
+    if (route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    answered.push({status:response.status(),replayed:response.headers()['idempotent-replayed']});
+    return lose(answered.length) ? route.abort('failed') : route.fulfill({response});
+  });
+  const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
+  const before=await count();
+  await page.goto('/app/investments?tab=splits');
+  const open=()=>page.getByRole('article').filter({hasText:p.name}).getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Record cash in lieu',exact:true});
+  const record=form.getByRole('button',{name:'Record cash in lieu',exact:true});
+  const preview=form.getByRole('button',{name:'Preview cash in lieu',exact:true});
+  const cancel=async()=>{await form.getByRole('button',{name:'Cancel',exact:true}).click();await expect(form).toBeHidden();};
+  await open();
+  await form.getByLabel('Fraction disposed').fill('0.5');
+  await form.getByLabel('Received into').selectOption(String(p.cash.id));
+  await form.getByLabel('Cash proceeds').fill('8.00');
+  await preview.click();
+  await record.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  return {p,answered,count,before,open,form,record,preview,cancel};
+}
+
+// Review of PR #217: the splits tab held the key, so leaving it lost the save.
+test('a lost cash in lieu is replayed after switching investment tabs',async({page})=>{
+  const s=await lostFromSplits(page,post=>post===1);
+  await s.cancel();
+  await page.locator('a[href="/app/investments"]').filter({hasText:'Portfolio'}).click();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.locator('a[href="/app/investments?tab=splits"]').click();
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered).toEqual([{status:201,replayed:undefined},{status:201,replayed:'true'}]);
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217: settling an edited save that was lost too hid the first.
+test('a lost cash in lieu stays recoverable after an edited save is lost and refused',async({page})=>{
+  const s=await lostFromSplits(page,post=>post<=2);
+  await s.form.getByLabel('Cash proceeds').fill('9.00');
+  await s.preview.click();
+  await s.record.click();
+  await expect.poll(()=>s.answered.length).toBe(2);
+  await expect(s.record).toBeEnabled();
+  await s.record.click();
+  await expect.poll(()=>s.answered.length).toBe(3);
+  await expect(s.form.getByRole('button',{name:'Cancel',exact:true})).toBeEnabled();
+  await s.cancel();
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered.map(answer=>answer.status)).toEqual([201,409,409,201]);
+  expect(s.answered[3].replayed).toBe('true');
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217: the server forgets a key after seven days, and the same
+// save sent again was recorded a second time.
+test('a lost cash in lieu too old to repeat is checked by the owner, never sent again',async({page})=>{
+  await page.clock.install();
+  const s=await lostFromSplits(page,post=>post===1);
+  await s.cancel();
+  await page.clock.setSystemTime(Date.now()+6*24*60*60*1000);
+  await s.open();
+  const restart=s.form.getByRole('button',{name:'I checked: it is not recorded',exact:true});
+  await expect(restart).toBeVisible();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  await expect(s.record).toBeDisabled();
+  expect(s.answered).toHaveLength(1);
+  expect(await s.count()).toBe(s.before+1);
+  await restart.click();
+  await expect(restart).toBeHidden();
+  await expect(s.preview).toBeEnabled();
+});
+
+// Review of PR #217, round 2: only "not recorded" cleared the expired save, so
+// a later, distinct payment needed a page reload.
+test('an expired cash in lieu found in the ledger is dismissed without a write',async({page})=>{
+  await page.clock.install();
+  const s=await lostFromSplits(page,post=>post===1);
+  await s.cancel();
+  await page.clock.setSystemTime(Date.now()+6*24*60*60*1000);
+  await s.open();
+  await s.form.getByRole('button',{name:'I checked: it is recorded',exact:true}).click();
+  await expect(s.form).toBeHidden();
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('');
+  await expect(s.form.getByRole('status')).toHaveCount(0);
+  await expect(s.preview).toBeVisible();
+  expect(s.answered).toHaveLength(1);
+  expect(await s.count()).toBe(s.before+1);
+});
+
+/**
+ * Records 8.00 with its first response held, leaves the splits tab, and
+ * reopens the form on it. `release` ends the held response.
+ */
+async function reopenedWhileHeld(page:Page,end:'dropped'|'answered') {
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  const p=await setup(page);
+  const answered:Array<string|undefined>=[];
+  const state={released:false};
+  await page.route('**/api/v1/investments/cash-in-lieu',async(route)=>{
+    if (route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    const post=answered.push(response.headers()['idempotent-replayed']);
+    if (post>1) return route.fulfill({response});
+    await held;
+    if (end==='dropped') await route.abort('failed'); else await route.fulfill({response});
+    state.released=true;
+  });
+  const count=async()=>(await apiJSON<{transactions:unknown[]}>(page,'GET',`/api/v1/transactions?account_id=${p.cash.id}&limit=200`)).transactions.length;
+  const before=await count();
+  const portfolio=page.locator('a[href="/app/investments"]').filter({hasText:'Portfolio'});
+  const splits=page.locator('a[href="/app/investments?tab=splits"]');
+  const form=page.getByRole('dialog',{name:'Record cash in lieu',exact:true});
+  const record=form.getByRole('button',{name:'Record cash in lieu',exact:true});
+  const open=()=>page.getByRole('article').filter({hasText:p.name}).getByRole('button',{name:'Record cash in lieu',exact:true}).click();
+  const fill=async(fraction:string,proceeds:string)=>{
+    await form.getByLabel('Fraction disposed').fill(fraction);
+    await form.getByLabel('Received into').selectOption(String(p.cash.id));
+    await form.getByLabel('Cash proceeds').fill(proceeds);
+  };
+  const preview=()=>form.getByRole('button',{name:'Preview cash in lieu',exact:true}).click();
+  await page.goto('/app/investments');
+  await splits.click();
+  await open();
+  await fill('0.5','8.00');
+  await preview();
+  await record.click();
+  await expect.poll(()=>answered.length).toBe(1);
+  await page.goBack();
+  await expect(portfolio).toHaveAttribute('aria-current','page');
+  await splits.click();
+  await open();
+  await expect(form.getByLabel('Cash proceeds')).toHaveValue('8.00');
+  return {answered,state,release:()=>release(),count,before,form,record,open,fill,preview};
+}
+
+// Review of PR #217, round 2: the held response of a save already replayed by
+// a reopened form failed late and revived it under a fresh key.
+test('a cash in lieu replayed while its first response is held is not revived when that fails',async({page})=>{
+  const s=await reopenedWhileHeld(page,'dropped');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  s.release();
+  await expect.poll(()=>s.state.released).toBe(true);
+  await s.open();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('');
+  await expect(s.record).toHaveCount(0);
+  expect(s.answered).toEqual([undefined,'true']);
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217, round 3: the held response succeeded after another
+// payment was saved, and closed the form where a third was being typed.
+test('a late success of a replayed cash in lieu leaves a newer draft open',async({page})=>{
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  await s.open();
+  await s.fill('0.1','2.00');
+  await s.preview();
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  await s.open();
+  await s.fill('0.1','3.00');
+  // The late answer refreshes the investment reads once it is handled.
+  const handled=page.waitForResponse(response=>response.request().method()==='GET' && response.url().includes('/api/v1/investments/'));
+  s.release();
+  await handled;
+  await expect.poll(()=>s.state.released).toBe(true);
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('3.00');
+  expect(s.answered).toEqual([undefined,'true',undefined]);
+  expect(await s.count()).toBe(s.before+2);
+});
+
+// Review of PR #217, round 4: a correction typed while the first save was in
+// flight was recorded as a second payment once that save was answered.
+test('a cash in lieu changed while its first save is in flight is not recorded as a second payment unasked',async({page})=>{
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.form.getByLabel('Fraction disposed').fill('0.1');
+  await s.form.getByLabel('Cash proceeds').fill('2.00');
+  await s.preview();
+  await expect(s.record).toBeEnabled();
+  s.release();
+  const another=s.form.getByRole('button',{name:'This is another payment',exact:true});
+  await expect(another).toBeVisible();
+  await expect(s.form.getByLabel('Cash proceeds')).toHaveValue('2.00');
+  await expect(s.record).toHaveCount(0);
+  await expect(s.form.getByRole('button',{name:'Preview cash in lieu',exact:true})).toBeDisabled();
+  expect(s.answered).toHaveLength(1);
+  expect(await s.count()).toBe(s.before+1);
+  // Said to be another payment, it is recorded as one.
+  await another.click();
+  await expect(another).toBeHidden();
+  await s.preview();
+  await s.record.click();
+  await expect(s.form).toBeHidden();
+  expect(s.answered).toEqual([undefined,undefined]);
+  expect(await s.count()).toBe(s.before+2);
+});
+
+// Review of PR #217, round 5: a stale-impact refusal previews again, and that
+// preview reopened the review after the form was told to wait for the owner.
+test('a cash in lieu refreshed while its first save is answered does not reopen its review',async({page})=>{
+  const s=await reopenedWhileHeld(page,'answered');
+  await s.form.getByLabel('Fraction disposed').fill('0.1');
+  await s.form.getByLabel('Cash proceeds').fill('2.00');
+  await s.preview();
+  await expect(s.record).toBeEnabled();
+  let refresh=()=>{};
+  const refreshHeld=new Promise<void>(resolve=>{refresh=resolve;});
+  let refreshing=false;
+  // Newer routes run first: refuse the changed save as stale, hold its refresh.
+  await page.route('**/api/v1/investments/cash-in-lieu',route=>route.request().method()==='POST'
+    ? route.fulfill({status:409,json:{error:{code:'RECONCILIATION_IMPACT_STALE',message:'stale'}}}) : route.fallback());
+  await page.route('**/api/v1/investments/cash-in-lieu/preview',async(route)=>{
+    const response=await route.fetch();
+    const body=await response.json() as {impact:{affected_checkpoints:unknown[]}};
+    body.impact.affected_checkpoints=[{checkpoint_id:1,account_id:1,account_name:'Reviewed cash',statement_date:'2026-01-31'}];
+    refreshing=true;
+    await refreshHeld;
+    await route.fulfill({response,json:body});
+  });
+  await s.record.click();
+  await expect.poll(()=>refreshing).toBe(true);
+  s.release();
+  const another=s.form.getByRole('button',{name:'This is another payment',exact:true});
+  await expect(another).toBeVisible();
+  await expect(another).toBeDisabled();
+  refresh();
+  await expect(another).toBeEnabled();
+  await expect(page.getByText('Reviewed cash')).toHaveCount(0);
+  await expect(s.record).toHaveCount(0);
+  expect(await s.count()).toBe(s.before+1);
+});
+
+// Review of PR #217, round 3: expiry was noticed only by a form opened after
+// it, so one left open kept offering a repeat that was always refused.
+for (const notice of ['Record is clicked','time passes'] as const) {
+  test(`a cash in lieu form left open past the cutoff offers the expiry actions when ${notice}`,async({page})=>{
+    await page.clock.install();
+    const s=await lostFromSplits(page,post=>post===1);
+    await s.cancel();
+    await s.open();
+    await expect(s.record).toBeEnabled();
+    if (notice==='time passes') await page.clock.fastForward(6*24*60*60*1000);
+    else {
+      await page.clock.setSystemTime(Date.now()+6*24*60*60*1000);
+      await s.record.click();
+    }
+    await expect(s.form.getByRole('button',{name:'I checked: it is recorded',exact:true})).toBeVisible();
+    await expect(s.form.getByRole('button',{name:'I checked: it is not recorded',exact:true})).toBeVisible();
+    await expect(s.record).toBeDisabled();
+    await expect(s.form.getByRole('alert')).toHaveCount(0);
+    expect(s.answered).toHaveLength(1);
+  });
+}

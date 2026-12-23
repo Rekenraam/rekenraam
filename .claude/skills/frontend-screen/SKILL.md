@@ -204,6 +204,8 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   save with an unknown outcome, the earlier save is sent again exactly. Skip
   any pre-write step (impact review, payee question) when
   `requestKey.isUnresolved(entry)`. A new create call site does the same.
+  A `previewReview` form passes `requestKey` and `entry()` and offers its record
+  button while `review.unresolved()`, preview or not (#84).
 - Investment checkpoint/gain review reuses a lifecycle controller (#400):
   `previewReview` (`#lib/investments/preview-review.ts`) for preview-then-record
   forms, `commitReview` (`commit-review.ts`, `protocol: 'gains'` or

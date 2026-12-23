@@ -9,6 +9,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import SplitForm from './split-form.svelte';
   import CashInLieuForm from './cash-in-lieu-form.svelte';
+  import { useCashInLieuEntries } from './cash-in-lieu-entries';
   import ReconciliationConfirm from './reconciliation-confirm.svelte';
   import { invalidateInvestmentReads } from './invalidate';
   import { checkpointOverride, gainAcknowledgement, gainImpactCurrency, gainImpactRows, impactNeedsReview, isStaleImpactRefusal } from './gain-impact';
@@ -18,6 +19,7 @@
 
   let { csrfToken }: {csrfToken: string} = $props();
   const client = useQueryClient();
+  const cashInLieuEntries = useCashInLieuEntries();
   const targetOperation = $derived.by(() => {
     const value=page.url.searchParams.get('split_operation_id');
     if(!value || !/^[1-9][0-9]*$/.test(value))return undefined;
@@ -129,7 +131,7 @@
     {#if mode === 'replace'}
       <SplitForm {csrfToken} correction={{operationID:selected.operation_id,terms:selected}} onSaved={saved} onCancel={close}/>
     {:else if mode === 'settle'}
-      <CashInLieuForm {csrfToken} split={{operationID:selected.operation_id,holdingAccountID:selected.holding_account_id,commodityID:selected.commodity_id,effectiveOn:selected.effective_on,historical:selected.standing !== 'effective'}} onSaved={saved} onCancel={close}/>
+      <CashInLieuForm {csrfToken} kept={cashInLieuEntries.of(selected.operation_id)} split={{operationID:selected.operation_id,holdingAccountID:selected.holding_account_id,commodityID:selected.commodity_id,effectiveOn:selected.effective_on,historical:selected.standing !== 'effective'}} onSaved={saved} onCancel={close}/>
     {:else}
       {#if impact && impactNeedsReview(impact)}
         <ReconciliationConfirm impacts={impact.affected_checkpoints} {gainRows} {gainRefreshed} {pending} onCancel={()=>impact=null} onConfirm={commitReversal}/>

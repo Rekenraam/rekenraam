@@ -362,3 +362,376 @@ test('a dividend confirmed over a reconciled period and saved again after a lost
   expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
   expect(await transactionCount(page, account.id)).toBe(2);
 });
+
+// #84: a preview-first form reopened after a lost response demanded a new
+// preview, which refused what the lost save had already moved.
+const unresolvedNotice = englishMessages.investments_save_unresolved;
+
+/** A holding of four units bought ten days ago, and a second empty holding. */
+async function heldShares(page: Page) {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const opened = daysFromTodayISO(-20);
+  const instrument = async (label: string) => {
+    const name = `${label} ${suffix}`;
+    const created = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+      commodity_code: `${label.slice(0, 2).toUpperCase()}${suffix}`, instrument_type: 'stock', display_name: name,
+      quantity_scale: 0, price_scale: 2, quote_commodity_id: currencyID, effective_from: opened
+    });
+    return { ...created, name };
+  };
+  // Holding and cash share a brokerage, so the cash account is only suggested.
+  const broker = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+    name: `Lost broker ${suffix}`, account_class: 'asset', account_kind: 'brokerage', default_commodity_id: currencyID,
+    allows_postings: false, opened_on: opened, effective_from: opened
+  });
+  const holding = (instrumentID: number, name: string) => apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
+    instrument_id: instrumentID, name: `${name} ${suffix}`, parent_account_id: broker.id, opened_on: opened, effective_from: opened
+  });
+  const old = await instrument('Held lost');
+  const successor = await instrument('New lost');
+  const source = await holding(old.id, 'Lost source');
+  const destination = await holding(old.id, 'Lost destination');
+  const received = await holding(successor.id, 'Lost successor');
+  const cash = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+    name: `Lost shares cash ${suffix}`, account_class: 'asset', account_kind: 'brokerage_cash', parent_account_id: broker.id, default_commodity_id: currencyID,
+    allows_postings: true, opened_on: opened, effective_from: opened
+  });
+  await apiJSON(page, 'POST', '/api/v1/investments/buy', csrfToken, {
+    transaction_date: daysFromTodayISO(-10), commodity_id: old.commodity_id, holding_account_id: source.id, cash_account_id: cash.id,
+    quantity_value: '4', quantity_scale: 0, cash_amount_value: '4000', cash_amount_scale: 2, cash_commodity_id: currencyID, cost_basis_method: 'fifo'
+  });
+  // Every transaction one of these operations could write, per account.
+  const recorded = async () => Promise.all([source, destination, received, cash].map((account) => transactionCount(page, account.id)));
+  return { old, successor, cash, source, destination, recorded, positionKey: `${source.id}:${old.commodity_id}:${currencyID}`, holdingKey: `${source.id}:${old.commodity_id}` };
+}
+
+type HeldShares = Awaited<ReturnType<typeof heldShares>>;
+
+/** Every preview-first activity; those that move every unit refuse their own re-preview. */
+const previewFirst: Array<{
+  activity: string; path: string; date: string; preview: string; record: string;
+  fill(page: Page, s: HeldShares): Promise<void>;
+}> = [
+  {
+    activity: 'external-transfer-out', path: '/api/v1/investments/transfers/external/out', date: '#external-transfer-out-date',
+    preview: englishMessages.investments_transfer_internal_preview, record: englishMessages.investments_transfer_submit,
+    async fill(page, s) {
+      await page.locator('#external-transfer-out-source').selectOption(s.positionKey);
+      await page.locator('[id^="external-transfer-out-lot-"]').fill('4');
+    }
+  },
+  {
+    activity: 'internal-transfer', path: '/api/v1/investments/transfers/internal', date: '#internal-transfer-date',
+    preview: englishMessages.investments_transfer_internal_preview, record: englishMessages.investments_transfer_submit,
+    async fill(page, s) {
+      await page.locator('#internal-transfer-source').selectOption(s.positionKey);
+      await page.locator('#internal-transfer-destination').selectOption(String(s.destination.id));
+      await page.locator('[id^="internal-transfer-lot-"]').fill('4');
+    }
+  },
+  {
+    activity: 'write-off', path: '/api/v1/investments/write-off', date: '#write-off-date',
+    preview: englishMessages.investments_write_off_preview, record: englishMessages.investments_record_write_off,
+    async fill(page, s) {
+      await page.locator('#write-off-holding').selectOption(s.positionKey);
+      await page.locator('#write-off-quantity').fill('4');
+      await page.locator('#write-off-reason').fill('issuer liquidated');
+    }
+  },
+  {
+    activity: 'share-exchange', path: '/api/v1/investments/share-exchanges', date: '#exchange-date',
+    preview: englishMessages.investments_exchange_preview, record: englishMessages.investments_exchange_submit,
+    async fill(page, s) {
+      await page.getByLabel('Holding to exchange').selectOption(s.holdingKey);
+      await page.getByLabel('New instrument').selectOption({ label: s.successor.name });
+      await page.getByLabel('New units received').fill('1');
+      await page.getByLabel('For old units').fill('1');
+    }
+  },
+  {
+    activity: 'cash-and-stock-merger', path: '/api/v1/investments/cash-and-stock-mergers', date: '#merger-date',
+    preview: englishMessages.investments_merger_preview, record: englishMessages.investments_merger_submit,
+    async fill(page, s) {
+      await page.locator('#merger-payable').fill(daysFromTodayISO(-1));
+      await page.locator('#merger-holding').selectOption(s.holdingKey);
+      await page.locator('#merger-new-instrument').selectOption({ label: s.successor.name });
+      await page.locator('#merger-new-units').fill('1');
+      await page.locator('#merger-old-units').fill('1');
+      await page.locator('#merger-cash').fill('8.00');
+      await page.locator('#merger-percent').fill('25');
+      await expect(page.locator('#merger-cash-account')).toHaveValue(String(s.cash.id));
+    }
+  },
+  {
+    activity: 'spin-off', path: '/api/v1/investments/spin-offs', date: '#spin-off-date',
+    preview: englishMessages.investments_spin_off_preview, record: englishMessages.investments_spin_off_submit,
+    async fill(page, s) {
+      await page.locator('#spin-off-holding').selectOption(s.holdingKey);
+      await page.locator('#spin-off-new-instrument').selectOption({ label: s.successor.name });
+      await page.locator('#spin-off-new-units').fill('1');
+      await page.locator('#spin-off-parent-units').fill('1');
+      await page.locator('#spin-off-percent').fill('25');
+    }
+  },
+  {
+    activity: 'split', path: '/api/v1/investments/splits', date: '#split-date',
+    preview: englishMessages.investments_split_preview, record: englishMessages.investments_split_submit,
+    async fill(page, s) {
+      await page.locator('#split-holding').selectOption(s.holdingKey);
+      await page.locator('#split-new-units').fill('2');
+      await page.locator('#split-old-units').fill('1');
+    }
+  },
+  {
+    activity: 'capital-return', path: '/api/v1/investments/return-of-capital', date: '#capital-return-effective',
+    preview: englishMessages.investments_capital_return_preview, record: englishMessages.investments_capital_return_submit,
+    async fill(page, s) {
+      await page.locator('#capital-return-position').selectOption(s.positionKey);
+      await page.locator('#capital-return-payment').fill(daysFromTodayISO(-1));
+      await page.locator('#capital-return-amount').fill('8.00');
+      await expect(page.locator('#capital-return-cash')).toHaveValue(String(s.cash.id));
+    }
+  }
+];
+
+for (const form of previewFirst) {
+  test(`a lost ${form.activity} is replayed after the activity is reopened, without a new preview`, async ({ page }) => {
+    const s = await heldShares(page);
+    const before = await s.recorded();
+    const answered = await loseFirstResponse(page, form.path);
+    const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+    const record = dialog.getByRole('button', { name: form.record, exact: true });
+    const preview = dialog.getByRole('button', { name: form.preview, exact: true });
+
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, form.activity);
+    await page.locator(form.date).fill(daysFromTodayISO(-2));
+    await form.fill(page, s);
+    await preview.click();
+    await record.click();
+    await expect(dialog.getByText(networkError)).toBeVisible();
+    // Recorded once already; the page does not know it.
+    const recorded = await s.recorded();
+    expect(recorded).not.toEqual(before);
+
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(form.date)).toBeHidden();
+    await openInvestmentActivity(page, form.activity);
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    await record.click();
+    await expect(page.locator(form.date)).toBeHidden();
+
+    expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
+    expect(answered[1].key).toBe(answered[0].key);
+    expect(await s.recorded()).toEqual(recorded);
+  });
+}
+
+// Review of PR #217, round 4: the suggested cash account came from the holding
+// the lost merger had emptied. Once the cached holdings were stale the account
+// was blank, and choosing the same one again made it a different entry.
+test('a lost merger keeps its suggested cash account once the holding is gone', async ({ page }) => {
+  await page.clock.install();
+  const s = await heldShares(page);
+  const merger = previewFirst.find((form) => form.activity === 'cash-and-stock-merger')!;
+  const answered = await loseFirstResponse(page, merger.path);
+  const dialog = page.locator('form').filter({ has: page.locator(merger.date) });
+  const record = dialog.getByRole('button', { name: merger.record, exact: true });
+  const cash = page.locator('#merger-cash-account');
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, merger.activity);
+  await page.locator(merger.date).fill(daysFromTodayISO(-2));
+  await merger.fill(page, s);
+  await dialog.getByRole('button', { name: merger.preview, exact: true }).click();
+  await record.click();
+  await expect(dialog.getByText(networkError)).toBeVisible();
+  const recorded = await s.recorded();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator(merger.date)).toBeHidden();
+
+  await page.clock.fastForward(60_000);
+  await openInvestmentActivity(page, merger.activity);
+  await expect(page.locator(`#merger-holding option[value="${s.holdingKey}"]:not([disabled])`)).toHaveCount(0);
+  await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+  await expect(cash).toHaveValue(String(s.cash.id));
+  // Another account is another entry; the same one chosen by hand is this one.
+  await cash.selectOption('');
+  await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+  await cash.selectOption(String(s.cash.id));
+  await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+  await record.click();
+  await expect(page.locator(merger.date)).toBeHidden();
+  expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
+  expect(await s.recorded()).toEqual(recorded);
+});
+
+// Review of PR #217, round 5: the account chosen in another activity since
+// replaced the one the save was sent with, and nothing said how to get back.
+for (const [lost, other] of [['cash-and-stock-merger', 'capital-return'], ['capital-return', 'cash-and-stock-merger']] as const) {
+  test(`a lost ${lost} keeps its cash account when ${other} chose another one since`, async ({ page }) => {
+    await page.clock.install();
+    const s = await heldShares(page);
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const elsewhere = await createCashAccount(page, csrfToken, `Other cash ${Date.now()}`, currencyID, daysFromTodayISO(-20));
+    const form = previewFirst.find(({ activity }) => activity === lost)!;
+    const cashOf = (activity: string) => page.locator(activity === 'capital-return' ? '#capital-return-cash' : '#merger-cash-account');
+    const answered = await loseFirstResponse(page, form.path);
+    const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+    const record = dialog.getByRole('button', { name: form.record, exact: true });
+
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, lost);
+    await page.locator(form.date).fill(daysFromTodayISO(-2));
+    await form.fill(page, s);
+    await dialog.getByRole('button', { name: form.preview, exact: true }).click();
+    await record.click();
+    await expect(dialog.getByText(networkError)).toBeVisible();
+    const recorded = await s.recorded();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(form.date)).toBeHidden();
+
+    await openInvestmentActivity(page, other);
+    await cashOf(other).selectOption(String(elsewhere.id));
+    await page.locator('form').filter({ has: cashOf(other) }).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(cashOf(other)).toBeHidden();
+    await page.clock.fastForward(60_000);
+
+    await openInvestmentActivity(page, lost);
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    await expect(cashOf(lost)).toHaveValue(String(s.cash.id));
+    // An edit elsewhere in the form does not move it to the other account
+    // (round 6), and typing the amount back finds the save again.
+    const amount = page.locator(lost === 'capital-return' ? '#capital-return-amount' : '#merger-cash');
+    await amount.fill('9.00');
+    await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    await expect(cashOf(lost)).toHaveValue(String(s.cash.id));
+    await amount.fill('8.00');
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    // A choice made in this form still wins.
+    await cashOf(lost).selectOption(String(elsewhere.id));
+    await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    await expect(cashOf(lost)).toHaveValue(String(elsewhere.id));
+    await cashOf(lost).selectOption(String(s.cash.id));
+    await record.click();
+    await expect(page.locator(form.date)).toBeHidden();
+    expect(answered.map((answer) => [answer.status, answer.replayed])).toEqual([[201, undefined], [201, 'true']]);
+    expect(await s.recorded()).toEqual(recorded);
+  });
+}
+
+// Review of PR #217, round 6: the first save never reached the server, and the
+// edited one was posted to the account chosen in the other activity.
+for (const outcome of ['edited', 'refused'] as const) {
+  test(`a return of capital ${outcome} after its save failed is recorded to the account it shows`, async ({ page }) => {
+    const s = await heldShares(page);
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const elsewhere = await createCashAccount(page, csrfToken, `Other cash ${Date.now()}`, currencyID, daysFromTodayISO(-20));
+    const form = previewFirst.find(({ activity }) => activity === 'capital-return')!;
+    const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+    const record = dialog.getByRole('button', { name: form.record, exact: true });
+    const preview = dialog.getByRole('button', { name: form.preview, exact: true });
+    const cash = page.locator('#capital-return-cash');
+    const sent: number[] = [];
+    await page.route(`**${form.path}`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      sent.push((route.request().postDataJSON() as { cash_account_id: number }).cash_account_id);
+      if (sent.length === 1) return route.abort('failed');
+      if (sent.length === 2 && outcome === 'refused') {
+        return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'refused' } } });
+      }
+      return route.continue();
+    });
+
+    await page.goto('/app/investments');
+    await openInvestmentActivity(page, form.activity);
+    await page.locator(form.date).fill(daysFromTodayISO(-2));
+    await form.fill(page, s);
+    await preview.click();
+    await record.click();
+    await expect(dialog.getByText(networkError)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(form.date)).toBeHidden();
+    await openInvestmentActivity(page, 'cash-and-stock-merger');
+    await page.locator('#merger-cash-account').selectOption(String(elsewhere.id));
+    await page.locator('form').filter({ has: page.locator('#merger-date') }).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator('#merger-date')).toBeHidden();
+
+    await openInvestmentActivity(page, form.activity);
+    await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+    if (outcome === 'refused') {
+      await record.click();
+      await expect(dialog.getByText(unresolvedNotice)).toHaveCount(0);
+    } else {
+      await page.locator('#capital-return-amount').fill('9.00');
+    }
+    await expect(preview).toBeEnabled();
+    await expect(cash).toHaveValue(String(s.cash.id));
+    await preview.click();
+    await record.click();
+    await expect(page.locator(form.date)).toBeHidden();
+    expect(new Set(sent)).toEqual(new Set([s.cash.id]));
+    expect(await transactionCount(page, elsewhere.id)).toBe(0);
+  });
+}
+
+// Review of PR #217, round 4: with the preview still open, Record was disabled
+// at the cutoff and nothing said why.
+test('a lost return of capital left open with its preview explains that it expired', async ({ page }) => {
+  await page.clock.install();
+  const s = await heldShares(page);
+  const form = previewFirst.find(({ activity }) => activity === 'capital-return')!;
+  const answered = await loseFirstResponse(page, form.path);
+  const dialog = page.locator('form').filter({ has: page.locator(form.date) });
+  const record = dialog.getByRole('button', { name: form.record, exact: true });
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, form.activity);
+  await page.locator(form.date).fill(daysFromTodayISO(-2));
+  await form.fill(page, s);
+  await dialog.getByRole('button', { name: form.preview, exact: true }).click();
+  await record.click();
+  await expect(dialog.getByText(networkError)).toBeVisible();
+  await expect(record).toBeEnabled();
+  await page.clock.fastForward(6 * 24 * 60 * 60 * 1000);
+  await expect(dialog.getByText(englishMessages.request_key_expired)).toBeVisible();
+  await expect(record).toBeDisabled();
+  expect(answered).toHaveLength(1);
+});
+
+test('an entry changed after a lost transfer previews again and is never recorded twice', async ({ page }) => {
+  const s = await heldShares(page);
+  const before = await transactionCount(page, s.source.id);
+  const answered = await loseFirstResponse(page, '/api/v1/investments/transfers/external/out');
+  const dialog = page.locator('form').filter({ has: page.locator('#external-transfer-out-date') });
+  const record = dialog.getByRole('button', { name: englishMessages.investments_transfer_submit, exact: true });
+  const preview = dialog.getByRole('button', { name: englishMessages.investments_transfer_internal_preview, exact: true });
+  const quantity = page.locator('[id^="external-transfer-out-lot-"]');
+
+  await page.goto('/app/investments');
+  await openInvestmentActivity(page, 'external-transfer-out');
+  await page.locator('#external-transfer-out-date').fill(daysFromTodayISO(-2));
+  await page.locator('#external-transfer-out-source').selectOption(s.positionKey);
+  await quantity.fill('1');
+  await preview.click();
+  await record.click();
+  await expect(dialog.getByText(networkError)).toBeVisible();
+
+  await quantity.fill('2');
+  await expect(record).toHaveCount(0);
+  await preview.click();
+  await record.click();
+  await expect(dialog.getByText(englishMessages.api_error_idempotency_key_reused)).toBeVisible();
+  expect(answered.map((answer) => answer.status)).toEqual([201, 409]);
+  expect(await transactionCount(page, s.source.id)).toBe(before + 1);
+
+  // The original entry, typed back, still reaches its saved result.
+  await quantity.fill('1');
+  await expect(dialog.getByText(unresolvedNotice)).toBeVisible();
+  await record.click();
+  await expect(page.locator('#external-transfer-out-date')).toBeHidden();
+  expect(answered[2]).toMatchObject({ status: 201, replayed: 'true' });
+  expect(await transactionCount(page, s.source.id)).toBe(before + 1);
+});
