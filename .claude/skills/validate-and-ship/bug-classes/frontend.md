@@ -615,3 +615,19 @@ package is not, and a computed Lucide path is refused because it cannot be
 checked. Escaped spellings (`'@lucide/\u0073velte'`) name the same module,
 so every hand-written file is parsed; only generated `src/lib/paraglide` is
 skipped. Named check: `icon-imports.test.ts`.
+
+## 103. A pending-write guard that dies with its view
+
+The reconciliation session disabled Finish while a selection save was in
+flight, but kept that flag inside the view. Back, or another page, unmounted
+the view and not the request. Resume then opened the selection from before the
+write with Finish enabled, and Finish created a checkpoint from a selection the
+owner had already changed
+([#71](https://github.com/Rekenraam/rekenraam/issues/71)). When a record can be
+opened again, run its writes, and every read that reopens it or replaces its
+cached copy, one at a time in a queue kept by record ID outside the view and
+the page. Tracking only the writes someone thought of left more gaps in the same
+review: a Discard sent from the list, a status retry whose late answer put an
+older selection back, and a second button (*Return*) that opened the record from
+an earlier read. List every way to open the record, not only every write. Named checks: `session-queue.test.ts` and the
+*waits for* and *status retry* cases in `reconciliation-open-sessions.spec.ts`.

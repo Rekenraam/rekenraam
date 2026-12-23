@@ -6,7 +6,8 @@ get:
     The reconciliation out-of-date judgement (#482) for one account, read
     through that account's own postings and checkpoints rather than the whole
     book. The Reconcile form uses its commodities to offer the statement
-    currency. reconciliation is null when the account exists but cannot be
+    currency, and its open_sessions to resume or discard an unfinished one.
+    reconciliation is null when the account exists but cannot be
     reconciled (for example a holding). Session-only.
   operationId: getAccountReconciliation
   parameters:
