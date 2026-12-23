@@ -1400,6 +1400,8 @@
       newConnCashAccountId = '';
     } catch (err) {
       addConnectionError = err;
+      // The write may have landed even though its reply was lost.
+      void invalidateImportReads(queryClient);
     } finally {
       addingConnection = false;
     }
@@ -1445,6 +1447,8 @@
       confirmDeleteConnectionId = null;
     } catch (err) {
       deleteConnectionError = err;
+      // The write may have landed even though its reply was lost.
+      void invalidateImportReads(queryClient);
     } finally {
       deletingConnectionId = null;
     }

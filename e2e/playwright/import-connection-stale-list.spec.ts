@@ -125,3 +125,19 @@ test('an unreachable server keeps the connections last read, and says so', async
   await expect(loadError).toHaveCount(0);
   await expect(picker).toHaveValue(String(second.id));
 });
+
+test('a deleted connection whose reply was lost leaves the list', async ({ page }) => {
+  const { connection, row, stored } = await openConnection(page, 'Lost delete');
+  await page.route(`**/api/v1/import-connections/${connection.id}`, async route => {
+    await route.fetch();
+    await route.abort();
+  });
+
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toContainText('Delete this connection?');
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(page.getByText('Could not delete the connection.')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(await stored()).toBeUndefined();
+});
