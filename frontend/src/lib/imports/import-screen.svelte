@@ -110,7 +110,8 @@
     deleteImportConnection,
     refreshImportConnection,
     importConnectionsQueryKey,
-    type ImportConnection
+    type ImportConnection,
+    type ListImportConnectionsResponse
   } from '#lib/api/connections.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
@@ -1403,6 +1404,14 @@
     }
   }
 
+  // A failed reply does not say what is stored: the save may have landed, or
+  // another tab may have saved since the list was read.
+  async function storedConnection(conn: ImportConnection): Promise<ImportConnection> {
+    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+    const list = queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+    return list?.connections.find((candidate) => candidate.id === conn.id) ?? conn;
+  }
+
   async function handleSetCashAccount(conn: ImportConnection, picker: HTMLSelectElement) {
     const accountId = picker.value;
     if (!accountId) return;
@@ -1417,8 +1426,10 @@
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
     } catch (err) {
       cashAccountError = err;
-      // The picker still shows the account that was not saved.
-      picker.value = String(conn.cash_account_id ?? '');
+      // Set the picker even when the re-read changes nothing: its binding does
+      // not run then, and it would keep the account that was not saved.
+      const stored = await storedConnection(conn);
+      picker.value = String(stored.cash_account_id ?? '');
     } finally {
       updatingCashAccountId = null;
     }
@@ -1450,6 +1461,7 @@
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
     } catch (err) {
       autoRefreshError = err;
+      await storedConnection(conn);
     } finally {
       togglingAutoRefreshId = null;
     }

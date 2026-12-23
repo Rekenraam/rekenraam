@@ -21,6 +21,7 @@ async function openConnection(page: Page, label: string) {
   const name = `${label} ${Date.now()}`;
   const first = await createCashAccount(page, csrfToken, `${name} first`, currencyID);
   const second = await createCashAccount(page, csrfToken, `${name} second`, currencyID);
+  const third = await createCashAccount(page, csrfToken, `${name} third`, currencyID);
   const apiKey = `e2e-${name}`;
   await setTrading212Fills(apiKey, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
   const connection = await apiJSON<Connection>(page, 'POST', '/api/v1/import-connections', csrfToken, {
@@ -31,7 +32,7 @@ async function openConnection(page: Page, label: string) {
   await expect(row).toBeVisible();
   const stored = async () => (await apiJSON<{ connections: Connection[] }>(page, 'GET', '/api/v1/import-connections'))
     .connections.find(candidate => candidate.id === connection.id)!;
-  return { csrfToken, name, first, second, connection, row, stored };
+  return { csrfToken, name, first, second, third, connection, row, stored };
 }
 
 for (const action of ['toggle', 'cash account'] as const) {
@@ -66,4 +67,34 @@ test('a cash account that could not be saved is not left selected', async ({ pag
   await expect(page.getByText('Could not set the cash account.')).toBeVisible();
   await expect(picker).toHaveValue(String(first.id));
   expect((await stored()).cash_account_id).toBe(first.id);
+});
+
+// A failed reply does not say what is stored: the save may have landed, or
+// another tab may have saved since this list was read. The screen re-reads.
+test('a saved change whose reply was lost shows what was stored', async ({ page }) => {
+  const { second, connection, row, stored } = await openConnection(page, 'Lost reply');
+  await page.route(`**/api/v1/import-connections/${connection.id}`, async route => {
+    await route.fetch();
+    await route.abort();
+  });
+
+  await row.getByRole('combobox').selectOption(String(second.id));
+  await expect(page.getByText('Could not set the cash account.')).toBeVisible();
+  await expect(row.getByRole('combobox')).toHaveValue(String(second.id));
+
+  await row.getByRole('switch').click();
+  await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  expect(await stored()).toMatchObject({ cash_account_id: second.id, auto_refresh_enabled: true });
+});
+
+test('a failed cash account change shows the account another tab saved', async ({ page }) => {
+  const { csrfToken, second, third, connection, row } = await openConnection(page, 'Other tab');
+  await apiJSON(page, 'PATCH', `/api/v1/import-connections/${connection.id}`, csrfToken, { cash_account_id: third.id });
+  await page.route(`**/api/v1/import-connections/${connection.id}`, route =>
+    route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } } }));
+
+  await row.getByRole('combobox').selectOption(String(second.id));
+
+  await expect(page.getByText('Could not set the cash account.')).toBeVisible();
+  await expect(row.getByRole('combobox')).toHaveValue(String(third.id));
 });
