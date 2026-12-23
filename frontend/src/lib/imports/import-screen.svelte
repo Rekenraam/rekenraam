@@ -1677,7 +1677,8 @@
         </div>
         <button
           type="button"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover"
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={addingConnection}
           onclick={() => { showAddConnection = !showAddConnection; addConnectionError = undefined; }}
         >
           <Plus size={14} aria-hidden="true" />

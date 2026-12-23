@@ -277,6 +277,8 @@ test('the add form keeps the entry being saved until the save ends', async ({ pa
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Display name', { exact: true })).toBeDisabled();
   await expect(page.getByLabel('API key', { exact: true })).toBeDisabled();
+  // Hiding the form would also hide a failed save.
+  await expect(page.getByRole('button', { name: 'Add connection', exact: true })).toBeDisabled();
   release();
   await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveCount(0);
