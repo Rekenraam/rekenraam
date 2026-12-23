@@ -338,6 +338,9 @@ test('[acceptance] a template edit keeps and names a retired account and categor
  await expect(lines).toHaveCount(2);
  await expect(lines.nth(0).locator('option:checked')).toHaveText(oldLabel);
  await expect(lines.nth(1).locator('option:checked')).toHaveText(rentLabel);
+ // A phone cuts the select's own text off before the status, so it is repeated in full.
+ await expect(dialog.getByRole('paragraph',{includeHidden:true}).filter({hasText:oldLabel})).toBeVisible();
+ await expect(dialog.getByRole('paragraph',{includeHidden:true}).filter({hasText:rentLabel})).toBeVisible();
  await expect(lines.nth(0).getByRole('option',{name:rentLabel,exact:true})).toHaveCount(0);
  await expect(lines.nth(1).getByRole('option',{name:oldLabel,exact:true})).toHaveCount(0);
  await expect(note).toBeVisible();

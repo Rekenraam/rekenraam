@@ -2,6 +2,7 @@
   import Search from '@lucide/svelte/icons/search';
   import { tick } from 'svelte';
   import { autofocus } from '#lib/components/autofocus.ts';
+  import SelectedChoice from '#lib/components/selected-choice.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { filterEntryAccountGroups, type EntryAccountGroup } from './entry-account-options.ts';
@@ -85,5 +86,7 @@
       </button>
     {/if}
   </div>
+  <!-- A held choice's status ends its label, where a phone's select cuts it off (https://github.com/Rekenraam/rekenraam/issues/79). -->
+  <SelectedChoice for={id} label={held?.label} />
   <p role="status" class={['text-xs text-muted', { 'mt-1': filterStatus !== '' }]}>{filterStatus}</p>
 </div>
