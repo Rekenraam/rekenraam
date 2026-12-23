@@ -412,6 +412,25 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	assert.Equal(t, 2, recovered.Attempts, "the retry is the same run, not a new one")
 }
 
+// The preflight turns a disk that is already full into a clear refusal. A sparse
+// file as large as the free space needs more than that once the safety factor
+// is applied, without using any of it.
+func TestPreflightRefusesABackupThatWouldNotFit(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+	available, known := availableBytes(directory)
+	if !known {
+		t.Skip("free space is not reported on this platform")
+	}
+	databasePath := filepath.Join(directory, "book.sqlite")
+	require.NoError(t, os.WriteFile(databasePath, []byte("small"), 0o600))
+	require.NoError(t, preflightBackupSpace(directory, databasePath))
+
+	require.NoError(t, os.Truncate(databasePath, available))
+	require.ErrorIs(t, preflightBackupSpace(directory, databasePath), ErrBackupSpaceUnavailable)
+}
+
 // A copy that cannot complete never publishes a final-named file.
 //
 // A true ENOSPC cannot be injected portably, so the blocked destination stands
