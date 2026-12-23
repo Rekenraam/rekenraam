@@ -23,6 +23,26 @@ export const importMutationQueryKeys = [
   payeeDirectoryQueryKey
 ] as const;
 
-export async function invalidateImportReads(queryClient: QueryClient): Promise<void> {
-  await Promise.all(importMutationQueryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+/**
+ * Refreshes every import read. A read still in flight saw the book before the
+ * write; left alone it would answer afterwards and count as fresh, so it is
+ * cancelled first (validate-and-ship bug class 95).
+ *
+ * Resolves when the reads under `waitFor` have settled, by default all. A page
+ * that needs only its own list names it: the shared counts can take longer.
+ */
+export async function invalidateImportReads(
+  queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
+  waitFor: readonly (typeof importMutationQueryKeys)[number][] = importMutationQueryKeys
+): Promise<void> {
+  const reads = new Map(importMutationQueryKeys.map((queryKey) => [queryKey, refreshRead(queryClient, queryKey)]));
+  await Promise.all(waitFor.map((queryKey) => reads.get(queryKey)));
+}
+
+async function refreshRead(
+  queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
+  queryKey: (typeof importMutationQueryKeys)[number]
+): Promise<void> {
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
 }

@@ -196,6 +196,9 @@ func writeImportConnectionServiceError(w http.ResponseWriter, r *http.Request, l
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "the connection's config changed while the API key was being checked; nothing was saved, try again")
 	case errors.Is(err, app.ErrProviderUnauthorized):
 		writeAPIError(w, http.StatusBadGateway, "PROVIDER_ERROR", "provider rejected the API key — check the key and try again")
+	case errors.Is(err, app.ErrProviderUnavailable):
+		logger.WarnContext(r.Context(), op, slog.Any("err", err))
+		writeAPIError(w, http.StatusBadGateway, "PROVIDER_UNAVAILABLE", "the provider could not check the API key; nothing was saved, try again later")
 	case errors.Is(err, app.ErrSecretKeyMissing):
 		writeAPIError(w, http.StatusServiceUnavailable, "CONFIG_REQUIRED", "REKENRAAM_SECRET_KEY is not configured on the server")
 	default:

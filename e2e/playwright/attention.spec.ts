@@ -159,6 +159,86 @@ test.describe('online connections', () => {
     await expect(row).toContainText('Failed');
     await expect(row.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
   });
+
+  test('a Review count still loading when a connection is deleted is read again', async ({ page }) => {
+    const { csrfToken } = await readyForLedger(page);
+    const apiKey = 'e2e-attention-first-read';
+    await setTrading212Fills(apiKey, instrument, []);
+    const connection = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/import-connections', csrfToken, {
+      source: 'trading212', display_name: 'Early broker', api_key: apiKey
+    });
+    await revokeTrading212Key(apiKey);
+    await apiJSON(page, 'POST', `/api/v1/import-connections/${connection.id}/refresh`, csrfToken, undefined, [202]);
+    await expect.poll(async () => (await apiJSON<{ total_known: number }>(page, 'GET', '/api/v1/attention')).total_known).toBe(2);
+    let release!: () => void;
+    const released = new Promise<void>(resolve => { release = resolve; });
+    let reads = 0;
+    // The first read sees the book before the delete and answers after it.
+    await page.route('**/api/v1/attention', async route => {
+      if (++reads > 1) return route.continue();
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+    await page.goto('/app/ledger/import?view=connections');
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Early broker', exact: true }) });
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(row).toContainText('Delete this connection?');
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(row).toHaveCount(0);
+
+    release();
+
+    await expect(review(page)).toHaveAccessibleDescription(/^1 known item/);
+  });
+
+  for (const action of ['Import', 'Refresh'] as const) {
+    test(`a download whose ${action} reply was lost shows what was started`, async ({ page }) => {
+      const { csrfToken } = await readyForLedger(page);
+      const apiKey = `e2e-attention-lost-${action}`;
+      await setTrading212Fills(apiKey, instrument, []);
+      const connection = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/import-connections', csrfToken, {
+        source: 'trading212', display_name: 'Lost broker', api_key: apiKey
+      });
+      await revokeTrading212Key(apiKey);
+      const known = async () => (await apiJSON<{ total_known: number }>(page, 'GET', '/api/v1/attention')).total_known;
+      if (action === 'Refresh') {
+        await apiJSON(page, 'POST', `/api/v1/import-connections/${connection.id}/refresh`, csrfToken, undefined, [202]);
+        await expect.poll(known).toBe(2);
+      }
+      const after = action === 'Refresh' ? 3 : 2;
+      await page.goto('/app/ledger/import?view=connections');
+      await expect(review(page)).toHaveAccessibleDescription(action === 'Refresh' ? /^2 known/ : 'Items to review: 0');
+      // Drop the reply only once the download has ended.
+      await page.route(url => /^\/api\/v1\/(imports|import-connections\/\d+\/refresh)$/.test(url.pathname), async route => {
+        await route.fetch();
+        await expect.poll(known).toBe(after);
+        await route.abort();
+      });
+      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Lost broker', exact: true }) });
+      await row.getByRole('button', { name: action, exact: true }).click();
+
+      await expect(page.getByText('The fetch may have started. Check the import history under Files before you try again.')).toBeVisible();
+      await expect(row).toContainText('Failed');
+      await expect(review(page)).toHaveAccessibleDescription(new RegExp(`^${after} known items`));
+    });
+  }
+});
+
+test('excluding the last row of an import lowers the Review count at once', async ({ page }) => {
+  await readyForLedger(page);
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'one-row.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Description,Amount\n2026-01-15,Bakery,-12.34\n')
+  });
+  await page.getByLabel('Mapping name').fill('One row');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  await expect(review(page)).toHaveAccessibleDescription('Items to review: 1');
+
+  await page.getByRole('checkbox', { name: /Exclude/ }).first().check();
+  await page.getByRole('button', { name: 'Check for transactions already entered', exact: true }).click();
+
+  await expect(review(page)).toHaveAccessibleDescription('Items to review: 0');
 });
 
 for (const theme of ['light', 'dark'] as const) {

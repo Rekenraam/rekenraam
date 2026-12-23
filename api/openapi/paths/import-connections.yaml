@@ -38,10 +38,8 @@ post:
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"
     "201":
       description: >-
-        Connection created. The API key is saved but not verified against the
-        provider — the current build always probes successfully (no-op
-        prober); a 502 PROVIDER_ERROR will only occur once a real provider
-        prober is wired in.
+        Connection created. The provider accepted the API key before it was
+        saved.
       content:
         application/json:
           schema:
@@ -71,7 +69,10 @@ post:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "502":
-      description: Provider rejected the API key
+      description: >-
+        Nothing was saved. PROVIDER_ERROR: the provider rejected the API key.
+        PROVIDER_UNAVAILABLE: the provider could not be reached or did not
+        answer as expected, so the key was not checked.
       content:
         application/json:
           schema:

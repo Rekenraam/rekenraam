@@ -423,9 +423,11 @@ phone and follows a rename*. Import writes use raw `fetch`, which the
 middleware never sees, and the four connection writes refreshed only their own
 list, so a deleted connection stayed in the Review count until the next poll
 ([#252](https://github.com/Rekenraam/rekenraam/issues/252)). Every import write
-calls `invalidateImportReads`, and a list that import work changes belongs in
-its `importMutationQueryKeys`. Named checks: `attention.spec.ts` *online
-connections*.
+calls `invalidateImportReads`, a connection write or online fetch also when
+its reply is lost, and a list that import work changes belongs in its
+`importMutationQueryKeys`. It cancels older reads before it invalidates. Named
+checks: `invalidate.test.ts`, `attention.spec.ts` *online connections* and
+*excluding the last row of an import lowers the Review count at once*.
 
 ## 97. Two choices in one list that read the same
 

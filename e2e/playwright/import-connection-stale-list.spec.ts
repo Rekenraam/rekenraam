@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
-import { requireTrading212Stub, setTrading212Fills } from './support/trading212';
+import { requireTrading212Stub, setTrading212Fills, setTrading212Outage } from './support/trading212';
 
 /**
  * https://github.com/Rekenraam/rekenraam/issues/153: the auto-refresh toggle
@@ -236,4 +236,39 @@ test('a slow Review count does not hold the add form open', async ({ page }) => 
 
   await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveCount(0);
+});
+
+test('the add form keeps the entry being saved until the save ends', async ({ page }) => {
+  await openConnection(page, 'Held add');
+  const name = `Held ${Date.now()}`;
+  await setTrading212Fills(`e2e-${name}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/import-connections', async route => {
+    if (route.request().method() === 'POST') await released;
+    await route.continue();
+  });
+
+  await addConnection(page, name);
+
+  // Cancel would not stop the save, and a second entry typed here would be lost.
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Display name', { exact: true })).toBeDisabled();
+  await expect(page.getByLabel('API key', { exact: true })).toBeDisabled();
+  release();
+  await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveCount(0);
+});
+
+test('a provider outage says that nothing was saved', async ({ page }) => {
+  await openConnection(page, 'Outage');
+  const name = `Outage add ${Date.now()}`;
+  await setTrading212Outage(`e2e-${name}`);
+
+  await addConnection(page, name);
+
+  await expect(page.getByText('Trading 212 did not answer as expected, so the key could not be checked. Nothing was saved. Try again later.')).toBeVisible();
+  await expect(page.getByText('may have been saved', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue(name);
 });

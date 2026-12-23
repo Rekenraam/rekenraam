@@ -286,6 +286,7 @@
   // Online import (fetching) step
   let startingOnlineConnectionId = $state<number | null>(null);
   let onlineImportError = $state<unknown>(undefined);
+  let onlineStartUnknown = $state(false);
   let fetchFailed = $state(false);
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -628,7 +629,7 @@
       step = 'fetching';
       pollFetchStatus();
     } catch (err) {
-      onlineImportError = err;
+      showStartFailure(err);
     } finally {
       startingOnlineConnectionId = null;
     }
@@ -648,10 +649,17 @@
       step = 'fetching';
       pollFetchStatus();
     } catch (err) {
-      onlineImportError = err;
+      showStartFailure(err);
     } finally {
       startingOnlineConnectionId = null;
     }
+  }
+
+  // Without an answer the download may be running, or may have ended already.
+  function showStartFailure(err: unknown) {
+    onlineImportError = err;
+    onlineStartUnknown = saveOutcomeUnknown(err);
+    void invalidateImportReads(queryClient);
   }
 
   async function pollFetchStatus() {
@@ -691,6 +699,7 @@
       pollTimer = setTimeout(pollFetchStatus, 2000);
     } catch (err) {
       onlineImportError = err;
+      onlineStartUnknown = false;
       fetchFailed = true;
     }
   }
@@ -1033,7 +1042,13 @@
         dedupe_status: getResolution(row.id).exclude ? 'excluded' : row.dedupe_status,
         resolution: getResolution(row.id)
       }));
-    if (patches.length > 0) await patchImportBatch(batchId, patches, csrfToken);
+    if (patches.length === 0) return;
+    try {
+      await patchImportBatch(batchId, patches, csrfToken);
+    } finally {
+      // Excluding rows can take the batch out of the Review count.
+      void invalidateImportReads(queryClient);
+    }
   }
 
   function sameCheckpoints(reviewed: readonly BatchCheckpoint[] | null, current: readonly BatchCheckpoint[]): boolean {
@@ -1382,9 +1397,7 @@
   // Waits for the list this page shows, not for the shared counts: they can
   // answer much later, and a form must not be held or reset by them.
   async function refreshConnections(): Promise<ListImportConnectionsResponse | undefined> {
-    void invalidateImportReads(queryClient);
-    // Joins the read just started instead of sending a second one.
-    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey }, { cancelRefetch: false });
+    await invalidateImportReads(queryClient, [importConnectionsQueryKey]);
     return queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
   }
 
@@ -1811,7 +1824,7 @@
       {/if}
 
       {#if onlineImportError}
-        <p class="mt-3 text-sm text-warning">{m.import_connections_fetch_error()}</p>
+        <p class="mt-3 text-sm text-warning">{onlineStartUnknown ? m.import_connections_fetch_unknown() : m.import_connections_fetch_error()}</p>
       {/if}
 
       {#if deleteConnectionError}
@@ -1830,7 +1843,8 @@
       {#if showAddConnection}
         <div class="mt-5 border-t border-border pt-5">
           <p class="text-sm font-semibold text-foreground">{m.import_connections_add_title()}</p>
-          <div class="mt-4 space-y-4">
+          <!-- Cancel cannot stop a save, and an entry typed meanwhile would be cleared by it. -->
+          <fieldset class="mt-4 min-w-0 space-y-4" disabled={addingConnection}>
             <div class="flex flex-col gap-1.5">
               <label class="text-xs font-medium text-muted" for="conn-name">
                 {m.import_connections_add_name_label()}
@@ -1879,6 +1893,8 @@
               <p class="text-sm text-warning">
                 {#if errCode === 'PROVIDER_ERROR'}
                   {m.import_connections_error_provider()}
+                {:else if errCode === 'PROVIDER_UNAVAILABLE'}
+                  {m.import_connections_error_unavailable()}
                 {:else if errCode === 'CONFIG_REQUIRED'}
                   {m.import_connections_error_config()}
                 {:else if errCode === 'CONFLICT'}
@@ -1902,13 +1918,13 @@
               </button>
               <button
                 type="button"
-                class="text-sm text-muted hover:text-foreground"
+                class="text-sm text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                 onclick={() => { showAddConnection = false; addConnectionError = undefined; newConnName = ''; newConnKey = ''; newConnCashAccountId = ''; }}
               >
                 {m.import_discard_cancel()}
               </button>
             </div>
-          </div>
+          </fieldset>
         </div>
       {/if}
     </Panel>
