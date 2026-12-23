@@ -200,6 +200,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 97 — Two choices in one list that read the same
 - 98 — Per-object UI state kept when the same page shows another object
 - 99 — An icon imported by a name its library has renamed
+- 103 — A pending-write guard that dies with its view
 
 **Browser journeys and test fixtures** — `bug-classes/e2e.md`
 

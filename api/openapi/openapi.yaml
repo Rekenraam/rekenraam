@@ -1524,6 +1524,8 @@ components:
       $ref: "./components/schemas/reconciliation.yaml#/CommodityReconciliation"
     FoldedAccountReconciliation:
       $ref: "./components/schemas/reconciliation.yaml#/FoldedAccountReconciliation"
+    OpenReconciliationSession:
+      $ref: "./components/schemas/reconciliation.yaml#/OpenReconciliationSession"
     AccountReconciliationLookupResponse:
       $ref: "./components/schemas/reconciliation.yaml#/AccountReconciliationLookupResponse"
     StatementCommodity:
