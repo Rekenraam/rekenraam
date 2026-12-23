@@ -238,7 +238,8 @@ func TestRecurringDueAPINamesArchivedTagBlocks(t *testing.T) {
 	assert.Empty(t, due.Items[0].BlockedTags)
 }
 
-// TestRecurringRetryAPIBlocksOnATagArchivedBeforeTheWrite pins #120: a tag
+// TestRecurringRetryAPIBlocksOnATagArchivedBeforeTheWrite pins the race in
+// https://github.com/Rekenraam/rekenraam/issues/120: a tag
 // archived after the retry was validated keeps the occurrence blocked with its
 // named reason instead of answering an unexpected server error.
 func TestRecurringRetryAPIBlocksOnATagArchivedBeforeTheWrite(t *testing.T) {
