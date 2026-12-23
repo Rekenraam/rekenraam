@@ -1317,7 +1317,7 @@ func (r *ImportRepository) InsertImportStagedRows(ctx context.Context, rows []Cr
 var importStagedRowSelect = `s.id, s.batch_id, s.book_id, s.row_index, s.dedupe_fingerprint,
 	s.raw_json, s.normalized_json, s.dedupe_status, s.resolution_json,
 	s.commit_status, s.committed_identity_id, s.committed_transaction_id, s.commit_error,
-	` + acceptedTrading212FillSQL(trading212FillExecutionDiffersSQL("original", "s")) + `,
+	` + acceptedTrading212FillSQL("s.commit_status <> 'committed' AND "+trading212FillExecutionDiffersSQL("original", "s")) + `,
 	` + acceptedTrading212FillSQL("s.id > original.id AND "+trading212FillChargesDifferSQL("original", "s")) + `,
 	(SELECT effect.transaction_id FROM import_commit_identities identity_row
 		JOIN import_commit_identity_effects effect ON effect.identity_id = identity_row.id

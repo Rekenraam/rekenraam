@@ -297,3 +297,19 @@ func TestCorrectTrading212SaleDoesNotOfferCashFallback(t *testing.T) {
 	_, err = acknowledgedCorrectTrading212Sale(ctx, f.importService, CorrectTrading212SaleInput{OwnerUserID: f.ownerUserID, BatchID: batchID, RowID: rowID, Reason: "revised cash fallback"})
 	require.ErrorIs(t, err, ErrImportSourceCorrectionConflict)
 }
+
+// The row that recorded the trade first differs from the accepted revision by
+// definition; it is history, not a change waiting for review.
+func TestAcceptedTrading212RevisionDoesNotFlagTheOriginalRowAsChanged(t *testing.T) {
+	t.Parallel()
+	f := newSourceSaleFixture(t)
+	ctx := context.Background()
+	revised := f.fill
+	revised.NetValue = "301.00"
+	_, err := acknowledgedCorrectTrading212Sale(ctx, f.importService, f.revision(t, revised))
+	require.NoError(t, err)
+	original, err := f.importRepo.ImportStagedRowByID(ctx, f.original.ID)
+	require.NoError(t, err)
+	require.Equal(t, "committed", original.CommitStatus)
+	require.False(t, original.SourceChanged)
+}
