@@ -1106,8 +1106,9 @@ page or starting another import waits for the write to finish. New imports
 start with a fresh working copy; older reads and polls cannot replace it.
 Import writes use raw `fetch`, outside the shell's write middleware, so every
 import write (upload, commit, discard, source correction, split/short link,
-dividend review) and every finished online fetch refreshes attention, Home,
-batch history, the Dividends queue and Ledger reads itself. A dividend
+dividend review, adding, changing or deleting an online connection) and every
+finished online fetch refreshes attention, Home, the connection list, batch
+history, the Dividends queue and Ledger reads itself. A dividend
 recorded in the Dividends view marks the Files working copy stale; returning
 to Files re-reads the batch, and no batch write (upload, fetch, commit,
 discard, source correction, match check, gain review, split/short link,

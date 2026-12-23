@@ -1393,7 +1393,7 @@
         },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await invalidateImportReads(queryClient);
       showAddConnection = false;
       newConnName = '';
       newConnKey = '';
@@ -1424,7 +1424,7 @@
         { cash_account_id: Number(accountId) },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await invalidateImportReads(queryClient);
     } catch (err) {
       cashAccountError = err;
       // Set the picker even when the re-read changes nothing: its binding does
@@ -1441,7 +1441,7 @@
     deleteConnectionError = undefined;
     try {
       await deleteImportConnection(id, csrfToken);
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await invalidateImportReads(queryClient);
       confirmDeleteConnectionId = null;
     } catch (err) {
       deleteConnectionError = err;
@@ -1459,7 +1459,7 @@
         { auto_refresh_enabled: !conn.auto_refresh_enabled },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await invalidateImportReads(queryClient);
     } catch (err) {
       autoRefreshError = err;
       await storedConnection(conn);

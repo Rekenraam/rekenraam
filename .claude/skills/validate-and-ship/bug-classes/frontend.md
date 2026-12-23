@@ -419,7 +419,13 @@ same way (PR 121 review); it uses `changesRecurringDueTags` and
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
 `recurring.spec.ts` *an archived-tag reason wraps a maximum-length name on a
-phone and follows a rename*.
+phone and follows a rename*. Import writes use raw `fetch`, which the
+middleware never sees, and the four connection writes refreshed only their own
+list, so a deleted connection stayed in the Review count until the next poll
+([#252](https://github.com/Rekenraam/rekenraam/issues/252)). Every import write
+calls `invalidateImportReads`, and a list that import work changes belongs in
+its `importMutationQueryKeys`. Named checks: `attention.spec.ts` *online
+connections*.
 
 ## 97. Two choices in one list that read the same
 

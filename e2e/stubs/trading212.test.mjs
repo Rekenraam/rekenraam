@@ -135,3 +135,13 @@ for (const control of [
       [{ ex_date: control.exDate, amount: 0.5 }]);
   });
 }
+
+test('a revoked key is refused like a bad key', { timeout: 20_000 }, async (t) => {
+  const { baseURL } = await startStub(t);
+  const control = `${baseURL}/__control/accounts/revoked-key`;
+  const summary = () => fetch(`${baseURL}/api/v0/equity/account/summary`, { headers: { Authorization: 'revoked-key' } });
+  assert.equal((await fetch(control, { method: 'PUT', body: '{}' })).status, 204);
+  assert.equal((await summary()).status, 200);
+  assert.equal((await fetch(control, { method: 'DELETE' })).status, 204);
+  assert.equal((await summary()).status, 401);
+});

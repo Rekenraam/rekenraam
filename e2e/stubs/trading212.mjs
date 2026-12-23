@@ -11,7 +11,7 @@
  * Specs control fills through `PUT /__control/accounts/{key}` with
  * `{ orders: [...], dividends: [...], transactions: [...] }`; each PUT
  * replaces that account's whole history, so a revised fill is the same id
- * with new values. See playwright/support/trading212.ts.
+ * with new values. A DELETE revokes the key. See playwright/support/trading212.ts.
  */
 
 import { createServer } from 'node:http';
@@ -93,6 +93,11 @@ const server = createServer(async (req, res) => {
       accounts.set(decodeURIComponent(control[1]), {
         orders: body.orders ?? [], dividends: body.dividends ?? [], transactions: body.transactions ?? []
       });
+      return send(res, 204);
+    }
+    // The owner revoked the key at the provider: every later read gets 401.
+    if (control && req.method === 'DELETE') {
+      accounts.delete(decodeURIComponent(control[1]));
       return send(res, 204);
     }
 
