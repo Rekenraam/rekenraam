@@ -1109,7 +1109,7 @@ import write (upload, saving row choices, commit, discard, source correction,
 split/short link, dividend review, adding, changing or deleting an online
 connection) and every finished online fetch refreshes attention, Home, the
 connection list, batch history, the Dividends queue and Ledger reads itself,
-after cancelling reads that began before the write. An online fetch whose
+and discards reads that began before the write. An online fetch whose
 start got no answer refreshes them too, because it may be running. A dividend
 recorded in the Dividends view marks the Files working copy stale; returning
 to Files re-reads the batch, and no batch write (upload, fetch, commit,

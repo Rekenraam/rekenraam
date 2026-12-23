@@ -35,6 +35,35 @@ async function openConnection(page: Page, label: string) {
   return { csrfToken, name, first, second, third, connection, row, stored };
 }
 
+/** Lists a second connection beside the one `openConnection` made. */
+async function openOtherConnection(page: Page, csrfToken: string, name: string) {
+  const other = `Other ${name}`;
+  await setTrading212Fills(`e2e-${other}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
+  await apiJSON(page, 'POST', '/api/v1/import-connections', csrfToken, {
+    source: 'trading212', display_name: other, api_key: `e2e-${other}`
+  });
+  await page.reload();
+  const otherRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: other, exact: true }) });
+  await expect(otherRow).toBeVisible();
+  return { otherRow };
+}
+
+/** Holds the list reads that start from now on; returns their count and a release. */
+async function holdConnectionList(page: Page) {
+  let answer!: () => void;
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  const held = { reads: 0, release: () => answer() };
+  await page.route('**/api/v1/import-connections', async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    held.reads++;
+    const response = await route.fetch();
+    await answered;
+    // A read that a newer one replaced may be gone by now.
+    await route.fulfill({ response }).catch(() => undefined);
+  });
+  return held;
+}
+
 /** Deletes from the row: the first button asks, and the confirming one has the same name. */
 async function deleteConnection(row: Locator) {
   await row.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -207,14 +236,7 @@ async function holdReviewCount(page: Page) {
 
 test('a slow Review count does not close the next delete question', async ({ page }) => {
   const { csrfToken, name, row } = await openConnection(page, 'Slow delete');
-  const other = `Other ${name}`;
-  await setTrading212Fills(`e2e-${other}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
-  await apiJSON(page, 'POST', '/api/v1/import-connections', csrfToken, {
-    source: 'trading212', display_name: other, api_key: `e2e-${other}`
-  });
-  await page.reload();
-  const otherRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: other, exact: true }) });
-  await expect(otherRow).toBeVisible();
+  const { otherRow } = await openOtherConnection(page, csrfToken, name);
   const releaseCount = await holdReviewCount(page);
 
   await deleteConnection(row);
@@ -271,4 +293,44 @@ test('a provider outage says that nothing was saved', async ({ page }) => {
   await expect(page.getByText('may have been saved', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue(name);
+});
+
+test('a delete whose reply was lost shows no error when another change refreshes the list', async ({ page }) => {
+  const { csrfToken, name, connection, row } = await openConnection(page, 'Overlap');
+  const { otherRow } = await openOtherConnection(page, csrfToken, name);
+  await page.route(`**/api/v1/import-connections/${connection.id}`, async route => {
+    await route.fetch();
+    await route.abort();
+  });
+  const list = await holdConnectionList(page);
+
+  await deleteConnection(row);
+  await expect.poll(() => list.reads).toBe(1);
+  await otherRow.getByRole('switch').click();
+  await expect.poll(() => list.reads).toBe(2);
+  list.release();
+
+  await expect(row).toHaveCount(0);
+  await expect(otherRow.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(otherRow.getByRole('switch')).toBeEnabled();
+  await expect(page.getByText('Could not delete the connection.')).toHaveCount(0);
+});
+
+test('a switch stays locked until its own change is shown', async ({ page }) => {
+  const { csrfToken, name, row } = await openConnection(page, 'Two switches');
+  const { otherRow } = await openOtherConnection(page, csrfToken, name);
+  const list = await holdConnectionList(page);
+
+  await row.getByRole('switch').click();
+  await expect.poll(() => list.reads).toBe(1);
+  await otherRow.getByRole('switch').click();
+  await expect.poll(() => list.reads).toBe(2);
+
+  await expect(row.getByRole('switch')).toBeDisabled();
+  await expect(otherRow.getByRole('switch')).toBeDisabled();
+  list.release();
+  for (const each of [row, otherRow]) {
+    await expect(each.getByRole('switch')).toBeEnabled();
+    await expect(each.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  }
 });

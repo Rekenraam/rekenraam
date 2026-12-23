@@ -26,7 +26,12 @@ export const importMutationQueryKeys = [
 /**
  * Refreshes every import read. A read still in flight saw the book before the
  * write; left alone it would answer afterwards and count as fresh, so it is
- * cancelled first (validate-and-ship bug class 95).
+ * discarded (validate-and-ship bug class 95).
+ *
+ * `invalidateQueries` itself replaces a running read of a list on screen, and
+ * whoever waits for that read then gets the newer one. Cancelling it would
+ * hand them the old list instead, so only the reads that `invalidateQueries`
+ * leaves running are cancelled: first loads, and lists not on screen.
  *
  * Resolves when the reads under `waitFor` have settled, by default all. A page
  * that needs only its own list names it: the shared counts can take longer.
@@ -43,6 +48,6 @@ async function refreshRead(
   queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
   queryKey: (typeof importMutationQueryKeys)[number]
 ): Promise<void> {
-  await queryClient.cancelQueries({ queryKey });
+  await queryClient.cancelQueries({ queryKey, predicate: (query) => query.state.data === undefined || !query.isActive() });
   await queryClient.invalidateQueries({ queryKey });
 }

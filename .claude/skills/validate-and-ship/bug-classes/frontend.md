@@ -425,7 +425,9 @@ list, so a deleted connection stayed in the Review count until the next poll
 ([#252](https://github.com/Rekenraam/rekenraam/issues/252)). Every import write
 calls `invalidateImportReads`, a connection write or online fetch also when
 its reply is lost, and a list that import work changes belongs in its
-`importMutationQueryKeys`. It cancels older reads before it invalidates. Named
+`importMutationQueryKeys`. It cancels only first loads and reads of lists not on
+screen: `cancelQueries` on a list that has data hands the old data to whoever
+waits for that read, so an overlapping refresh decided from the old list. Named
 checks: `invalidate.test.ts`, `attention.spec.ts` *online connections* and
 *excluding the last row of an import lowers the Review count at once*.
 
