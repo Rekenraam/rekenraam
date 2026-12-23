@@ -254,8 +254,8 @@ func TestUpdateImportConnection_RenameOnly(t *testing.T) {
 	updated, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID: 1,
 		ID:          conn.ID,
-		DisplayName: "Renamed",
-		ConfigJSON:  "{}",
+		DisplayName: new("Renamed"),
+		ConfigJSON:  new("{}"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", updated.DisplayName)
@@ -275,8 +275,8 @@ func TestUpdateImportConnection_OmittedAutoRefreshPreservesExisting(t *testing.T
 	enabled, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID:        1,
 		ID:                 conn.ID,
-		DisplayName:        conn.DisplayName,
-		ConfigJSON:         "{}",
+		DisplayName:        new(conn.DisplayName),
+		ConfigJSON:         new("{}"),
 		AutoRefreshEnabled: new(true),
 	})
 	require.NoError(t, err)
@@ -288,8 +288,8 @@ func TestUpdateImportConnection_OmittedAutoRefreshPreservesExisting(t *testing.T
 	renamed, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID: 1,
 		ID:          conn.ID,
-		DisplayName: "Renamed",
-		ConfigJSON:  "{}",
+		DisplayName: new("Renamed"),
+		ConfigJSON:  new("{}"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", renamed.DisplayName)
@@ -300,9 +300,9 @@ func TestUpdateImportConnection_OmittedAutoRefreshPreservesExisting(t *testing.T
 	rotated, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID: 1,
 		ID:          conn.ID,
-		DisplayName: "Renamed",
+		DisplayName: new("Renamed"),
 		NewAPIKey:   "new-key-2222",
-		ConfigJSON:  "{}",
+		ConfigJSON:  new("{}"),
 	})
 	require.NoError(t, err)
 	assert.True(t, rotated.AutoRefreshEnabled, "key rotation must preserve the existing auto_refresh_enabled setting")
@@ -311,8 +311,8 @@ func TestUpdateImportConnection_OmittedAutoRefreshPreservesExisting(t *testing.T
 	disabled, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID:        1,
 		ID:                 conn.ID,
-		DisplayName:        "Renamed",
-		ConfigJSON:         "{}",
+		DisplayName:        new("Renamed"),
+		ConfigJSON:         new("{}"),
 		AutoRefreshEnabled: new(false),
 	})
 	require.NoError(t, err)
@@ -331,9 +331,9 @@ func TestUpdateImportConnection_RotateKey(t *testing.T) {
 	updated, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID: 1,
 		ID:          conn.ID,
-		DisplayName: "Rotate Me",
+		DisplayName: new("Rotate Me"),
 		NewAPIKey:   "new-key-9999",
-		ConfigJSON:  "{}",
+		ConfigJSON:  new("{}"),
 	})
 	require.NoError(t, err)
 	assert.Contains(t, updated.KeyHint, "9999")    // new last-4
@@ -360,9 +360,9 @@ func TestUpdateImportConnection_RotateKeyAndConfigProbesTheNewConfig(t *testing.
 	_, err = svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID: 1,
 		ID:          conn.ID,
-		DisplayName: "Rotate Both",
+		DisplayName: new("Rotate Both"),
 		NewAPIKey:   "new-key-9999",
-		ConfigJSON:  newConfigJSON,
+		ConfigJSON:  new(newConfigJSON),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, newConfigJSON, lastConfigJSON, "probe must validate the new key against the config being saved, not the connection's stale config")
@@ -415,7 +415,7 @@ func TestUpdateImportConnection_KeyRotationProbeFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = badSvc2.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
-		OwnerUserID: 1, ID: conn2.ID, DisplayName: "Rotate Probe", NewAPIKey: "bad-key",
+		OwnerUserID: 1, ID: conn2.ID, DisplayName: new("Rotate Probe"), NewAPIKey: "bad-key",
 	})
 	require.ErrorIs(t, err, ErrProviderUnauthorized)
 
@@ -506,13 +506,13 @@ func TestUpdateImportConnection_DisplayNameIsTrimmedAndInvalidConfigRejected(t *
 	require.NoError(t, err)
 
 	updated, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
-		OwnerUserID: 1, ID: conn.ID, DisplayName: "  Renamed  ",
+		OwnerUserID: 1, ID: conn.ID, DisplayName: new("  Renamed  "),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", updated.DisplayName)
 
 	_, err = svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
-		OwnerUserID: 1, ID: conn.ID, DisplayName: "Renamed", ConfigJSON: "{not valid json",
+		OwnerUserID: 1, ID: conn.ID, DisplayName: new("Renamed"), ConfigJSON: new("{not valid json"),
 	})
 	var ve ValidationError
 	require.True(t, errors.As(err, &ve), "expected ValidationError, got %T: %v", err, err)
@@ -656,7 +656,7 @@ func TestUpdateImportConnection_OmittedCashAccountIDPreservesExisting(t *testing
 	require.NoError(t, err)
 
 	renamed, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
-		OwnerUserID: 1, ID: conn.ID, DisplayName: "ISA Renamed", ConfigJSON: "{}",
+		OwnerUserID: 1, ID: conn.ID, DisplayName: new("ISA Renamed"), ConfigJSON: new("{}"),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, renamed.CashAccountID)
@@ -675,7 +675,7 @@ func TestUpdateImportConnection_CashAccountIDCanBeSetLater(t *testing.T) {
 
 	accountID := seedTestAccount(t, database, "active", true)
 	updated, err := svc.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
-		OwnerUserID: 1, ID: conn.ID, DisplayName: conn.DisplayName, ConfigJSON: "{}",
+		OwnerUserID: 1, ID: conn.ID, DisplayName: new(conn.DisplayName), ConfigJSON: new("{}"),
 		CashAccountID: &accountID,
 	})
 	require.NoError(t, err)

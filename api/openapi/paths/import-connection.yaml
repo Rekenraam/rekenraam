@@ -1,7 +1,7 @@
 parameters:
   - $ref: "../openapi.yaml#/components/parameters/ImportConnectionID"
 patch:
-  summary: Update an import connection (rename or rotate key)
+  summary: Update the named settings of an import connection
   parameters:
     - in: header
       name: X-CSRF-Token
@@ -48,7 +48,10 @@ patch:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "409":
-      description: A connection with this name already exists for this source
+      description: >-
+        A connection with this name already exists for this source, or the
+        configuration changed while a new API key was being checked against it.
+        Nothing is saved.
       content:
         application/json:
           schema:

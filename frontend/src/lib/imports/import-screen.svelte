@@ -1410,11 +1410,7 @@
     try {
       await updateImportConnection(
         conn.id,
-        {
-          display_name: conn.display_name,
-          config: conn.config,
-          cash_account_id: Number(accountId)
-        },
+        { cash_account_id: Number(accountId) },
         csrfToken
       );
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
@@ -1445,11 +1441,7 @@
     try {
       await updateImportConnection(
         conn.id,
-        {
-          display_name: conn.display_name,
-          config: conn.config,
-          auto_refresh_enabled: !conn.auto_refresh_enabled
-        },
+        { auto_refresh_enabled: !conn.auto_refresh_enabled },
         csrfToken
       );
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });

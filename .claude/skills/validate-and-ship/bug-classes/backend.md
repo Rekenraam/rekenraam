@@ -29,6 +29,14 @@ a capped list, not only the one a ticket names. They now use
 Optional update fields must be pointer types end-to-end; a plain `bool` made
 every rename silently disable auto-refresh.
 
+Pointers alone are not enough: a service that fills the omitted field from an
+earlier read overwrites what another request saved since, for seconds when a
+provider call sits in between. Resolve "keep" in the write itself
+(`COALESCE(?, column)`), and let the client send only what it changed
+([#153](https://github.com/Rekenraam/rekenraam/issues/153),
+`TestImportConnectionRotationKeepsSettingsSavedDuringItsProbe`,
+`import-connection-stale-list.spec.ts`).
+
 ## 4. Split-transaction crash holes
 
 A row and its idempotency marker written in different transactions (T-06, T-26

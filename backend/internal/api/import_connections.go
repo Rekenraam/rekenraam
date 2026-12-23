@@ -39,11 +39,11 @@ type createImportConnectionRequest struct {
 }
 
 type updateImportConnectionRequest struct {
-	DisplayName        string `json:"display_name"`
-	NewAPIKey          string `json:"api_key,omitempty"`
-	ConfigJSON         string `json:"config,omitempty"`
-	AutoRefreshEnabled *bool  `json:"auto_refresh_enabled,omitempty"`
-	CashAccountID      *int64 `json:"cash_account_id,omitempty"`
+	DisplayName        *string `json:"display_name,omitempty"`
+	NewAPIKey          string  `json:"api_key,omitempty"`
+	ConfigJSON         *string `json:"config,omitempty"`
+	AutoRefreshEnabled *bool   `json:"auto_refresh_enabled,omitempty"`
+	CashAccountID      *int64  `json:"cash_account_id,omitempty"`
 }
 
 // --- Handlers ---
@@ -192,6 +192,8 @@ func writeImportConnectionServiceError(w http.ResponseWriter, r *http.Request, l
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import connection not found")
 	case errors.Is(err, app.ErrImportConnectionDuplicate):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", "a connection with this name already exists for this source")
+	case errors.Is(err, app.ErrImportConnectionChanged):
+		writeAPIError(w, http.StatusConflict, "CONFLICT", "the connection's config changed while the API key was being checked; nothing was saved, try again")
 	case errors.Is(err, app.ErrProviderUnauthorized):
 		writeAPIError(w, http.StatusBadGateway, "PROVIDER_ERROR", "provider rejected the API key — check the key and try again")
 	case errors.Is(err, app.ErrSecretKeyMissing):

@@ -19,8 +19,8 @@ func enableAutoRefresh(t *testing.T, connService *ImportConnectionService, conn 
 	_, err := connService.UpdateImportConnection(context.Background(), UpdateImportConnectionInput{
 		OwnerUserID:        1,
 		ID:                 conn.ID,
-		DisplayName:        conn.DisplayName,
-		ConfigJSON:         conn.ConfigJSON,
+		DisplayName:        new(conn.DisplayName),
+		ConfigJSON:         new(conn.ConfigJSON),
 		AutoRefreshEnabled: new(true),
 	})
 	require.NoError(t, err)

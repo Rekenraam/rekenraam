@@ -13335,7 +13335,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update an import connection (rename or rotate key) */
+        /** Update the named settings of an import connection */
         patch: {
             parameters: {
                 query?: never;
@@ -13398,7 +13398,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description A connection with this name already exists for this source */
+                /** @description A connection with this name already exists for this source, or the configuration changed while a new API key was being checked against it. Nothing is saved. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -33272,12 +33272,13 @@ export interface components {
              */
             cash_account_id?: number;
         };
+        /** @description Send only the settings to change. An omitted one keeps the value stored when the update is written, including one another request saved meanwhile. */
         UpdateImportConnectionRequest: {
-            /** @description New display name. */
-            display_name: string;
+            /** @description New display name. Must not be blank. Omitted keeps the current name. */
+            display_name?: string;
             /** @description If provided, rotates the stored API key after probing the provider. */
             api_key?: string;
-            /** @description Optional JSON string of non-secret provider configuration. */
+            /** @description JSON string of non-secret provider configuration, replacing the stored one. An empty string resets it to `{}`. Omitted keeps the current configuration. */
             config?: string;
             /** @description Enable/disable the ~24h rolling auto-refresh schedule for this connection. Omitted leaves the current setting unchanged. */
             auto_refresh_enabled?: boolean;
