@@ -95,6 +95,8 @@ enum in the same change. Never return raw Go error strings to the client.
   `TestTransactionVersionCompilesItsPostingInsertOnce` does.
 - Treat `SQLITE_BUSY` as possible even with `busy_timeout`; exhausted timeout →
   retryable server error (`RESOURCE_BUSY`), never a partial apply.
+- Check `rows.Err()` after every row loop; `rows.Close()` does not report a
+  failed read (`TestEveryRowReadChecksItsError`).
 - Mutations that must be atomic go in **one** DB transaction, including their
   `audit_events` row and any enqueued background work.
 - Calendar-date CHECKs use `CASE WHEN length(col) = 10 THEN date(col, '+0 days') END IS col`
