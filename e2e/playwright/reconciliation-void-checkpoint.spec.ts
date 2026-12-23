@@ -1,6 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
-import { createCashAccount, readyForLedger, pickReconcileAccount } from './support/ledger';
+import { createCashAccount, ensureCurrency, readyForLedger, pickReconcileAccount } from './support/ledger';
 import { daysFromTodayISO, todayISO } from './support/dates';
 
 /**
@@ -239,3 +239,33 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
     }
   });
 }
+
+test('the message about a voided statement leaves with its currency', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const day = todayISO();
+  const chf = await ensureCurrency(page, csrfToken, 'CHF', 'Swiss franc');
+  expect(chf).not.toBe(currencyID);
+  const account = await createCashAccount(page, csrfToken, `Two currencies ${suffix}`, currencyID, daysFromTodayISO(-2));
+  for (const commodityID of [currencyID, chf]) {
+    const session = await apiJSON<{ id: number }>(page, 'POST', `/api/v1/accounts/${account.id}/reconciliations/start`, csrfToken, {
+      commodity_id: commodityID, source_kind: 'statement', statement_date: day,
+      statement_balance_value: '0', statement_balance_scale: 2
+    });
+    await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrfToken, { change_reason: 'empty statement' });
+  }
+
+  // The default currency stays on offer once its only statement is voided.
+  await page.goto(`/app/ledger/reconcile?account=${account.id}`);
+  const voidButton = page.getByRole('button', { name: `Void the statement of ${day}` });
+  await voidButton.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Void this statement?' });
+  await dialog.getByLabel('Reason for voiding').fill('Wrong currency');
+  await dialog.getByRole('button', { name: 'Void statement' }).click();
+  const notice = page.getByRole('status').filter({ hasText: `The statement of ${day} was voided.` });
+  await expect(notice).toBeVisible();
+
+  await page.locator('#reconcile-commodity').selectOption(String(chf));
+  await expect(voidButton).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
