@@ -481,3 +481,25 @@ register chain statements. The large-book register ceiling
 (500 ms; 11 ms measured) catches a book-wide walk at size, but not an
 account-wide one: the large book spreads its postings over 3,020 accounts.
 Small test books catch neither, since a scan of ten rows is free.
+
+## 104. A failed row read passing for a complete one
+
+`rows.Next()` returns false at the end and on an error, and on an error it
+closes the rows itself, so a later `rows.Close()` returns nil. Eight loops
+checked only `Close`
+([#269](https://github.com/Rekenraam/rekenraam/issues/269)). A budget month
+whose third target could not be read came back with two targets and no error.
+The other loops reported the error only by accident: a sorted query reads
+everything before its first row, and the driver runs that first step inside
+`QueryContext` (v1.14.53 does, v1.14.50 did not).
+
+In a write transaction it is worse. SQLite can roll the whole transaction back
+on an out-of-memory or I/O error, after which the next write commits alone.
+
+Check `rows.Err()` after every loop and every single-row `Next`, before the
+rows are used or the variable is reused; `errors.Join(rows.Err(),
+rows.Close())` does both. `TestEveryRowReadChecksItsError` enforces it for all
+backend code outside tests. To test a read that fails partway, hide its table
+behind a temporary view that raises an error on one row, and assert that
+earlier rows arrived, as `TestBudgetSnapshotReportsATargetReadThatFailsPartway`
+does: a sorted query fails before its first row and never reaches the loop.
