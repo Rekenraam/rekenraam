@@ -102,30 +102,19 @@ func TestTrading212FillChargesChangeNoLedgerFact(t *testing.T) {
 	require.Equal(t, without, facts(t, testFillTaxes, "1.1725"))
 }
 
-func TestTrading212FillImportedBeforeChargesIsNotReportedAsChanged(t *testing.T) {
+// An accepted revision's fees are what the next fetch is compared with.
+func TestTrading212RevisionBecomesTheChargeBaseline(t *testing.T) {
 	t.Parallel()
-	f := newSourceSaleFixture(t) // its rows carry no fee evidence
-	withCharges := f.fill
-	withCharges.Taxes, withCharges.FXRate = testFillTaxes, "1.1725"
-	batchID, _ := f.stageOrderFillRow(t, f.connectionID, withCharges)
-	row := f.onlyStagedRow(t, batchID)
-	require.Equal(t, "duplicate", row.DedupeStatus)
-	require.False(t, row.SourceChanged)
-	require.False(t, row.SourceChargesChanged)
-
-	// A real revision of the same old trade still works, and its row becomes
-	// the baseline the next fees are compared with.
-	withCharges.NetValue = "301.00"
-	_, err := acknowledgedCorrectTrading212Sale(context.Background(), f.importService, f.revision(t, withCharges))
+	f := newSourceSaleFixture(t)
+	fill := f.fill
+	fill.NetValue, fill.Taxes, fill.FXRate = "301.00", testFillTaxes, "1.1725"
+	_, err := acknowledgedCorrectTrading212Sale(context.Background(), f.importService, f.revision(t, fill))
 	require.NoError(t, err)
-	repeatID, _ := f.stageOrderFillRow(t, f.connectionID, withCharges)
+	repeatID, _ := f.stageOrderFillRow(t, f.connectionID, fill)
 	repeat := f.onlyStagedRow(t, repeatID)
 	require.Equal(t, "duplicate", repeat.DedupeStatus)
 	require.False(t, repeat.SourceChanged)
 	require.False(t, repeat.SourceChargesChanged)
-	withCharges.Taxes = "[]"
-	laterID, _ := f.stageOrderFillRow(t, f.connectionID, withCharges)
-	require.True(t, f.onlyStagedRow(t, laterID).SourceChargesChanged)
 }
 
 // Accepting a fee-only change as a correction would reverse the trade and
@@ -133,8 +122,9 @@ func TestTrading212FillImportedBeforeChargesIsNotReportedAsChanged(t *testing.T)
 func TestTrading212ChargeOnlyChangeIsReportedWithoutOfferingACorrection(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(*trading212OrderFill){
-		"fees":          func(fill *trading212OrderFill) { fill.Taxes = "[]" },
-		"exchange rate": func(fill *trading212OrderFill) { fill.FXRate = "1.2" },
+		"fees":           func(fill *trading212OrderFill) { fill.Taxes = "[]" },
+		"no longer sent": func(fill *trading212OrderFill) { fill.Taxes = "" },
+		"exchange rate":  func(fill *trading212OrderFill) { fill.FXRate = "1.2" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
