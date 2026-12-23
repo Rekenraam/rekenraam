@@ -14,6 +14,7 @@ var (
 	ErrImportStagedRowNotReviewable = errors.New("import row is already committed or skipped")
 	ErrImportProfileNotFound        = errors.New("import profile not found")
 	ErrImportRuleNotFound           = errors.New("import rule not found")
+	ErrImportRuleChanged            = errors.New("import rule changed since it was read")
 )
 
 // ImportBatch is the service-layer representation of an import batch.
@@ -269,6 +270,9 @@ type UpdateImportRuleInput struct {
 	PayeeID       *int64
 	ClearPayee    bool
 	TagIDs        *[]int64
+	// ExpectedUpdatedAt is the UpdatedAt of the rule the edit was based on; nil
+	// checks nothing.
+	ExpectedUpdatedAt *string
 }
 
 type DeleteImportRuleInput struct {

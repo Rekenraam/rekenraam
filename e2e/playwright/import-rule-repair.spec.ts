@@ -235,3 +235,232 @@ test('the archive guidance link waits for a pending archive and its result', asy
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+// https://github.com/Rekenraam/rekenraam/issues/117: a form opened before
+// another tab changed the rule restated every field of its older copy and
+// silently put them back.
+test('an edit opened before another change is refused, kept and can restart from the current rule', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Groceries here', category_type: 'expense' });
+  const payee = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/payees', csrfToken, { name: 'Corner shop' });
+  const rule = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Shared rule', priority: 10, match_field: 'payee', contains_text: 'shop', category_id: category.id, payee_id: payee.id
+  });
+  const stored = async () =>
+    (await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules')).rules.find((candidate) => candidate.id === rule.id);
+
+  const other = await page.context().newPage();
+  for (const tab of [page, other]) {
+    await tab.goto('/app/ledger/import?view=rules');
+    await tab.getByRole('listitem').filter({ hasText: 'Shared rule' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  }
+  await other.getByRole('button', { name: 'Clear payee' }).click();
+  await other.getByLabel('Priority').fill('30');
+  await other.getByRole('button', { name: 'Save rule' }).click();
+  await expect(other.getByText('Import rule saved.')).toBeVisible();
+  const afterOther = await stored();
+  expect(afterOther).toMatchObject({ name: 'Shared rule', priority: 30 });
+
+  // The older form still holds the payee. Its save is refused, writes
+  // nothing and keeps what was typed.
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Shared rule renamed');
+  const refused = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await refused).status()).toBe(409);
+  await expect(page.getByRole('alert').getByText(/This rule has changed since you opened it/)).toBeVisible();
+  await expect(name).toHaveValue('Shared rule renamed');
+  expect(await stored()).toEqual(afterOther);
+
+  // Saving again cannot push the older copy through either.
+  const refusedAgain = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await refusedAgain).status()).toBe(409);
+
+  await page.getByRole('button', { name: 'Load the current rule' }).click();
+  await expect(name).toHaveValue('Shared rule');
+  await expect(name).toBeFocused();
+  await expect(page.getByLabel('Priority')).toHaveValue('30');
+  await expect(page.getByRole('button', { name: 'Clear payee' })).toHaveCount(0);
+  await expect(page.getByText(/This rule has changed since you opened it/)).toHaveCount(0);
+  await name.fill('Shared rule renamed');
+  const accepted = ruleSaved(page, rule.id);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  expect((await accepted).status()).toBe(200);
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  const renamed = await stored();
+  expect(renamed).toMatchObject({ name: 'Shared rule renamed', priority: 30, category_id: category.id });
+  expect(renamed?.payee_id).toBeUndefined();
+
+  // A rule deleted meanwhile says so, and there is nothing to load.
+  await page.getByRole('listitem').filter({ hasText: 'Shared rule renamed' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await apiJSON(page, 'DELETE', `/api/v1/import-rules/${rule.id}`, csrfToken, undefined, [204]);
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load the current rule' })).toHaveCount(0);
+});
+
+async function openRuleEditor(page: Page, csrfToken: string, name: string) {
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: `${name} category`, category_type: 'expense' });
+  const rule = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name, priority: 10, match_field: 'payee', contains_text: 'shop', category_id: category.id
+  });
+  await page.goto('/app/ledger/import?view=rules');
+  await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Edit', exact: true }).click();
+  return rule;
+}
+
+/** Lets the next save of the rule reach the server, then drops its answer. */
+async function loseNextAnswer(page: Page, ruleID: number) {
+  await page.route(`**/api/v1/import-rules/${ruleID}`, async (route) => {
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  }, { times: 1 });
+}
+
+// PR 220 review: a save that was applied but whose answer was lost made the
+// form's own change look like someone else's.
+test('a rule save repeated after a lost answer is not reported as a conflict', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Lost answer');
+  const stored = async () =>
+    (await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules')).rules.find((candidate) => candidate.id === rule.id);
+  const name = page.getByLabel('Name', { exact: true });
+  const save = page.getByRole('button', { name: 'Save rule' });
+  const lost = page.getByRole('alert').getByText(/server could not be reached/);
+  const conflict = page.getByText(/This rule has changed since you opened it/);
+
+  // The same save again: it was already applied.
+  await name.fill('Lost once');
+  await loseNextAnswer(page, rule.id);
+  await save.click();
+  await expect(lost).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  await expect(name).toHaveCount(0);
+  expect(await stored()).toMatchObject({ name: 'Lost once' });
+
+  // Changed further before saving again: it goes on from the applied save.
+  await page.getByRole('listitem').filter({ hasText: 'Lost once' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await name.fill('Lost twice');
+  await loseNextAnswer(page, rule.id);
+  await save.click();
+  await expect(lost).toBeVisible();
+  await name.fill('Lost and changed');
+  await save.click();
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  expect(await stored()).toMatchObject({ name: 'Lost and changed' });
+
+  // Someone else's change after the lost save is still a conflict.
+  await page.getByRole('listitem').filter({ hasText: 'Lost and changed' }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await name.fill('Lost again');
+  await loseNextAnswer(page, rule.id);
+  await save.click();
+  await expect(lost).toBeVisible();
+  await apiJSON(page, 'PATCH', `/api/v1/import-rules/${rule.id}`, csrfToken, { priority: 77 });
+  await save.click();
+  await expect(conflict).toBeVisible();
+  await expect(name).toHaveValue('Lost again');
+  expect(await stored()).toMatchObject({ priority: 77 });
+});
+
+// PR 220 review: loading the current rule waited for the connection with
+// every control disabled, and lost focus when the rule was gone.
+test('loading the current rule fails at once offline and keeps focus when the rule is gone', async ({ page, context }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Offline rule');
+  await apiJSON(page, 'PATCH', `/api/v1/import-rules/${rule.id}`, csrfToken, { priority: 30 });
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  const load = page.getByRole('button', { name: 'Load the current rule' });
+  await expect(load).toBeVisible();
+
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+  await context.setOffline(true);
+  await load.click();
+  await expect(page.getByRole('alert').getByText(/server could not be reached/)).toBeVisible();
+  await expect(load).toBeVisible();
+  await expect(cancel).toBeEnabled();
+  await context.setOffline(false);
+
+  await apiJSON(page, 'DELETE', `/api/v1/import-rules/${rule.id}`, csrfToken, undefined, [204]);
+  await load.click();
+  await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
+  await expect(cancel).toBeFocused();
+});
+
+// PR 220 review: a new rule can take a deleted rule's ID. Loading it as "the
+// current rule" would let the next save overwrite an unrelated rule.
+test('loading the current rule never opens another rule that took its ID', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Replaced rule');
+  await apiJSON(page, 'DELETE', `/api/v1/import-rules/${rule.id}`, csrfToken, undefined, [204]);
+  const other = await apiJSON<Rule>(page, 'POST', '/api/v1/import-rules', csrfToken, {
+    name: 'Unrelated rule', priority: 10, match_field: 'payee', contains_text: 'cafe', category_id: rule.category_id
+  });
+  expect(other.id).toBe(rule.id);
+
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await page.getByRole('button', { name: 'Load the current rule' }).click();
+  await expect(page.getByRole('alert').getByText(/This rule no longer exists/)).toBeVisible();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Replaced rule');
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('button', { name: 'Load the current rule' })).toBeVisible();
+  const { rules } = await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules');
+  expect(rules.map((stored) => stored.name)).toEqual(['Unrelated rule']);
+});
+
+// PR 220 review: a refresh that listed the new rule before its own answer
+// arrived put it in the list twice, which replaced the app with an error page.
+test('a new rule already listed by a refresh is not added twice', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const old = await openRuleEditor(page, csrfToken, 'Old rule');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('New rule');
+  await page.getByLabel('Contains').fill('cafe');
+  await page.getByLabel('Set category').selectOption(String(old.category_id));
+
+  let committed = () => {};
+  const created = new Promise<void>((resolve) => { committed = resolve; });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/import-rules', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch();
+    committed();
+    await released;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await created;
+  const oldRow = page.getByRole('listitem').filter({ hasText: 'Old rule' });
+  await oldRow.getByRole('button', { name: 'Delete' }).click();
+  await oldRow.getByRole('button', { name: 'Confirm delete' }).click();
+  const newRow = page.getByRole('listitem').filter({ hasText: 'New rule' });
+  await expect(newRow).toHaveCount(1);
+  release();
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  await expect(newRow).toHaveCount(1);
+});
+
+// PR 220 review: a save that could not reach the server also failed the
+// refresh after it, which removed the loaded rules with no way back.
+test('rules stay listed when a refresh fails, and Try again brings them up to date', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Kept rule');
+  const row = page.getByRole('listitem').filter({ hasText: 'Kept rule' });
+  const stale = page.getByText('This list could not be refreshed, so it may be out of date.');
+  await page.route(/\/api\/v1\/import-rules/, (route) => route.abort());
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(stale).toBeVisible();
+  await expect(row).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row).toBeVisible();
+
+  await page.unroute(/\/api\/v1\/import-rules/);
+  await apiJSON(page, 'PATCH', `/api/v1/import-rules/${rule.id}`, csrfToken, { name: 'Kept rule, renamed' });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(row).toContainText('Kept rule, renamed');
+  await expect(stale).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add rule' })).toBeFocused();
+});

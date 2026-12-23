@@ -767,7 +767,71 @@ func TestImportRules_ConcurrentEditCannotReattachAClearedTarget(t *testing.T) {
 	assert.Equal(t, groceries.ID, *list.Rules[0].CategoryID)
 }
 
-func patchImportRuleStatus(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, ruleID int64, body string, wantStatus int) {
+// TestImportRules_StaleEditIsRefusedAndWritesNothing starts two edits from the
+// same read of a rule
+// (https://github.com/Rekenraam/rekenraam/issues/117). The second restated
+// every field of its older copy and silently put the first one's back.
+func TestImportRules_StaleEditIsRefusedAndWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _, _, groceries := bootstrapImportAPITest(t, handler)
+	payee := createPayeeForSession(t, handler, sessionCookie, csrfToken, `{"name":"Corner shop"}`)
+	read := createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"Shop","match_field":"payee","contains_text":"shop","category_id":`+strconvFormatInt(groceries.ID)+`}`)
+	audits := func() (count int) {
+		require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE operation = 'import.rule.update'`).Scan(&count))
+		return count
+	}
+	edit := func(expected, fields string) string {
+		return `{"expected_updated_at":"` + expected + `",` + fields + `}`
+	}
+
+	first := patchImportRuleForSession(t, handler, sessionCookie, csrfToken, read.ID, edit(read.UpdatedAt, `"payee_id":`+strconvFormatInt(payee.ID)))
+	assert.NotEqual(t, read.UpdatedAt, first.UpdatedAt, "an update within the same second must change the version")
+	require.Equal(t, 1, audits())
+
+	body := patchImportRuleStatus(t, handler, sessionCookie, csrfToken, read.ID, edit(read.UpdatedAt, `"name":"Renamed","clear_payee":true`), http.StatusConflict)
+	assert.Contains(t, body, `"code":"CONFLICT"`)
+	assert.Equal(t, first, listImportRulesByID(t, handler, sessionCookie)[read.ID], "the refused edit changed the rule")
+	assert.Equal(t, 1, audits(), "the refused edit was audited")
+
+	// From the current read the same edit is accepted, and an update that
+	// names no version is not checked.
+	second := patchImportRuleForSession(t, handler, sessionCookie, csrfToken, read.ID, edit(first.UpdatedAt, `"name":"Renamed"`))
+	assert.Equal(t, first.PayeeID, second.PayeeID)
+	third := patchImportRuleForSession(t, handler, sessionCookie, csrfToken, read.ID, `{"enabled":false}`)
+	assert.Equal(t, "Renamed", third.Name)
+	assert.NotEqual(t, second.UpdatedAt, third.UpdatedAt)
+}
+
+// TestImportRules_StaleEditCannotReachARuleThatReusedTheID deletes the newest
+// rule and creates another, which SQLite gives the same ID. An editor still
+// open on the deleted rule must not overwrite it.
+func TestImportRules_StaleEditCannotReachARuleThatReusedTheID(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newSetupTestHandler(t)
+	sessionCookie, csrfToken, _, _, groceries := bootstrapImportAPITest(t, handler)
+	create := func(name string) importRuleResponse {
+		return createImportRuleForSession(t, handler, sessionCookie, csrfToken, `{"name":"`+name+`","match_field":"payee","contains_text":"shop","category_id":`+strconvFormatInt(groceries.ID)+`}`)
+	}
+	deleted := create("Deleted")
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/import-rules/"+strconvFormatInt(deleted.ID), nil)
+	request.Header.Set(csrfTokenHeader, csrfToken)
+	setSameOrigin(request)
+	request.AddCookie(sessionCookie)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+	reused := create("Another rule")
+	require.Equal(t, deleted.ID, reused.ID)
+	assert.NotEqual(t, deleted.CreatedAt, reused.CreatedAt, "the editor tells the two rules apart by created_at")
+
+	patchImportRuleStatus(t, handler, sessionCookie, csrfToken, reused.ID, `{"expected_updated_at":"`+deleted.UpdatedAt+`","name":"Deleted, renamed"}`, http.StatusConflict)
+	assert.Equal(t, "Another rule", listImportRulesByID(t, handler, sessionCookie)[reused.ID].Name)
+}
+
+func patchImportRuleStatus(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, ruleID int64, body string, wantStatus int) string {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPatch, "/api/v1/import-rules/"+strconvFormatInt(ruleID), strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -777,6 +841,7 @@ func patchImportRuleStatus(t *testing.T, handler http.Handler, sessionCookie *ht
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	assert.Equal(t, wantStatus, res.Code, res.Body.String())
+	return res.Body.String()
 }
 
 func patchBody(t *testing.T, handler http.Handler, sessionCookie *http.Cookie, csrfToken string, ruleID int64, body string) []byte {
