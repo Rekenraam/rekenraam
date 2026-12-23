@@ -159,9 +159,16 @@ was joined to (`TestImportRules_SkipPayeeNotYetInEffect`, PR 215 review). A corr
 reversed transaction whose payee had been archived was the last copy
 ([#110](https://github.com/Rekenraam/rekenraam/issues/110)). What stays for a
 payee is the recorded name. Before adding an archive to reference data, count
-the operations that restate it. Open siblings are archived tags on a
-correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and
-retired references on recurring templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+the operations that restate it. A recurring template kept its tags but not its
+accounts and categories until [#79](https://github.com/Rekenraam/rekenraam/issues/79): kept means the
+stored line's own key and account, so a swap, an added line or a missing key is
+a new choice. An editor restates every field, so `enabled: true` is a new enable
+only when the stored template is paused. A category still accepts its disable
+day: a test that retires and edits on one day passes without the fix. Do not add
+read-only fields to an object the client sends back; the strict decoder then
+refuses a plain read-and-resend (`posting_accounts` stands beside `postings`).
+The open sibling is archived tags on a
+correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,
 `TestImportedDividendRepairKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsAFreeTextPayeeUnlinked`,
 `TestImportedDividendRepairIgnoresThePayeeInTheResolution`, `payee-matching.test.ts`,
@@ -170,6 +177,9 @@ retired references on recurring templates ([#79](https://github.com/Rekenraam/re
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
+`TestRecurringTemplateKeepsRetiredTargetsOnUnrelatedEdits`,
+`TestRecurringTemplateRefusesARetiredTargetAsANewChoice`,
+`TestRecurringTemplateAPIKeepsAndNamesRetiredTargets`,
 `TestTagListByIDResolvesAssignmentsPastTheCatalogLimit`,
 `tags.test.ts` (`getTagsByID`), `transaction-archived-tags.spec.ts` (201 tags
 and a long archived line tag at 320 px), `recurring.spec.ts`,

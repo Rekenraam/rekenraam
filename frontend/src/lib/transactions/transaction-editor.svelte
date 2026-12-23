@@ -98,7 +98,7 @@
   import { resolveAccountLabel, systemRoleLabel } from './transaction-labels';
   import { categoryDisplayName, categoryOptionLabel } from '#lib/categories/category-labels.ts';
   import { apartFrom } from '#lib/components/option-labels.ts';
-  import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows } from './held-references.ts';
+  import { heldAccountLabel, heldAccounts, heldLineChoice, inactiveHeld, isHeldCategory, accountPickerShows, type HeldAccount } from './held-references.ts';
   import {
     commodityImbalance,
     formatEditableAmount,
@@ -149,7 +149,8 @@
     onPendingChange,
     onInvestmentSaved,
     preservePostings = false,
-    retainedTagIDs
+    retainedTagIDs,
+    retainedAccounts
   }: {
     mode: EditorMode;
     transaction?: TransactionResponse;
@@ -167,6 +168,9 @@
      *  keeps after they are archived (#656). An edit reads them from the
      *  transaction instead. */
     retainedTagIDs?: readonly number[];
+    /** Template mode: the accounts and categories the saved template already
+     *  posts to, which its lines keep after they are retired (https://github.com/Rekenraam/rekenraam/issues/79). */
+    retainedAccounts?: readonly HeldAccount[];
     onPendingChange?: (pending: boolean) => void;
     /** An investment form opened from the Investment tab saved (#506). */
     onInvestmentSaved?: (kind?: InvestmentSaveKind) => void;
@@ -185,10 +189,10 @@
   /** Shown once the form has been reloaded with a newer version. */
   let reloadedNotice = $state(false);
   // The accounts and categories the saved postings hold, with their current
-  // status, from the transaction itself (https://github.com/Rekenraam/rekenraam/issues/83): the pickers list only active
-  // choices, so a disabled category or a closed or archived account is named
-  // from here wherever a line still holds it.
-  const held = $derived(heldAccounts(transaction?.journal_entries));
+  // status, from the transaction or template itself (https://github.com/Rekenraam/rekenraam/issues/83): the pickers list
+  // only active choices, so a disabled category or a closed or archived account
+  // is named from here wherever a line still holds it.
+  const held = $derived(heldAccounts(mode === 'template' ? [{ postings: retainedAccounts }] : transaction?.journal_entries));
 
   let tagIDs = $state<number[]>([]);
   /** The tags the form was filled with; an archived one among them stays listed (#650). */
@@ -1693,6 +1697,14 @@
 
   const postingAccountIDs = $derived(new Set(allPostingAccounts.map((a: AccountResponse) => a.id)));
 
+  // A template saves with an account or category that takes no new entries, but
+  // its occurrences do not: say so while a line still holds one (https://github.com/Rekenraam/rekenraam/issues/79).
+  const templateHoldsRetired = $derived.by(() => {
+    if (mode !== 'template' || !accountsQuery.data) return false;
+    const chosen = tier === 'split' ? splitLegs.map((leg) => leg.accountID) : [String(accountID ?? ''), String(categoryID ?? '')];
+    return chosen.some((id) => heldLineChoice(held, postingAccountIDs, id) !== undefined);
+  });
+
   function setLegPostedOn(i: number, postedOn: string) {
     const legs = [...splitLegs];
     legs[i] = { ...legs[i], postedOn };
@@ -2519,6 +2531,8 @@
       </div>
     </div>
   {/if}
+
+  {#if templateHoldsRetired}<p class="text-sm text-warning">{m.transactions_retired_accounts_template_help()}</p>{/if}
 
   <fieldset class="min-w-0 rounded-(--radius-control) border border-border p-3">
     <legend class="px-1 text-sm font-semibold">{m.recurring_tags()}</legend>

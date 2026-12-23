@@ -355,6 +355,10 @@ type PostingAccountSummary struct {
 // AccountsByIDs returns a PostingAccountSummary keyed by account ID for the given IDs.
 // Missing IDs are absent from the map (not an error). Callers must deduplicate IDs first.
 func (r *AccountRepository) AccountsByIDs(ctx context.Context, bookID int64, ids []int64) (map[int64]PostingAccountSummary, error) {
+	return accountSummariesByIDs(ctx, r.database, bookID, ids)
+}
+
+func accountSummariesByIDs(ctx context.Context, queryer queryer, bookID int64, ids []int64) (map[int64]PostingAccountSummary, error) {
 	if len(ids) == 0 {
 		return map[int64]PostingAccountSummary{}, nil
 	}
@@ -385,7 +389,7 @@ func (r *AccountRepository) AccountsByIDs(ctx context.Context, bookID int64, ids
 		WHERE a.book_id = ?
 			AND a.id IN (` + strings.Join(placeholders, ", ") + `)`
 
-	rows, err := r.database.QueryContext(ctx, query, args...)
+	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("accounts by ids: %w", err)
 	}

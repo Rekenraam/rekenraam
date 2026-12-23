@@ -2394,6 +2394,7 @@
   "transactions_reference_closed": "{name} (закрыт)",
   "transactions_tags_archived_help": "Архивные метки остаются у этой транзакции, пока вы их не снимете. Добавлять можно только активные метки.",
   "transactions_tags_archived_not_added": "Архивные метки не добавляются к новой транзакции.",
+  "transactions_retired_accounts_template_help": "В этом шаблоне используется счёт или категория, которые больше не принимают новые записи. Новые повторения блокируются, пока вы их не замените.",
   "transactions_tags_archived_template_help": "Архивные метки остаются в этом шаблоне, но новые повторения блокируются, пока вы их не уберёте или не замените.",
   "transactions_posting_tags": "Метки строки",
   "transactions_posting_tag_remove": "Убрать метку {name}",

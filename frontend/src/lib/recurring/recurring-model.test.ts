@@ -12,7 +12,7 @@ const template: RecurringTemplate = {
  postings:[
  {line_key:'cash',account_id:1,commodity_id:2,quantity_value:'900719925474099312345',quantity_scale:4,memo:'cash memo'},
  {line_key:'income',account_id:2,commodity_id:2,quantity_value:'-900719925474099312345',quantity_scale:4,memo:'income memo'}
- ], created_at:'2026-08-30T00:00:00Z',updated_at:'2026-08-30T00:00:00Z',archived_at:null,next_due_on:'2026-08-31'
+ ], posting_accounts:[], created_at:'2026-08-30T00:00:00Z',updated_at:'2026-08-30T00:00:00Z',archived_at:null,next_due_on:'2026-08-31'
 };
 describe('recurring shared editor boundary',()=>{
  it('preserves exact postings, tags, payee and notes without saving a transaction',()=>{

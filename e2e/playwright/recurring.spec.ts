@@ -1,6 +1,7 @@
 import type { Request, Response } from '@playwright/test';
 import { expect, test, type Page } from './support/fixtures';
-import { apiJSON, csrfTokenFor } from './support/api';
+import { apiJSON, csrfTokenFor, ownerToday } from './support/api';
+import { addDays } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { useDarkTheme } from './support/session';
@@ -291,6 +292,69 @@ test('a template edit keeps an archived tag until the owner removes it',async({p
  await expect(dialog).not.toBeVisible();
  expect((await read()).tag_ids).toEqual([]);
  } finally { await archive(page,template.id); }
+});
+
+// https://github.com/Rekenraam/rekenraam/issues/79: a template keeps the account
+// and category its lines already post to after they are retired. The editor names
+// each on its own line only, an unrelated edit saves, and replacing one leaves
+// the other alone.
+test('[acceptance] a template edit keeps and names a retired account and category until each is replaced',async({page})=>{
+ test.setTimeout(120_000);
+ await page.setViewportSize({width:390,height:844});
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Retired targets ${Date.now()}`;
+ const old=await createCashAccount(page,csrfToken,`${name} old`,currencyID);
+ const spare=await createCashAccount(page,csrfToken,`${name} spare`,currencyID);
+ const newCategory=(label:string)=>apiJSON<{id:number}>(page,'POST','/api/v1/categories',csrfToken,{name:`${name} ${label}`,category_type:'expense'});
+ const rent=await newCategory('rent'),housing=await newCategory('housing');
+ // A start after today puts the check past the category's disable day and
+ // keeps the scheduler from generating anything meanwhile.
+ const template=await apiJSON<{id:number}>(page,'POST','/api/v1/recurring/templates',csrfToken,{
+  name,frequency:'monthly',day_of_month:1,starts_on:addDays(await ownerToday(page),40),description:'Before',postings:[
+   {account_id:old.id,commodity_id:currencyID,quantity_value:'-125000',quantity_scale:2,memo:'from old'},
+   {account_id:rent.id,commodity_id:currencyID,quantity_value:'125000',quantity_scale:2,memo:'rent line'}]},[201]);
+ type Saved={description:string;enabled:boolean;postings:Array<{line_key:string;account_id:number;quantity_value:string;memo:string}>};
+ const read=()=>apiJSON<Saved>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
+ const before=await read();
+ try{
+ await apiJSON(page,'POST',`/api/v1/accounts/${old.id}/close`,await csrfTokenFor(page),{});
+ await apiJSON(page,'POST',`/api/v1/accounts/${old.id}/archive`,await csrfTokenFor(page),{});
+ await apiJSON(page,'POST',`/api/v1/categories/${rent.id}/disable`,await csrfTokenFor(page),{});
+ await page.goto('/app/planning/recurring?tab=templates');
+ const dialog=page.getByRole('dialog');
+ const edit=()=>page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Edit template'}).click();
+ const save=async()=>{await dialog.getByRole('button',{name:'Save template',exact:true}).click();await expect(dialog).not.toBeVisible();};
+ const lines=dialog.getByRole('combobox',{name:'Account',exact:true});
+ const oldLabel=`${name} old (archived)`,rentLabel=`${name} rent (archived)`;
+ const note=dialog.getByText('New occurrences are blocked until you replace it',{exact:false});
+
+ await edit();
+ await expect(lines).toHaveCount(2);
+ await expect(lines.nth(0).locator('option:checked')).toHaveText(oldLabel);
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(rentLabel);
+ await expect(lines.nth(0).getByRole('option',{name:rentLabel,exact:true})).toHaveCount(0);
+ await expect(lines.nth(1).getByRole('option',{name:oldLabel,exact:true})).toHaveCount(0);
+ await expect(note).toBeVisible();
+ await expectNoAccessibilityViolations(page,'recurring template with retired targets');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await dialog.getByLabel('Description',{exact:true}).fill('After');
+ await save();
+ expect(await read()).toMatchObject({description:'After',enabled:true,postings:before.postings});
+
+ // Replacing the account keeps the retired category, and the note.
+ await edit();
+ await lines.nth(0).selectOption({label:spare.name});
+ await expect(note).toBeVisible();
+ await save();
+ expect((await read()).postings).toEqual([{...before.postings[0],account_id:spare.id},before.postings[1]]);
+
+ // With nothing retired left, the note goes.
+ await edit();
+ await lines.nth(1).selectOption(String(housing.id));
+ await expect(note).toHaveCount(0);
+ await save();
+ expect((await read()).postings.map(p=>p.account_id)).toEqual([spare.id,housing.id]);
+ }finally{await archive(page,template.id);}
 });
 
 test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{

@@ -418,19 +418,46 @@ func (s *TransactionService) enrichRegisterPostings(ctx context.Context, entries
 	return nil
 }
 
+// AccountDisplay is what a client needs to name an account a record holds:
+// the shared account label's parts, its class and its current status.
+type AccountDisplay struct {
+	Name         *string
+	Code         *string
+	SystemRole   *string
+	BuiltinKey   *string
+	StarterKey   *string
+	CurrencyCode *string
+	Class        string
+	Status       string
+}
+
+func accountDisplay(summary db.PostingAccountSummary) AccountDisplay {
+	return AccountDisplay{
+		Name:         nullStringPtr(summary.Name),
+		Code:         nullStringPtr(summary.Code),
+		SystemRole:   nullStringPtr(summary.SystemRole),
+		BuiltinKey:   nullStringPtr(summary.BuiltinKey),
+		StarterKey:   nonEmpty(nullStringPtr(summary.StarterKey)),
+		CurrencyCode: nonEmpty(nullStringPtr(summary.CurrencyCode)),
+		Class:        summary.AccountClass,
+		Status:       summary.Status,
+	}
+}
+
 // enrichPostingDisplay copies the account and commodity display fields onto
 // one posting: the one copy both enrichPostings and enrichRegisterPostings
 // use. The account parts are what the frontend's shared account label reads,
 // including the starter parts of an unnamed starter account (#597 sweep).
 func enrichPostingDisplay(p *Posting, acct db.PostingAccountSummary, comm db.PostingCommoditySummary) {
-	p.AccountName = nullStringPtr(acct.Name)
-	p.AccountCode = nullStringPtr(acct.Code)
-	p.AccountSystemRole = nullStringPtr(acct.SystemRole)
-	p.AccountBuiltinKey = nullStringPtr(acct.BuiltinKey)
-	p.AccountStarterKey = nonEmpty(nullStringPtr(acct.StarterKey))
-	p.AccountCurrencyCode = nonEmpty(nullStringPtr(acct.CurrencyCode))
-	p.AccountClass = acct.AccountClass
-	p.AccountStatus = acct.Status
+	account := accountDisplay(acct)
+	p.AccountName = account.Name
+	p.AccountCode = account.Code
+	p.AccountSystemRole = account.SystemRole
+	p.AccountBuiltinKey = account.BuiltinKey
+	p.AccountStarterKey = account.StarterKey
+	p.AccountCurrencyCode = account.CurrencyCode
+	p.AccountClass = account.Class
+	p.AccountStatus = account.Status
 
 	p.CommodityCode = comm.Code
 	if comm.DisplaySymbol != "" {

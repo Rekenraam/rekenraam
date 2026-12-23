@@ -1160,6 +1160,18 @@ duplicate is a merge ([#184](https://github.com/Rekenraam/rekenraam/issues/184))
   The retained reference keeps its posting day and is classified as a
   category or an account by its posting class. Showing it changes no rule:
   the save is judged by the dated posting rules above.
+- **A template edit keeps each line's account ([#79](https://github.com/Rekenraam/rekenraam/issues/79)).**
+  A recurring template posts nothing, so an edit does not ask whether a line's
+  account or category still accepts postings while the line restates, under its
+  own `line_key`, the account the stored template has there. This covers a
+  closed or archived account, a disabled category and *Allow postings* turned
+  off, and holds when the amount or memo changes; opening date, currency,
+  precision, balance and investment-account checks still apply. The same
+  account on another line, on a new line or on a line sent without its key is a
+  new choice and is refused, and so is turning a paused template on while it
+  holds one. Each occurrence is checked in full on its own date. The template
+  read lists its accounts beside the postings (`posting_accounts`: label parts
+  and `account_status`), and the editor names them as above.
 - **Stored automation targets versus new generation and application.** A
   stored import rule or recurring template keeps naming an archived target and
   stays readable and repairable (#283, #656). Applying an import rule skips it

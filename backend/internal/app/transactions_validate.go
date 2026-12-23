@@ -465,7 +465,9 @@ func (s *TransactionService) cleanPosting(ctx context.Context, input PostingInpu
 	// on it starts here — before the first decision is made, and whether or not
 	// that decision is a rejection (T-100).
 	options.AccountRuleDependencies.observe(accountRule)
-	if !accountRule.AcceptsPostingsOn(entryDate) {
+	lineKey := strings.TrimSpace(input.LineKey)
+	retained := lineKey != "" && options.RetainedAccounts[lineKey] == input.AccountID
+	if !retained && !accountRule.AcceptsPostingsOn(entryDate) {
 		return db.PostingSpec{}, ValidationError{Message: "posting account is not active for postings"}
 	}
 	// T-96. A holding account's quantity is not just a number in the register:
@@ -483,7 +485,7 @@ func (s *TransactionService) cleanPosting(ctx context.Context, input PostingInpu
 	if entryDate < accountRule.OpenedOn {
 		return db.PostingSpec{}, ValidationError{Message: "posting date is before account opened date"}
 	}
-	if accountRule.ClosedOn.Valid && entryDate > accountRule.ClosedOn.String {
+	if !retained && accountRule.ClosedOn.Valid && entryDate > accountRule.ClosedOn.String {
 		return db.PostingSpec{}, ValidationError{Message: "posting date is after account closed date"}
 	}
 	if accountRule.DefaultCommodityID.Valid && accountRule.DefaultCommodityID.Int64 != input.CommodityID {
@@ -515,7 +517,6 @@ func (s *TransactionService) cleanPosting(ctx context.Context, input PostingInpu
 		return db.PostingSpec{}, ValidationError{Message: "posting quantity scale exceeds commodity precision"}
 	}
 
-	lineKey := strings.TrimSpace(input.LineKey)
 	if lineKey != "" && options.ExistingLineKeys != nil && !options.ExistingLineKeys[lineKey] {
 		return db.PostingSpec{}, ValidationError{Message: "posting line key is invalid"}
 	}
