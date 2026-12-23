@@ -408,3 +408,59 @@ test('loading the current rule never opens another rule that took its ID', async
   const { rules } = await apiJSON<{ rules: Rule[] }>(page, 'GET', '/api/v1/import-rules');
   expect(rules.map((stored) => stored.name)).toEqual(['Unrelated rule']);
 });
+
+// PR 220 review: a refresh that listed the new rule before its own answer
+// arrived put it in the list twice, which replaced the app with an error page.
+test('a new rule already listed by a refresh is not added twice', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const old = await openRuleEditor(page, csrfToken, 'Old rule');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('New rule');
+  await page.getByLabel('Contains').fill('cafe');
+  await page.getByLabel('Set category').selectOption(String(old.category_id));
+
+  let committed = () => {};
+  const created = new Promise<void>((resolve) => { committed = resolve; });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/import-rules', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch();
+    committed();
+    await released;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await created;
+  const oldRow = page.getByRole('listitem').filter({ hasText: 'Old rule' });
+  await oldRow.getByRole('button', { name: 'Delete' }).click();
+  await oldRow.getByRole('button', { name: 'Confirm delete' }).click();
+  const newRow = page.getByRole('listitem').filter({ hasText: 'New rule' });
+  await expect(newRow).toHaveCount(1);
+  release();
+  await expect(page.getByText('Import rule saved.')).toBeVisible();
+  await expect(newRow).toHaveCount(1);
+});
+
+// PR 220 review: a save that could not reach the server also failed the
+// refresh after it, which removed the loaded rules with no way back.
+test('rules stay listed when a refresh fails, and Try again brings them up to date', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const rule = await openRuleEditor(page, csrfToken, 'Kept rule');
+  const row = page.getByRole('listitem').filter({ hasText: 'Kept rule' });
+  const stale = page.getByText('This list could not be refreshed, so it may be out of date.');
+  await page.route(/\/api\/v1\/import-rules/, (route) => route.abort());
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(stale).toBeVisible();
+  await expect(row).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row).toBeVisible();
+
+  await page.unroute(/\/api\/v1\/import-rules/);
+  await apiJSON(page, 'PATCH', `/api/v1/import-rules/${rule.id}`, csrfToken, { name: 'Kept rule, renamed' });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(row).toContainText('Kept rule, renamed');
+  await expect(stale).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add rule' })).toBeFocused();
+});

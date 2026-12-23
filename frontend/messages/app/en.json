@@ -461,6 +461,7 @@
   "import_rules_add": "Add rule",
   "import_rules_loading": "Loading rules…",
   "import_rules_error": "Could not load import rules.",
+  "import_rules_refresh_error": "This list could not be refreshed, so it may be out of date.",
   "import_rules_empty": "No import rules yet.",
   "import_rules_saved": "Import rule saved.",
   "import_rules_deleted": "Import rule deleted.",

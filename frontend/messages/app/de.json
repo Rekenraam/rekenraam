@@ -405,6 +405,7 @@
   "import_rules_add": "Regel hinzufügen",
   "import_rules_loading": "Regeln werden geladen…",
   "import_rules_error": "Importregeln konnten nicht geladen werden.",
+  "import_rules_refresh_error": "Diese Liste konnte nicht aktualisiert werden und ist möglicherweise veraltet.",
   "import_rules_empty": "Noch keine Importregeln.",
   "import_rules_saved": "Importregel gespeichert.",
   "import_rules_deleted": "Importregel gelöscht.",

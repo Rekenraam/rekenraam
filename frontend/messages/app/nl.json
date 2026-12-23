@@ -425,6 +425,7 @@
   "import_rules_add": "Regel toevoegen",
   "import_rules_loading": "Regels laden…",
   "import_rules_error": "Importregels konden niet worden geladen.",
+  "import_rules_refresh_error": "Deze lijst kon niet worden vernieuwd en is mogelijk verouderd.",
   "import_rules_empty": "Nog geen importregels.",
   "import_rules_saved": "Importregel opgeslagen.",
   "import_rules_deleted": "Importregel verwijderd.",

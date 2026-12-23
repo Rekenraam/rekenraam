@@ -76,6 +76,7 @@
   let loadingCurrent = $state(false);
   let nameField = $state<HTMLInputElement>();
   let cancelButton = $state<HTMLButtonElement>();
+  let addButton = $state<HTMLButtonElement>();
   // Saves of this edit that got no definite answer. The server may have
   // applied one, which makes the version this form holds an old one.
   let unanswered: ImportRuleEdit[] = [];
@@ -150,7 +151,7 @@
   /** Puts a rule the server answered with into the list, then refreshes it. */
   function showRules(change: (rules: ImportRule[]) => ImportRule[]) {
     queryClient.setQueryData(importRulesQueryOptions().queryKey, (data: { rules: ImportRule[] } | undefined) =>
-      data && { ...data, rules: change(data.rules) }
+      data && { ...data, rules: change(data.rules).toSorted((a, b) => a.priority - b.priority || a.id - b.id) }
     );
     // Not awaited: a refresh waits for as long as the browser is offline.
     void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
@@ -203,7 +204,8 @@
         await updateRule(editingRule, edit);
       } else {
         const created = await createImportRule(edit, csrfToken);
-        showRules((rules) => [...rules, created]);
+        // A refresh that ran before this answer arrived may already list it.
+        showRules((rules) => [...rules.filter((rule) => rule.id !== created.id), created]);
       }
       resetForm();
       savedMessage = m.import_rules_saved();
@@ -258,6 +260,14 @@
     }
   }
 
+  async function retryRules() {
+    const { isSuccess } = await rulesQuery.refetch();
+    if (!isSuccess) return;
+    await tick();
+    // The Retry button that had focus is gone.
+    if (document.activeElement === document.body) addButton?.focus();
+  }
+
   function actionSummary(rule: ImportRule): string {
     const actions: string[] = [];
     const category = ruleCategory(rule);
@@ -280,18 +290,24 @@
       <p class="text-sm font-semibold text-foreground">{m.import_rules_title()}</p>
       <p class="mt-1 text-sm text-muted">{m.import_rules_copy()}</p>
     </div>
-    <button type="button" class="inline-flex items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground hover:bg-control-hover disabled:opacity-60" disabled={busy} onclick={beginCreate}>
+    <button type="button" class="inline-flex items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground hover:bg-control-hover disabled:opacity-60" disabled={busy} bind:this={addButton} onclick={beginCreate}>
       <Plus size={14} aria-hidden="true" /> {m.import_rules_add()}
     </button>
   </div>
 
-  {#if rulesQuery.isLoading}
+  {#if rulesQuery.isError}
+    <!-- Rules already loaded stay listed below: a failed refresh does not
+         remove them, it only means they may be out of date. -->
+    <div role="alert" class="mt-4 flex flex-wrap items-center gap-3 text-sm text-warning">
+      <p>{rulesQuery.data ? m.import_rules_refresh_error() : m.import_rules_error()}</p>
+      <button type="button" class="font-semibold underline" aria-busy={rulesQuery.isFetching} onclick={retryRules}>{m.import_retry()}</button>
+    </div>
+  {/if}
+  {#if rulesQuery.isPending}
     <p class="mt-4 text-sm text-muted">{m.import_rules_loading()}</p>
-  {:else if rulesQuery.isError}
-    <p role="alert" class="mt-4 text-sm text-warning">{m.import_rules_error()}</p>
-  {:else if rulesQuery.data?.rules.length === 0 && !showForm}
-    <p class="mt-4 text-sm text-muted">{m.import_rules_empty()}</p>
-  {:else}
+  {:else if rulesQuery.data?.rules.length === 0}
+    {#if !showForm}<p class="mt-4 text-sm text-muted">{m.import_rules_empty()}</p>{/if}
+  {:else if rulesQuery.data}
     <ul class="mt-4 space-y-2">
       {#each rulesQuery.data?.rules ?? [] as rule (rule.id)}
         <li class="rounded-(--radius-control) border border-border p-3">

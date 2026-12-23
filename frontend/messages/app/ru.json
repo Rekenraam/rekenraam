@@ -425,6 +425,7 @@
   "import_rules_add": "Добавить правило",
   "import_rules_loading": "Загрузка правил…",
   "import_rules_error": "Не удалось загрузить правила импорта.",
+  "import_rules_refresh_error": "Не удалось обновить список, он может быть устаревшим.",
   "import_rules_empty": "Правил импорта пока нет.",
   "import_rules_saved": "Правило импорта сохранено.",
   "import_rules_deleted": "Правило импорта удалено.",
