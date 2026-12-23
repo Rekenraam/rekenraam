@@ -98,3 +98,30 @@ test('a failed cash account change shows the account another tab saved', async (
   await expect(page.getByText('Could not set the cash account.')).toBeVisible();
   await expect(row.getByRole('combobox')).toHaveValue(String(third.id));
 });
+
+test('an unreachable server keeps the connections last read, and says so', async ({ page }) => {
+  const { first, second, row } = await openConnection(page, 'Unreachable');
+  const picker = row.getByRole('combobox');
+  const toggle = row.getByRole('switch');
+  const loadError = page.getByText('Could not load the connections.');
+  const unavailable = /\/api\/v1\/import-connections(\/\d+)?$/;
+  await page.route(unavailable, route =>
+    route.fulfill({ status: 502, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } } }));
+
+  await picker.selectOption(String(second.id));
+  await expect(page.getByText('Could not set the cash account.')).toBeVisible();
+  await expect(loadError).toBeVisible();
+  await expect(picker).toBeEnabled();
+  await expect(picker).toHaveValue(String(first.id));
+
+  await toggle.click();
+  await expect(page.getByText('Could not change auto-refresh.')).toBeVisible();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+  // Trying again once the server answers saves and clears the load error.
+  await page.unroute(unavailable);
+  await picker.selectOption(String(second.id));
+  await expect(loadError).toHaveCount(0);
+  await expect(picker).toHaveValue(String(second.id));
+});
