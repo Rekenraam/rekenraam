@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { createCashAccount, readyForLedger } from './support/ledger';
@@ -33,6 +33,20 @@ async function openConnection(page: Page, label: string) {
   const stored = async () => (await apiJSON<{ connections: Connection[] }>(page, 'GET', '/api/v1/import-connections'))
     .connections.find(candidate => candidate.id === connection.id)!;
   return { csrfToken, name, first, second, third, connection, row, stored };
+}
+
+/** Deletes from the row: the first button asks, and the confirming one has the same name. */
+async function deleteConnection(row: Locator) {
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toContainText('Delete this connection?');
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+}
+
+async function addConnection(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+  await page.getByLabel('Display name', { exact: true }).fill(name);
+  await page.getByLabel('API key', { exact: true }).fill(`e2e-${name}`);
+  await page.getByRole('button', { name: 'Save connection', exact: true }).click();
 }
 
 for (const action of ['toggle', 'cash account'] as const) {
@@ -126,18 +140,100 @@ test('an unreachable server keeps the connections last read, and says so', async
   await expect(picker).toHaveValue(String(second.id));
 });
 
-test('a deleted connection whose reply was lost leaves the list', async ({ page }) => {
+test('a deleted connection whose reply was lost leaves the list without an error', async ({ page }) => {
   const { connection, row, stored } = await openConnection(page, 'Lost delete');
   await page.route(`**/api/v1/import-connections/${connection.id}`, async route => {
     await route.fetch();
     await route.abort();
   });
 
-  await row.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(row).toContainText('Delete this connection?');
-  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await deleteConnection(row);
+
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add connection', exact: true })).toBeVisible();
+  await expect(page.getByText('Could not delete the connection.')).toHaveCount(0);
+  expect(await stored()).toBeUndefined();
+});
+
+test('a connection that could not be deleted stays listed with the error', async ({ page }) => {
+  const { connection, row, stored } = await openConnection(page, 'Failed delete');
+  await page.route(`**/api/v1/import-connections/${connection.id}`, route =>
+    route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Unavailable' } } }));
+
+  await deleteConnection(row);
 
   await expect(page.getByText('Could not delete the connection.')).toBeVisible();
+  await expect(row).toBeVisible();
+  expect(await stored()).toBeDefined();
+});
+
+test('an added connection whose reply was lost is listed, and the form says it may have been saved', async ({ page }) => {
+  await openConnection(page, 'Lost add');
+  const name = `Added ${Date.now()}`;
+  await setTrading212Fills(`e2e-${name}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
+  await page.route('**/api/v1/import-connections', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+
+  await addConnection(page, name);
+
+  await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+  await expect(page.getByText('The connection may have been saved. Check the list before you save it again.')).toBeVisible();
+  await expect(page.getByText('Could not save the connection.')).toHaveCount(0);
+
+  // The server refuses the second save, so nothing is stored twice.
+  await page.unroute('**/api/v1/import-connections');
+  await page.getByRole('button', { name: 'Save connection', exact: true }).click();
+  await expect(page.getByText('A connection with this name already exists.')).toBeVisible();
+  await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(1);
+});
+
+// The shared counts can answer long after the list. By then the owner may be
+// busy with something else on this page, which a late reset must not touch.
+async function holdReviewCount(page: Page) {
+  let answer!: () => void;
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  await page.route('**/api/v1/attention', async route => { await answered; await route.continue(); });
+  return async () => {
+    const count = page.waitForResponse('**/api/v1/attention');
+    answer();
+    await (await count).finished();
+    // Whatever waited for the count has run by now.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
+  };
+}
+
+test('a slow Review count does not close the next delete question', async ({ page }) => {
+  const { csrfToken, name, row } = await openConnection(page, 'Slow delete');
+  const other = `Other ${name}`;
+  await setTrading212Fills(`e2e-${other}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
+  await apiJSON(page, 'POST', '/api/v1/import-connections', csrfToken, {
+    source: 'trading212', display_name: other, api_key: `e2e-${other}`
+  });
+  await page.reload();
+  const otherRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: other, exact: true }) });
+  await expect(otherRow).toBeVisible();
+  const releaseCount = await holdReviewCount(page);
+
+  await deleteConnection(row);
   await expect(row).toHaveCount(0);
-  expect(await stored()).toBeUndefined();
+  await otherRow.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(otherRow).toContainText('Delete this connection?');
+  await releaseCount();
+
+  await expect(otherRow).toContainText('Delete this connection?');
+});
+
+test('a slow Review count does not hold the add form open', async ({ page }) => {
+  await openConnection(page, 'Slow add');
+  const name = `Added ${Date.now()}`;
+  await setTrading212Fills(`e2e-${name}`, { ticker: 'STALE', isin: '', currency: 'EUR' }, []);
+  await holdReviewCount(page);
+
+  await addConnection(page, name);
+
+  await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveCount(0);
 });

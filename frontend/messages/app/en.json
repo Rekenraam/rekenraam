@@ -449,6 +449,7 @@
   "import_connections_error_config": "The server is not configured for online connections. Set REKENRAAM_SECRET_KEY.",
   "import_connections_error_duplicate": "A connection with this name already exists.",
   "import_connections_error_generic": "Could not save the connection.",
+  "import_connections_error_unknown": "The connection may have been saved. Check the list before you save it again.",
   "import_connections_load_error": "Could not load the connections.",
   "import_connections_delete_error": "Could not delete the connection.",
   "import_connections_import": "Import",

@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 316,
-    "fr": 316,
-    "de": 316
+    "es": 317,
+    "fr": 317,
+    "de": 317
   },
   "keys": {
     "es": [
@@ -104,6 +104,7 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",
@@ -422,6 +423,7 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",
@@ -740,6 +742,7 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",

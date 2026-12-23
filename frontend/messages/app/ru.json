@@ -413,6 +413,7 @@
   "import_connections_error_config": "Сервер не настроен для онлайн-подключений. Задайте REKENRAAM_SECRET_KEY.",
   "import_connections_error_duplicate": "Подключение с таким названием уже существует.",
   "import_connections_error_generic": "Не удалось сохранить подключение.",
+  "import_connections_error_unknown": "Возможно, подключение сохранено. Проверьте список, прежде чем сохранять снова.",
   "import_connections_load_error": "Не удалось загрузить подключения.",
   "import_connections_delete_error": "Не удалось удалить подключение.",
   "import_connections_import": "Импортировать",

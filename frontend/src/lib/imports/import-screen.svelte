@@ -26,7 +26,7 @@
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { APIClientError } from '#lib/api/client.ts';
-  import { RequestKey } from '#lib/api/request-key.ts';
+  import { RequestKey, saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { cryptoCSVSummary } from '#lib/imports/crypto-csv.ts';
   import PayeeResolutionPanel from '#lib/imports/payee-resolution-panel.svelte';
   import ImportRulesPanel from '#lib/imports/import-rules-panel.svelte';
@@ -1379,6 +1379,15 @@
     accounts.filter((a) => a.allows_postings && a.status === 'active' && a.account_class === 'asset' && !a.is_system && !isSubledgerManagedAccountKind(a.account_kind))
   );
 
+  // Waits for the list this page shows, not for the shared counts: they can
+  // answer much later, and a form must not be held or reset by them.
+  async function refreshConnections(): Promise<ListImportConnectionsResponse | undefined> {
+    void invalidateImportReads(queryClient);
+    // Joins the read just started instead of sending a second one.
+    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey }, { cancelRefetch: false });
+    return queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+  }
+
   async function handleAddConnection() {
     if (!newConnName.trim() || !newConnKey.trim()) return;
     addingConnection = true;
@@ -1393,15 +1402,16 @@
         },
         csrfToken
       );
-      await invalidateImportReads(queryClient);
+      await refreshConnections();
       showAddConnection = false;
       newConnName = '';
       newConnKey = '';
       newConnCashAccountId = '';
     } catch (err) {
+      // The save may have landed even though its reply was lost. A listed name
+      // does not prove this form saved it, so the form stays open and says so.
+      await refreshConnections();
       addConnectionError = err;
-      // The write may have landed even though its reply was lost.
-      void invalidateImportReads(queryClient);
     } finally {
       addingConnection = false;
     }
@@ -1410,8 +1420,7 @@
   // A failed reply does not say what is stored: the save may have landed, or
   // another tab may have saved since the list was read.
   async function storedConnection(conn: ImportConnection): Promise<ImportConnection> {
-    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
-    const list = queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+    const list = await refreshConnections();
     return list?.connections.find((candidate) => candidate.id === conn.id) ?? conn;
   }
 
@@ -1426,7 +1435,7 @@
         { cash_account_id: Number(accountId) },
         csrfToken
       );
-      await invalidateImportReads(queryClient);
+      await refreshConnections();
     } catch (err) {
       cashAccountError = err;
       // Set the picker even when the re-read changes nothing: its binding does
@@ -1438,17 +1447,23 @@
     }
   }
 
+  // The owner may have asked about another connection in the meantime.
+  function closeDeleteQuestion(id: number) {
+    if (confirmDeleteConnectionId === id) confirmDeleteConnectionId = null;
+  }
+
   async function handleDeleteConnection(id: number) {
     deletingConnectionId = id;
     deleteConnectionError = undefined;
     try {
       await deleteImportConnection(id, csrfToken);
-      await invalidateImportReads(queryClient);
-      confirmDeleteConnectionId = null;
+      await refreshConnections();
+      closeDeleteQuestion(id);
     } catch (err) {
-      deleteConnectionError = err;
-      // The write may have landed even though its reply was lost.
-      void invalidateImportReads(queryClient);
+      // The delete may have landed even though its reply was lost.
+      const list = await refreshConnections();
+      if (list && !list.connections.some((candidate) => candidate.id === id)) closeDeleteQuestion(id);
+      else deleteConnectionError = err;
     } finally {
       deletingConnectionId = null;
     }
@@ -1463,7 +1478,7 @@
         { auto_refresh_enabled: !conn.auto_refresh_enabled },
         csrfToken
       );
-      await invalidateImportReads(queryClient);
+      await refreshConnections();
     } catch (err) {
       autoRefreshError = err;
       await storedConnection(conn);
@@ -1868,6 +1883,8 @@
                   {m.import_connections_error_config()}
                 {:else if errCode === 'CONFLICT'}
                   {m.import_connections_error_duplicate()}
+                {:else if saveOutcomeUnknown(addConnectionError)}
+                  {m.import_connections_error_unknown()}
                 {:else}
                   {m.import_connections_error_generic()}
                 {/if}
