@@ -740,6 +740,38 @@ test('Return keeps a stale session closed, and voiding the later statement bring
   await expect(f.sessionTitle).toBeFocused();
 });
 
+test('a delayed Return does not put a session discarded meanwhile back in the list', async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(f.url);
+  const sessionPath = await f.start(f.earlierDay, '0.00');
+  await page.getByLabel('Reason', { exact: true }).fill('Verified the earlier statement');
+  const finishing = await holdFirst(page, `${sessionPath}/finish`, 'POST', 'abort');
+  await page.getByRole('button', { name: 'Finish reconciliation', exact: true }).click();
+  await finishing.arrived;
+  await f.startElsewhere(f.day, '5000');
+  await f.back.click();
+  finishing.release();
+  const back = page.getByRole('button', { name: 'Return to reconciliation', exact: true });
+  await expect(back).toBeVisible();
+
+  const reading = await holdFirst(page, sessionPath, 'GET');
+  try {
+    await back.click();
+    await reading.arrived;
+    await f.row(f.day).getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(f.row(f.day)).toHaveCount(0);
+    reading.release();
+    // Return's read has ended; the Discard superseded it.
+    await expect(back).toBeVisible();
+    await expect(f.row(f.earlierDay)).toBeVisible();
+    await expect(f.row(f.day)).toHaveCount(0);
+    await expect(f.sessionTitle).toHaveCount(0);
+  } finally {
+    reading.release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
 test('discarding the only session in a currency still announces the result', async ({ page }) => {
   const f = await fixture(page);
   const euro = await ensureCurrency(page, f.csrfToken, 'EUR', 'Euro');

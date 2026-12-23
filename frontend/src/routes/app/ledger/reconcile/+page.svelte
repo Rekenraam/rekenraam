@@ -141,7 +141,7 @@
       // A request of its own, not the cache's fetch: another session's refresh
       // cancels the cache's reads, and a cancelled fetch resolves with the
       // cached state from before this write (#644 review).
-      if (returning) ({ session: saved, startIsCurrent } = await readSessionToOpen(queryClient, failure.session.account_id, sessionID));
+      if (returning) ({ session: saved, startIsCurrent } = await readSessionToOpen(failure.session.account_id, sessionID));
       else saved = await getReconciliationSession(sessionID);
     } catch {
       if (shown()) closeOutcome = { ...failure, state: 'unknown' };
@@ -155,6 +155,7 @@
       // The open session keeps its selection, reason and error and can retry.
       if (isStartFor(sessionID) && !startIsCurrent) {
         closeOutcome = { state: 'stale', session: saved, reason: failure.reason, focus: returning?.formUntouched() };
+        await queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(saved.account_id).queryKey, exact: true });
       } else if (isStartFor(sessionID)) {
         closeOutcome = { ...failure, session: saved, state: 'open' };
         if (returning?.isLatest()) resumeSession(saved);

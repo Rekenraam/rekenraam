@@ -65,6 +65,10 @@
   let mounted = true;
   onDestroy(() => { mounted = false; });
 
+  function refreshList() {
+    return queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(accountID).queryKey, exact: true });
+  }
+
   async function closed(session: ReconciliationSessionResponse, action: StartAction) {
     // Announce first: the refresh can drop the commodity from the form, and
     // this list with it, when the session was all it had.
@@ -89,13 +93,14 @@
       // The list can be older than another device's Finish or Discard, of this
       // session or of another one, so the saved state decides whether there is
       // anything to resume.
-      const { session, startIsCurrent } = await readSessionToOpen(queryClient, accountID, id);
+      const { session, startIsCurrent } = await readSessionToOpen(accountID, id);
       if (session.status !== 'open') {
         await closed(session, action);
         return;
       }
       if (!startIsCurrent) {
         if (mounted) onStale(session, action.formUntouched());
+        await refreshList();
         return;
       }
       if (!mounted || !action.isLatest()) return;
@@ -150,7 +155,7 @@
         if (saved.status === 'open' && saved.selected_postings.length > 0) {
           // The refreshed row shows the selection, and its Discard asks. Ask
           // now only if the owner has not gone on: the question takes focus.
-          void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(accountID).queryKey, exact: true });
+          void refreshList();
           if (mounted && action.isLatest()) confirming = { id, date: saved.statement_date, count: saved.selected_postings.length };
           return;
         }
