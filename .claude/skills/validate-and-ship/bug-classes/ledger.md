@@ -167,6 +167,8 @@ only when the stored template is paused. A category still accepts its disable
 day: a test that retires and edits on one day passes without the fix. Do not add
 read-only fields to an object the client sends back; the strict decoder then
 refuses a plain read-and-resend (`posting_accounts` stands beside `postings`).
+Allow postings off leaves the status `active`: a screen that tests only closed
+or archived names nothing and offers a form that refuses the save.
 The open sibling is archived tags on a
 correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,

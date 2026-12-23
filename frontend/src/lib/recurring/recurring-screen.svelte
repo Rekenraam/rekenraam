@@ -15,7 +15,7 @@
   import { currenciesQueryOptions } from '#lib/api/currencies.ts';
   import { forecastQueryKey } from '#lib/api/forecast.ts';
   import { getTransaction, getPostReconciliationImpact, postTransaction, deleteDraftTransaction, isReconciliationImpactStale, isTransactionVersionStale, reviewedOverride, transactionsQueryKey, type TransactionResponse, type ReconciliationImpactResponse } from '#lib/api/transactions.ts';
-  import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
+  import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, getRecurringTemplate, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { blockedReason, displayDate, scheduleLabel } from './recurring-model';
 
@@ -76,6 +76,9 @@
     ]);
   }
   function open(next: Review) { impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
+  // The list may be older than an account, category or tag retired since, and
+  // the editor names each with its status: read the template again.
+  function editTemplate(id: number) { return action(async () => open({ kind: 'template', template: await getRecurringTemplate(id) })); }
   function close() { if (!pending) review = null; }
   async function action(fn: () => Promise<void>) {
     if (pending) return;
@@ -201,7 +204,7 @@
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'discard',transactionID:item.transaction_id!})}>{m.recurring_discard()}</button>
               {:else}
                 {const blockedTemplate = $derived(!item.template_archived ? templates.data?.templates.find(t => t.id === item.template_id && !t.archived_at) : undefined)}
-                {#if blockedTemplate}<button class={button} disabled={pending || !csrf || !summary.data} onclick={() => open({kind:'template',template:blockedTemplate})}>{m.recurring_edit_template()}</button>{/if}
+                {#if blockedTemplate}<button class={button} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(blockedTemplate.id)}>{m.recurring_edit_template()}</button>{/if}
                 <button class={button} disabled={pending || !csrf || !item.template_enabled || item.template_archived} onclick={() => action(async () => {const result=await retryRecurringOccurrence(item.template_id,item.occurrence_date,csrf);notice=result.blocked?m.recurring_still_blocked():m.recurring_generated_notice();})}>{m.recurring_retry()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'skip',templateID:item.template_id,date:item.occurrence_date})}>{m.recurring_skip()}</button>
               {/if}
@@ -225,7 +228,7 @@
           <ul class="my-2 text-sm tabular-nums">{#each template.postings.filter(p => !p.quantity_value.startsWith('-')) as posting,i (i)}<li>{commodity(posting.commodity_id)} {amount(posting.quantity_value,posting.quantity_scale)}</li>{/each}</ul>
           <div class="flex flex-wrap gap-2">
             {#if !template.archived_at}
-              <button class={button} disabled={pending || !csrf || !summary.data} onclick={() => open({kind:'template',template})}>{m.recurring_edit_template()}</button>
+              <button class={button} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(template.id)}>{m.recurring_edit_template()}</button>
               <button class={button} disabled={pending || !csrf} onclick={() => action(async () => {await updateRecurringTemplate(template.id,{enabled:!template.enabled},csrf);notice=m.recurring_saved();})}>{template.enabled?m.recurring_pause():m.recurring_resume()}</button>
               <button class={button} disabled={pending || !csrf || !template.enabled} onclick={() => action(async () => {const result=await runRecurringNow(template.id,csrf);notice=m.recurring_run_result({generated:new Intl.NumberFormat(locale).format(result.generated),blocked:new Intl.NumberFormat(locale).format(result.blocked)});selectTab('due');})}>{m.recurring_run_now()}</button>
               <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'archive',template})}>{m.recurring_archive()}</button>

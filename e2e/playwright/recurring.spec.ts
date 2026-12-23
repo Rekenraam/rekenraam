@@ -366,6 +366,55 @@ test('[acceptance] a template edit keeps and names a retired account and categor
  }finally{await archive(page,template.id);}
 });
 
+test('a template line whose account or category stops allowing postings says so and still saves',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Postings off ${Date.now()}`;
+ const cash=await createCashAccount(page,csrfToken,`${name} cash`,currencyID);
+ const spare=await createCashAccount(page,csrfToken,`${name} spare`,currencyID);
+ const rent=await apiJSON<{id:number}>(page,'POST','/api/v1/categories',csrfToken,{name:`${name} rent`,category_type:'expense'});
+ const template=await apiJSON<{id:number}>(page,'POST','/api/v1/recurring/templates',csrfToken,{
+  name,frequency:'monthly',day_of_month:1,starts_on:addDays(await ownerToday(page),40),description:'Before',postings:[
+   {account_id:cash.id,commodity_id:currencyID,quantity_value:'-125000',quantity_scale:2},
+   {account_id:rent.id,commodity_id:currencyID,quantity_value:'125000',quantity_scale:2}]},[201]);
+ const read=()=>apiJSON<{description:string;postings:Array<{account_id:number}>}>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
+ try{
+ await page.goto('/app/planning/recurring?tab=templates');
+ const dialog=page.getByRole('dialog');
+ const editButton=page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Edit template'});
+ const save=async()=>{await dialog.getByRole('button',{name:'Save template',exact:true}).click();await expect(dialog).not.toBeVisible();};
+ const lines=dialog.getByRole('combobox',{name:'Account',exact:true});
+ const cashLabel=`${name} cash (takes no new entries)`,rentLabel=`${name} rent (takes no new entries)`;
+ const toSimple=dialog.getByRole('button',{name:'Use simple entry',exact:true});
+ // Changed after the page has read its templates and accounts: the editor reads again.
+ await expect(editButton).toBeEnabled();
+ await apiJSON(page,'PATCH',`/api/v1/accounts/${cash.id}`,await csrfTokenFor(page),{name:cash.name,account_class:'asset',account_kind:'checking',default_commodity_id:currencyID,allows_postings:false});
+ await apiJSON(page,'PATCH',`/api/v1/categories/${rent.id}`,await csrfTokenFor(page),{allows_postings:false});
+
+ await editButton.click();
+ await expect(lines.nth(0).locator('option:checked')).toHaveText(cashLabel);
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(rentLabel);
+ // The simple form's account picker cannot show the kept account.
+ await expect(toSimple).toHaveCount(0);
+ await dialog.getByLabel('Description',{exact:true}).fill('After');
+ await save();
+ expect(await read()).toMatchObject({description:'After',postings:[{account_id:cash.id},{account_id:rent.id}]});
+
+ // The simple form shows and keeps a category like this.
+ await editButton.click();
+ await lines.nth(0).selectOption({label:spare.name});
+ await toSimple.click();
+ await expect(dialog.getByText(rentLabel,{exact:true}).first()).toBeVisible();
+ await save();
+ expect((await read()).postings.map(p=>p.account_id)).toEqual([spare.id,rent.id]);
+
+ // An archive made while the page is open is named too.
+ await expect(editButton).toBeEnabled();
+ await apiJSON(page,'POST',`/api/v1/categories/${rent.id}/disable`,await csrfTokenFor(page),{});
+ await editButton.click();
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(`${name} rent (archived)`);
+ }finally{await archive(page,template.id);}
+});
+
 test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{
  const {csrfToken,currencyID}=await readyForLedger(page);
  const name=`Archived tag block ${Date.now()}`;

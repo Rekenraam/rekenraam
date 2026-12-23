@@ -2326,6 +2326,7 @@
   "transactions_tag_archived": "{name} (gearchiveerd)",
   "transactions_reference_archived": "{name} (gearchiveerd)",
   "transactions_reference_closed": "{name} (gesloten)",
+  "transactions_reference_no_new_entries": "{name} (geen nieuwe boekingen)",
   "transactions_tags_archived_help": "Gearchiveerde labels blijven op deze transactie staan tot je ze uitvinkt. Alleen actieve labels kunnen worden toegevoegd.",
   "transactions_tags_archived_not_added": "Gearchiveerde labels worden niet aan een nieuwe transactie toegevoegd.",
   "transactions_retired_accounts_template_help": "Dit sjabloon gebruikt nog een rekening of categorie die geen nieuwe boekingen meer accepteert. Nieuwe herhalingen worden geblokkeerd tot je die vervangt.",

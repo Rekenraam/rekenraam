@@ -521,6 +521,8 @@
     if (categoryID === undefined) return '';
     const inactive = inactiveHeld(held, categoryID);
     if (inactive) return heldAccountLabel(inactive);
+    const retired = retiredTemplateChoice(String(categoryID));
+    if (retired) return heldAccountLabel(retired, true);
     const category = (categoriesQuery.data?.categories ?? []).find((c: CategoryResponse) => c.id === categoryID);
     if (category) return categoryOptionLabel(category, incomeExpenseCategories, categoriesQuery.data?.categories);
     const posting = held.get(categoryID);
@@ -1617,9 +1619,10 @@
     // A category the line holds counts as one whether or not the active
     // catalog lists it; an account it holds closed or archived keeps the split
     // (https://github.com/Rekenraam/rekenraam/issues/83), the same rule as the initial load.
+    // So does one a template keeps after its Allow postings is turned off.
     const categoryIDs = new Set((categoriesQuery.data?.categories ?? []).map((category: CategoryResponse) => category.id));
     const fit = simpleFormFits(postings, splitCarry, (id) => categoryIDs.has(id) || isHeldCategory(held.get(id)));
-    return fit && accountPickerShows(held, fit.account.accountID) ? fit : null;
+    return fit && accountPickerShows(held, fit.account.accountID) && !retiredTemplateChoice(String(fit.account.accountID)) ? fit : null;
   });
 
   function switchToSimple() {
@@ -1697,12 +1700,17 @@
 
   const postingAccountIDs = $derived(new Set(allPostingAccounts.map((a: AccountResponse) => a.id)));
 
-  // A template saves with an account or category that takes no new entries, but
-  // its occurrences do not: say so while a line still holds one (https://github.com/Rekenraam/rekenraam/issues/79).
+  // The account or category a template line keeps although it takes no new
+  // entries: closed, archived or with Allow postings off, which only the
+  // loaded choices can tell (https://github.com/Rekenraam/rekenraam/issues/79).
+  function retiredTemplateChoice(id: string): HeldAccount | undefined {
+    return mode === 'template' && accountsQuery.data ? heldLineChoice(held, postingAccountIDs, id) : undefined;
+  }
+
+  // A template saves with one, but its occurrences do not: say so while a line still holds it.
   const templateHoldsRetired = $derived.by(() => {
-    if (mode !== 'template' || !accountsQuery.data) return false;
     const chosen = tier === 'split' ? splitLegs.map((leg) => leg.accountID) : [String(accountID ?? ''), String(categoryID ?? '')];
-    return chosen.some((id) => heldLineChoice(held, postingAccountIDs, id) !== undefined);
+    return chosen.some((id) => retiredTemplateChoice(id) !== undefined);
   });
 
   function setLegPostedOn(i: number, postedOn: string) {
@@ -2408,7 +2416,7 @@
           <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <!-- A closed or archived account is shown only on the line that already holds it. -->
             <EntryAccountSelect label={m.transactions_field_posting_account()} groups={postingAccountGroups} value={leg.accountID}
-              held={heldChoice ? { label: apartFrom(heldAccountLabel(heldChoice), Number(leg.accountID), postingOptionTexts) } : undefined}
+              held={heldChoice ? { label: apartFrom(heldAccountLabel(heldChoice, !!retiredTemplateChoice(leg.accountID)), Number(leg.accountID), postingOptionTexts) } : undefined}
               onchange={(value) => onSplitAccountChange(i, value)} {inputClass} {labelClass} />
 
             <!-- Amount -->
