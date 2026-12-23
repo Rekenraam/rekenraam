@@ -503,3 +503,8 @@ backend code outside tests. To test a read that fails partway, hide its table
 behind a temporary view that raises an error on one row, and assert that
 earlier rows arrived, as `TestBudgetSnapshotReportsATargetReadThatFailsPartway`
 does: a sorted query fails before its first row and never reaches the loop.
+For a sorted query, fail the read in the driver instead, with
+`openWithRowReadFault`. `TestDisposalReportsALotReadThatFailsPartway` stops the
+FIFO, LIFO and average-cost lot reads after two of three lots. Checking only
+`Close`, each sale commits, and average cost books a basis of 116.67 instead of
+124.44.
