@@ -919,7 +919,8 @@ once it has adopted a run, so a later commit of repaired rows starts a new run.
 - Surface and control roles are separate: `surface` is the card/data plane, near-white above a cream page in light mode and recessed darker than the page in dark mode so foreground text always has at least its page contrast; `control` is a visibly filled affordance for inputs and secondary buttons so they do not disappear into a card. The accent role is the primary-action fill and the selected-segment fill; danger and warning remain semantic confirmation fills. A segmented choice is one bordered control with only its outer corners rounded (`#lib/components/segmented-control.svelte`), not a row of separate pill buttons.
 - Define semantic theme tokens as CSS custom properties before the first non-placeholder user-facing screen. Persist theme preference only after a real user-facing theme control exists; until then, respect system preference where practical.
 - Appearance color preferences may be stored as local browser preferences while
-  runtime scope remains single-user and no durable user-settings API exists.
+  runtime scope remains single-user. The stored user preferences
+  (`/api/v1/settings/preferences`) hold only the time zone.
   Keep these preferences expressed as semantic token variants rather than
   route-local color values; move them behind a backend settings model only when
   broader user preferences are introduced.

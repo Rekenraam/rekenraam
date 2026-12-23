@@ -250,8 +250,9 @@ not a zero-advisory or blanket safety claim. **Release is on hold and [#11](http
 is blocked on the owner's explicit disposition of the recorded inventory and
 limits.** The separate [bundled SQLite review
 (#354)](reviews/native-sqlite-advisory-audit-2026-10-20.md) is complete: malformed
-search refusal #355 is fixed; two reproduced upstream correctness defects are
-retained in #356, blocked on a released driver carrying their fixes. No affected
+search refusal #355 is fixed, and the two reproduced upstream correctness
+defects of #356 are fixed by the go-sqlite3 v1.14.53 / SQLite 3.54.1 driver
+[admitted on 2026-11-11](reviews/sqlite-driver-admission-2026-11-10.md). No affected
 application financial consumer or native memory exploit was reproduced.
 Debian-package and Go-module scans alone do not establish native-engine status.
 The [2026-10-18 deployment audit](reviews/deployment-audit-2026-10-18.md)
@@ -262,8 +263,8 @@ retains the original package-update evidence.
 **A backup is the only complete copy; an export is not a backup.** Restoring a
 backup brings back the whole installation: ledger, investments, budgets,
 recurring transactions, reconciliations, settings and audit history. Use one to
-recover, or to move to another server. The CSV/QIF/archive exports on the same
-screen are portable files for other tools. They cannot be imported back into
+recover, or to move to another server. The CSV/QIF/archive exports under
+Reports → Export are portable files for other tools. They cannot be imported back into
 Rekenraam and leave out budgets, recurring transactions, saved reconciliations
 and settings (decided 2026-10-18, `product-requirements.md`).
 

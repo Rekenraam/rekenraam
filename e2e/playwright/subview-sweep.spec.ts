@@ -236,7 +236,7 @@ const subViews: SubView[] = [
   {
     name: 'restore reason (detail panel)', group: 'dialog', path: () => '/app/ledger/transactions',
     open: async () => { throw new Error('unreachable'); },
-    unreachable: 'transaction-detail-panel keeps a `restore` reason branch that nothing opens: a deleted transaction is not served by the ordinary read, and restore lives in Settings → Trash'
+    unreachable: 'transaction-detail-panel keeps a `restore` reason branch that nothing opens: a deleted transaction is not served by the ordinary read, and restore lives in Transactions → Deleted'
   },
   {
     name: 'void reconciliation override', group: 'dialog', path: () => '/app/ledger/transactions',

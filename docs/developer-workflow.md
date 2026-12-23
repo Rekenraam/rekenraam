@@ -331,8 +331,10 @@ gate passed with the application package at 513.745 seconds, down from
 598.347 seconds; the focused race run retained all 60 named matrix cases.
 On 2026-10-11 the owner raised the bound from 15 to 20 minutes after the
 application package reached 856 seconds of 900 on this workspace
-([#164](https://github.com/sergeyfarin/rekenraam/issues/164)). #164 still
-owns restoring headroom by removing cost, not by raising the bound again.
+([#164](https://github.com/sergeyfarin/rekenraam/issues/164)). #164 then
+restored the headroom by removing cost, and
+[ADR 0016](adrs/0016-native-backend-test-resources.md) replaced this bound with
+the current five-minute deadline; both are described below.
 
 **Native SQLite cutover (2026-10-12):**
 [ADR 0014](adrs/0014-native-sqlite-driver.md) and
@@ -777,13 +779,13 @@ local key-pair verification is not GitHub OIDC evidence. Ubuntu 24.04 native
 hosted validation remains necessary for the declared runtime baseline.
 
 For the household installation, take a signed candidate built at or after the
-commit that collapses and re-freezes the migration chain ([#197](https://github.com/Rekenraam/rekenraam/issues/197)). A database
+commit that collapses and re-freezes the migration chain ([#199](https://github.com/Rekenraam/rekenraam/issues/199)). A database
 made from an earlier candidate is disposable. The household database must
 upgrade in place to the public release.
 
 Actual release publication is a separate, explicitly authorized step. At
 `v0.1.0`, confirm the migration chain is frozen and every included migration
-checksum is pinned ([#197](https://github.com/Rekenraam/rekenraam/issues/197)), and resolve the
+checksum is pinned ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), and resolve the
 remaining release gates. Use an exact approved release-tag identity and publish
 the verified assets through a draft with release immutability enabled. The
 candidate workflow produces signed Actions artifacts. A future Wails Windows
@@ -1059,7 +1061,7 @@ For a disposable database from an earlier development baseline, reset in this
 order:
 
 1. **Before updating, with the previous build still running**, export anything
-   worth keeping (Settings → Data). Exports need the running app; the new build
+   worth keeping (Reports → Export). Exports need the running app; the new build
    refuses to open the old file at all.
 2. Stop the app.
 3. Save the SQLite file selected by `DATABASE_URL` together with its `-wal`
@@ -1435,7 +1437,7 @@ Workflow conventions:
   single CodeQL workflow file.
 - `gosec` scanning was removed 2026-09-10 (backlog T-59). It existed only as
   interim first-party Go coverage while CodeQL's Go analysis was paused; with
-  CodeQL's Go queries restored under default setup, `govulncheck.yml` covers
+  CodeQL's Go queries restored, `govulncheck.yml` covers
   known dependency CVEs and CodeQL covers first-party taint bugs (SQL
   injection, SSRF, path traversal). Its 53 stale analyses and 71 orphaned
   Security-tab alerts — almost all false positives, see T-59 — were deleted

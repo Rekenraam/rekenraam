@@ -802,7 +802,7 @@
   "transactions_retry": "Opnieuw proberen",
   "transactions_soft_delete_cancel": "Annuleren",
   "transactions_soft_delete_confirm": "Verwijderen",
-  "transactions_soft_delete_copy": "De transactie wordt uit het grootboek verborgen, maar blijft terug te halen via Instellingen → Prullenbak.",
+  "transactions_soft_delete_copy": "De transactie wordt uit het grootboek verborgen, maar blijft terug te halen via Transacties → Verwijderd.",
   "transactions_soft_delete_reason_label": "Reden",
   "transactions_soft_delete_reason_placeholder": "Waarom wordt deze transactie verwijderd?",
   "transactions_soft_delete_title": "Transactie verwijderen",

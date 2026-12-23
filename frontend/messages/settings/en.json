@@ -802,7 +802,7 @@
   "transactions_retry": "Retry",
   "transactions_soft_delete_cancel": "Cancel",
   "transactions_soft_delete_confirm": "Delete",
-  "transactions_soft_delete_copy": "The transaction will be hidden from the ledger but can be recovered from Settings → Trash.",
+  "transactions_soft_delete_copy": "The transaction will be hidden from the ledger but can be recovered from Transactions → Deleted.",
   "transactions_soft_delete_reason_label": "Reason",
   "transactions_soft_delete_reason_placeholder": "Why is this transaction being deleted?",
   "transactions_soft_delete_title": "Delete transaction",

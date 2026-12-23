@@ -795,7 +795,7 @@
   "transactions_retry": "Reintentar",
   "transactions_soft_delete_cancel": "Cancelar",
   "transactions_soft_delete_confirm": "Eliminar",
-  "transactions_soft_delete_copy": "La transacción se ocultará del libro mayor, pero podrá recuperarse en Ajustes → Papelera.",
+  "transactions_soft_delete_copy": "La transacción se ocultará del libro mayor, pero podrá recuperarse en Transacciones → Eliminadas.",
   "transactions_soft_delete_reason_label": "Motivo",
   "transactions_soft_delete_reason_placeholder": "¿Por qué se elimina esta transacción?",
   "transactions_soft_delete_title": "Eliminar la transacción",

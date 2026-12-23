@@ -152,7 +152,7 @@ These can wait until the related feature slice:
 - First non-English UI languages (target set decided 2026-08-19: Spanish, French, Dutch, German, Russian). Dutch and Russian ship in v0.1.0. The Spanish, French and German catalogs stay in source until complete (#579). Native terminology review remains [#1](https://github.com/Rekenraam/rekenraam/issues/1).
 - Attachment storage.
 - General report snapshots beyond the delivered R18 operational gains/statement documents.
-- Import formats beyond CSV.
+- Import formats beyond CSV and QIF.
 - Multi-user or household model.
 
 ## Must-Have Cross-Cutting Requirements
@@ -249,8 +249,8 @@ These apply across all feature phases.
   without stranding valid cash. Preserve quantity/basis, source identity,
   audit, report coverage and reconciliation commitments. [ADR 0019](adrs/0019-financial-effects-and-repairable-attribution.md)
   and the [dependency plan](plans/financial-dependency-simplification-plan.md)
-  govern per-family contracts; this is accepted direction, not a claim that
-  existing guards have already changed.
+  govern per-family contracts and record which are delivered: payment in lieu
+  (#388, #389) and cash in lieu (#392) ship.
 - Import workflows must preserve source metadata where practical.
 - File import and CSV header analysis accept files through 50 MiB inclusive.
   Reject oversized uploads before adapter parsing or batch creation, with a

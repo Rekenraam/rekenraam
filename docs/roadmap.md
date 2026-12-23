@@ -91,7 +91,8 @@ below continue alongside it and do not block it.
    first household database
    ([#10](https://github.com/Rekenraam/rekenraam/issues/10)) is created or
    `v0.1.0` is cut, whichever comes first, right after the chain collapses
-   into one baseline. Until then a CHECK change is a baseline edit; proving SQLite's
+   into one baseline. [#199](https://github.com/Rekenraam/rekenraam/issues/199)
+   owns the collapse and the re-freeze. Until then a CHECK change is a baseline edit; proving SQLite's
    CHECK-change procedure
    [#46](https://github.com/Rekenraam/rekenraam/issues/46) is preparation for
    after the re-freeze and blocks nothing. [#45](https://github.com/Rekenraam/rekenraam/issues/45) also
@@ -107,10 +108,6 @@ below continue alongside it and do not block it.
      [Fresh bounds and scoped diagnostics](reviews/capital-return-stall-2026-10-29.md)
      retain the unconfirmed cause; failure traces include DOM/network evidence
      for this spec and separate reversal-phase timings.
-   - [#15](https://github.com/Rekenraam/rekenraam/issues/15): confirm the
-     dividend-entry contrast fix on hosted CI after publication. The
-     [local fix and regression evidence](reviews/dividend-entry-contrast-2026-10-29.md)
-     are delivered with all existing accessibility coverage retained.
 
    Backend race cost stays under
    [ADR 0016](adrs/0016-native-backend-test-resources.md) monitoring. Its
@@ -119,11 +116,13 @@ below continue alongside it and do not block it.
    - **Act** does not fire: in the latest matched uncached `-p 2` full gates
      (2026-11-29, threshold host pinned to six CPUs), every package in both
      `main` runs stayed below 270 s.
-   - **Investigate, method (b)** does not fire: the latest six successful
-     `main` CI runs put `internal/app` at a median of 190.075 s, below 210 s.
-   - **Investigate, method (a)** is still pending: three interleaved uncached
-     `internal/app` runs on the ten-CPU reference host. Investigate fires if
-     either median exceeds 210 s, so it cannot be ruled out until this runs.
+   - **Investigate, method (b)** fires: on 2026-12-12 the latest six
+     successful `main` CI runs put `internal/app` at a median of 225.012 s,
+     above 210 s. [#168](https://github.com/Rekenraam/rekenraam/issues/168)
+     owns the investigation.
+   - **Investigate, method (a)** has not run: three interleaved uncached
+     `internal/app` runs on the ten-CPU reference host. Either median above
+     210 s is enough, so it is no longer needed to decide the trigger.
 
    The 30% headroom objective also remains open.
 
@@ -144,9 +143,9 @@ with its [v3 mockup](design/home-mockup/README.md). The design is approved;
 its header, registry, tab-route, hide-amounts, shared-search and attention slices
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
 and the shell #436 closed on 2026-11-09. The owner made the overhaul the
-current initiative on 2026-10-29, after the remaining maintenance items ([#14](https://github.com/Rekenraam/rekenraam/issues/14), [#15](https://github.com/Rekenraam/rekenraam/issues/15))
-were judged not to block it; they, owner-dependent readiness and release
-evidence continue in parallel.
+current initiative on 2026-10-29, after the maintenance items then remaining were judged not to
+block it. [#14](https://github.com/Rekenraam/rekenraam/issues/14), owner-dependent
+readiness and release evidence continue in parallel.
 
 Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18), in this order:
 
@@ -348,9 +347,9 @@ records the delivery boundaries at that review date. #411 now adds direct
 instrument targets independently; geographic exposure ([#29](https://github.com/Rekenraam/rekenraam/issues/29)), constituent
 look-through ([#28](https://github.com/Rekenraam/rekenraam/issues/28)), advisory rebalancing ([#12](https://github.com/Rekenraam/rekenraam/issues/12)), R6 import depth and R7a
 convenience remain deliberate gaps.
-The planned UI overhaul addresses Home discovery and navigation; those
-presentation gaps remain until it ships, without changing financial metric or
-tax parity claims.
+The UI overhaul's shell, Home and moved pages have shipped; object navigation,
+search and widget depth remain in [#18](https://github.com/Rekenraam/rekenraam/issues/18).
+It changes no financial metric or tax parity claims.
 Actual's import/rules and PocketSmith's planning workflows justify auditing
 everyday migration and planning usability. Verify the core journeys before
 expanding integrations; provider signup/coverage claims need fresh
@@ -368,7 +367,7 @@ candidate needs fresh evidence for its actual baseline.
 ### Household preview
 
 - Collapse the migration chain into one baseline, then re-freeze it
-  ([#197](https://github.com/Rekenraam/rekenraam/issues/197)): set
+  ([#199](https://github.com/Rekenraam/rekenraam/issues/199)): set
   `migrationsFrozen` in `backend/migrations/freeze_test.go` and take a new
   upgrade seed from the frozen baseline.
 - Install a signed candidate built at or after the re-freeze commit. The
@@ -388,7 +387,7 @@ Accepted gate issues carry the
   Synthetic automated acceptance does not substitute for that dry run.
 - Record an explicit list of investment limits and resolve the retained
   image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
-- Confirm the migration chain is re-frozen ([#197](https://github.com/Rekenraam/rekenraam/issues/197); at this cut if the
+- Confirm the migration chain is re-frozen ([#199](https://github.com/Rekenraam/rekenraam/issues/199); at this cut if the
   household database has not done it first) and every migration's checksum is
   pinned.
 
