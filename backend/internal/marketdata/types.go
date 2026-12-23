@@ -140,7 +140,7 @@ func decimalToScaled(value string) (int64, int, error) {
 	}
 	rat, ok := new(big.Rat).SetString(value)
 	if !ok {
-		return 0, 0, fmt.Errorf("decimal value is invalid: %s", value)
+		return 0, 0, fmt.Errorf("decimal value is invalid")
 	}
 	if rat.Sign() <= 0 {
 		return 0, 0, fmt.Errorf("decimal value must be positive")
@@ -152,7 +152,7 @@ func decimalToScaled(value string) (int64, int, error) {
 	}
 	scaled := new(big.Rat).Mul(rat, new(big.Rat).SetInt(pow10(scale)))
 	if !scaled.IsInt() {
-		return 0, 0, fmt.Errorf("decimal value cannot be scaled exactly: %s", value)
+		return 0, 0, fmt.Errorf("decimal value cannot be scaled exactly")
 	}
 	numerator := scaled.Num()
 	if !numerator.IsInt64() {

@@ -70,7 +70,7 @@ type ecbCubeRate struct {
 func parseECBReferenceRates(body []byte, requestedDate string, quoteCodes []string) ([]FXRateObservation, error) {
 	var envelope ecbEnvelope
 	if err := xml.Unmarshal(body, &envelope); err != nil {
-		return nil, fmt.Errorf("parse ECB reference rates: %w", err)
+		return nil, &fxHTTPError{message: "parse ECB reference rates failed", cause: err}
 	}
 	quoteFilter := quoteSet(quoteCodes)
 	var selected ecbCube
