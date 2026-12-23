@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"rekenraam/backend/internal/db"
+	"rekenraam/backend/internal/testdb"
 	"rekenraam/backend/migrations"
 )
 
@@ -235,6 +236,47 @@ func TestRecurringDueAPINamesArchivedTagBlocks(t *testing.T) {
 	assert.Nil(t, due.Items[0].BlockReason)
 	assert.NotNil(t, due.Items[0].BlockedTags, "the list is an empty array, never null")
 	assert.Empty(t, due.Items[0].BlockedTags)
+}
+
+// TestRecurringRetryAPIBlocksOnATagArchivedBeforeTheWrite pins #120: a tag
+// archived after the retry was validated keeps the occurrence blocked with its
+// named reason instead of answering an unexpected server error.
+func TestRecurringRetryAPIBlocksOnATagArchivedBeforeTheWrite(t *testing.T) {
+	database, databaseURL := testdb.Open(t)
+	instance := newTestInstanceOnDatabase(t, database, databaseURL, HandlerOptions{})
+	handler := instance.handler
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	tag := createTagForSession(t, handler, cookie, csrf, `{"name":"Holiday","kind":"flag"}`)
+	tagPath := "/api/v1/tags/" + strconvFormatInt(tag.ID)
+	input := recurringAPIInput(t, handler, cookie, csrf, commodityID)
+	input["tag_ids"] = []int64{tag.ID}
+	input["frequency"], input["lead_days"] = "daily", 0
+	delete(input, "day_of_month")
+	template := recurringResponse(t, recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, "/api/v1/recurring/templates", recurringJSON(t, input), http.StatusCreated))
+	path := "/api/v1/recurring/templates/" + strconvFormatInt(template.ID)
+	mutateTag(t, handler, cookie, csrf, http.MethodPost, tagPath+"/archive", http.StatusOK)
+	recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, path+"/run-now", `{}`, http.StatusOK)
+	mutateTag(t, handler, cookie, csrf, http.MethodPost, tagPath+"/restore", http.StatusOK)
+
+	var due recurringDueResponse
+	res := recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, "/api/v1/recurring/due", "", http.StatusOK)
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &due))
+	require.Len(t, due.Items, 1)
+	attempts := 0
+	instance.services.Recurring.SetOccurrencePreparedForTest(func() {
+		if attempts++; attempts == 1 {
+			mutateTag(t, handler, cookie, csrf, http.MethodPost, tagPath+"/archive", http.StatusOK)
+		}
+	})
+	res = recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, path+"/retry", `{"occurrence_date":"`+due.Items[0].OccurrenceDate+`"}`, http.StatusOK)
+	assert.JSONEq(t, `{"generated":0,"blocked":1}`, res.Body.String())
+
+	res = recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, "/api/v1/recurring/due", "", http.StatusOK)
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &due))
+	require.Len(t, due.Items, 1)
+	require.NotNil(t, due.Items[0].BlockReason)
+	assert.Equal(t, "archived_tag", *due.Items[0].BlockReason)
+	assert.Equal(t, []recurringBlockedTagResponse{{ID: tag.ID, Name: "Holiday"}}, due.Items[0].BlockedTags)
 }
 
 // TestRecurringBlockReasonMigrationKeepsLegacyTagBlocksUnnamed pins #76's

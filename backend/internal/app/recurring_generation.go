@@ -13,6 +13,10 @@ import (
 
 const maxOccurrencesPerTick = 50
 
+// maxOccurrenceAttempts bounds how often one occurrence is prepared again after
+// a fact it was validated against changed before its write.
+const maxOccurrenceAttempts = 3
+
 type GenerateRecurringInput struct {
 	OwnerUserID   int64
 	AuthSessionID int64
@@ -92,7 +96,7 @@ func (s *RecurringService) GenerateDue(ctx context.Context, input GenerateRecurr
 			if result.Generated+result.Blocked >= maxOccurrencesPerTick {
 				return result, nil
 			}
-			blocked, err := s.materializeOccurrence(ctx, input, template, date)
+			blocked, err := s.materializeOccurrence(ctx, input, template, date, nil)
 			if errors.Is(err, db.ErrRecurringOccurrenceExists) {
 				continue
 			}
@@ -128,8 +132,21 @@ func (s *RecurringService) GenerateDue(ctx context.Context, input GenerateRecurr
 	return result, nil
 }
 
-func (s *RecurringService) materializeOccurrence(ctx context.Context, input GenerateRecurringInput, template RecurringTemplate, date string) (bool, error) {
-	return s.materializeOccurrenceAttempt(ctx, input, template, date, nil)
+// materializeOccurrence validates and writes one occurrence; a non-nil
+// expectedAuditID retries the blocked attempt it names. Validation runs before
+// the write transaction, so the writer can refuse a draft because a tag was
+// archived or an account edited in between. That transaction rolled back whole,
+// and preparing again decides the occurrence on the current facts (#120).
+func (s *RecurringService) materializeOccurrence(ctx context.Context, input GenerateRecurringInput, template RecurringTemplate, date string, expectedAuditID *int64) (bool, error) {
+	for attempt := 1; ; attempt++ {
+		blocked, err := s.materializeOccurrenceAttempt(ctx, input, template, date, expectedAuditID)
+		if !errors.Is(err, db.ErrArchivedTag) && !errors.Is(err, db.ErrPostingAccountVersionStale) {
+			return blocked, err
+		}
+		if attempt == maxOccurrenceAttempts {
+			return false, mapTransactionDBError(err)
+		}
+	}
 }
 
 func (s *RecurringService) materializeOccurrenceAttempt(ctx context.Context, input GenerateRecurringInput, template RecurringTemplate, date string, expectedAuditID *int64) (bool, error) {
@@ -174,6 +191,9 @@ func (s *RecurringService) materializeOccurrenceAttempt(ctx context.Context, inp
 		BookID: BookID, ActorUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID,
 		OccurredAt: at, OriginType: "scheduled", Operation: "recurring.occurrence.block", Reason: "recurring occurrence failed validation",
 		MetadataJSON: fmt.Sprintf(`{"template_id":%d,"occurrence_date":%q}`, template.ID, date),
+	}
+	if s.occurrencePreparedForTest != nil {
+		s.occurrencePreparedForTest()
 	}
 	if expectedAuditID != nil {
 		audit.OriginType, audit.Operation, audit.Reason = "browser_api", "recurring.occurrence.retry", "retry blocked recurring occurrence"
