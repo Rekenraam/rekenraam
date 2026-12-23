@@ -538,8 +538,8 @@ func (r *ForecastSnapshotReader) recurringInputs(ctx context.Context, bookID int
 		}
 		ids = append(ids, id)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("close relevant forecast templates: %w", err)
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("read relevant forecast templates: %w", err)
 	}
 	if len(ids) > limits.RelevantTemplates {
 		return nil, nil, nil, nil, ErrForecastInputTooLarge
