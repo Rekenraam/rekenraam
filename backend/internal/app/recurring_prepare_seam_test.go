@@ -29,7 +29,8 @@ func recurringSeamTag(t *testing.T, f *investmentsTestFixture, ownerID int64) (i
 	}
 }
 
-// TestTagArchivedBetweenPrepareAndCommitBlocksTheOccurrence pins #120: a tag
+// TestTagArchivedBetweenPrepareAndCommitBlocksTheOccurrence pins the race in
+// https://github.com/Rekenraam/rekenraam/issues/120: a tag
 // archived after an occurrence was validated is refused by the writer's
 // trigger. The same tick records the named block and still generates the other
 // templates; the same race on an explicit retry keeps the occurrence blocked.

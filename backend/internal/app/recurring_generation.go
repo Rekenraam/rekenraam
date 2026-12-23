@@ -136,7 +136,8 @@ func (s *RecurringService) GenerateDue(ctx context.Context, input GenerateRecurr
 // expectedAuditID retries the blocked attempt it names. Validation runs before
 // the write transaction, so the writer can refuse a draft because a tag was
 // archived or an account edited in between. That transaction rolled back whole,
-// and preparing again decides the occurrence on the current facts (#120).
+// and preparing again decides the occurrence on the current facts
+// (https://github.com/Rekenraam/rekenraam/issues/120).
 func (s *RecurringService) materializeOccurrence(ctx context.Context, input GenerateRecurringInput, template RecurringTemplate, date string, expectedAuditID *int64) (bool, error) {
 	for attempt := 1; ; attempt++ {
 		blocked, err := s.materializeOccurrenceAttempt(ctx, input, template, date, expectedAuditID)
