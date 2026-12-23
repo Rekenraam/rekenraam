@@ -80,8 +80,9 @@ func seedBackupBook(t *testing.T, database *sql.DB) {
 }
 
 // blockDirectory puts a regular file where the backup directory belongs, so
-// every attempt fails until the returned function clears it. A read-only
-// directory would not do: root ignores permission bits (#150).
+// every attempt fails to create it, before any copy starts, until the returned
+// function clears it. A read-only directory would not do: root ignores
+// permission bits (https://github.com/Rekenraam/rekenraam/issues/150).
 func (h *backupHarness) blockDirectory(t *testing.T) func() {
 	t.Helper()
 
@@ -386,8 +387,9 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	harness := newBackupHarness(t)
 	ctx := context.Background()
 
-	// A destination that cannot be written to stands in for a full disk: every
-	// file error a backup meets takes the same path.
+	// A backup directory that cannot be created stands in for a full disk: any
+	// error from producing a backup is recorded and retried the same way. The
+	// preflight and the copy itself have their own tests below.
 	unblock := harness.blockDirectory(t)
 
 	run, err := harness.service.RequestBackup(ctx, 1)
@@ -412,23 +414,62 @@ func TestDiskShortageIsRetryableAndRecovers(t *testing.T) {
 	assert.Equal(t, 2, recovered.Attempts, "the retry is the same run, not a new one")
 }
 
-// The preflight turns a disk that is already full into a clear refusal. A sparse
-// file as large as the free space needs more than that once the safety factor
-// is applied, without using any of it.
-func TestPreflightRefusesABackupThatWouldNotFit(t *testing.T) {
+// The preflight turns a disk that is already full into a clear refusal before
+// anything is copied. The service is told the book is a sparse file as large as
+// the free space, which needs more than that once the safety factor is applied.
+// The copy itself reads the read-only pool, so the real book is not involved.
+func TestBackupThatWouldNotFitIsRefusedByThePreflight(t *testing.T) {
 	t.Parallel()
 
-	directory := t.TempDir()
-	available, known := availableBytes(directory)
+	harness := newBackupHarness(t)
+	ctx := context.Background()
+
+	root := filepath.Dir(harness.directory)
+	available, known := availableBytes(root)
 	if !known {
 		t.Skip("free space is not reported on this platform")
 	}
-	databasePath := filepath.Join(directory, "book.sqlite")
-	require.NoError(t, os.WriteFile(databasePath, []byte("small"), 0o600))
-	require.NoError(t, preflightBackupSpace(directory, databasePath))
+	oversized := filepath.Join(root, "oversized.sqlite")
+	require.NoError(t, os.WriteFile(oversized, nil, 0o600))
+	require.NoError(t, os.Truncate(oversized, available))
+	harness.service.databaseURL = db.SQLiteFileURL(oversized)
 
-	require.NoError(t, os.Truncate(databasePath, available))
-	require.ErrorIs(t, preflightBackupSpace(directory, databasePath), ErrBackupSpaceUnavailable)
+	run, err := harness.service.RequestBackup(ctx, 1)
+	require.NoError(t, err)
+	require.ErrorIs(t, harness.service.RunBackup(ctx, run.ID), ErrBackupSpaceUnavailable)
+	assert.NoFileExists(t, run.TargetPath)
+
+	failed, err := harness.repository.BackupRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", failed.Status)
+
+	// The same run succeeds once the book fits.
+	harness.service.databaseURL = harness.databaseURL
+	require.NoError(t, harness.service.RunBackup(ctx, run.ID))
+	assert.FileExists(t, run.TargetPath)
+}
+
+// A copy that fails is a failed backup. Were its error lost, the run
+// would be recorded as completed and verified with no file behind it.
+func TestFailedCopyIsRecordedAsAFailedBackup(t *testing.T) {
+	t.Parallel()
+
+	harness := newBackupHarness(t)
+	ctx := context.Background()
+
+	run, err := harness.service.RequestBackup(ctx, 1)
+	require.NoError(t, err)
+	// The copy reads from this pool, so closing it fails the copy and nothing
+	// before it.
+	require.NoError(t, harness.readOnly.Close())
+	require.ErrorContains(t, harness.service.RunBackup(ctx, run.ID), "acquire backup source connection")
+	assert.NoFileExists(t, run.TargetPath)
+
+	failed, err := harness.repository.BackupRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", failed.Status)
+	assert.False(t, failed.Verified)
+	assert.NotEmpty(t, failed.ErrorSummary)
 }
 
 // A copy that cannot complete never publishes a final-named file.
@@ -784,8 +825,9 @@ func TestPruningFailureStillLeavesASelfCheckBehind(t *testing.T) {
 	require.NoError(t, err)
 
 	// The older backup's path becomes a symlink to itself. It cannot be
-	// resolved, whoever runs the test (#150), so pruning fails outright instead
-	// of skipping a path it judged unsafe. The new copy is unaffected.
+	// resolved, whoever runs the test, so pruning fails outright instead of
+	// skipping a path it judged unsafe. The new copy is unaffected.
+	// https://github.com/Rekenraam/rekenraam/issues/150
 	require.NoError(t, os.Remove(first.TargetPath))
 	require.NoError(t, os.Symlink(first.TargetPath, first.TargetPath))
 	harness.service.SetSelfCheck(selfCheck)
