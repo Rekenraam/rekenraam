@@ -125,8 +125,9 @@ and `git diff --check` also passed. Acceptance was tightened in
 [#436](https://github.com/sergeyfarin/rekenraam/issues/436) and
 [#437](https://github.com/sergeyfarin/rekenraam/issues/437) for retained route
 context, companion object navigation, attention failure/counting contracts,
-masking, composed Home loading/refresh and unsaved editor snapshots. Both
-issues remain open for application implementation and its acceptance evidence.
+masking, composed Home loading/refresh and unsaved editor snapshots. The
+application has since delivered both (#437 closed 2026-10-31, #436 closed
+2026-11-09).
 
 ## Deliberate limits
 

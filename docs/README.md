@@ -40,7 +40,8 @@ or sequencing change.
 
 - [competitor-comparison.md](competitor-comparison.md) — maintained parity
   comparison, rechecked against primary product sources on 2026-10-17
-  (direct Firefly III retrieval unavailable; indexed official evidence retained).
+  (direct Firefly III retrieval unavailable; indexed official evidence retained),
+  with self-hosted newcomers added on 2026-11-14.
   Dated deep dives live in `reviews/`.
 - [developer-workflow.md](developer-workflow.md) — commands, environments,
   commit conventions.
@@ -60,7 +61,7 @@ or sequencing change.
 ## Initiative and design references
 
 The [public website contract](design/public-website.md) records the approved
-Paper & pine design, factual copy, six-locale static build and separate
+Paper & pine design, factual copy, static build in the shipped languages and separate
 publication boundary. [Website source](../website/README.md) documents local
 commands and synthetic screenshot capture; deployment instructions are in
 [Public website](developer-workflow.md#public-website). This is only part of
@@ -85,7 +86,8 @@ shows the owner's 2026-11-01 revisions: olive two-tint header rows, a
 2026-11-05 in favour of one *New transaction* button (#489–#491).
 The [navigation prototype](design/navigation-prototype/README.md) adds
 browser-openable destinations and a bounded walkthrough for implementation
-preparation; the production overhaul remains undelivered.
+preparation. The production shell and Home have shipped; what remains of the
+overhaul is tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18).
 
 [ADR 0019](adrs/0019-financial-effects-and-repairable-attribution.md) and the
 [financial-dependency plan](plans/financial-dependency-simplification-plan.md)

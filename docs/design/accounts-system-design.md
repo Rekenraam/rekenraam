@@ -1198,7 +1198,6 @@ duplicate is a merge ([#184](https://github.com/Rekenraam/rekenraam/issues/184))
   review instead of posted. Every journal that took an account from the
   default re-resolves it in its write, including import repairs and a
   correction's replacement journal.
-  A default-filled withholding *amount* is not yet checked at commit ([#88](https://github.com/Rekenraam/rekenraam/issues/88)).
   The form resolves a default the way the server
   does: in effect on the entry's date, the commodity's own before the global
   one, latest effective date first, and again when the date changes. Toggling
@@ -1213,8 +1212,9 @@ duplicate is a merge ([#184](https://github.com/Rekenraam/rekenraam/issues/184))
   ([recurring plan](../plans/recurring-transactions-plan.md)).
 - **Ledger re-entry versus a fresh posting.** Unvoid and restore put existing
   postings back in the ledger; they are judged by their own entry dates, like
-  an edit, not by today. Unvoid writes posting versions and meets the trigger;
-  restore and both previews do not check yet ([#78](https://github.com/Rekenraam/rekenraam/issues/78)). A fresh posting is a new
+  an edit, not by today. Unvoid, restore and their previews all refuse
+  an ineligible posting with `409 POSTING_REENTRY_INELIGIBLE`
+  ([#78](https://github.com/Rekenraam/rekenraam/issues/78)). A fresh posting is a new
   entry under the same date rule.
 - **Dated category restore as recovery (pre-release data).** A book written
   before the disable check existed can hold a posting dated after its

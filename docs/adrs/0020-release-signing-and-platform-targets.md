@@ -57,7 +57,8 @@ separate deployment, household and advisory gates.
    verify the approved source/tag, use an exact release-tag signing identity
    and retain the signature bundle. Do not claim a branch-signed candidate
    was signed under a release tag. The household preview uses a candidate
-   built at or after the commit that re-freezes migrations on `main` ([#197](https://github.com/Rekenraam/rekenraam/issues/197)):
+   built at or after the commit that re-freezes migrations on `main` ([#197](https://github.com/Rekenraam/rekenraam/issues/197), pending in
+   [#199](https://github.com/Rekenraam/rekenraam/issues/199)):
    until then, a database made from a candidate is disposable. Re-freeze no
    later than the `v0.1.0` cut. From the re-freeze, pin every appended
    migration as it lands and preserve the baseline generation so the

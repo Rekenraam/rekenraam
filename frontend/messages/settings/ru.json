@@ -804,7 +804,7 @@
   "transactions_retry": "Повторить",
   "transactions_soft_delete_cancel": "Отмена",
   "transactions_soft_delete_confirm": "Удалить",
-  "transactions_soft_delete_copy": "Транзакция будет скрыта из главной книги, но её можно вернуть в разделе «Настройки → Корзина».",
+  "transactions_soft_delete_copy": "Транзакция будет скрыта из главной книги, но её можно вернуть в разделе «Транзакции → Удалённые».",
   "transactions_soft_delete_reason_label": "Основание",
   "transactions_soft_delete_reason_placeholder": "Почему эта транзакция удаляется?",
   "transactions_soft_delete_title": "Удаление транзакции",
