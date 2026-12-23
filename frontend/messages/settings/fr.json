@@ -795,7 +795,7 @@
   "transactions_retry": "Réessayer",
   "transactions_soft_delete_cancel": "Annuler",
   "transactions_soft_delete_confirm": "Supprimer",
-  "transactions_soft_delete_copy": "La transaction sera masquée du grand livre, mais reste récupérable dans Paramètres → Corbeille.",
+  "transactions_soft_delete_copy": "La transaction sera masquée du grand livre, mais reste récupérable dans Transactions → Supprimées.",
   "transactions_soft_delete_reason_label": "Motif",
   "transactions_soft_delete_reason_placeholder": "Pourquoi cette transaction est-elle supprimée ?",
   "transactions_soft_delete_title": "Supprimer la transaction",

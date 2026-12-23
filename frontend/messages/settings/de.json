@@ -795,7 +795,7 @@
   "transactions_retry": "Erneut versuchen",
   "transactions_soft_delete_cancel": "Abbrechen",
   "transactions_soft_delete_confirm": "Löschen",
-  "transactions_soft_delete_copy": "Die Transaktion wird im Hauptbuch ausgeblendet, bleibt aber unter Einstellungen → Papierkorb wiederherstellbar.",
+  "transactions_soft_delete_copy": "Die Transaktion wird im Hauptbuch ausgeblendet, bleibt aber unter Transaktionen → Gelöscht wiederherstellbar.",
   "transactions_soft_delete_reason_label": "Grund",
   "transactions_soft_delete_reason_placeholder": "Warum wird diese Transaktion gelöscht?",
   "transactions_soft_delete_title": "Transaktion löschen",
