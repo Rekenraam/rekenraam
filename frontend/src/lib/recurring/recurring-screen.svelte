@@ -200,7 +200,7 @@
                 <button class={button} disabled={pending || !csrf} onclick={() => action(async () => open({kind:'edit',transaction:await getTransaction(item.transaction_id!)}))}>{m.recurring_edit_draft()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'discard',transactionID:item.transaction_id!})}>{m.recurring_discard()}</button>
               {:else}
-                {const blockedTemplate = $derived(item.block_reason === 'archived_tag' && !item.template_archived ? templates.data?.templates.find(t => t.id === item.template_id && !t.archived_at) : undefined)}
+                {const blockedTemplate = $derived(!item.template_archived ? templates.data?.templates.find(t => t.id === item.template_id && !t.archived_at) : undefined)}
                 {#if blockedTemplate}<button class={button} disabled={pending || !csrf || !summary.data} onclick={() => open({kind:'template',template:blockedTemplate})}>{m.recurring_edit_template()}</button>{/if}
                 <button class={button} disabled={pending || !csrf || !item.template_enabled || item.template_archived} onclick={() => action(async () => {const result=await retryRecurringOccurrence(item.template_id,item.occurrence_date,csrf);notice=result.blocked?m.recurring_still_blocked():m.recurring_generated_notice();})}>{m.recurring_retry()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'skip',templateID:item.template_id,date:item.occurrence_date})}>{m.recurring_skip()}</button>

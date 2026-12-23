@@ -187,8 +187,14 @@ test('blocked recurring occurrence can be repaired and explicitly retried',async
  await expect(card).toContainText('No draft was created');
  await card.getByText('Diagnostic details').click();
  await expect(card.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
- const saved=await apiJSON<{postings:Array<{account_id:number}>}>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
- await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,await csrfTokenFor(page),{postings:saved.postings.map(p=>({...p,account_id:p.account_id===oldAccount.id?replacement.id:p.account_id}))});
+ // The row says to fix the template, so it offers that for any block, not only an archived tag.
+ await card.getByRole('button',{name:'Edit template',exact:true}).click();
+ const editor=page.getByRole('dialog');
+ const line=editor.getByRole('combobox',{name:'Account',exact:true}).first();
+ await expect(line.locator('option:checked')).toHaveText(`${oldAccount.name} (archived)`);
+ await line.selectOption({label:replacement.name});
+ await editor.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(editor).not.toBeVisible();
  await card.getByRole('button',{name:'Retry',exact:true}).click();
  await expect(card.getByRole('button',{name:'Post draft',exact:true})).toBeVisible();
  await card.getByRole('button',{name:'Discard draft'}).click();
