@@ -19,6 +19,9 @@ var (
 	ErrSecretKeyMissing          = errors.New("REKENRAAM_SECRET_KEY is not configured; set it to use online import connections")
 	ErrProviderUnauthorized      = errors.New("provider rejected the API key")
 	ErrImportConnectionDuplicate = errors.New("a connection with this name already exists for this source")
+	// ErrImportConnectionChanged refuses a key rotation whose key was checked
+	// against a config another request has since replaced. Nothing is stored.
+	ErrImportConnectionChanged = errors.New("import connection config changed while the API key was being checked")
 )
 
 // ConnectionProber validates a provider API key by making a lightweight
@@ -107,10 +110,12 @@ type CreateImportConnectionInput struct {
 type UpdateImportConnectionInput struct {
 	OwnerUserID int64
 	ID          int64
-	DisplayName string
+	// DisplayName is optional. Nil = keep the existing name; blank is invalid.
+	DisplayName *string
 	// NewAPIKey is optional. Empty = keep existing key.
-	NewAPIKey  string
-	ConfigJSON string
+	NewAPIKey string
+	// ConfigJSON is optional. Nil = keep the existing config; empty = "{}".
+	ConfigJSON *string
 	// AutoRefreshEnabled is optional. Nil = keep the existing setting.
 	AutoRefreshEnabled *bool
 	// CashAccountID is optional. Nil = keep the existing setting; a non-nil
@@ -217,17 +222,24 @@ func (s *ImportConnectionService) GetImportConnection(ctx context.Context, id in
 	return toImportConnection(rec, string(plaintext)), nil
 }
 
+// UpdateImportConnection changes only the settings the request names. The
+// repository resolves an omitted one when it writes, never from the read
+// below: a credential probe can take seconds, and a setting another request
+// saves meanwhile must survive.
 func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, input UpdateImportConnectionInput) (ImportConnection, error) {
 	if err := s.requireSecretKey(); err != nil {
 		return ImportConnection{}, err
 	}
-	if strings.TrimSpace(input.DisplayName) == "" {
-		return ImportConnection{}, ValidationError{Message: "display_name is required"}
+	displayName := input.DisplayName
+	if displayName != nil {
+		displayName = new(strings.TrimSpace(*displayName))
+		if *displayName == "" {
+			return ImportConnection{}, ValidationError{Message: "display_name must not be blank"}
+		}
 	}
 	if err := s.validateCashAccountID(ctx, input.CashAccountID); err != nil {
 		return ImportConnection{}, err
 	}
-	displayName := strings.TrimSpace(input.DisplayName)
 
 	existing, err := s.repository.ImportConnectionByID(ctx, input.ID, BookID)
 	if err != nil {
@@ -236,23 +248,32 @@ func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, in
 		}
 		return ImportConnection{}, fmt.Errorf("get import connection for update: %w", err)
 	}
-	if err := validateConfigJSON(existing.SourceKind, input.ConfigJSON); err != nil {
-		return ImportConnection{}, err
-	}
-
 	configJSON := input.ConfigJSON
-	if configJSON == "" {
-		configJSON = "{}"
+	if configJSON != nil {
+		if err := validateConfigJSON(existing.SourceKind, *configJSON); err != nil {
+			return ImportConnection{}, err
+		}
+		if *configJSON == "" {
+			configJSON = new("{}")
+		}
 	}
 
 	newCiphertext := ""
-	keyForHint := ""
+	// Set when the new key was probed against the stored config, which the
+	// write must then still find in place.
+	var expectedConfigJSON *string
 	if input.NewAPIKey != "" {
-		// Probe the new key against the config being saved (configJSON), not
-		// existing.ConfigJSON — api_key and config can be rotated together,
-		// and probing against stale config would validate a different
-		// connection shape from the one this update actually persists.
-		if err := s.prober.Probe(ctx, existing.SourceKind, input.NewAPIKey, configJSON); err != nil {
+		// Probe the new key against the config the connection will have:
+		// api_key and config can be rotated together, and probing against
+		// stale config would validate a different connection shape from the
+		// one this update actually persists.
+		probeConfigJSON := existing.ConfigJSON
+		if configJSON != nil {
+			probeConfigJSON = *configJSON
+		} else {
+			expectedConfigJSON = &existing.ConfigJSON
+		}
+		if err := s.prober.Probe(ctx, existing.SourceKind, input.NewAPIKey, probeConfigJSON); err != nil {
 			if errors.Is(err, ErrProviderUnauthorized) {
 				return ImportConnection{}, ErrProviderUnauthorized
 			}
@@ -266,23 +287,9 @@ func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, in
 		if err != nil {
 			return ImportConnection{}, fmt.Errorf("seal new api key: %w", err)
 		}
-		keyForHint = input.NewAPIKey
-	} else {
-		// No rotation — derive the hint from the existing secret.
-		plaintext, err := s.openSecret(existing.SecretCiphertext)
-		if err != nil {
-			return ImportConnection{}, fmt.Errorf("open existing secret: %w", err)
-		}
-		keyForHint = string(plaintext)
-	}
-
-	autoRefreshEnabled := existing.AutoRefreshEnabled
-	if input.AutoRefreshEnabled != nil {
-		autoRefreshEnabled = *input.AutoRefreshEnabled
-	}
-	cashAccountID := existing.CashAccountID
-	if input.CashAccountID != nil {
-		cashAccountID = nullableInt64(input.CashAccountID)
+	} else if _, err := s.openSecret(existing.SecretCiphertext); err != nil {
+		// Refuse before writing: the key hint could not be returned after.
+		return ImportConnection{}, fmt.Errorf("open existing secret: %w", err)
 	}
 
 	now := s.now().UTC().Format(time.RFC3339)
@@ -292,13 +299,17 @@ func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, in
 		DisplayName:        displayName,
 		SecretCiphertext:   newCiphertext,
 		ConfigJSON:         configJSON,
-		AutoRefreshEnabled: autoRefreshEnabled,
-		CashAccountID:      cashAccountID,
+		AutoRefreshEnabled: input.AutoRefreshEnabled,
+		CashAccountID:      input.CashAccountID,
+		ExpectedConfigJSON: expectedConfigJSON,
 		UpdatedAt:          now,
 	})
 	if err != nil {
 		if errors.Is(err, db.ErrImportConnectionNotFound) {
 			return ImportConnection{}, ErrImportConnectionNotFound
+		}
+		if errors.Is(err, db.ErrImportConnectionConfigChanged) {
+			return ImportConnection{}, ErrImportConnectionChanged
 		}
 		if isDuplicateError(err) {
 			return ImportConnection{}, ErrImportConnectionDuplicate
@@ -306,7 +317,13 @@ func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, in
 		return ImportConnection{}, fmt.Errorf("update import connection: %w", err)
 	}
 
-	return toImportConnection(rec, keyForHint), nil
+	// The hint describes the stored key, which another request may have
+	// rotated since the read above.
+	storedKey, err := s.openSecret(rec.SecretCiphertext)
+	if err != nil {
+		return ImportConnection{}, fmt.Errorf("open stored secret: %w", err)
+	}
+	return toImportConnection(rec, string(storedKey)), nil
 }
 
 func (s *ImportConnectionService) DeleteImportConnection(ctx context.Context, id int64) error {

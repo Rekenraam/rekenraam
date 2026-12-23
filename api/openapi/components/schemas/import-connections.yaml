@@ -99,18 +99,22 @@ CreateImportConnectionRequest:
 
 UpdateImportConnectionRequest:
   type: object
-  required:
-    - display_name
+  description: >-
+    Send only the settings to change. An omitted one keeps the value stored
+    when the update is written, including one another request saved meanwhile.
   properties:
     display_name:
       type: string
-      description: New display name.
+      description: New display name. Must not be blank. Omitted keeps the current name.
     api_key:
       type: string
       description: If provided, rotates the stored API key after probing the provider.
     config:
       type: string
-      description: Optional JSON string of non-secret provider configuration.
+      description: >-
+        JSON string of non-secret provider configuration, replacing the stored
+        one. An empty string resets it to `{}`. Omitted keeps the current
+        configuration.
     auto_refresh_enabled:
       type: boolean
       description: >-

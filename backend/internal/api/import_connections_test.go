@@ -436,3 +436,53 @@ func TestUpdateImportConnection_OmittedAutoRefreshPreservesExistingValue(t *test
 	renamedOnly, _ := updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"display_name":"ISA Renamed"}`, http.StatusOK)
 	assert.True(t, renamedOnly.AutoRefreshEnabled, "omitting auto_refresh_enabled on a later PATCH must not silently disable it")
 }
+
+// The browser's one-setting updates send that setting alone, so a list read
+// before a rename or a config change cannot write the older values back.
+func TestUpdateImportConnection_OneSettingKeepsTheNameAndConfig(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := newImportConnectionsTestHandler(t, app.NoOpProber{})
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	created := createImportConnectionForSession(t, handler, sessionCookie, csrfToken, `{"source":"trading212","display_name":"ISA","api_key":"a-secret-key-value"}`, http.StatusCreated)
+	updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"display_name":"ISA Renamed","config":"{\"label\":\"new\"}"}`, http.StatusOK)
+
+	toggled, _ := updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"auto_refresh_enabled":true}`, http.StatusOK)
+
+	assert.True(t, toggled.AutoRefreshEnabled)
+	assert.Equal(t, "ISA Renamed", toggled.DisplayName)
+	assert.Equal(t, `{"label":"new"}`, toggled.ConfigJSON)
+
+	updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"display_name":" "}`, http.StatusBadRequest)
+}
+
+// configChangingProber saves a new config the first time it is asked to check
+// a rotated key, as another request can while the provider answers.
+type configChangingProber struct{ save func() }
+
+func (p *configChangingProber) Probe(context.Context, string, string, string) error {
+	if save := p.save; save != nil {
+		p.save = nil
+		save()
+	}
+	return nil
+}
+
+func TestUpdateImportConnection_ConfigChangedDuringRotationIsAConflict(t *testing.T) {
+	t.Parallel()
+
+	prober := &configChangingProber{}
+	handler, _ := newImportConnectionsTestHandler(t, prober)
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+	created := createImportConnectionForSession(t, handler, sessionCookie, csrfToken, `{"source":"trading212","display_name":"ISA","api_key":"a-secret-key-value"}`, http.StatusCreated)
+	prober.save = func() {
+		updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"config":"{\"label\":\"new\"}"}`, http.StatusOK)
+	}
+
+	_, response := updateImportConnectionForSession(t, handler, sessionCookie, csrfToken, created.ID, `{"api_key":"rotated-secret-bbbb"}`, http.StatusConflict)
+
+	assert.Contains(t, response.Body.String(), `"code":"CONFLICT"`)
+	list := listImportConnectionsForSession(t, handler, sessionCookie, http.StatusOK)
+	require.Len(t, list.Connections, 1)
+	assert.Equal(t, created.KeyHint, list.Connections[0].KeyHint, "a refused rotation stores no key")
+}

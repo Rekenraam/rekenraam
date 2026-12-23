@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrImportConnectionNotFound      = errors.New("import connection not found")
+	ErrImportConnectionConfigChanged = errors.New("import connection config changed")
 	ErrImportConnectionHoldingExists = errors.New("import connection holding already exists")
 )
 
@@ -53,14 +54,20 @@ type CreateImportConnectionParams struct {
 	CreatedAt        string
 }
 
+// UpdateImportConnectionParams names the settings to change. Nil keeps the
+// value stored at the moment of the write, so a caller never fills an omitted
+// setting from an earlier read.
 type UpdateImportConnectionParams struct {
 	ID                 int64
 	BookID             int64
-	DisplayName        string
-	SecretCiphertext   string // empty = do not rotate; the caller sets it to the sealed new key or keeps the old
-	ConfigJSON         string
-	AutoRefreshEnabled bool
-	CashAccountID      sql.NullInt64
+	DisplayName        *string
+	SecretCiphertext   string // empty = do not rotate
+	ConfigJSON         *string
+	AutoRefreshEnabled *bool
+	CashAccountID      *int64
+	// ExpectedConfigJSON, when set, is the config the new key was checked
+	// against; a different stored one refuses the update.
+	ExpectedConfigJSON *string
 	UpdatedAt          string
 }
 
@@ -183,37 +190,33 @@ func (r *ImportConnectionRepository) ListDueAutoRefreshConnections(ctx context.C
 	return result, rows.Err()
 }
 
-// UpdateImportConnection patches display_name, config_json, and optionally
-// rotates the secret (when SecretCiphertext is non-empty).
+// UpdateImportConnection changes the named settings in one statement and
+// returns the row as that statement left it. It returns
+// ErrImportConnectionConfigChanged, writing nothing, when ExpectedConfigJSON
+// no longer matches.
 func (r *ImportConnectionRepository) UpdateImportConnection(ctx context.Context, p UpdateImportConnectionParams) (ImportConnectionRecord, error) {
-	var result sql.Result
-	var err error
-	autoRefreshEnabled := boolToInt(p.AutoRefreshEnabled)
-	cashAccountID := nullableInt64Value(p.CashAccountID)
-	if p.SecretCiphertext != "" {
-		result, err = r.database.ExecContext(ctx, `
-			UPDATE import_connections
-			SET display_name = ?, secret_ciphertext = ?, config_json = ?, auto_refresh_enabled = ?, cash_account_id = ?, updated_at = ?
-			WHERE id = ? AND book_id = ?
-		`, p.DisplayName, p.SecretCiphertext, p.ConfigJSON, autoRefreshEnabled, cashAccountID, p.UpdatedAt, p.ID, p.BookID)
-	} else {
-		result, err = r.database.ExecContext(ctx, `
-			UPDATE import_connections
-			SET display_name = ?, config_json = ?, auto_refresh_enabled = ?, cash_account_id = ?, updated_at = ?
-			WHERE id = ? AND book_id = ?
-		`, p.DisplayName, p.ConfigJSON, autoRefreshEnabled, cashAccountID, p.UpdatedAt, p.ID, p.BookID)
+	rec, err := scanImportConnectionRow(r.database.QueryRowContext(ctx, `
+		UPDATE import_connections
+		SET display_name = COALESCE(?, display_name),
+			secret_ciphertext = COALESCE(NULLIF(?, ''), secret_ciphertext),
+			config_json = COALESCE(?, config_json),
+			auto_refresh_enabled = COALESCE(?, auto_refresh_enabled),
+			cash_account_id = COALESCE(?, cash_account_id),
+			updated_at = ?
+		WHERE id = ? AND book_id = ? AND config_json = COALESCE(?, config_json)
+		RETURNING `+importConnectionSelectColumns,
+		p.DisplayName, p.SecretCiphertext, p.ConfigJSON, p.AutoRefreshEnabled, p.CashAccountID,
+		p.UpdatedAt, p.ID, p.BookID, p.ExpectedConfigJSON))
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, err := r.ImportConnectionByID(ctx, p.ID, p.BookID); err != nil {
+			return ImportConnectionRecord{}, err
+		}
+		return ImportConnectionRecord{}, ErrImportConnectionConfigChanged
 	}
 	if err != nil {
 		return ImportConnectionRecord{}, fmt.Errorf("update import connection: %w", err)
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return ImportConnectionRecord{}, fmt.Errorf("update import connection rows: %w", err)
-	}
-	if rows != 1 {
-		return ImportConnectionRecord{}, ErrImportConnectionNotFound
-	}
-	return r.ImportConnectionByID(ctx, p.ID, p.BookID)
+	return rec, nil
 }
 
 // UpdateImportConnectionCursor saves the incremental fetch cursors (one per

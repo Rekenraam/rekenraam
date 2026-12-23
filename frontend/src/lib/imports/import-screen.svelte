@@ -110,7 +110,8 @@
     deleteImportConnection,
     refreshImportConnection,
     importConnectionsQueryKey,
-    type ImportConnection
+    type ImportConnection,
+    type ListImportConnectionsResponse
   } from '#lib/api/connections.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
@@ -1403,23 +1404,32 @@
     }
   }
 
-  async function handleSetCashAccount(conn: ImportConnection, accountId: string) {
+  // A failed reply does not say what is stored: the save may have landed, or
+  // another tab may have saved since the list was read.
+  async function storedConnection(conn: ImportConnection): Promise<ImportConnection> {
+    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+    const list = queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+    return list?.connections.find((candidate) => candidate.id === conn.id) ?? conn;
+  }
+
+  async function handleSetCashAccount(conn: ImportConnection, picker: HTMLSelectElement) {
+    const accountId = picker.value;
     if (!accountId) return;
     updatingCashAccountId = conn.id;
     cashAccountError = undefined;
     try {
       await updateImportConnection(
         conn.id,
-        {
-          display_name: conn.display_name,
-          config: conn.config,
-          cash_account_id: Number(accountId)
-        },
+        { cash_account_id: Number(accountId) },
         csrfToken
       );
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
     } catch (err) {
       cashAccountError = err;
+      // Set the picker even when the re-read changes nothing: its binding does
+      // not run then, and it would keep the account that was not saved.
+      const stored = await storedConnection(conn);
+      picker.value = String(stored.cash_account_id ?? '');
     } finally {
       updatingCashAccountId = null;
     }
@@ -1445,16 +1455,13 @@
     try {
       await updateImportConnection(
         conn.id,
-        {
-          display_name: conn.display_name,
-          config: conn.config,
-          auto_refresh_enabled: !conn.auto_refresh_enabled
-        },
+        { auto_refresh_enabled: !conn.auto_refresh_enabled },
         csrfToken
       );
       await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
     } catch (err) {
       autoRefreshError = err;
+      await storedConnection(conn);
     } finally {
       togglingAutoRefreshId = null;
     }
@@ -1647,7 +1654,7 @@
         <p role="status" class="mt-4 text-sm text-muted">{m.import_dividend_loading()}</p>
       {:else if connectionsConfigError}
         <p role="alert" class="mt-4 text-sm text-warning">{m.import_connections_error_config()}</p>
-      {:else if connectionsQuery.isError}
+      {:else if connectionsQuery.isError && !connectionsQuery.data}
         <p role="alert" class="mt-4 text-sm text-warning">{m.import_connections_load_error()}</p>
       {:else if connections.length === 0 && !showAddConnection}
         <p class="mt-4 text-sm text-muted">{m.import_connections_empty()}</p>
@@ -1700,7 +1707,7 @@
                       class="rounded-(--radius-control) border border-border bg-control px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-foreground disabled:cursor-not-allowed disabled:opacity-60"
                       value={conn.cash_account_id ?? ''}
                       disabled={updatingCashAccountId === conn.id}
-                      onchange={(e) => handleSetCashAccount(conn, e.currentTarget.value)}
+                      onchange={(e) => handleSetCashAccount(conn, e.currentTarget)}
                     >
                       <option value="" disabled>{m.import_connections_cash_account_placeholder()}</option>
                       {#each postableAccounts as account (account.id)}
@@ -1776,6 +1783,11 @@
             </tbody>
           </table>
         </div>
+      {/if}
+
+      {#if connectionsQuery.isError && connectionsQuery.data && !connectionsConfigError}
+        <!-- The rows above are the last ones read. -->
+        <p role="alert" class="mt-3 text-sm text-warning">{m.import_connections_load_error()}</p>
       {/if}
 
       {#if onlineImportError}
