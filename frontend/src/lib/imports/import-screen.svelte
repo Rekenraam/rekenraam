@@ -30,6 +30,7 @@
   import { cryptoCSVSummary } from '#lib/imports/crypto-csv.ts';
   import PayeeResolutionPanel from '#lib/imports/payee-resolution-panel.svelte';
   import ImportRulesPanel from '#lib/imports/import-rules-panel.svelte';
+  import { onlySourceChargesChanged, sourceChargeViews } from '#lib/imports/source-charges.ts';
   import { linkableShortFill, linkableSplitFill, linkedFillKind, sourceCorrectionKind, unsupportedSourceFill } from '#lib/imports/source-correction.ts';
   import ShortLinkPanel from '#lib/imports/short-link-panel.svelte';
   import SplitLinkPanel from '#lib/imports/split-link-panel.svelte';
@@ -842,7 +843,7 @@
         previewData = {
           ...previewData,
           rows: previewData.rows.map((row) => row.id === rowId
-            ? { ...row, source_changed: false, commit_status: 'committed' }
+            ? { ...row, source_changed: false, source_charges_changed: false, commit_status: 'committed' }
             : row)
         };
       }
@@ -2204,14 +2205,25 @@
               {const isDuplicate = $derived(row.dedupe_status === 'duplicate')}
               {const unsupportedFill = $derived(!norm.investment && unsupportedSourceFill(row))}
               {const isBlocked = $derived(unsupportedFill || isDuplicate || row.source_changed || !rowReviewable(row) || !batchReviewable(previewData.batch.status))}
+              {const sourceCharges = $derived(sourceChargeViews(row, getLocale()))}
+              {const chargesChanged = $derived(onlySourceChargesChanged(row))}
               {const isExcluded = $derived(res.exclude || row.dedupe_status === 'excluded')}
               {const isTransfer = $derived(!!norm.transfer_hint)}
               <tr
-                class={['border-b border-border last:border-b-0', { 'opacity-40': isDuplicate || isExcluded }]}
+                class={['border-b border-border last:border-b-0', { 'opacity-40': (isDuplicate && !chargesChanged) || isExcluded }]}
               >
                 <td class="px-4 py-2.5 tabular-nums text-muted">{norm.date}</td>
                 <td class="px-4 py-2.5 font-medium text-foreground">{cryptoSummary || res.payee_name || norm.payee_hint || '—'}</td>
-                <td class="px-4 py-2.5 tabular-nums text-right text-foreground">{maskFinancialText(norm.amount)}</td>
+                <td class="px-4 py-2.5 tabular-nums text-right text-foreground">
+                  {maskFinancialText(norm.amount)}
+                  {#if sourceCharges.length > 0}
+                    <ul class="mt-1 text-xs text-muted" aria-label={m.import_source_charges_label()}>
+                      {#each sourceCharges as charge, chargeIndex (chargeIndex)}
+                        <li>{charge.name} <span class="whitespace-nowrap">{charge.amount}</span></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                </td>
                 <td class="max-w-xs px-4 py-2.5 text-muted">
                   <span class="block truncate">{norm.memo || '—'}</span>
                   {#if res.applied_rule_name}
@@ -2243,7 +2255,10 @@
                     <span class="mt-1 block text-xs font-medium text-warning">{m.import_preview_row_failed()}</span>
                     {#if row.commit_error}<span class="block text-xs text-muted">{row.commit_error}</span>{/if}
                   {/if}
-                  {#if row.source_changed && row.source_transaction_id}
+                  {#if chargesChanged}
+                    <span class="mt-1 block text-xs font-medium text-warning">{m.import_source_charges_changed()}</span>
+                  {/if}
+                  {#if (row.source_changed || chargesChanged) && row.source_transaction_id}
                     <a
                       href={`/app/ledger/transactions?transaction_id=${row.source_transaction_id}`}
                       class="mt-1 block text-xs font-semibold text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"

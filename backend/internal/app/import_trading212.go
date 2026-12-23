@@ -57,6 +57,9 @@ type trading212OrderFill struct {
 	// doc comment. Always pair the two.
 	NetValue         string `json:"net_value"`
 	NetValueCurrency string `json:"net_value_currency"`
+	// FXRate and Taxes are evidence only — see trading212.OrderFill.
+	FXRate string `json:"fx_rate,omitempty"`
+	Taxes  string `json:"taxes,omitempty"`
 }
 
 // trading212Dividend mirrors trading212.Dividend (B-T212-INVST/Slice 4b).
@@ -93,6 +96,8 @@ const (
 	rawKeyPrice               = "price"
 	rawKeyOrderID             = "order_id"
 	rawKeyFilledAt            = "filled_at"
+	rawKeyFXRate              = "fx_rate"
+	rawKeyTaxes               = "taxes"
 	rawKeyResolvedCommodityID = "resolved_commodity_id"
 	rawKeyResolvedHoldingID   = "resolved_holding_account_id"
 )
@@ -234,6 +239,16 @@ func trading212OrderFillToStagedRow(o trading212OrderFill, connectionID int64, o
 		rawKeyPrice:    o.Price,
 		rawKeyFilledAt: o.FilledAt,
 		"net_value":    o.NetValue,
+	}
+	// A key is present only when the provider sent the value: an absent
+	// breakdown is unknown, an empty one ("[]") means no fees. Every reader
+	// decodes raw_json as a string map, so the list stays JSON text; a nested
+	// array would drop the row out of the investment path.
+	if o.FXRate != "" {
+		raw[rawKeyFXRate] = o.FXRate
+	}
+	if o.Taxes != "" {
+		raw[rawKeyTaxes] = o.Taxes
 	}
 
 	date := o.FilledAt

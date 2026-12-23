@@ -32695,6 +32695,13 @@ export interface components {
             exclude?: boolean;
             match?: components["schemas"]["ImportMatchChoice"];
         };
+        ImportSourceCharge: {
+            /** @description The provider's own fee or tax code, as sent. Unknown codes are passed through. */
+            name: string;
+            /** @description Exact number text as sent, including its sign and trailing zeros. */
+            amount: string;
+            currency: string;
+        };
         ImportStagedRowResponse: {
             /** Format: int64 */
             id: number;
@@ -32709,6 +32716,10 @@ export interface components {
             dedupe_status: components["schemas"]["ImportDedupeStatus"];
             /** @description A staged Trading 212 order fill differs from the latest accepted source snapshot for the same fill identity. Ordinary batch commit skips it pending correction review. */
             source_changed: boolean;
+            /** @description The fees, taxes or exchange rate of a staged Trading 212 order fill differ from those of the latest accepted source snapshot, where both are known. The recorded trade does not depend on them, so this alone never makes source_changed true. */
+            source_charges_changed: boolean;
+            /** @description Fees and taxes the provider sent with a Trading 212 order fill. Null when it sent no breakdown (not known); empty when it sent an empty one. Evidence only; no ledger amount uses it. */
+            source_charges: components["schemas"]["ImportSourceCharge"][] | null;
             /** @description The original committed Trading 212 identity effect is a native investment buy operation. */
             source_buy_operation: boolean;
             /** @description The original committed Trading 212 identity effect is a native investment sale; cash fallback rows are false. */

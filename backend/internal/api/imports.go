@@ -36,6 +36,8 @@ type importStagedRowResponse struct {
 	RawJSON                string                       `json:"raw"`
 	DedupeStatus           string                       `json:"dedupe_status"`
 	SourceChanged          bool                         `json:"source_changed"`
+	SourceChargesChanged   bool                         `json:"source_charges_changed"`
+	SourceCharges          []importSourceChargeResponse `json:"source_charges"`
 	SourceBuyOperation     bool                         `json:"source_buy_operation"`
 	SourceSaleOperation    bool                         `json:"source_sale_operation"`
 	SourceTransactionID    *int64                       `json:"source_transaction_id,omitempty"`
@@ -45,6 +47,12 @@ type importStagedRowResponse struct {
 	CommittedTransactionID *int64                       `json:"committed_transaction_id,omitempty"`
 	CommitEffects          []importCommitEffectResponse `json:"commit_effects"`
 	CommitError            string                       `json:"commit_error,omitempty"`
+}
+
+type importSourceChargeResponse struct {
+	Name     string `json:"name"`
+	Amount   string `json:"amount"`
+	Currency string `json:"currency"`
 }
 
 type importCommitEffectResponse struct {
@@ -1331,6 +1339,8 @@ func toImportStagedRowResponse(row app.ImportStagedRow) importStagedRowResponse 
 		RawJSON:                raw,
 		DedupeStatus:           row.DedupeStatus,
 		SourceChanged:          row.SourceChanged,
+		SourceChargesChanged:   row.SourceChargesChanged,
+		SourceCharges:          toImportSourceChargeResponses(row.SourceCharges),
 		SourceBuyOperation:     row.SourceBuyOperation,
 		SourceSaleOperation:    row.SourceSaleOperation,
 		SourceTransactionID:    row.SourceTransactionID,
@@ -1341,6 +1351,18 @@ func toImportStagedRowResponse(row app.ImportStagedRow) importStagedRowResponse 
 		CommitEffects:          effects,
 		CommitError:            row.CommitError,
 	}
+}
+
+// toImportSourceChargeResponses keeps nil (breakdown not sent) as JSON null.
+func toImportSourceChargeResponses(charges []app.ImportSourceCharge) []importSourceChargeResponse {
+	if charges == nil {
+		return nil
+	}
+	out := make([]importSourceChargeResponse, len(charges))
+	for i, charge := range charges {
+		out[i] = importSourceChargeResponse(charge)
+	}
+	return out
 }
 
 func toImportStagedRowResponses(rows []app.ImportStagedRow) []importStagedRowResponse {

@@ -71,6 +71,7 @@ type ImportStagedRowRecord struct {
 	NormalizedJSON         string
 	DedupeStatus           string
 	SourceChanged          bool
+	SourceChargesChanged   bool
 	SourceTransactionID    sql.NullInt64
 	SourceBuyOperation     bool
 	SourceSaleOperation    bool
@@ -1313,24 +1314,11 @@ func (r *ImportRepository) InsertImportStagedRows(ctx context.Context, rows []Cr
 	return nil
 }
 
-const importStagedRowSelect = `s.id, s.batch_id, s.book_id, s.row_index, s.dedupe_fingerprint,
+var importStagedRowSelect = `s.id, s.batch_id, s.book_id, s.row_index, s.dedupe_fingerprint,
 	s.raw_json, s.normalized_json, s.dedupe_status, s.resolution_json,
 	s.commit_status, s.committed_identity_id, s.committed_transaction_id, s.commit_error,
-	EXISTS(SELECT 1 FROM import_commit_identities identity_row
-		JOIN import_staged_rows original ON original.committed_identity_id = identity_row.id
-		WHERE identity_row.book_id = s.book_id
-			AND identity_row.dedupe_fingerprint = s.dedupe_fingerprint
-			AND identity_row.source_kind = 'trading212'
-			AND original.commit_status = 'committed'
-			AND json_extract(original.raw_json, '$.kind') = 'trading212_order_fill'
-			AND json_extract(s.raw_json, '$.kind') = 'trading212_order_fill'
-			AND original.id = (SELECT MAX(latest.id) FROM import_staged_rows latest
-				WHERE latest.committed_identity_id = identity_row.id
-					AND latest.commit_status = 'committed'
-					AND json_extract(latest.raw_json, '$.kind') = 'trading212_order_fill')
-			AND (json_remove(original.raw_json, '$.resolved_commodity_id', '$.resolved_holding_account_id', '$.order_status')
-				<> json_remove(s.raw_json, '$.resolved_commodity_id', '$.resolved_holding_account_id', '$.order_status')
-				OR original.normalized_json <> s.normalized_json)),
+	` + acceptedTrading212FillSQL(trading212FillExecutionDiffersSQL("original", "s")) + `,
+	` + acceptedTrading212FillSQL("s.id > original.id AND "+trading212FillChargesDifferSQL("original", "s")) + `,
 	(SELECT effect.transaction_id FROM import_commit_identities identity_row
 		JOIN import_commit_identity_effects effect ON effect.identity_id = identity_row.id
 		WHERE identity_row.book_id = s.book_id
@@ -1489,17 +1477,18 @@ type importStagedRowScanner interface {
 
 func scanImportStagedRow(row importStagedRowScanner) (ImportStagedRowRecord, error) {
 	var rec ImportStagedRowRecord
-	var sourceChanged int
+	var sourceChanged, sourceChargesChanged int
 	var sourceBuyOperation, sourceSaleOperation int
 	if err := row.Scan(
 		&rec.ID, &rec.BatchID, &rec.BookID, &rec.RowIndex, &rec.DedupeFingerprint,
 		&rec.RawJSON, &rec.NormalizedJSON, &rec.DedupeStatus, &rec.ResolutionJSON,
 		&rec.CommitStatus, &rec.CommittedIdentityID, &rec.CommittedTransactionID, &rec.CommitError,
-		&sourceChanged, &rec.SourceTransactionID, &sourceBuyOperation, &sourceSaleOperation,
+		&sourceChanged, &sourceChargesChanged, &rec.SourceTransactionID, &sourceBuyOperation, &sourceSaleOperation,
 	); err != nil {
 		return ImportStagedRowRecord{}, fmt.Errorf("scan staged row: %w", err)
 	}
 	rec.SourceChanged = sourceChanged != 0
+	rec.SourceChargesChanged = sourceChargesChanged != 0
 	rec.SourceBuyOperation = sourceBuyOperation != 0
 	rec.SourceSaleOperation = sourceSaleOperation != 0
 	return rec, nil

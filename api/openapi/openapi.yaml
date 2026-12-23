@@ -1406,6 +1406,8 @@ components:
       $ref: "./components/schemas/imports.yaml#/ImportNormalizedRow"
     ImportResolution:
       $ref: "./components/schemas/imports.yaml#/ImportResolution"
+    ImportSourceCharge:
+      $ref: "./components/schemas/imports.yaml#/ImportSourceCharge"
     ImportStagedRowResponse:
       $ref: "./components/schemas/imports.yaml#/ImportStagedRowResponse"
     ImportStagedParseError:
