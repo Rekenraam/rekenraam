@@ -39,6 +39,8 @@ function importBatchResponse(rows: { id: number }[], nextCursor: string | null):
       raw: '{}',
       dedupe_status: 'new',
       source_changed: false,
+      source_charges_changed: false,
+      source_charges: null,
       source_buy_operation: false,
     source_sale_operation: false,
       resolution: '{}',

@@ -633,6 +633,14 @@ actually shipped, and where it differs from the original plan above:
    instrument while its wallet nets out in EUR. `OrderFill` carries both
    (`Currency` for price, `NetValueCurrency` for the cash amount) so the
    cash leg is never posted under the wrong currency.
+   `walletImpact.taxes` and `fxRate` are kept with the import row as evidence
+   ([#244](https://github.com/Rekenraam/rekenraam/issues/244)). The published
+   spec does not say whether `netValue` includes the taxes or which sign they
+   have, so no ledger amount uses them until
+   [#267](https://github.com/Rekenraam/rekenraam/issues/267) has a real
+   response. `raw_json` stays a map of strings: the list is stored as JSON
+   text, because every reader decodes a string map and a nested list would
+   drop the row out of the investment path.
 2. **Cursor storage:** three independently-paginated endpoints need three
    independent incremental cursors. `import_connections.fetch_cursor` was
    renamed to `transactions_cursor` and `orders_cursor`/`dividends_cursor`

@@ -23,6 +23,8 @@ export type StubFill = {
   date: string;
   /** Provider fill type; the stub defaults to TRADE. */
   type?: string;
+  /** Provider fee and tax entries; left out, the provider sends no breakdown. */
+  taxes?: Array<{ name: string; quantity: number; currency: string; chargedAt: string }>;
 };
 
 export type StubInstrument = { ticker: string; isin: string; currency: string };
@@ -41,7 +43,7 @@ export function requireTrading212Stub(): void {
 export async function setTrading212Fills(apiKey: string, instrument: StubInstrument, fills: StubFill[]): Promise<void> {
   const orders = fills.map((fill) => ({
     id: fill.id, side: fill.side, quantity: fill.quantity, price: fill.price, netValue: fill.netValue,
-    filledAt: `${fill.date}T10:00:00Z`, type: fill.type, ...instrument
+    filledAt: `${fill.date}T10:00:00Z`, type: fill.type, taxes: fill.taxes, ...instrument
   }));
   const res = await fetch(`${stubURL}/__control/accounts/${encodeURIComponent(apiKey)}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders })

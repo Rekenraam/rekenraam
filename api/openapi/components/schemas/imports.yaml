@@ -293,6 +293,18 @@ ImportRowMatchReview:
         - type: 'null'
     needs_decision: { type: boolean }
     window_days: { type: integer }
+ImportSourceCharge:
+  type: object
+  required: [name, amount, currency]
+  properties:
+    name:
+      type: string
+      description: The provider's own fee or tax code, as sent. Unknown codes are passed through.
+    amount:
+      type: string
+      description: Exact number text as sent, including its sign and trailing zeros.
+    currency:
+      type: string
 ImportStagedRowResponse:
   type: object
   required:
@@ -304,6 +316,8 @@ ImportStagedRowResponse:
     - raw
     - dedupe_status
     - source_changed
+    - source_charges_changed
+    - source_charges
     - source_buy_operation
     - source_sale_operation
     - resolution
@@ -331,6 +345,14 @@ ImportStagedRowResponse:
     source_changed:
       type: boolean
       description: A staged Trading 212 order fill differs from the latest accepted source snapshot for the same fill identity. Ordinary batch commit skips it pending correction review.
+    source_charges_changed:
+      type: boolean
+      description: The fees, taxes or exchange rate of a staged Trading 212 order fill differ from those of the latest accepted source snapshot. The recorded trade does not depend on them, so this alone never makes source_changed true.
+    source_charges:
+      type: [array, 'null']
+      description: Fees and taxes the provider sent with a Trading 212 order fill. Null when it sent no breakdown (not known); empty when it sent an empty one. Evidence only; no ledger amount uses it.
+      items:
+        $ref: "../../openapi.yaml#/components/schemas/ImportSourceCharge"
     source_buy_operation:
       type: boolean
       description: The original committed Trading 212 identity effect is a native investment buy operation.

@@ -32,6 +32,7 @@ type trading212StubFill struct {
 	Price    string
 	NetValue string
 	FilledAt string
+	Taxes    string // raw JSON; empty means the provider sent none
 }
 
 // trading212Stub serves the Trading 212 endpoints the fetcher calls. Fills
@@ -76,6 +77,10 @@ func (s *trading212Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Newest first, as the provider pages.
 		slices.SortFunc(fills, func(a, b trading212StubFill) int { return strings.Compare(b.FilledAt, a.FilledAt) })
 		for _, fill := range fills {
+			walletImpact := map[string]any{"currency": s.currency, "netValue": json.Number(fill.NetValue)}
+			if fill.Taxes != "" {
+				walletImpact["taxes"] = json.RawMessage(fill.Taxes)
+			}
 			items = append(items, map[string]any{
 				"order": map[string]any{
 					"status": "FILLED", "id": fill.ID + 1000, "ticker": s.ticker, "side": fill.Side, "currency": s.currency,
@@ -84,7 +89,7 @@ func (s *trading212Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"fill": map[string]any{
 					"type": "TRADE", "id": fill.ID, "filledAt": fill.FilledAt,
 					"price": json.Number(fill.Price), "quantity": json.Number(fill.Quantity),
-					"walletImpact": map[string]any{"currency": s.currency, "netValue": json.Number(fill.NetValue)},
+					"walletImpact": walletImpact,
 				},
 			})
 		}
@@ -386,4 +391,30 @@ func TestTrading212SaleSourceRevisionRequiresGainAcknowledgementAPI(t *testing.T
 	request.GainImpactAcknowledgement = impact.GainImpact.Acknowledgement
 	doInvestmentRequest(t, f.handler, f.sessionCookie, f.csrfToken, http.MethodPost, path, request, http.StatusCreated)
 	assert.Equal(t, []string{"2026-03-01 150.00"}, f.realizedGains(t))
+}
+
+// Fees travel from the provider through the fetch worker to the review row.
+func TestTrading212FillChargesReachTheImportReviewAPI(t *testing.T) {
+	t.Parallel()
+	stub, stubURL := newTrading212Stub(t, "FEES_US_EQ", "US0000002449", "USD")
+	f := newTrading212APIFixture(t, stubURL)
+	buy := trading212StubFill{ID: 401, Side: "BUY", Quantity: "1", Price: "100.00", NetValue: "-100.10", FilledAt: "2026-02-01T10:00:00Z",
+		Taxes: `[{"name":"FINRA_FEE","quantity":0.10,"currency":"USD","chargedAt":"2026-02-01T10:00:00Z"}]`}
+	stub.setFill(buy)
+	stub.setFill(trading212StubFill{ID: 402, Side: "BUY", Quantity: "1", Price: "100.00", NetValue: "-100.00", FilledAt: "2026-02-02T10:00:00Z", Taxes: `[]`})
+	stub.setFill(trading212StubFill{ID: 403, Side: "BUY", Quantity: "1", Price: "100.00", NetValue: "-100.00", FilledAt: "2026-02-03T10:00:00Z"})
+	batchID, rows := f.importFromStub(t)
+	assert.Equal(t, []importSourceChargeResponse{{Name: "FINRA_FEE", Amount: "0.10", Currency: "USD"}}, rows["1401"].SourceCharges)
+	assert.NotNil(t, rows["1402"].SourceCharges)
+	assert.Empty(t, rows["1402"].SourceCharges)
+	assert.Nil(t, rows["1403"].SourceCharges)
+	assert.Equal(t, 3, f.commit(t, batchID, nil).CommittedCount)
+
+	buy.Taxes = strings.Replace(buy.Taxes, "0.10", "0.20", 1)
+	stub.setFill(buy)
+	_, rows = f.importFromStub(t)
+	assert.True(t, rows["1401"].SourceChargesChanged)
+	assert.False(t, rows["1401"].SourceChanged)
+	assert.False(t, rows["1402"].SourceChargesChanged)
+	assert.False(t, rows["1403"].SourceChargesChanged)
 }

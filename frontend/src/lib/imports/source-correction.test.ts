@@ -6,7 +6,7 @@ function row(changes: Partial<ImportStagedRow> = {}): ImportStagedRow {
   return {
     id: 1, batch_id: 1, row_index: 0, dedupe_fingerprint: 'fill',
     normalized: '{}', raw: '{"kind":"trading212_order_fill","fill_type":"TRADE","side":"SELL"}',
-    dedupe_status: 'needs_attention', source_changed: true, source_transaction_id: 12,
+    dedupe_status: 'needs_attention', source_changed: true, source_charges_changed: false, source_charges: null, source_transaction_id: 12,
     source_buy_operation: false, source_sale_operation: true,
     resolution: '{}', commit_status: 'pending', commit_effects: [], ...changes
   };

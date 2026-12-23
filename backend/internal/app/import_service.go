@@ -771,13 +771,12 @@ func trading212FillSourceChanged(originalRaw, currentRaw, originalNormalized, cu
 	if err := json.Unmarshal([]byte(currentRaw), &current); err != nil {
 		return false, err
 	}
-	// These keys come from local resolution, not the provider payload. A
-	// changed local instrument mapping must not invent a source revision.
+	// Local resolution, order lifecycle and charge evidence are not execution
+	// economics: they must not invent a source revision.
 	for _, raw := range []map[string]string{original, current} {
-		delete(raw, rawKeyResolvedCommodityID)
-		delete(raw, rawKeyResolvedHoldingID)
-		// Order lifecycle is advisory evidence, not execution economics.
-		delete(raw, "order_status")
+		for _, key := range db.Trading212FillNonExecutionKeys {
+			delete(raw, key)
+		}
 	}
 	originalSource, err := json.Marshal(original)
 	if err != nil {
@@ -2202,6 +2201,8 @@ func toImportStagedRow(rec db.ImportStagedRowRecord) ImportStagedRow {
 		NormalizedJSON:         rec.NormalizedJSON,
 		DedupeStatus:           rec.DedupeStatus,
 		SourceChanged:          rec.SourceChanged,
+		SourceChargesChanged:   rec.SourceChargesChanged,
+		SourceCharges:          trading212SourceCharges(rec.RawJSON),
 		SourceBuyOperation:     rec.SourceBuyOperation,
 		SourceSaleOperation:    rec.SourceSaleOperation,
 		SourceTransactionID:    sourceTransactionID,
