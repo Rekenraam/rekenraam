@@ -214,9 +214,12 @@ func trading212OrderFillTradeInput(raw map[string]string, date string, externalR
 	if err != nil {
 		return "", InvestmentTradeInput{}, false
 	}
-	// This provider payload supplies a unit price and net wallet value, but no
-	// sourced gross or charge breakdown. Do not multiply price by quantity and
-	// invent a gross: rounding, FX and broker fees could explain a difference.
+	// This provider payload supplies a unit price, a net wallet value and, for
+	// some fills, a fee and tax breakdown, but no gross. Whether the net
+	// includes the breakdown is not documented, so it stays evidence on the
+	// import row (https://github.com/Rekenraam/rekenraam/issues/267). Do not
+	// multiply price by quantity and invent a gross: rounding, FX and broker
+	// fees could explain a difference.
 	// The shared trade writer retains gross_unknown and an approximate price.
 
 	return side, InvestmentTradeInput{

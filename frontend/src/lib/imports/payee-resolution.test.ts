@@ -35,6 +35,8 @@ function row(
     row_index: id - 1,
     dedupe_fingerprint: `row-${id}`,
     source_changed: false,
+    source_charges_changed: false,
+    source_charges: null,
     source_buy_operation: false,
     source_sale_operation: false,
     normalized: JSON.stringify({

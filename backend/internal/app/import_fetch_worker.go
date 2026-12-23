@@ -636,6 +636,8 @@ func toAdapterOrderFills(fills []trading212.OrderFill) []trading212OrderFill {
 			FilledAt:         f.FilledAt,
 			NetValue:         f.NetValue,
 			NetValueCurrency: f.NetValueCurrency,
+			FXRate:           f.FXRate,
+			Taxes:            f.Taxes,
 		}
 	}
 	return out

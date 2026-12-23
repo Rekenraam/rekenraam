@@ -1,6 +1,7 @@
 package trading212
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -241,10 +242,30 @@ type rawInstrument struct {
 }
 
 // rawFillWalletImpact mirrors Fill.walletImpact — netValue is the fill's
-// actual net cash effect (fees/taxes already netted by the provider).
+// actual net cash effect. FXRate and Taxes are evidence only and stay
+// undecoded: unknown names, extra fields and exact number text survive, and an
+// unexpected shape cannot stop the page's trades from importing.
 type rawFillWalletImpact struct {
-	Currency string      `json:"currency"`
-	NetValue json.Number `json:"netValue"`
+	Currency string          `json:"currency"`
+	NetValue json.Number     `json:"netValue"`
+	FXRate   json.RawMessage `json:"fxRate"`
+	Taxes    json.RawMessage `json:"taxes"`
+}
+
+// sentJSONText returns the compact text of a JSON value, or "" when the field
+// was absent or null.
+func sentJSONText(value json.RawMessage) (string, error) {
+	var compact bytes.Buffer
+	if len(value) == 0 {
+		return "", nil
+	}
+	if err := json.Compact(&compact, value); err != nil {
+		return "", err
+	}
+	if compact.String() == "null" {
+		return "", nil
+	}
+	return compact.String(), nil
 }
 
 // rawFill mirrors one order's "fill" object (/equity/history/orders).
@@ -319,6 +340,14 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 		if ticker == "" {
 			ticker = item.Order.Instrument.Ticker
 		}
+		fxRate, err := sentJSONText(item.Fill.WalletImpact.FXRate)
+		if err != nil {
+			return nil, "", 0, false, fmt.Errorf("trading212: read fill exchange rate: %w", err)
+		}
+		taxes, err := sentJSONText(item.Fill.WalletImpact.Taxes)
+		if err != nil {
+			return nil, "", 0, false, fmt.Errorf("trading212: read fill taxes: %w", err)
+		}
 		out = append(out, OrderFill{
 			FillID:           item.Fill.ID.String(),
 			FillType:         item.Fill.Type,
@@ -333,6 +362,8 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 			FilledAt:         item.Fill.FilledAt,
 			NetValue:         item.Fill.WalletImpact.NetValue.String(),
 			NetValueCurrency: item.Fill.WalletImpact.Currency,
+			FXRate:           fxRate,
+			Taxes:            taxes,
 		})
 	}
 	return out, next, retryAfter, shouldRetry, nil

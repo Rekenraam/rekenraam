@@ -50,7 +50,8 @@ function orderItem(fill) {
     },
     fill: {
       type: fill.type ?? 'TRADE', id: fill.id, filledAt: fill.filledAt, price: Number(fill.price),
-      quantity: Number(fill.quantity), walletImpact: { currency: fill.currency, netValue: Number(fill.netValue) }
+      quantity: Number(fill.quantity),
+      walletImpact: { currency: fill.currency, netValue: Number(fill.netValue), taxes: fill.taxes }
     }
   };
 }

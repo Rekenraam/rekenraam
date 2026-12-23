@@ -72,9 +72,8 @@ type OrderFill struct {
 	Currency    string // ISO 4217, the order's own trading currency (for Price)
 	FilledAt    string // RFC3339
 	// NetValue is fill.walletImpact.netValue: the actual net cash effect of
-	// this fill (fees/taxes already netted in by the provider) — this is
-	// what the ledger's cash leg must move, not quantity*price recomputed
-	// from scratch, per "no floating point" (never re-derive money via
+	// this fill — this is what the ledger's cash leg must move, not
+	// quantity*price recomputed from scratch, per "no floating point" (never re-derive money via
 	// arithmetic on decimal strings in Go).
 	//
 	// NetValueCurrency (walletImpact.currency) is NOT necessarily the same
@@ -85,6 +84,16 @@ type OrderFill struct {
 	// they differ. Always pair NetValue with NetValueCurrency, never Currency.
 	NetValue         string
 	NetValueCurrency string
+	// FXRate is the JSON text of fill.walletImpact.fxRate as sent; empty when
+	// not sent.
+	FXRate string
+	// Taxes is fill.walletImpact.taxes: the provider's list of fees and taxes
+	// ({name, quantity (the amount), currency, chargedAt}) as compact JSON
+	// text, every field and number exactly as sent. Empty when not sent, which
+	// is not the same as "[]". The spec does not say whether NetValue includes
+	// these amounts or which sign they have, so they are evidence, not input
+	// to the trade. Checked 2026-12-23 against the published OpenAPI spec.
+	Taxes string
 }
 
 // OrdersFetchResult mirrors FetchResult for the orders endpoint.

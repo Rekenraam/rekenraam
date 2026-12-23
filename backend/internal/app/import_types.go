@@ -32,15 +32,21 @@ type ImportBatch struct {
 
 // ImportStagedRow is the service-layer representation of a staged row.
 type ImportStagedRow struct {
-	ID                     int64
-	BatchID                int64
-	BookID                 int64
-	RowIndex               int
-	DedupeFingerprint      string
-	RawJSON                string
-	NormalizedJSON         string
-	DedupeStatus           string
-	SourceChanged          bool
+	ID                int64
+	BatchID           int64
+	BookID            int64
+	RowIndex          int
+	DedupeFingerprint string
+	RawJSON           string
+	NormalizedJSON    string
+	DedupeStatus      string
+	SourceChanged     bool
+	// SourceChargesChanged reports that the provider's fees, taxes or exchange
+	// rate differ from the accepted fill's. The recorded trade is unaffected.
+	SourceChargesChanged bool
+	// SourceCharges is nil when the provider sent no breakdown (not known) and
+	// empty when it sent an empty one (no fees).
+	SourceCharges          []ImportSourceCharge
 	SourceBuyOperation     bool
 	SourceSaleOperation    bool
 	SourceTransactionID    *int64

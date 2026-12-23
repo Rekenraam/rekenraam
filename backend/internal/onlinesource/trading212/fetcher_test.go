@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -592,5 +593,39 @@ func TestFetchDividendsPaginatesAcrossPages(t *testing.T) {
 	}
 	if len(result.Dividends) != 2 {
 		t.Fatalf("expected 2 dividends across pages, got %d", len(result.Dividends))
+	}
+}
+
+// The breakdown is evidence: every entry, unknown names and extra fields
+// included, survives with its exact number text, and "not sent" stays
+// different from "sent empty".
+func TestFetchOrdersKeepsFillTaxesExactlyAsSent(t *testing.T) {
+	const twoEntries = `[{"name":"STAMP_DUTY_RESERVE_TAX","quantity":0.10,"currency":"GBP","chargedAt":"2026-06-01T10:00:00Z"},` +
+		`{"name":"SOME_NEW_LEVY","quantity":-12345678901234567.890,"currency":"USD","chargedAt":"2026-06-02T10:00:00Z","extra":true}]`
+	for name, test := range map[string]struct{ impact, fxRate, taxes string }{
+		"two entries":  {`"fxRate": 1.17250, "taxes": ` + strings.ReplaceAll(twoEntries, ",", " ,\n "), "1.17250", twoEntries},
+		"empty list":   {`"fxRate": 1, "taxes": [ ]`, "1", "[]"},
+		"not sent":     {`"realisedProfitLoss": 1`, "", ""},
+		"null":         {`"fxRate": null, "taxes": null`, "", ""},
+		"unknown kind": {`"fxRate": {"rate": 1.10}, "taxes": {"later": "shape"}`, `{"rate":1.10}`, `{"later":"shape"}`},
+		"other text":   {`"fxRate": "", "taxes": "n/a"`, `""`, `"n/a"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"items":[{"order":{"id":1,"side":"BUY"},"fill":{"type":"TRADE","id":2,"filledAt":"2026-06-01T10:00:00Z",` +
+					`"walletImpact":{"currency":"GBP","netValue":-100.10,` + test.impact + `}}}],"nextPagePath":null}`))
+			}))
+			defer server.Close()
+			result, err := NewFetcher(server.Client(), server.URL).FetchOrders(context.Background(), "test-key", "", "")
+			if err != nil {
+				t.Fatalf("FetchOrders: %v", err)
+			}
+			if len(result.Fills) != 1 {
+				t.Fatalf("expected 1 fill, got %d", len(result.Fills))
+			}
+			if fill := result.Fills[0]; fill.Taxes != test.taxes || fill.FXRate != test.fxRate || fill.NetValue != "-100.10" {
+				t.Fatalf("breakdown changed: taxes=%q fxRate=%q net=%q", fill.Taxes, fill.FXRate, fill.NetValue)
+			}
+		})
 	}
 }
