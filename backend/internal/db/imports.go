@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 var (
 	ErrImportBatchNotFound             = errors.New("import batch not found")
 	ErrImportProfileNotFound           = errors.New("import profile not found")
 	ErrImportRuleNotFound              = errors.New("import rule not found")
+	ErrImportRuleChanged               = errors.New("import rule changed since it was read")
 	ErrImportStagedRowAlreadyCommitted = errors.New("import staged row is already committed")
 	// ErrImportBatchDiscarded refuses a staged-row outcome once its batch is
 	// discarded: admission checked before the write must hold at the write.
@@ -204,7 +206,7 @@ type ImportRuleSpec struct {
 type CreateImportRuleParams struct {
 	BookID        int64
 	Spec          ImportRuleSpec
-	CreatedAt     string
+	CreatedAt     time.Time
 	ActorUserID   int64
 	AuthSessionID int64
 	RequestID     string
@@ -218,11 +220,15 @@ type UpdateImportRuleParams struct {
 	// for target state on that transaction, so a concurrent update can never
 	// be overwritten from an older read (PR 116 review). An error from Build
 	// aborts the update unchanged and is returned as is.
-	Build         func(existing ImportRuleRecord, targets ImportRuleTargetReader) (ImportRuleSpec, error)
-	UpdatedAt     string
-	ActorUserID   int64
-	AuthSessionID int64
-	RequestID     string
+	Build func(existing ImportRuleRecord, targets ImportRuleTargetReader) (ImportRuleSpec, error)
+	// ExpectedUpdatedAt is the UpdatedAt of the rule the edit was based on.
+	// The update is refused with ErrImportRuleChanged when the stored rule has
+	// another one. Nil checks nothing.
+	ExpectedUpdatedAt *string
+	UpdatedAt         time.Time
+	ActorUserID       int64
+	AuthSessionID     int64
+	RequestID         string
 }
 
 type DeleteImportRuleParams struct {
@@ -606,13 +612,16 @@ func (r *ImportRepository) CreateImportRule(ctx context.Context, params CreateIm
 	if _, err := readBookForUpdate(ctx, tx, params.BookID); err != nil {
 		return ImportRuleRecord{}, err
 	}
-	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.CreatedAt, RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.create", Reason: "import rule created"}); err != nil {
+	// With fractions of a second: created_at tells a rule from an earlier,
+	// deleted one that had the same ID.
+	createdAt := params.CreatedAt.UTC().Format(time.RFC3339Nano)
+	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.CreatedAt.UTC().Format(time.RFC3339), RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.create", Reason: "import rule created"}); err != nil {
 		return ImportRuleRecord{}, err
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO import_rules (book_id, name, priority, enabled, match_field, contains_text, category_id, payee_id, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, params.BookID, params.Spec.Name, params.Spec.Priority, params.Spec.Enabled, params.Spec.MatchField, params.Spec.ContainsText, params.Spec.CategoryID, params.Spec.PayeeID, params.CreatedAt, params.CreatedAt)
+	`, params.BookID, params.Spec.Name, params.Spec.Priority, params.Spec.Enabled, params.Spec.MatchField, params.Spec.ContainsText, params.Spec.CategoryID, params.Spec.PayeeID, createdAt, createdAt)
 	if err != nil {
 		return ImportRuleRecord{}, fmt.Errorf("insert import rule: %w", err)
 	}
@@ -648,20 +657,27 @@ func (r *ImportRepository) UpdateImportRule(ctx context.Context, params UpdateIm
 	if err != nil {
 		return ImportRuleRecord{}, err
 	}
+	if params.ExpectedUpdatedAt != nil && *params.ExpectedUpdatedAt != existing.UpdatedAt {
+		return ImportRuleRecord{}, ErrImportRuleChanged
+	}
+	updatedAt, err := nextImportRuleUpdatedAt(existing.UpdatedAt, params.UpdatedAt)
+	if err != nil {
+		return ImportRuleRecord{}, err
+	}
 	spec, err := params.Build(existing, func(categoryID sql.NullInt64, payeeID sql.NullInt64, tagIDs []int64) (ImportRuleTargetState, error) {
 		return importRuleTargetState(ctx, tx, params.BookID, categoryID, payeeID, tagIDs)
 	})
 	if err != nil {
 		return ImportRuleRecord{}, err
 	}
-	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.UpdatedAt, RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.update", Reason: "import rule updated", MetadataJSON: fmt.Sprintf(`{"rule_id":%d}`, params.RuleID)}); err != nil {
+	if _, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, AuthSessionID: params.AuthSessionID, OccurredAt: params.UpdatedAt.UTC().Format(time.RFC3339), RequestID: params.RequestID, OriginType: "browser_api", Operation: "import.rule.update", Reason: "import rule updated", MetadataJSON: fmt.Sprintf(`{"rule_id":%d}`, params.RuleID)}); err != nil {
 		return ImportRuleRecord{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE import_rules
 		SET name = ?, priority = ?, enabled = ?, match_field = ?, contains_text = ?, category_id = ?, payee_id = ?, updated_at = ?
 		WHERE book_id = ? AND id = ?
-	`, spec.Name, spec.Priority, spec.Enabled, spec.MatchField, spec.ContainsText, spec.CategoryID, spec.PayeeID, params.UpdatedAt, params.BookID, params.RuleID); err != nil {
+	`, spec.Name, spec.Priority, spec.Enabled, spec.MatchField, spec.ContainsText, spec.CategoryID, spec.PayeeID, updatedAt, params.BookID, params.RuleID); err != nil {
 		return ImportRuleRecord{}, fmt.Errorf("update import rule: %w", err)
 	}
 	if err := replaceImportRuleTags(ctx, tx, params.BookID, params.RuleID, spec.TagIDs); err != nil {
@@ -672,6 +688,23 @@ func (r *ImportRepository) UpdateImportRule(ctx context.Context, params UpdateIm
 	}
 	committed = true
 	return r.ImportRuleByID(ctx, params.BookID, params.RuleID)
+}
+
+// nextImportRuleUpdatedAt is the updated_at of a rule being written now. It is
+// also the rule's version (https://github.com/Rekenraam/rekenraam/issues/117),
+// so it always moves on from the stored one, whatever the clock does. It keeps
+// fractions of a second: SQLite can give a deleted rule's ID to a new rule,
+// which must not carry the version an open editor still holds.
+func nextImportRuleUpdatedAt(stored string, now time.Time) (string, error) {
+	previous, err := time.Parse(time.RFC3339Nano, stored)
+	if err != nil {
+		return "", fmt.Errorf("parse import rule updated_at: %w", err)
+	}
+	now = now.UTC()
+	if !now.After(previous) {
+		now = previous.UTC().Add(time.Nanosecond)
+	}
+	return now.Format(time.RFC3339Nano), nil
 }
 
 func (r *ImportRepository) DeleteImportRule(ctx context.Context, params DeleteImportRuleParams) error {

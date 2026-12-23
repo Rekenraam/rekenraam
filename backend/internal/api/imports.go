@@ -333,16 +333,17 @@ type createImportRuleRequest struct {
 }
 
 type updateImportRuleRequest struct {
-	Name          *string  `json:"name"`
-	Priority      *int     `json:"priority"`
-	Enabled       *bool    `json:"enabled"`
-	MatchField    *string  `json:"match_field"`
-	ContainsText  *string  `json:"contains_text"`
-	CategoryID    *int64   `json:"category_id"`
-	ClearCategory bool     `json:"clear_category"`
-	PayeeID       *int64   `json:"payee_id"`
-	ClearPayee    bool     `json:"clear_payee"`
-	TagIDs        *[]int64 `json:"tag_ids"`
+	Name              *string  `json:"name"`
+	Priority          *int     `json:"priority"`
+	Enabled           *bool    `json:"enabled"`
+	MatchField        *string  `json:"match_field"`
+	ContainsText      *string  `json:"contains_text"`
+	CategoryID        *int64   `json:"category_id"`
+	ClearCategory     bool     `json:"clear_category"`
+	PayeeID           *int64   `json:"payee_id"`
+	ClearPayee        bool     `json:"clear_payee"`
+	TagIDs            *[]int64 `json:"tag_ids"`
+	ExpectedUpdatedAt *string  `json:"expected_updated_at"`
 }
 
 // --- Handlers ---
@@ -670,6 +671,7 @@ func updateImportRule(logger *slog.Logger, authService *app.AuthService, importS
 			Name: request.Name, Priority: request.Priority, Enabled: request.Enabled, MatchField: request.MatchField,
 			ContainsText: request.ContainsText, CategoryID: request.CategoryID, ClearCategory: request.ClearCategory,
 			PayeeID: request.PayeeID, ClearPayee: request.ClearPayee, TagIDs: request.TagIDs,
+			ExpectedUpdatedAt: request.ExpectedUpdatedAt,
 		})
 		if err != nil {
 			writeImportServiceError(w, r, logger, "update import rule", err)
@@ -1207,6 +1209,8 @@ func writeImportServiceError(w http.ResponseWriter, r *http.Request, logger *slo
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import profile not found")
 	case errors.Is(err, app.ErrImportRuleNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import rule not found")
+	case errors.Is(err, app.ErrImportRuleChanged):
+		writeAPIError(w, http.StatusConflict, "CONFLICT", "import rule changed since it was read; read it again")
 	case errors.Is(err, app.ErrImportConnectionNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "import connection not found")
 	case errors.Is(err, app.ErrImportCommitInProgress):

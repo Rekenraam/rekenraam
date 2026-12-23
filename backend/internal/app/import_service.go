@@ -351,9 +351,8 @@ func (s *ImportService) CreateImportRule(ctx context.Context, input CreateImport
 	if err != nil {
 		return ImportRule{}, err
 	}
-	now := s.now().UTC().Format(time.RFC3339)
 	record, err := s.repository.CreateImportRule(ctx, db.CreateImportRuleParams{
-		BookID: BookID, Spec: spec, CreatedAt: now,
+		BookID: BookID, Spec: spec, CreatedAt: s.now(),
 		ActorUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID,
 	})
 	if err != nil {
@@ -417,13 +416,16 @@ func (s *ImportService) UpdateImportRule(ctx context.Context, input UpdateImport
 		s.ruleUpdateStage("validated")
 		return spec, nil
 	}
-	now := s.now().UTC().Format(time.RFC3339)
 	record, err := s.repository.UpdateImportRule(ctx, db.UpdateImportRuleParams{
-		BookID: BookID, RuleID: input.RuleID, Build: build, UpdatedAt: now,
+		BookID: BookID, RuleID: input.RuleID, Build: build,
+		ExpectedUpdatedAt: input.ExpectedUpdatedAt, UpdatedAt: s.now(),
 		ActorUserID: input.OwnerUserID, AuthSessionID: input.AuthSessionID, RequestID: input.RequestID,
 	})
 	if errors.Is(err, db.ErrImportRuleNotFound) {
 		return ImportRule{}, ErrImportRuleNotFound
+	}
+	if errors.Is(err, db.ErrImportRuleChanged) {
+		return ImportRule{}, ErrImportRuleChanged
 	}
 	if err != nil {
 		return ImportRule{}, fmt.Errorf("update import rule: %w", err)
