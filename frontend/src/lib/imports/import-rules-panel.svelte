@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import CircleExclamationPoint from '@lucide/svelte/icons/circle-exclamation-point';
   import Panel from '#lib/components/panel.svelte';
@@ -15,6 +15,7 @@
     deleteImportRule,
     importRulesQueryKey,
     importRulesQueryOptions,
+    listImportRules,
     updateImportRule,
     type ImportRule
   } from '#lib/api/import-rules.ts';
@@ -28,6 +29,7 @@
     tagChoices,
     targetLabel
   } from '#lib/imports/import-rule-targets.ts';
+  import { holdsEdit, type ImportRuleEdit } from '#lib/imports/import-rule-edit.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -73,6 +75,10 @@
   let staleEdit = $state<'changed' | 'deleted' | null>(null);
   let loadingCurrent = $state(false);
   let nameField = $state<HTMLInputElement>();
+  let cancelButton = $state<HTMLButtonElement>();
+  // Saves of this edit that got no definite answer. The server may have
+  // applied one, which makes the version this form holds an old one.
+  let unanswered: ImportRuleEdit[] = [];
 
   const heldCategory = $derived(editingRule ? ruleCategory(editingRule) : undefined);
   const heldPayee = $derived(editingRule ? rulePayee(editingRule) : undefined);
@@ -93,6 +99,7 @@
   const valid = $derived(!!name.trim() && !!containsText.trim() && (!!categoryID || !!payeeID || tagIDs.length > 0));
 
   function resetForm() {
+    unanswered = [];
     showForm = false;
     editingID = null;
     editingRule = null;
@@ -117,6 +124,7 @@
   }
 
   function beginEdit(rule: ImportRule) {
+    unanswered = [];
     showForm = true;
     editingID = rule.id;
     editingRule = rule;
@@ -139,37 +147,75 @@
     tagIDs = tagIDs.includes(tagID) ? tagIDs.filter((id) => id !== tagID) : [...tagIDs, tagID];
   }
 
+  /** Puts a rule the server answered with into the list, then refreshes it. */
+  function showRules(change: (rules: ImportRule[]) => ImportRule[]) {
+    queryClient.setQueryData(importRulesQueryOptions().queryKey, (data: { rules: ImportRule[] } | undefined) =>
+      data && { ...data, rules: change(data.rules) }
+    );
+    // Not awaited: a refresh waits for as long as the browser is offline.
+    void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+  }
+
+  /**
+   * The rule as stored now, or undefined once deleted. A request of its own:
+   * `fetchQuery` waits while offline instead of failing, and a refresh
+   * elsewhere can cancel it and answer with the older cached copy.
+   */
+  async function readStoredRule(ruleID: number): Promise<ImportRule | undefined> {
+    const { rules } = await listImportRules();
+    showRules(() => rules);
+    return rules.find((rule) => rule.id === ruleID);
+  }
+
+  async function updateRule(rule: ImportRule, edit: ImportRuleEdit) {
+    const send = async (expected: string) => {
+      const saved = await updateImportRule(rule.id, {
+        ...edit, clear_category: !edit.category_id, clear_payee: !edit.payee_id, expected_updated_at: expected
+      }, csrfToken);
+      showRules((rules) => rules.map((other) => (other.id === saved.id ? saved : other)));
+    };
+    try {
+      await send(rule.updated_at);
+    } catch (error) {
+      if (!(error instanceof APIClientError) || error.code !== 'CONFLICT' || unanswered.length === 0) throw error;
+      // The change may be this form's own earlier save, whose response was
+      // lost. Then nothing of anyone else's is replaced by going on from it.
+      const stored = await readStoredRule(rule.id);
+      if (stored && holdsEdit(stored, edit)) return;
+      if (!stored || !unanswered.some((earlier) => holdsEdit(stored, earlier))) throw error;
+      await send(stored.updated_at);
+    }
+  }
+
   async function saveRule() {
     if (!valid) return;
     saving = true;
     mutationError = undefined;
     staleEdit = null;
+    const edit: ImportRuleEdit = {
+      name: name.trim(), priority, enabled, match_field: matchField, contains_text: containsText.trim(),
+      tag_ids: [...tagIDs], ...(categoryID ? { category_id: Number(categoryID) } : {}),
+      ...(payeeID ? { payee_id: Number(payeeID) } : {})
+    };
     try {
-      const common = {
-        name: name.trim(), priority, enabled, match_field: matchField, contains_text: containsText.trim(),
-        tag_ids: tagIDs, ...(categoryID ? { category_id: Number(categoryID) } : {}),
-        ...(payeeID ? { payee_id: Number(payeeID) } : {})
-      };
       if (editingRule) {
-        await updateImportRule(editingRule.id, {
-          ...common, clear_category: !categoryID, clear_payee: !payeeID,
-          expected_updated_at: editingRule.updated_at
-        }, csrfToken);
+        await updateRule(editingRule, edit);
       } else {
-        await createImportRule(common, csrfToken);
+        const created = await createImportRule(edit, csrfToken);
+        showRules((rules) => [...rules, created]);
       }
-      await queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
       resetForm();
       savedMessage = m.import_rules_saved();
     } catch (error) {
-      const code = editingRule && error instanceof APIClientError ? error.code : undefined;
-      if (code === 'CONFLICT' || code === 'NOT_FOUND') {
-        staleEdit = code === 'CONFLICT' ? 'changed' : 'deleted';
-        // The list beside the form shows what is stored now.
-        void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+      const failure = error instanceof APIClientError ? error : undefined;
+      if (editingRule && (failure?.code === 'CONFLICT' || failure?.code === 'NOT_FOUND')) {
+        staleEdit = failure.code === 'CONFLICT' ? 'changed' : 'deleted';
       } else {
         mutationError = error;
+        if (editingRule && (!failure || failure.status === 0 || failure.status >= 500)) unanswered.push(edit);
       }
+      // The list beside the form shows what is stored now.
+      void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
     } finally {
       saving = false;
     }
@@ -178,25 +224,22 @@
   /** Restarts the edit from the stored rule, replacing what the form holds. */
   async function loadCurrentRule() {
     if (!editingRule || loadingCurrent) return;
-    const ruleID = editingRule.id;
     loadingCurrent = true;
     mutationError = undefined;
     try {
-      // A read already in flight may predate the change, so it is not reused.
-      await queryClient.cancelQueries({ queryKey: importRulesQueryKey });
-      const { rules } = await queryClient.fetchQuery({ ...importRulesQueryOptions(), staleTime: 0 });
-      const current = rules.find((rule) => rule.id === ruleID);
-      if (current) {
-        beginEdit(current);
-        nameField?.focus();
-      } else {
-        staleEdit = 'deleted';
-      }
+      const current = await readStoredRule(editingRule.id);
+      if (current) beginEdit(current);
+      else staleEdit = 'deleted';
     } catch (error) {
       mutationError = error;
+      return;
     } finally {
       loadingCurrent = false;
     }
+    // The button that had focus is gone; Cancel is what is left to do for a
+    // deleted rule, and can take focus only once it is enabled again.
+    await tick();
+    (staleEdit === 'deleted' ? cancelButton : nameField)?.focus();
   }
 
   async function removeRule(ruleID: number) {
@@ -204,7 +247,7 @@
     mutationError = undefined;
     try {
       await deleteImportRule(ruleID, csrfToken);
-      await queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+      showRules((rules) => rules.filter((rule) => rule.id !== ruleID));
       confirmDeleteID = null;
       savedMessage = m.import_rules_deleted();
     } catch (error) {
@@ -320,7 +363,7 @@
       <APIFormError error={mutationError} id="import-rule-error" />
       <div class="flex gap-3">
         <button type="button" class="rounded-(--radius-control) bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground disabled:opacity-60" disabled={!valid || busy || !targetsReady} onclick={saveRule}>{saving ? m.import_rules_saving() : m.import_rules_save()}</button>
-        <button type="button" class="text-sm text-muted hover:text-foreground disabled:opacity-60" disabled={busy} onclick={resetForm}>{m.import_rules_cancel()}</button>
+        <button type="button" class="text-sm text-muted hover:text-foreground disabled:opacity-60" disabled={busy} bind:this={cancelButton} onclick={resetForm}>{m.import_rules_cancel()}</button>
       </div>
     </fieldset>
   {/if}
