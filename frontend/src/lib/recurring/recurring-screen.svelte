@@ -110,6 +110,7 @@
   let opening = $state(false);
   async function openAfter(read: () => Promise<Review>) {
     if (pending || opening) return;
+    const from = focusPlaces();
     opening = true; error = undefined; notice = '';
     try {
       const next = await read();
@@ -118,6 +119,9 @@
     } catch (e) { error = e; }
     finally { opening = false; }
     await refresh();
+    // A read often fails because the row is out of date; the refresh then
+    // removes it with the pressed button. A running action does this itself.
+    if (!review && !pending) await restoreFocus(from);
   }
   // The list may be older than an account, category or tag retired since, and
   // the editor names each with its status: read the template again.
@@ -185,22 +189,31 @@
       }
       review = null;
     } catch (e) { dialogError = e; }
-    finally { await refresh(); pending = false; }
-    if (!review) return restoreFocus(dialogPlaces);
-    // It failed and the dialog stays. Confirm was disabled and may still be.
-    await tick();
-    if (focusLost()) cancelButton?.focus();
+    finally {
+      await refresh();
+      pending = false;
+      // Here, not after the block: a refused post returns early.
+      if (!review) await restoreFocus(dialogPlaces);
+      else {
+        // It failed and the dialog stays. Confirm was disabled and may still be.
+        await tick();
+        if (focusLost()) cancelButton?.focus();
+      }
+    }
   }
   // The opener is enabled again before the dialog hands focus back to it, but
   // stays aria-disabled until the lists hold the saved version: Post would
   // otherwise review the amounts and version from before the edit.
   async function saved(message: string) {
+    const from = dialogPlaces;
     opening = true;
     pending = false;
     await tick();
     review = null; notice = message;
     try { await refresh(); }
     finally { opening = false; }
+    // The refresh may have removed the opener's row after all.
+    if (!review && !pending) await restoreFocus(from);
   }
   function templateSaved() { return saved(m.recurring_saved()); }
   function draftSaved() { return saved(m.recurring_draft_saved()); }
