@@ -81,7 +81,11 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 	// request succeeds or the provider rejects the key — so any item type
 	// works here; json.RawMessage avoids committing to a schema for a
 	// response this code never actually reads.
-	_, _, _, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
+	_, _, _, retry, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
+	if err == nil && retry {
+		// A throttled answer says nothing about the key.
+		return ErrRateLimited
+	}
 	return err
 }
 

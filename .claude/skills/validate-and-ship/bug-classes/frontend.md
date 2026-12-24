@@ -29,6 +29,12 @@ state.
 The shared object picker had it too, and failed the reconcile check in CI
 (PR 215). Named check: *the reconcile account picker is fully opaque as soon
 as it is enabled* (`accessibility.spec.ts`).
+`transition-colors` has the same gap where a click swaps dark-on-light text for
+light-on-dark: `SegmentedControl` faded between them and failed the dividend
+review check in CI
+([PR 304](https://github.com/Rekenraam/rekenraam/pull/304)). Such a control
+gets no transition. Named check: *a chosen view has its final colours at once*
+(`accessibility.spec.ts`).
 
 ## 28. Contrast measured in one palette only
 
@@ -434,7 +440,17 @@ same way (PR 121 review); it uses `changesRecurringDueTags` and
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
 `recurring.spec.ts` *an archived-tag reason wraps a maximum-length name on a
-phone and follows a rename*.
+phone and follows a rename*. Import writes use raw `fetch`, which the
+middleware never sees, and the four connection writes refreshed only their own
+list, so a deleted connection stayed in the Review count until the next poll
+([#252](https://github.com/Rekenraam/rekenraam/issues/252)). Every import write
+calls `invalidateImportReads`, a connection write or online fetch also when
+its reply is lost, and a list that import work changes belongs in its
+`importMutationQueryKeys`. It cancels only first loads and reads of lists not on
+screen: `cancelQueries` on a list that has data hands the old data to whoever
+waits for that read, so an overlapping refresh decided from the old list. Named
+checks: `invalidate.test.ts`, `attention.spec.ts` *online connections* and
+*excluding the last row of an import lowers the Review count at once*.
 
 ## 97. Two choices in one list that read the same
 
