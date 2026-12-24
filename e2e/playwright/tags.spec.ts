@@ -100,10 +100,12 @@ test('the entry form does not offer a tag archived while its tag list was loadin
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
   let held = false;
+  let answered = false;
   await page.route('**/api/v1/tags', async (route) => {
     if (held || route.request().method() !== 'GET') return route.fallback();
     held = true;
     const response = await route.fetch();
+    answered = true;
     await released;
     await route.fulfill({ response });
   });
@@ -113,7 +115,8 @@ test('the entry form does not offer a tag archived while its tag list was loadin
   await expect(archive).toBeVisible();
   const dialog = page.getByRole('dialog');
   await page.keyboard.press('n');
-  await expect.poll(() => held).toBe(true);
+  // The list has to be read before the archive, or it is not out of date.
+  await expect.poll(() => answered).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await archive.click();
