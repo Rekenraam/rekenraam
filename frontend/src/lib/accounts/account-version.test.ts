@@ -83,6 +83,36 @@ describe('saveAccountEdit', () => {
     expect(send).toHaveBeenLastCalledWith({ ...later, expected_version_id: 41 });
   });
 
+  // PR 315 review: the comparison left the date and the reason out, so a
+  // retry that changed only one of them closed as saved with nothing written.
+  it.each<[string, Partial<AccountEdit>]>([
+    ['date', { effective_from: '2026-03-01' }],
+    ['reason', { change_reason: 'Corrected' }]
+  ])('writes a retry that changes only the %s', async (_, change) => {
+    const send = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValue(applied);
+    const later = { ...edit, ...change };
+    await saveAccountEdit(base, later, [edit], { send, read: async () => applied, holds });
+    expect(send).toHaveBeenLastCalledWith({ ...later, expected_version_id: 41 });
+  });
+
+  it('writes a lost dated save again unless the stored version is that one', async () => {
+    const dated = { ...edit, effective_from: '2026-03-01' };
+    const unanswered = [dated, edit];
+    const send = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValue(applied);
+    await saveAccountEdit(base, dated, unanswered, { send, read: async () => ({ ...applied, effective_from: '2026-12-24' }), holds });
+    expect(send).toHaveBeenCalledTimes(2);
+
+    send.mockReset().mockRejectedValue(stale());
+    await saveAccountEdit(base, dated, unanswered, { send, read: async () => ({ ...applied, effective_from: '2026-03-01' }), holds });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the same change made by someone else, whatever its date', async () => {
+    const send = vi.fn().mockRejectedValue(stale());
+    await expect(saveAccountEdit(base, edit, [{ ...edit, name: 'First try' }], { send, read: async () => applied, holds })).rejects.toMatchObject({ code: 'ACCOUNT_VERSION_STALE' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('passes any other refusal on without a second request', async () => {
     const send = vi.fn().mockRejectedValue(new APIClientError({ status: 409, code: 'CONFLICT' }));
     const read = vi.fn();

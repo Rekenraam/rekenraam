@@ -26,7 +26,10 @@ export function isAccountVersionStale(error: unknown): boolean {
   return error instanceof APIClientError && error.code === 'ACCOUNT_VERSION_STALE';
 }
 
-/** Whether the stored account holds everything an edit asked for. */
+/**
+ * Whether the stored account holds every value an edit asked for. The date and
+ * the reason of the save are not values of the account: see `sameEdit`.
+ */
 export function holdsAccountEdit(stored: AccountResponse, edit: AccountEdit, references: AccountEditReferences): boolean {
   const sameCurrency = edit.default_commodity_code
     ? stored.default_commodity_id !== undefined && references.currencyCode(stored.default_commodity_id) === edit.default_commodity_code
@@ -46,6 +49,24 @@ export function holdsAccountEdit(stored: AccountResponse, edit: AccountEdit, ref
     stored.comment_markdown === (edit.comment_markdown ?? '') &&
     // Left out, the server keeps the opened date the account had.
     (edit.opened_on === undefined || stored.opened_on === edit.opened_on)
+  );
+}
+
+/** The same save sent again: every field, its date and its reason. */
+function sameEdit(earlier: AccountEdit, edit: AccountEdit): boolean {
+  const fields = new Set([...Object.keys(earlier), ...Object.keys(edit)]) as Set<keyof AccountEdit>;
+  return [...fields].every((field) => earlier[field] === edit[field]);
+}
+
+/**
+ * Whether the stored version carries the date and reason the edit asked for.
+ * An earlier-dated correction is never the version in effect today, so it is
+ * sent again rather than taken as written.
+ */
+function recordedAs(stored: AccountResponse, edit: AccountEdit): boolean {
+  return (
+    (edit.effective_from === undefined || stored.effective_from === edit.effective_from) &&
+    (edit.change_reason === undefined || stored.change_reason === edit.change_reason)
   );
 }
 
@@ -69,7 +90,7 @@ export async function saveAccountEdit(
   } catch (error) {
     if (!isAccountVersionStale(error) || unanswered.length === 0) throw error;
     const stored = await io.read();
-    if (io.holds(stored, edit)) return;
+    if (unanswered.some((earlier) => sameEdit(earlier, edit)) && io.holds(stored, edit) && recordedAs(stored, edit)) return;
     if (!unanswered.some((earlier) => io.holds(stored, earlier))) throw error;
     // The change was this form's own, so going on from it replaces nothing.
     await io.send({ ...edit, expected_version_id: stored.version_id });
