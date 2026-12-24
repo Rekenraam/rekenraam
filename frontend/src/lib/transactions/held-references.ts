@@ -28,8 +28,12 @@ export function heldAccounts(entries: readonly LoadedEntry[] | undefined): Map<n
   return held;
 }
 
-/** The held account's label with its status when it is no longer active. */
-export function heldAccountLabel(account: HeldAccount): string {
+/**
+ * The held account's label with its status when it is no longer active.
+ * `takesNoEntries` marks an active one whose Allow postings is off: nothing in
+ * its status says so (https://github.com/Rekenraam/rekenraam/issues/79).
+ */
+export function heldAccountLabel(account: HeldAccount, takesNoEntries = false): string {
   const name = resolveAccountLabel(account);
   switch (account.account_status) {
     case 'archived':
@@ -37,7 +41,7 @@ export function heldAccountLabel(account: HeldAccount): string {
     case 'closed':
       return m.transactions_reference_closed({ name });
     default:
-      return name;
+      return takesNoEntries ? m.transactions_reference_no_new_entries({ name }) : name;
   }
 }
 

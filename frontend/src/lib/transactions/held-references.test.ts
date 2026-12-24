@@ -38,6 +38,11 @@ describe('heldAccountLabel', () => {
     expect(heldAccountLabel(checking)).toBe('Checking');
   });
 
+  it('says that an active account with Allow postings off takes no new entries, and keeps a stronger status', () => {
+    expect(heldAccountLabel(checking, true)).toBe(m.transactions_reference_no_new_entries({ name: 'Checking' }));
+    expect(heldAccountLabel(savings, true)).toBe(m.transactions_reference_closed({ name: 'Savings' }));
+  });
+
   it('localizes an unnamed built-in category, never its raw ID', () => {
     const label = heldAccountLabel(held(6, 'expense', 'archived', null, { account_builtin_key: 'groceries' }));
     expect(label).not.toContain('6');
