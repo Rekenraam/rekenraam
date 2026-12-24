@@ -272,14 +272,14 @@
             onStale={handleListedStale}
             onClosed={handleListedClosed}
           />
+          {#if startSelection.commodityID !== undefined}
+            <ReconcileCheckpoints
+              accountID={startSelection.accountID}
+              commodityID={startSelection.commodityID}
+              {csrfToken}
+            />
+          {/if}
         {/key}
-        {#if startSelection.commodityID !== undefined}
-          <ReconcileCheckpoints
-            accountID={startSelection.accountID}
-            commodityID={startSelection.commodityID}
-            {csrfToken}
-          />
-        {/if}
       </div>
     {/if}
   </div>

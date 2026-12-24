@@ -293,3 +293,27 @@ needless. Named regressions:
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
 `TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
 `TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`.
+
+## 105. A finished state relabelled by a second command
+
+Discard returned early for a `voided` session and updated any other status, so
+a finished session became voided while its checkpoint stayed active
+([#70](https://github.com/Rekenraam/rekenraam/issues/70)). Voiding a checkpoint
+had the same shape: an `invalidated` one became *Voided*, with an audit event
+for an undo that undid nothing
+([#212](https://github.com/Rekenraam/rekenraam/issues/212)). A command that ends
+a record names the one status it starts from and checks it inside the write
+transaction; "not already done" is not that check. Repeating the same command
+returns the saved record and records nothing, and any other finished state is
+refused. The refusal is half the fix: the screen that sent it was showing an old
+state, so it reads the record again and shows what that read says, whether the
+refusal arrived or was lost. Reconcile acted only on the status its own command
+produces, so a refused void would have left the dialog open over a list that
+still showed the statement as reconciled. What ended the record may have ended
+others: a change invalidates every later statement too, in each currency it
+moves, so the recovery clears all of them from the cached register, not only the
+one it asked about (PR 310 review). Named checks:
+`TestVoidReconciliationRefusesFinishedSession`,
+`TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint`,
+`TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
+statement invalidated meanwhile …* in `reconciliation-void-checkpoint.spec.ts`.
