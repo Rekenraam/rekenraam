@@ -1,4 +1,4 @@
-import type { Request, Response } from '@playwright/test';
+import type { Locator, Request, Response } from '@playwright/test';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON, csrfTokenFor, ownerToday } from './support/api';
 import { addDays } from './support/dates';
@@ -710,4 +710,200 @@ test('a schedule preview refetches no shared shell reads, and saving the templat
  await expect(dialog).not.toBeVisible();
  const list=await apiJSON<{templates:Array<{id:number;name:string}>}>(page,'GET','/api/v1/recurring/templates');
  await archive(page,list.templates.find(t=>t.name===name)!.id);
+});
+
+// https://github.com/Rekenraam/rekenraam/issues/311: a confirmed action disables the button that opened its dialog and often
+// removes that button's row, so the page has to choose where focus goes.
+// The lists show only this test's rows: the worker's book is shared. The list
+// on screen answers last, so its old rows are still there when the refresh ends.
+async function onlyRowsNamed(page:Page,prefix:string,shown:'due'|'templates'){
+ const answerLast=(list:'due'|'templates')=>new Promise(resolve=>setTimeout(resolve,list===shown?250:0));
+ await page.route('**/api/v1/recurring/due*',async route=>{
+  const response=await route.fetch();const body=await response.json();await answerLast('due');
+  await route.fulfill({response,json:{...body,items:body.items.filter((i:{template_name:string})=>i.template_name.startsWith(prefix))}});
+ });
+ await page.route(/\/api\/v1\/recurring\/templates(\?.*)?$/,async route=>{
+  if(route.request().method()!=='GET')return route.fallback();
+  const response=await route.fetch();const body=await response.json();await answerLast('templates');
+  await route.fulfill({response,json:{...body,templates:body.templates.filter((t:{name:string})=>t.name.startsWith(prefix))}});
+ });
+}
+async function pressKey(page:Page,button:Locator){
+ await expect(button).toBeEnabled();
+ await button.focus();
+ await page.keyboard.press('Enter');
+}
+/** Confirms the open dialog from the keyboard: Cancel comes first, then Confirm. */
+async function confirmByKeyboard(page:Page){
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).focus();
+ await page.keyboard.press('Tab');
+ await page.keyboard.press('Enter');
+}
+
+test('confirming a discard, post or skip moves keyboard focus to a remaining row, then to the view button',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus after ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const made:Array<{id:number}>=[];
+ type Inbox={items:Array<{template_id:number;transaction_id:number|null}>};
+ const generate=async(label:string,accountID:number,beforeRun=async()=>{})=>{
+  const template=await seedDue(page,`${name} ${label}`,accountID,currencyID);
+  made.push(template);
+  await beforeRun();
+  await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+  return (await apiJSON<Inbox>(page,'GET','/api/v1/recurring/due')).items.find(i=>i.template_id===template.id)!.transaction_id;
+ };
+ try{
+ const draftA=await generate('a',account.id);
+ // Row b is blocked: its account is archived before the occurrence is made. The
+ // scheduler may tick in between and make a draft (#282): then start over.
+ for(let attempt=1;;attempt++){
+  const closing=await createCashAccount(page,csrfToken,`${name} closed ${attempt}`,currencyID);
+  const draft=await generate('b',closing.id,async()=>{
+   for(const step of ['close','archive'])await apiJSON(page,'POST',`/api/v1/accounts/${closing.id}/${step}`,await csrfTokenFor(page),{});
+  });
+  if(!draft)break;
+  expect(attempt,'the scheduler tick won the race repeatedly').toBeLessThan(5);
+  await apiJSON(page,'DELETE',`/api/v1/transactions/${draft}`,await csrfTokenFor(page),undefined,[200,204]);
+ }
+ await generate('c',account.id);
+ await generate('d',account.id);
+ await onlyRowsNamed(page,name,'due');
+ await page.goto('/app/planning/recurring');
+ const dialog=page.getByRole('dialog');
+ const card=(label:string)=>page.getByRole('article',{name:`${name} ${label}`,exact:true});
+ const button=(label:string,action:string)=>card(label).getByRole('button',{name:action,exact:true});
+ await expect(page.getByRole('article')).toHaveCount(4);
+ await expect(page.getByRole('article').nth(1)).toContainText(`${name} b`);
+
+ // The last row goes: the row before it.
+ await pressKey(page,button('d','Discard draft'));
+ await confirmByKeyboard(page);
+ await expect(card('d')).toHaveCount(0);
+ await expect(button('c','Post draft')).toBeFocused();
+ await expect(page.getByRole('status').filter({hasText:'Draft discarded'})).toBeVisible();
+
+ // The draft was discarded elsewhere: the action fails and its row goes.
+ await pressKey(page,button('a','Discard draft'));
+ await expect(dialog).toBeVisible();
+ await apiJSON(page,'DELETE',`/api/v1/transactions/${draftA}`,await csrfTokenFor(page),undefined,[200,204]);
+ await confirmByKeyboard(page);
+ await expect(card('a')).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
+ // The row that takes its place is the blocked one.
+ await expect(button('b','Edit template')).toBeFocused();
+
+ await pressKey(page,button('b','Skip occurrence'));
+ await dialog.getByLabel('Reason for skipping').fill('Not needed');
+ await confirmByKeyboard(page);
+ await expect(card('b')).toHaveCount(0);
+ await expect(button('c','Post draft')).toBeFocused();
+
+ // The last row on the page.
+ await page.keyboard.press('Enter');
+ await expect(dialog).toBeVisible();
+ await confirmByKeyboard(page);
+ await expect(page.getByRole('article')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Due for review',exact:true})).toBeFocused();
+ await expect(page.getByRole('status').filter({hasText:'Posted: 1'})).toBeVisible();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
+});
+
+test('posting selected drafts keeps keyboard focus on the page, also when it fails part way',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus bulk ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const made=[];
+ for(const label of ['a','b','c'])made.push(await seedDue(page,`${name} ${label}`,account.id,currencyID));
+ try{
+ for(const t of made)await apiJSON(page,'POST',`/api/v1/recurring/templates/${t.id}/run-now`,await csrfTokenFor(page),{});
+ const inbox=await apiJSON<{items:Array<{template_id:number;transaction_id:number}>}>(page,'GET','/api/v1/recurring/due');
+ const secondPost=`**/api/v1/transactions/${inbox.items.find(i=>i.template_id===made[1].id)!.transaction_id}/post`;
+ await onlyRowsNamed(page,name,'due');
+ await page.goto('/app/planning/recurring');
+ const dialog=page.getByRole('dialog');
+ const card=(label:string)=>page.getByRole('article',{name:`${name} ${label}`,exact:true});
+ const postSelected=page.getByRole('button',{name:'Post selected drafts',exact:true});
+ await card('a').getByRole('checkbox').check();
+ await card('b').getByRole('checkbox').check();
+ await page.route(secondPost,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'RESOURCE_BUSY',message:'Busy'}})}));
+ await pressKey(page,postSelected);
+ await expect(dialog).toBeVisible();
+ await confirmByKeyboard(page);
+ await expect(card('a')).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeEnabled();
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
+ await expect(postSelected).toBeFocused();
+
+ // All selected drafts post: nothing is selected, so that button is disabled.
+ await page.unroute(secondPost);
+ await page.keyboard.press('Enter');
+ await expect(dialog).toBeVisible();
+ await confirmByKeyboard(page);
+ await expect(card('b')).toHaveCount(0);
+ await expect(card('c').getByRole('button',{name:'Post draft',exact:true})).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
+});
+
+test('archiving a template or skipping one of its dates keeps keyboard focus on the page',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus archive ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const made=[];
+ for(const label of ['a','b','c'])made.push(await seedDue(page,`${name} ${label}`,account.id,currencyID,false));
+ try{
+ await onlyRowsNamed(page,name,'templates');
+ await page.goto('/app/planning/recurring?tab=templates');
+ const dialog=page.getByRole('dialog');
+ const cards=page.getByRole('article');
+ await expect(cards).toHaveCount(3);
+ const button=(index:number,action:string)=>cards.nth(index).getByRole('button',{name:action,exact:true});
+
+ // A skipped date stays listed without its button: the next date's.
+ await pressKey(page,button(0,'Scheduled occurrences'));
+ const dates=cards.nth(0).getByRole('region',{name:'Scheduled occurrences'}).getByRole('listitem');
+ await pressKey(page,dates.nth(1).getByRole('button',{name:'Skip occurrence',exact:true}));
+ await dialog.getByLabel('Reason for skipping').fill('Holiday');
+ await confirmByKeyboard(page);
+ await expect(dates.nth(1)).toContainText('Holiday');
+ await expect(dates.nth(2).getByRole('button',{name:'Skip occurrence',exact:true})).toBeFocused();
+
+ await pressKey(page,button(0,'Archive template'));
+ await confirmByKeyboard(page);
+ await expect(cards).toHaveCount(2);
+ await expect(button(0,'Edit template')).toBeFocused();
+ await expect(page.getByRole('status').filter({hasText:'Template archived'})).toBeVisible();
+
+ await pressKey(page,button(1,'Archive template'));
+ await confirmByKeyboard(page);
+ await expect(cards).toHaveCount(1);
+ await expect(button(0,'Edit template')).toBeFocused();
+
+ await pressKey(page,button(0,'Archive template'));
+ await confirmByKeyboard(page);
+ await expect(cards).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Templates',exact:true})).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
+});
+
+test('an archived template that stays listed keeps keyboard focus in its row',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus archived ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID,false);
+ await seedDue(page,`${name} other`,account.id,currencyID,false).then(t=>archive(page,t.id));
+ try{
+ await onlyRowsNamed(page,name,'templates');
+ await page.goto('/app/planning/recurring?tab=templates');
+ await page.getByRole('checkbox',{name:'Show archived'}).check();
+ const card=page.getByRole('article',{name,exact:true});
+ await expect(page.getByRole('article')).toHaveCount(2);
+ await pressKey(page,card.getByRole('button',{name:'Archive template',exact:true}));
+ await confirmByKeyboard(page);
+ await expect(card).toContainText('Archived');
+ await expect(card.getByRole('button',{name:'Scheduled occurrences',exact:true})).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
 });

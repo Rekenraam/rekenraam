@@ -19,6 +19,7 @@
   import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, getRecurringTemplate, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { blockedReason, displayDate, scheduleLabel } from './recurring-model';
+  import { focusPlaces, recoverFocus } from './focus-places.ts';
 
   // SvelteKit 3 keeps shallow URL changes separate from page.url.
   const filterURL = $derived(page.shallow?.url ?? page.url);
@@ -76,7 +77,15 @@
       queryClient.invalidateQueries({ queryKey: forecastQueryKey })
     ]);
   }
-  function open(next: Review) { impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
+  let screen = $state<HTMLElement>();
+  // Where focus goes when the open dialog closes and its opener cannot take it.
+  let dialogPlaces: Element[] = [];
+  async function restoreFocus(places: Element[]) {
+    await tick();
+    recoverFocus(places, () => screen?.querySelector<HTMLElement>('article button:enabled')
+      ?? screen?.querySelector<HTMLElement>('button[aria-pressed="true"]'));
+  }
+  function open(next: Review) { dialogPlaces = focusPlaces(); impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
   // Reads what a dialog shows, then opens it. `opening` holds back every such
   // button, during that read and after a save until the lists are fresh. The
   // buttons are only aria-disabled meanwhile: a disabled button drops focus,
@@ -96,7 +105,11 @@
   // The list may be older than an account, category or tag retired since, and
   // the editor names each with its status: read the template again.
   function editTemplate(id: number) { return openAfter(async () => ({ kind: 'template', template: await getRecurringTemplate(id) })); }
-  function close() { if (!pending) review = null; }
+  function close() {
+    if (pending) return;
+    review = null;
+    void restoreFocus(dialogPlaces);
+  }
   async function action(fn: () => Promise<void>) {
     if (pending) return;
     pending = true; error = undefined; notice = '';
@@ -154,6 +167,7 @@
       review = null;
     } catch (e) { dialogError = e; }
     finally { await refresh(); pending = false; }
+    if (!review) await restoreFocus(dialogPlaces);
   }
   // The opener is enabled again before the dialog hands focus back to it, but
   // stays aria-disabled until the lists hold the saved version: Post would
@@ -186,7 +200,7 @@
   }
 </script>
 
-<div class="space-y-5">
+<div class="space-y-5" bind:this={screen}>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex gap-2" role="group" aria-label={m.recurring_views()}>
       <button class={toggleButton(tab === 'due')} aria-pressed={tab === 'due'} onclick={() => selectTab('due')}>{m.recurring_due()}</button>
