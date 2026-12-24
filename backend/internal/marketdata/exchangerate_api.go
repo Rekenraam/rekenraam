@@ -3,6 +3,7 @@ package marketdata
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -59,10 +60,17 @@ func parseExchangeRateAPIRates(body []byte, quoteCodes []string) ([]FXRateObserv
 	decoder := json.NewDecoder(strings.NewReader(string(body)))
 	decoder.UseNumber()
 	if err := decoder.Decode(&response); err != nil {
-		return nil, fmt.Errorf("parse ExchangeRate-API rates: %w", err)
+		return nil, &fxHTTPError{message: "parse ExchangeRate-API rates failed", cause: err}
 	}
 	if response.Result != "success" {
-		return nil, fmt.Errorf("ExchangeRate-API error: %s", response.ErrorType)
+		// Name only the documented codes; anything else is provider text.
+		switch response.ErrorType {
+		case "unsupported-code":
+			return nil, fmt.Errorf("%w: ExchangeRate-API error: %s", ErrUnsupportedPair, response.ErrorType)
+		case "malformed-request", "invalid-key", "inactive-account", "quota-reached":
+			return nil, fmt.Errorf("ExchangeRate-API error: %s", response.ErrorType)
+		}
+		return nil, errors.New("ExchangeRate-API reported an error")
 	}
 	base := strings.ToUpper(strings.TrimSpace(response.BaseCode))
 	if base == "" {
