@@ -86,7 +86,10 @@ return focus to, and so does a direct button disabled while it runs
 ([#311](https://github.com/Rekenraam/rekenraam/issues/311)): the page
 chooses a place after the refresh. Recurring notes the rows around the
 pressed button first (`focusPlaces`, `recoverFocus`), so focus lands on the
-row that takes the removed one's place. Named checks:
+row that takes the removed one's place. It scrolls there only when the
+keyboard pressed the button: a mouse user may have scrolled on during the
+write. A dialog that stays open after a failed action needs the same, since
+its confirm button was disabled too. Named checks:
 `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
 (*recurring dialogs give keyboard focus back* and the tests after
 `onlyRowsNamed`).

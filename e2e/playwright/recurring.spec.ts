@@ -930,3 +930,111 @@ test('recurring buttons that act without a dialog keep keyboard focus',async({pa
  await expect(button('Post draft')).toBeFocused();
  }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
 });
+
+/** Answers the due list from copies of this test's one draft, `count` of them, `size` to a page. */
+async function copiedDueRows(page:Page,name:string,count:number,size=count){
+ await page.route('**/api/v1/recurring/due*',async route=>{
+  const url=new URL(route.request().url());
+  const from=Number(url.searchParams.get('cursor')??0);
+  url.searchParams.delete('cursor');
+  const response=await route.fetch({url:url.href});
+  const body=await response.json();
+  const own=body.items.find((i:{template_name:string})=>i.template_name===name);
+  const items=Array.from({length:count},(_,i)=>({...own,id:own.id*1000+i,template_name:`${name} ${i+1}`}));
+  await route.fulfill({response,json:{...body,items:items.slice(from,from+size),next_cursor:from+size<count?String(from+size):null}});
+ });
+}
+async function oneDraft(page:Page,name:string){
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID);
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ return template;
+}
+
+test('returning focus after a mouse click does not scroll the recurring page back',async({page})=>{
+ await page.setViewportSize({width:1000,height:500});
+ const name=`Scrolled ${Date.now()}`;
+ const template=await oneDraft(page,name);
+ let release=()=>{};
+ try{
+ await copiedDueRows(page,name,8);
+ await page.goto('/app/planning/recurring');
+ await expect(page.getByRole('article')).toHaveCount(8);
+ const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+ const held=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/api/v1/recurring/due*',async route=>{await held;await route.fallback();});
+ await refresh.click();
+ await expect(refresh).toBeDisabled();
+ await page.evaluate(()=>window.scrollTo(0,700));
+ const scrolled=await page.evaluate(()=>window.scrollY);
+ expect(scrolled).toBeGreaterThan(300);
+ release();
+ await expect(refresh).toBeFocused();
+ expect(await page.evaluate(()=>window.scrollY)).toBe(scrolled);
+ }finally{release();await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
+
+test('loading more due rows moves keyboard focus to the first new one',async({page})=>{
+ const name=`Paged ${Date.now()}`;
+ const template=await oneDraft(page,name);
+ try{
+ await copiedDueRows(page,name,6,2);
+ await page.goto('/app/planning/recurring');
+ const post=(row:number)=>page.getByRole('article',{name:`${name} ${row}`,exact:true}).getByRole('button',{name:'Post draft',exact:true});
+ const more=page.getByRole('button',{name:'Load more',exact:true});
+ await pressKey(page,more);
+ await expect(post(3)).toBeFocused();
+ // The last page takes the button away.
+ await pressKey(page,more);
+ await expect(more).toHaveCount(0);
+ await expect(post(5)).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
+
+for(const view of ['due','templates'] as const)test(`retrying a ${view} list that failed to load keeps keyboard focus on the page`,async({page})=>{
+ test.slow();
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Retry ${view} ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID);
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ try{
+ await onlyRowsNamed(page,name,view);
+ let fail=true;
+ await page.route(view==='due'?'**/api/v1/recurring/due*':/\/api\/v1\/recurring\/templates(\?.*)?$/,async route=>{
+  if(fail)await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'RESOURCE_BUSY',message:'Busy'}})});
+  else await route.fallback();
+ });
+ await page.goto(`/app/planning/recurring?tab=${view}`);
+ await expect(page.getByText('Recurring entries unavailable')).toBeVisible({timeout:20000});
+ const retry=page.getByRole('button',{name:'Refresh',exact:true}).last();
+ await pressKey(page,retry);
+ // It fails again: the button to try once more.
+ await expect(retry).toBeFocused({timeout:20000});
+ await expect(page.getByText('Recurring entries unavailable')).toBeVisible();
+ fail=false;
+ await page.keyboard.press('Enter');
+ await expect(page.getByRole('article',{name,exact:true}).getByRole('button',{name:view==='due'?'Post draft':'Edit template',exact:true})).toBeFocused({timeout:20000});
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
+
+test('a recurring action that fails keeps keyboard focus in its dialog',async({page})=>{
+ const name=`Failed action ${Date.now()}`;
+ const template=await oneDraft(page,name);
+ try{
+ await page.goto('/app/planning/recurring');
+ const dialog=page.getByRole('dialog');
+ const discard=page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Discard draft',exact:true});
+ await page.route('**/api/v1/transactions/*',route=>route.request().method()==='DELETE'
+  ?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'RESOURCE_BUSY',message:'Busy'}})})
+  :route.fallback());
+ await pressKey(page,discard);
+ await confirmByKeyboard(page);
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(dialog).toHaveCount(0);
+ await expect(discard).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
