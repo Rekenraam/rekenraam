@@ -1,6 +1,7 @@
 import type { Request, Response } from '@playwright/test';
 import { expect, test, type Page } from './support/fixtures';
-import { apiJSON, csrfTokenFor } from './support/api';
+import { apiJSON, csrfTokenFor, ownerToday } from './support/api';
+import { addDays } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { useDarkTheme } from './support/session';
@@ -186,8 +187,14 @@ test('blocked recurring occurrence can be repaired and explicitly retried',async
  await expect(card).toContainText('No draft was created');
  await card.getByText('Diagnostic details').click();
  await expect(card.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
- const saved=await apiJSON<{postings:Array<{account_id:number}>}>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
- await apiJSON(page,'PATCH',`/api/v1/recurring/templates/${template.id}`,await csrfTokenFor(page),{postings:saved.postings.map(p=>({...p,account_id:p.account_id===oldAccount.id?replacement.id:p.account_id}))});
+ // The row says to fix the template, so it offers that for any block, not only an archived tag.
+ await card.getByRole('button',{name:'Edit template',exact:true}).click();
+ const editor=page.getByRole('dialog');
+ const line=editor.getByRole('combobox',{name:'Account',exact:true}).first();
+ await expect(line.locator('option:checked')).toHaveText(`${oldAccount.name} (archived)`);
+ await line.selectOption({label:replacement.name});
+ await editor.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(editor).not.toBeVisible();
  await card.getByRole('button',{name:'Retry',exact:true}).click();
  await expect(card.getByRole('button',{name:'Post draft',exact:true})).toBeVisible();
  await card.getByRole('button',{name:'Discard draft'}).click();
@@ -291,6 +298,204 @@ test('a template edit keeps an archived tag until the owner removes it',async({p
  await expect(dialog).not.toBeVisible();
  expect((await read()).tag_ids).toEqual([]);
  } finally { await archive(page,template.id); }
+});
+
+// https://github.com/Rekenraam/rekenraam/issues/79: a template keeps the account
+// and category its lines already post to after they are retired. The editor names
+// each on its own line only, an unrelated edit saves, and replacing one leaves
+// the other alone.
+test('[acceptance] a template edit keeps and names a retired account and category until each is replaced',async({page})=>{
+ test.setTimeout(120_000);
+ await page.setViewportSize({width:390,height:844});
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Retired targets ${Date.now()}`;
+ const old=await createCashAccount(page,csrfToken,`${name} old`,currencyID);
+ const spare=await createCashAccount(page,csrfToken,`${name} spare`,currencyID);
+ const newCategory=(label:string)=>apiJSON<{id:number}>(page,'POST','/api/v1/categories',csrfToken,{name:`${name} ${label}`,category_type:'expense'});
+ const rent=await newCategory('rent'),housing=await newCategory('housing');
+ // A start after today puts the check past the category's disable day and
+ // keeps the scheduler from generating anything meanwhile.
+ const template=await apiJSON<{id:number}>(page,'POST','/api/v1/recurring/templates',csrfToken,{
+  name,frequency:'monthly',day_of_month:1,starts_on:addDays(await ownerToday(page),40),description:'Before',postings:[
+   {account_id:old.id,commodity_id:currencyID,quantity_value:'-125000',quantity_scale:2,memo:'from old'},
+   {account_id:rent.id,commodity_id:currencyID,quantity_value:'125000',quantity_scale:2,memo:'rent line'}]},[201]);
+ type Saved={description:string;enabled:boolean;postings:Array<{line_key:string;account_id:number;quantity_value:string;memo:string}>};
+ const read=()=>apiJSON<Saved>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
+ const before=await read();
+ try{
+ await apiJSON(page,'POST',`/api/v1/accounts/${old.id}/close`,await csrfTokenFor(page),{});
+ await apiJSON(page,'POST',`/api/v1/accounts/${old.id}/archive`,await csrfTokenFor(page),{});
+ await apiJSON(page,'POST',`/api/v1/categories/${rent.id}/disable`,await csrfTokenFor(page),{});
+ await page.goto('/app/planning/recurring?tab=templates');
+ const dialog=page.getByRole('dialog');
+ const edit=()=>page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Edit template'}).click();
+ const save=async()=>{await dialog.getByRole('button',{name:'Save template',exact:true}).click();await expect(dialog).not.toBeVisible();};
+ const lines=dialog.getByRole('combobox',{name:'Account',exact:true});
+ const oldLabel=`${name} old (archived)`,rentLabel=`${name} rent (archived)`;
+ const note=dialog.getByText('New occurrences are blocked until you replace it',{exact:false});
+
+ await edit();
+ await expect(lines).toHaveCount(2);
+ await expect(lines.nth(0).locator('option:checked')).toHaveText(oldLabel);
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(rentLabel);
+ // A phone cuts the select's own text off before the status, so it is repeated in full.
+ await expect(dialog.getByRole('paragraph',{includeHidden:true}).filter({hasText:oldLabel})).toBeVisible();
+ await expect(dialog.getByRole('paragraph',{includeHidden:true}).filter({hasText:rentLabel})).toBeVisible();
+ await expect(lines.nth(0).getByRole('option',{name:rentLabel,exact:true})).toHaveCount(0);
+ await expect(lines.nth(1).getByRole('option',{name:oldLabel,exact:true})).toHaveCount(0);
+ await expect(note).toBeVisible();
+ await expectNoAccessibilityViolations(page,'recurring template with retired targets');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await dialog.getByLabel('Description',{exact:true}).fill('After');
+ await save();
+ expect(await read()).toMatchObject({description:'After',enabled:true,postings:before.postings});
+
+ // Replacing the account keeps the retired category, and the note.
+ await edit();
+ await lines.nth(0).selectOption({label:spare.name});
+ await expect(note).toBeVisible();
+ await save();
+ expect((await read()).postings).toEqual([{...before.postings[0],account_id:spare.id},before.postings[1]]);
+
+ // With nothing retired left, the note goes.
+ await edit();
+ await lines.nth(1).selectOption(String(housing.id));
+ await expect(note).toHaveCount(0);
+ await save();
+ expect((await read()).postings.map(p=>p.account_id)).toEqual([spare.id,housing.id]);
+ }finally{await archive(page,template.id);}
+});
+
+test('a template line whose account or category stops allowing postings says so and still saves',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Postings off ${Date.now()}`;
+ const cash=await createCashAccount(page,csrfToken,`${name} cash`,currencyID);
+ const spare=await createCashAccount(page,csrfToken,`${name} spare`,currencyID);
+ const rent=await apiJSON<{id:number}>(page,'POST','/api/v1/categories',csrfToken,{name:`${name} rent`,category_type:'expense'});
+ const template=await apiJSON<{id:number}>(page,'POST','/api/v1/recurring/templates',csrfToken,{
+  name,frequency:'monthly',day_of_month:1,starts_on:addDays(await ownerToday(page),40),description:'Before',postings:[
+   {account_id:cash.id,commodity_id:currencyID,quantity_value:'-125000',quantity_scale:2},
+   {account_id:rent.id,commodity_id:currencyID,quantity_value:'125000',quantity_scale:2}]},[201]);
+ const read=()=>apiJSON<{description:string;postings:Array<{account_id:number}>}>(page,'GET',`/api/v1/recurring/templates/${template.id}`);
+ try{
+ await page.goto('/app/planning/recurring?tab=templates');
+ const dialog=page.getByRole('dialog');
+ const editButton=page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Edit template'});
+ const save=async()=>{await dialog.getByRole('button',{name:'Save template',exact:true}).click();await expect(dialog).not.toBeVisible();};
+ const lines=dialog.getByRole('combobox',{name:'Account',exact:true});
+ const cashLabel=`${name} cash (takes no new entries)`,rentLabel=`${name} rent (takes no new entries)`;
+ const toSimple=dialog.getByRole('button',{name:'Use simple entry',exact:true});
+ // Changed after the page has read its templates and accounts: the editor reads again.
+ await expect(editButton).toBeEnabled();
+ await apiJSON(page,'PATCH',`/api/v1/accounts/${cash.id}`,await csrfTokenFor(page),{name:cash.name,account_class:'asset',account_kind:'checking',default_commodity_id:currencyID,allows_postings:false});
+ await apiJSON(page,'PATCH',`/api/v1/categories/${rent.id}`,await csrfTokenFor(page),{allows_postings:false});
+
+ await editButton.click();
+ await expect(lines.nth(0).locator('option:checked')).toHaveText(cashLabel);
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(rentLabel);
+ // The simple form's account picker cannot show the kept account.
+ await expect(toSimple).toHaveCount(0);
+ await dialog.getByLabel('Description',{exact:true}).fill('After');
+ await save();
+ expect(await read()).toMatchObject({description:'After',postings:[{account_id:cash.id},{account_id:rent.id}]});
+
+ // The simple form shows and keeps a category like this.
+ await editButton.click();
+ await lines.nth(0).selectOption({label:spare.name});
+ await toSimple.click();
+ await expect(dialog.getByText(rentLabel,{exact:true}).first()).toBeVisible();
+ await save();
+ expect((await read()).postings.map(p=>p.account_id)).toEqual([spare.id,rent.id]);
+
+ // An archive made while the page is open is named too.
+ await expect(editButton).toBeEnabled();
+ await apiJSON(page,'POST',`/api/v1/categories/${rent.id}/disable`,await csrfTokenFor(page),{});
+ await editButton.click();
+ await expect(lines.nth(1).locator('option:checked')).toHaveText(`${name} rent (archived)`);
+ }finally{await archive(page,template.id);}
+});
+
+// The dialogs that read something first: a button disabled for the read would
+// drop focus, and the dialog would have nowhere to return it (bug class 54).
+test('recurring dialogs give keyboard focus back to the button that opened them',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus return ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID,true);
+ try{
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const dialog=page.getByRole('dialog');
+ const card=page.getByRole('article',{name,exact:true});
+ const button=(label:string)=>card.getByRole('button',{name:label,exact:true});
+ const openAndClose=async(label:string)=>{
+  await expect(button(label)).toBeEnabled();
+  await button(label).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.soft(button(label),`${label} has focus again`).toBeFocused();
+ };
+ await page.goto('/app/planning/recurring');
+ await openAndClose('Edit draft');
+ await openAndClose('Post draft');
+ await card.getByRole('checkbox').check();
+ const postSelected=page.getByRole('button',{name:'Post selected drafts',exact:true});
+ await postSelected.focus();
+ await page.keyboard.press('Enter');
+ await expect(dialog).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect.soft(postSelected).toBeFocused();
+
+ await page.getByRole('button',{name:'Templates',exact:true}).click();
+ await openAndClose('Edit template');
+ // Not the opener of the dialog before it.
+ await openAndClose('Archive template');
+ await openAndClose('Edit template');
+ // Saving closes the editor too.
+ await page.keyboard.press('Enter');
+ await dialog.getByLabel('Description',{exact:true}).fill('Saved');
+ await dialog.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect.soft(button('Edit template'),'after a save').toBeFocused();
+ }finally{await archive(page,template.id);}
+});
+
+test('a draft just edited is posted from the refreshed row, never the one before the edit',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Edited then posted ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID,true);
+ let release=()=>{};
+ try{
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const dialog=page.getByRole('dialog');
+ const card=page.getByRole('article',{name,exact:true});
+ const post=card.getByRole('button',{name:'Post draft',exact:true});
+ await page.goto('/app/planning/recurring');
+ await card.getByRole('checkbox').check();
+ await card.getByRole('button',{name:'Edit draft',exact:true}).click();
+ await dialog.getByLabel('Amount',{exact:true}).nth(0).fill('-25.00');
+ await dialog.getByLabel('Amount',{exact:true}).nth(1).fill('25.00');
+ // The list answers only when released, so the row still shows the old draft.
+ const held=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/api/v1/recurring/due*',async route=>{await held;await route.continue();});
+ await dialog.getByRole('button',{name:'Save transaction',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(card).toContainText('10.00');
+ for(const button of [post,page.getByRole('button',{name:'Post selected drafts',exact:true})]){
+  await expect(button).toHaveAttribute('aria-disabled','true');
+  await button.focus();
+  await page.keyboard.press('Enter');
+ }
+ await expect(dialog).toHaveCount(0);
+ release();
+ await expect(card).toContainText('25.00');
+ await post.click();
+ await expect(dialog).toContainText('25.00');
+ await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+ await expect(card).toHaveCount(0);
+ }finally{release();await archive(page,template.id);}
 });
 
 test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{

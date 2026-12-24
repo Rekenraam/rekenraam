@@ -490,6 +490,13 @@ type cleanTransactionOptions struct {
 	// a fresh assignment must name an active tag (#650). A posting line's own
 	// stored tags come from ExistingPostings.
 	ExistingTagIDs map[int64]bool
+	// RetainedAccounts are the accounts a stored recurring template already
+	// posts to, by line key. A line restating its own account keeps it even
+	// after the account or category stopped accepting postings
+	// (https://github.com/Rekenraam/rekenraam/issues/79). Only a template edit
+	// sets it: a template posts nothing, and each occurrence is checked in
+	// full on its own date. No journal write may.
+	RetainedAccounts map[string]int64
 	// ExistingPayee is the payee link and recorded name the stored
 	// transaction already carries, read by the server
 	// (https://github.com/Rekenraam/rekenraam/issues/66). An edit that

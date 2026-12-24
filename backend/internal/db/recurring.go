@@ -68,6 +68,9 @@ type RecurringTemplateRecord struct {
 
 	Postings []RecurringTemplatePostingRecord
 	TagIDs   []int64
+	// Accounts describe the postings' accounts as they are on the reference
+	// date, by account ID.
+	Accounts map[int64]PostingAccountSummary
 }
 
 type RecurringTemplatePostingRecord struct {
@@ -474,6 +477,9 @@ func listRecurringTemplates(ctx context.Context, queryer queryer, params ListRec
 	if err := postingRows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate recurring template postings: %w", err)
 	}
+	if err := attachRecurringAccounts(ctx, queryer, params.BookID, records); err != nil {
+		return nil, err
+	}
 
 	tagRows, err := queryer.QueryContext(ctx, `
 		SELECT template_id, tag_id FROM recurring_template_tags
@@ -520,6 +526,34 @@ func listRecurringTemplates(ctx context.Context, queryer queryer, params ListRec
 		return nil, err
 	}
 	return records, nil
+}
+
+// attachRecurringAccounts describes every account the records' postings name,
+// in one read for the whole list.
+func attachRecurringAccounts(ctx context.Context, queryer queryer, bookID int64, records []RecurringTemplateRecord) error {
+	seen := make(map[int64]bool)
+	ids := make([]int64, 0)
+	for _, record := range records {
+		for _, posting := range record.Postings {
+			if !seen[posting.AccountID] {
+				seen[posting.AccountID] = true
+				ids = append(ids, posting.AccountID)
+			}
+		}
+	}
+	accounts, err := accountSummariesByIDs(ctx, queryer, bookID, ids)
+	if err != nil {
+		return fmt.Errorf("read recurring template accounts: %w", err)
+	}
+	for index := range records {
+		records[index].Accounts = make(map[int64]PostingAccountSummary, len(records[index].Postings))
+		for _, posting := range records[index].Postings {
+			if account, ok := accounts[posting.AccountID]; ok {
+				records[index].Accounts[posting.AccountID] = account
+			}
+		}
+	}
+	return nil
 }
 
 func replaceRecurringTemplateChildren(ctx context.Context, tx *sql.Tx, bookID int64, templateID int64, spec RecurringTemplateSpec) error {

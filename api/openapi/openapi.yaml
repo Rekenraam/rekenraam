@@ -946,6 +946,8 @@ components:
       $ref: "./components/schemas/recurring-review.yaml#/RecurringGenerationResponse"
     RecurringPosting:
       $ref: "./components/schemas/recurring.yaml#/RecurringPosting"
+    RecurringPostingAccount:
+      $ref: "./components/schemas/recurring.yaml#/RecurringPostingAccount"
     RecurringTemplatePatch:
       $ref: "./components/schemas/recurring.yaml#/RecurringTemplatePatch"
     CreateRecurringTemplateRequest:
