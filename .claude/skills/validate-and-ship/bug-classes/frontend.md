@@ -82,10 +82,11 @@ focus, so the dialog finds no opener. Recurring uses `aria-disabled`
 (`openAfter`), and enables the opener before a saved editor closes, still
 `aria-disabled` until the refreshed row replaces the one it edited. A
 confirmed action that removes the opener's row leaves the dialog nothing to
-return focus to
-([#311](https://github.com/Rekenraam/rekenraam/issues/311)): the page chooses a place after the refresh. Recurring notes the rows around
-the pressed button first (`focusPlaces`, `recoverFocus`), so focus lands on
-the row that takes the removed one's place. Named checks:
+return focus to, and so does a direct button disabled while it runs
+([#311](https://github.com/Rekenraam/rekenraam/issues/311)): the page
+chooses a place after the refresh. Recurring notes the rows around the
+pressed button first (`focusPlaces`, `recoverFocus`), so focus lands on the
+row that takes the removed one's place. Named checks:
 `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
 (*recurring dialogs give keyboard focus back* and the tests after
 `onlyRowsNamed`).

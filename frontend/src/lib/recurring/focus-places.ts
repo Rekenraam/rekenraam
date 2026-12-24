@@ -1,7 +1,8 @@
 // Keyboard focus on a page whose buttons act on their own row
-// (https://github.com/Rekenraam/rekenraam/issues/311). An action disables the pressed button while it runs, which drops focus on
-// <body>, and often removes the button's row. ModalDialog can only return
-// focus to a button that is still there and enabled.
+// (https://github.com/Rekenraam/rekenraam/issues/311). An action
+// disables the pressed button while it runs, which drops focus on <body>, and
+// often removes the button's row. ModalDialog can only return focus to a
+// button that is still there and enabled.
 
 const row = 'article, li';
 

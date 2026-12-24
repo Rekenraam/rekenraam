@@ -112,10 +112,12 @@
   }
   async function action(fn: () => Promise<void>) {
     if (pending) return;
+    const places = focusPlaces();
     pending = true; error = undefined; notice = '';
     try { await fn(); await refresh(); }
     catch (e) { error = e; }
     finally { pending = false; }
+    await restoreFocus(places);
   }
   async function preparePost(rows: DueItem[]) {
     if (!rows.length) return;

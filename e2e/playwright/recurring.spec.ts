@@ -907,3 +907,26 @@ test('an archived template that stays listed keeps keyboard focus in its row',as
  await expect(card.getByRole('button',{name:'Scheduled occurrences',exact:true})).toBeFocused();
  }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
 });
+
+test('recurring buttons that act without a dialog keep keyboard focus',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus direct ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID);
+ try{
+ await onlyRowsNamed(page,name,'templates');
+ await page.goto('/app/planning/recurring?tab=templates');
+ const card=page.getByRole('article',{name,exact:true});
+ const button=(action:string)=>card.getByRole('button',{name:action,exact:true});
+ const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+ await pressKey(page,refresh);
+ await expect(refresh).toBeFocused();
+ await pressKey(page,button('Pause'));
+ await expect(button('Resume')).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(button('Pause')).toBeFocused();
+ // This one leaves for the other view.
+ await pressKey(page,button('Generate due drafts'));
+ await expect(button('Post draft')).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
