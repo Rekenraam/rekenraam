@@ -461,6 +461,43 @@ test('recurring dialogs give keyboard focus back to the button that opened them'
  }finally{await archive(page,template.id);}
 });
 
+test('a draft just edited is posted from the refreshed row, never the one before the edit',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Edited then posted ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID,true);
+ let release=()=>{};
+ try{
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const dialog=page.getByRole('dialog');
+ const card=page.getByRole('article',{name,exact:true});
+ const post=card.getByRole('button',{name:'Post draft',exact:true});
+ await page.goto('/app/planning/recurring');
+ await card.getByRole('checkbox').check();
+ await card.getByRole('button',{name:'Edit draft',exact:true}).click();
+ await dialog.getByLabel('Amount',{exact:true}).nth(0).fill('-25.00');
+ await dialog.getByLabel('Amount',{exact:true}).nth(1).fill('25.00');
+ // The list answers only when released, so the row still shows the old draft.
+ const held=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/api/v1/recurring/due*',async route=>{await held;await route.continue();});
+ await dialog.getByRole('button',{name:'Save transaction',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(card).toContainText('10.00');
+ for(const button of [post,page.getByRole('button',{name:'Post selected drafts',exact:true})]){
+  await expect(button).toHaveAttribute('aria-disabled','true');
+  await button.focus();
+  await page.keyboard.press('Enter');
+ }
+ await expect(dialog).toHaveCount(0);
+ release();
+ await expect(card).toContainText('25.00');
+ await post.click();
+ await expect(dialog).toContainText('25.00');
+ await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+ await expect(card).toHaveCount(0);
+ }finally{release();await archive(page,template.id);}
+});
+
 test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{
  const {csrfToken,currencyID}=await readyForLedger(page);
  const name=`Archived tag block ${Date.now()}`;

@@ -77,9 +77,10 @@
     ]);
   }
   function open(next: Review) { impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
-  // Reads what a dialog shows, then opens it. The pressed button is only
-  // aria-disabled meanwhile: a disabled button drops focus, and the dialog
-  // would have no opener to return it to (bug class 54).
+  // Reads what a dialog shows, then opens it. `opening` holds back every such
+  // button, during that read and after a save until the lists are fresh. The
+  // buttons are only aria-disabled meanwhile: a disabled button drops focus,
+  // and the dialog would have no opener to return it to (bug class 54).
   let opening = $state(false);
   async function openAfter(read: () => Promise<Review>) {
     if (pending || opening) return;
@@ -154,9 +155,19 @@
     } catch (e) { dialogError = e; }
     finally { await refresh(); pending = false; }
   }
-  // The opener is enabled again before the dialog hands focus back to it.
-  async function templateSaved() { pending = false; await tick(); review = null; notice = m.recurring_saved(); await refresh(); }
-  async function draftSaved() { pending = false; await tick(); review = null; notice = m.recurring_draft_saved(); await refresh(); }
+  // The opener is enabled again before the dialog hands focus back to it, but
+  // stays aria-disabled until the lists hold the saved version: Post would
+  // otherwise review the amounts and version from before the edit.
+  async function saved(message: string) {
+    opening = true;
+    pending = false;
+    await tick();
+    review = null; notice = message;
+    try { await refresh(); }
+    finally { opening = false; }
+  }
+  function templateSaved() { return saved(m.recurring_saved()); }
+  function draftSaved() { return saved(m.recurring_draft_saved()); }
   function amount(value: string, scale: number) { return formatQuantity(value, scale, locale); }
   function commodity(id: number) { return currencies.data?.currencies.find(c => c.id === id)?.code ?? String(id); }
   function occurrenceStatus(status: string) {

@@ -79,7 +79,8 @@ that opens it on Enter must `preventDefault`, or the key activates the panel
 control that just took focus. A dialog that reads something before it opens
 must not disable the pressed button for the read: a disabled button drops
 focus, so the dialog finds no opener. Recurring uses `aria-disabled`
-(`openAfter`), and enables the opener before a saved editor closes. Named
+(`openAfter`), and enables the opener before a saved editor closes, still
+`aria-disabled` until the refreshed row replaces the one it edited. Named
 checks: `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
 (*recurring dialogs give keyboard focus back*).
 
