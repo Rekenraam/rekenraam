@@ -65,7 +65,9 @@ func parseExchangeRateAPIRates(body []byte, quoteCodes []string) ([]FXRateObserv
 	if response.Result != "success" {
 		// Name only the documented codes; anything else is provider text.
 		switch response.ErrorType {
-		case "unsupported-code", "malformed-request", "invalid-key", "inactive-account", "quota-reached":
+		case "unsupported-code":
+			return nil, fmt.Errorf("%w: ExchangeRate-API error: %s", ErrUnsupportedPair, response.ErrorType)
+		case "malformed-request", "invalid-key", "inactive-account", "quota-reached":
 			return nil, fmt.Errorf("ExchangeRate-API error: %s", response.ErrorType)
 		}
 		return nil, errors.New("ExchangeRate-API reported an error")

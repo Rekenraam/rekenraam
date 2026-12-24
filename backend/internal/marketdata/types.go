@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrUnsupportedPair = errors.New("market data provider does not support the requested currency pair")
+	ErrNoRateForDate   = errors.New("market data provider has no rate for the requested date")
 	ErrMissingSecret   = errors.New("market data provider requires a missing operator secret")
 )
 

@@ -283,15 +283,17 @@ func (s *PricingService) refreshFXTargetWithDemand(ctx context.Context, ownerUse
 
 // fxFailureKind orders the reasons a source did not supply a rate by how much
 // they explain. Several sources are tried for one rate, so the last failure is
-// often the least useful one (#270).
+// often the least useful one (https://github.com/Rekenraam/rekenraam/issues/270). An
+// ordinary refusal ranks below anything that went wrong.
 type fxFailureKind int
 
 const (
 	fxNotSupplied  fxFailureKind = iota + 1 // the source has no FX rates at all
-	fxNotServed                             // it cannot serve this pair, date or setup
-	fxNoRate                                // it answered without the pair
+	fxNotServed                             // it cannot serve this pair or setup
+	fxNoRate                                // it answered, but has no rate for the pair or date
+	fxDateRejected                          // its rate is dated after the day, or not validly
 	fxFetchFailed                           // the request or its response failed
-	fxRateUnusable                          // the rate arrived but could not be used or saved
+	fxSaveFailed                            // a usable rate arrived but could not be saved
 )
 
 type fxFailure struct {
@@ -310,7 +312,7 @@ func clearerFXFailure(current, next error) error {
 		if failure, ok := errors.AsType[*fxFailure](err); ok {
 			return failure.kind
 		}
-		return fxRateUnusable + 1
+		return fxSaveFailed + 1
 	}
 	if current == nil || rank(next) > rank(current) {
 		return next
@@ -363,8 +365,11 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 		})
 		if err != nil {
 			kind := fxFetchFailed
-			if errors.Is(err, marketdata.ErrUnsupportedPair) || errors.Is(err, marketdata.ErrMissingSecret) {
+			switch {
+			case errors.Is(err, marketdata.ErrUnsupportedPair), errors.Is(err, marketdata.ErrMissingSecret):
 				kind = fxNotServed
+			case errors.Is(err, marketdata.ErrNoRateForDate):
+				kind = fxNoRate
 			}
 			note(kind, "provider %s: %w", code, err)
 			continue
@@ -376,12 +381,12 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 			}
 			matched = true
 			if _, err := time.Parse(time.DateOnly, observation.ValuationDate); err != nil || observation.ValuationDate > ceiling {
-				note(fxRateUnusable, "provider %s returned an invalid or future date for %s/%s", code, target.Base.Code, target.Quote.Code)
+				note(fxDateRejected, "provider %s returned an invalid or future date for %s/%s", code, target.Base.Code, target.Quote.Code)
 				continue
 			}
 			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
 			if err != nil {
-				note(fxRateUnusable, "save %s/%s rate from %s: %w", target.Base.Code, target.Quote.Code, code, err)
+				note(fxSaveFailed, "save %s/%s rate from %s: %w", target.Base.Code, target.Quote.Code, code, err)
 				continue
 			}
 			return fxRefreshOutcome{Observation: price, SourceID: source.Record.ID, Skipped: skipped}, nil

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// #270: a refresh stores and shows the adapter's error, so it must not repeat
+// https://github.com/Rekenraam/rekenraam/issues/270: a refresh stores and shows the adapter's error, so it must not repeat
 // text or amounts from the provider's response.
 func TestFXAdapterErrorsDoNotRepeatResponseText(t *testing.T) {
 	t.Parallel()
@@ -39,5 +39,18 @@ func TestFXAdapterErrorsDoNotRepeatResponseText(t *testing.T) {
 			require.Error(t, err)
 			assert.NotContains(t, strings.ToLower(err.Error()), leaked)
 		})
+	}
+}
+
+// "I do not have this rate" must stay distinguishable from a broken response:
+// the refresh reports the second over the first.
+func TestECBMissingDateIsNotABrokenResponse(t *testing.T) {
+	t.Parallel()
+	_, err := parseECBReferenceRates([]byte(`<Envelope><Cube><Cube time="2026-06-12"/></Cube></Envelope>`), "2025-06-02", nil)
+	require.ErrorIs(t, err, ErrNoRateForDate)
+	for _, date := range []string{"", "2025-06-02"} {
+		_, err = parseECBReferenceRates([]byte(`<Envelope/>`), date, nil)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, ErrNoRateForDate)
 	}
 }

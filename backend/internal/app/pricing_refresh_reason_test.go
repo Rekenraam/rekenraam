@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +15,7 @@ import (
 	"rekenraam/backend/internal/marketdata"
 )
 
-// #270: a failed FX refresh must report the reason that explains it. Every
+// https://github.com/Rekenraam/rekenraam/issues/270: a failed FX refresh must report the reason that explains it. Every
 // seeded source stays active, as in a new installation: the last one tried
 // (Yahoo Finance) has no FX rates, and its reason used to replace all others.
 func TestFXRefreshReportsTheReasonThatExplainsTheFailure(t *testing.T) {
@@ -64,7 +67,8 @@ func TestFXRefreshReportsTheReasonThatExplainsTheFailure(t *testing.T) {
 			assert.Equal(t, "failed", run.Status)
 			var itemError, stateError string
 			require.NoError(t, database.QueryRow(`SELECT
-				(SELECT error FROM market_data_ingest_items WHERE run_id = ? AND error LIKE '%USD/GBP%' LIMIT 1),
+				(SELECT error FROM market_data_ingest_items WHERE run_id = ?
+					AND json_extract(raw_json, '$.base_commodity_id') = 1 AND json_extract(raw_json, '$.quote_commodity_id') = 3),
 				(SELECT last_error FROM pricing_refresh_state WHERE base_commodity_id = 1 AND quote_commodity_id = 3)`, run.ID).Scan(&itemError, &stateError))
 			for _, want := range test.wants {
 				assert.Contains(t, itemError, want)
@@ -140,4 +144,52 @@ type latestOnlyFXProvider struct{ fakeFXProvider }
 
 func (latestOnlyFXProvider) Capabilities() marketdata.ProviderCapabilities {
 	return marketdata.ProviderCapabilities{FXRates: true}
+}
+
+// Sources are tried in name order, so an earlier source's ordinary "not today"
+// or "not that date" must not hide a later source's failed save or outage. The
+// real adapters answer here, because how they classify a response decides it.
+func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
+	t.Parallel()
+	const (
+		exchangeRateAPITomorrow    = `{"result":"success","base_code":"USD","time_last_update_utc":"Sat, 13 Jun 2026 00:00:01 +0000","rates":{"GBP":0.8}}`
+		exchangeRateAPIUnsupported = `{"result":"error","error-type":"unsupported-code"}`
+		ecbRecentOnly              = `<Envelope><Cube><Cube time="2026-06-12"><Cube currency="USD" rate="1.1"/></Cube></Cube></Envelope>`
+		frankfurterToday           = `{"base":"USD","date":"2026-06-12","rates":{"GBP":0.8}}`
+		outage                     = "provider frankfurter: market data request failed: 503"
+	)
+	for _, test := range []struct {
+		name        string
+		base, quote int64
+		date        string
+		earlier     string
+		frankfurter string
+		want        string
+	}{
+		{name: "future_date_then_failed_save", base: 1, quote: 3, earlier: exchangeRateAPITomorrow, frankfurter: frankfurterToday, want: "save USD/GBP rate from frankfurter: "},
+		{name: "future_date_then_outage", base: 1, quote: 3, earlier: exchangeRateAPITomorrow, want: outage},
+		{name: "unsupported_code_then_outage", base: 1, quote: 3, earlier: exchangeRateAPIUnsupported, want: outage},
+		{name: "date_outside_ecb_file_then_outage", base: 2, quote: 1, date: "2025-06-02", earlier: ecbRecentOnly, want: outage},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case !strings.HasPrefix(r.URL.Path, "/rates"):
+					_, _ = w.Write([]byte(test.earlier))
+				case test.frankfurter == "":
+					w.WriteHeader(http.StatusServiceUnavailable)
+				default:
+					_, _ = w.Write([]byte(test.frankfurter))
+				}
+			}))
+			defer server.Close()
+			database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.DefaultRegistryAt(server.URL, ""))
+			_, err := database.Exec(`CREATE TRIGGER reject_rate BEFORE INSERT ON price_observations BEGIN SELECT RAISE(ABORT, 'injected save failure'); END`)
+			require.NoError(t, err)
+
+			_, err = service.refreshFXTarget(context.Background(), 1, fxTargetForTest(t, database, test.base, test.quote), policyWithHops(0), 0, test.date, time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC))
+			assert.ErrorContains(t, err, test.want)
+		})
+	}
 }
