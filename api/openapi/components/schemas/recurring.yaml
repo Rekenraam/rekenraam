@@ -5,7 +5,11 @@ RecurringPosting:
   properties:
     line_key:
       type: string
-      description: Stable within the template; generated when omitted.
+      description: >-
+        Stable within the template; generated when omitted. On an update, a line
+        sent with its stored line_key and account_id keeps that account or
+        category even after it stopped accepting postings; sent without the key
+        it is a new line, whose account must accept them.
     account_id:
       type: integer
       minimum: 1
@@ -22,6 +26,39 @@ RecurringPosting:
     memo:
       type: string
       maxLength: 500
+RecurringPostingAccount:
+  type: object
+  description: An account or category a template posts to, with its label parts and current status.
+  required: [account_id, account_name, account_code, account_system_role, account_builtin_key, account_starter_key, account_currency_code, account_class, account_status]
+  properties:
+    account_id:
+      type: integer
+      minimum: 1
+    account_name:
+      type: [string, 'null']
+      description: The owner's name for the account. Null when it has none of its own.
+    account_code:
+      type: [string, 'null']
+    account_system_role:
+      type: [string, 'null']
+      description: Non-null for system accounts, such as a clearing account.
+    account_builtin_key:
+      type: [string, 'null']
+      description: Non-null for built-in categories; labels one without a name of its own.
+    account_starter_key:
+      type: [string, 'null']
+      description: The starter account key; labels an unnamed starter account.
+    account_currency_code:
+      type: [string, 'null']
+      description: The starter account's currency code.
+    account_class:
+      $ref: '../../openapi.yaml#/components/schemas/AccountClass'
+    account_status:
+      $ref: '../../openapi.yaml#/components/schemas/AccountStatus'
+      description: >-
+        The account's current lifecycle status (a category is active or
+        archived). Lets the template editor show an account or category a line
+        already holds after it is retired, without a request per line.
 RecurringTemplatePatch:
   type: object
   additionalProperties: false
@@ -31,6 +68,9 @@ RecurringTemplatePatch:
     schedule fields in the same PATCH. Schedule edits reset generate_from to
     max(local today, starts_on), leaving materialized occurrences unchanged.
     A concurrent edit, archive, or watermark advance rejects a stale merge.
+    An account, category or tag the template already uses is kept after it is
+    retired; naming one anywhere else, or enabling a paused template that posts
+    to one that no longer accepts postings, is refused.
   properties:
     name:
       type: string
@@ -190,7 +230,7 @@ CreateRecurringTemplateRequest:
         minimum: 1
 RecurringTemplateResponse:
   type: object
-  required: [id, revision, name, enabled, transaction_kind, payee_id, payee_name, description, note_markdown, frequency, interval_count, by_weekday, day_of_month, last_day_of_month, month_of_year, starts_on, ends_on, max_occurrences, lead_days, generate_from, next_due_on, archived_at, created_at, updated_at, postings, tag_ids]
+  required: [id, revision, name, enabled, transaction_kind, payee_id, payee_name, description, note_markdown, frequency, interval_count, by_weekday, day_of_month, last_day_of_month, month_of_year, starts_on, ends_on, max_occurrences, lead_days, generate_from, next_due_on, archived_at, created_at, updated_at, postings, posting_accounts, tag_ids]
   properties:
     name:
       type: string
@@ -267,6 +307,11 @@ RecurringTemplateResponse:
       maxItems: 500
       items:
         $ref: '../../openapi.yaml#/components/schemas/RecurringPosting'
+    posting_accounts:
+      type: array
+      description: Each account or category the postings use, once, in posting order.
+      items:
+        $ref: '../../openapi.yaml#/components/schemas/RecurringPostingAccount'
     tag_ids:
       type: array
       items:

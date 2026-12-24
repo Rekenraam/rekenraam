@@ -76,8 +76,13 @@ component wraps. A window `keydown` Escape handler also fires under a nested
 dialog — let the dialog's `cancel` own Escape. A panel that covers the page
 only below `lg` attaches `phoneModal` (`modal-focus.ts`) instead (#342); a row
 that opens it on Enter must `preventDefault`, or the key activates the panel
-control that just took focus. Named checks: `dialog-focus.spec.ts`,
-`panel-focus.spec.ts`.
+control that just took focus. A dialog that reads something before it opens
+must not disable the pressed button for the read: a disabled button drops
+focus, so the dialog finds no opener. Recurring uses `aria-disabled`
+(`openAfter`), and enables the opener before a saved editor closes, still
+`aria-disabled` until the refreshed row replaces the one it edited. Named
+checks: `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
+(*recurring dialogs give keyboard focus back*).
 
 ## 55. Layout and hover states no sweep looked at
 

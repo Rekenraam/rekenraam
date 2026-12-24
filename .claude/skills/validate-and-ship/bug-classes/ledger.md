@@ -159,9 +159,18 @@ was joined to (`TestImportRules_SkipPayeeNotYetInEffect`, PR 215 review). A corr
 reversed transaction whose payee had been archived was the last copy
 ([#110](https://github.com/Rekenraam/rekenraam/issues/110)). What stays for a
 payee is the recorded name. Before adding an archive to reference data, count
-the operations that restate it. Open siblings are archived tags on a
-correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)) and
-retired references on recurring templates ([#79](https://github.com/Rekenraam/rekenraam/issues/79)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
+the operations that restate it. A recurring template kept its tags but not its
+accounts and categories until [#79](https://github.com/Rekenraam/rekenraam/issues/79): kept means the
+stored line's own key and account, so a swap, an added line or a missing key is
+a new choice. An editor restates every field, so `enabled: true` is a new enable
+only when the stored template is paused. A category still accepts its disable
+day: a test that retires and edits on one day passes without the fix. Do not add
+read-only fields to an object the client sends back; the strict decoder then
+refuses a plain read-and-resend (`posting_accounts` stands beside `postings`).
+Allow postings off leaves the status `active`: a screen that tests only closed
+or archived names nothing and offers a form that refuses the save.
+The open sibling is archived tags on a
+correction ([#73](https://github.com/Rekenraam/rekenraam/issues/73)). Named checks: `TestArchivedTagAssignmentsSurviveEdits`,
 `TestTransactionEditKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsItsPayeeSnapshot`,
 `TestImportedDividendRepairKeepsItsPayeeSnapshot`, `TestDraftPromotionKeepsAFreeTextPayeeUnlinked`,
 `TestImportedDividendRepairIgnoresThePayeeInTheResolution`, `payee-matching.test.ts`,
@@ -170,6 +179,9 @@ retired references on recurring templates ([#79](https://github.com/Rekenraam/re
 `TestImportRules_ArchivedTagSurvivesRuleEdits`,
 `TestImportedDividendRepairKeepsArchivedTagAssignments`,
 `TestRecurringTemplateKeepsArchivedTagUntilRemoved`,
+`TestRecurringTemplateKeepsRetiredTargetsOnUnrelatedEdits`,
+`TestRecurringTemplateRefusesARetiredTargetAsANewChoice`,
+`TestRecurringTemplateAPIKeepsAndNamesRetiredTargets`,
 `TestTagListByIDResolvesAssignmentsPastTheCatalogLimit`,
 `tags.test.ts` (`getTagsByID`), `transaction-archived-tags.spec.ts` (201 tags
 and a long archived line tag at 320 px), `recurring.spec.ts`,
@@ -281,3 +293,27 @@ needless. Named regressions:
 `TestReentryEligibilityChangedAfterPreviewIsCheckedAtCommit`,
 `TestRestoreNamesTheSplitPostingADisabledCategoryRefuses`,
 `TestUnvoidAfterTheAccountClosedIsRefusedUntilARepairOnThePostingDate`.
+
+## 105. A finished state relabelled by a second command
+
+Discard returned early for a `voided` session and updated any other status, so
+a finished session became voided while its checkpoint stayed active
+([#70](https://github.com/Rekenraam/rekenraam/issues/70)). Voiding a checkpoint
+had the same shape: an `invalidated` one became *Voided*, with an audit event
+for an undo that undid nothing
+([#212](https://github.com/Rekenraam/rekenraam/issues/212)). A command that ends
+a record names the one status it starts from and checks it inside the write
+transaction; "not already done" is not that check. Repeating the same command
+returns the saved record and records nothing, and any other finished state is
+refused. The refusal is half the fix: the screen that sent it was showing an old
+state, so it reads the record again and shows what that read says, whether the
+refusal arrived or was lost. Reconcile acted only on the status its own command
+produces, so a refused void would have left the dialog open over a list that
+still showed the statement as reconciled. What ended the record may have ended
+others: a change invalidates every later statement too, in each currency it
+moves, so the recovery clears all of them from the cached register, not only the
+one it asked about (PR 310 review). Named checks:
+`TestVoidReconciliationRefusesFinishedSession`,
+`TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint`,
+`TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
+statement invalidated meanwhile …* in `reconciliation-void-checkpoint.spec.ts`.

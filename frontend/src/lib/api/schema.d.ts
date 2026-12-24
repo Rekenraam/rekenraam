@@ -14090,7 +14090,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Reconciliation checkpoint voided */
+                /** @description Reconciliation checkpoint voided. Repeating the request for an already voided checkpoint returns it unchanged, with its first reason. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -14128,6 +14128,15 @@ export interface paths {
                 };
                 /** @description Checkpoint not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Checkpoint was already invalidated by another change (CONFLICT). Only an active checkpoint can be voided; nothing is written. */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -29531,7 +29540,7 @@ export interface components {
             blocked: number;
         };
         RecurringPosting: {
-            /** @description Stable within the template; generated when omitted. */
+            /** @description Stable within the template; generated when omitted. On an update, a line sent with its stored line_key and account_id keeps that account or category even after it stopped accepting postings; sent without the key it is a new line, whose account must accept them. */
             line_key?: string;
             account_id: number;
             quantity_value: string;
@@ -29539,12 +29548,33 @@ export interface components {
             commodity_id: number;
             memo?: string;
         };
+        /** @description An account or category a template posts to, with its label parts and current status. */
+        RecurringPostingAccount: {
+            account_id: number;
+            /** @description The owner's name for the account. Null when it has none of its own. */
+            account_name: string | null;
+            account_code: string | null;
+            /** @description Non-null for system accounts, such as a clearing account. */
+            account_system_role: string | null;
+            /** @description Non-null for built-in categories; labels one without a name of its own. */
+            account_builtin_key: string | null;
+            /** @description The starter account key; labels an unnamed starter account. */
+            account_starter_key: string | null;
+            /** @description The starter account's currency code. */
+            account_currency_code: string | null;
+            account_class: components["schemas"]["AccountClass"];
+            /** @description The account's current lifecycle status (a category is active or archived). Lets the template editor show an account or category a line already holds after it is retired, without a request per line. */
+            account_status: components["schemas"]["AccountStatus"];
+        };
         /**
          * @description Omitted fields are preserved. Nullable fields accept explicit null to clear;
          *     empty tag_ids clears tags. Changing frequency requires clearing obsolete
          *     schedule fields in the same PATCH. Schedule edits reset generate_from to
          *     max(local today, starts_on), leaving materialized occurrences unchanged.
          *     A concurrent edit, archive, or watermark advance rejects a stale merge.
+         *     An account, category or tag the template already uses is kept after it is
+         *     retired; naming one anywhere else, or enabling a paused template that posts
+         *     to one that no longer accepts postings, is refused.
          */
         RecurringTemplatePatch: {
             name?: string;
@@ -29668,6 +29698,8 @@ export interface components {
             /** @default 5 */
             lead_days: number;
             postings: components["schemas"]["RecurringPosting"][];
+            /** @description Each account or category the postings use, once, in posting order. */
+            posting_accounts: components["schemas"]["RecurringPostingAccount"][];
             tag_ids: number[];
             id: number;
             /** @description Incremented by edits, archival, and generation watermark advances. */

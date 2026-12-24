@@ -51,9 +51,12 @@ type WriteRecurringTemplateInput struct {
 }
 
 type RecurringTemplate struct {
-	ID         int64
-	Revision   int64
-	Spec       db.RecurringTemplateSpec
+	ID       int64
+	Revision int64
+	Spec     db.RecurringTemplateSpec
+	// Accounts describe the postings' accounts and categories as they are
+	// today, by account ID.
+	Accounts   map[int64]AccountDisplay
 	ArchivedAt string
 	CreatedAt  string
 	UpdatedAt  string
@@ -154,7 +157,7 @@ func (s *RecurringService) CreateTemplate(ctx context.Context, input WriteRecurr
 	spec := db.RecurringTemplateSpec{Enabled: true, TransactionKind: "ordinary", IntervalCount: 1, LeadDays: 5}
 	mergeRecurringPatch(&spec, input.Patch)
 	spec.GenerateFrom = max(today, strings.TrimSpace(spec.StartsOn))
-	spec, err = s.cleanTemplate(ctx, spec, today, nil)
+	spec, err = s.cleanTemplate(ctx, spec, today, retainedReferences{})
 	if err != nil {
 		return RecurringTemplate{}, err
 	}
@@ -204,10 +207,21 @@ func (s *RecurringService) UpdateTemplate(ctx context.Context, input WriteRecurr
 			spec.PayeeName = ""
 		}
 	} else {
-		// A tag the template already names stays valid after it is archived,
-		// so an unrelated edit keeps it; each occurrence still assigns it afresh
-		// and generation refuses that until the owner removes it (#656).
-		spec, err = s.cleanTemplate(ctx, spec, today, tagIDSet(current.Spec.TagIDs))
+		// A tag the template already names, and the account or category a line
+		// already posts to, stay valid after they are retired, so an unrelated
+		// edit keeps them; each occurrence still uses them afresh and generation
+		// refuses that until the owner replaces them (#656,
+		// https://github.com/Rekenraam/rekenraam/issues/79). Turning a paused
+		// template on is what generation follows, so it checks every account;
+		// an editor restating enabled on an enabled template turns nothing on.
+		retained := retainedReferences{TagIDs: tagIDSet(current.Spec.TagIDs)}
+		if turnedOn := spec.Enabled && !current.Spec.Enabled; !turnedOn {
+			retained.Accounts = make(map[string]int64, len(current.Spec.Postings))
+			for _, posting := range current.Spec.Postings {
+				retained.Accounts[posting.LineKey] = posting.AccountID
+			}
+		}
+		spec, err = s.cleanTemplate(ctx, spec, today, retained)
 	}
 	if err != nil {
 		return RecurringTemplate{}, err
@@ -339,10 +353,16 @@ func cleanRecurringTemplateName(name string) (string, error) {
 	return name, nil
 }
 
-// cleanTemplate validates a template. retainedTagIDs are tags the stored
-// template already names; they stay valid after being archived. Generation
-// passes none, so an occurrence never assigns an archived tag.
-func (s *RecurringService) cleanTemplate(ctx context.Context, spec db.RecurringTemplateSpec, today string, retainedTagIDs map[int64]bool) (db.RecurringTemplateSpec, error) {
+// retainedReferences are what the stored template already names and an edit may
+// keep after it is retired: its tags, and each line's account by line key.
+type retainedReferences struct {
+	TagIDs   map[int64]bool
+	Accounts map[string]int64
+}
+
+// cleanTemplate validates a template. Create and generation retain nothing, so
+// an occurrence never uses an archived tag or a retired account or category.
+func (s *RecurringService) cleanTemplate(ctx context.Context, spec db.RecurringTemplateSpec, today string, retained retainedReferences) (db.RecurringTemplateSpec, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
 		return db.RecurringTemplateSpec{}, referenceErr
@@ -435,7 +455,7 @@ func (s *RecurringService) cleanTemplate(ctx context.Context, spec db.RecurringT
 		PayeeID: spec.PayeeID, PayeeName: spec.PayeeName, Description: spec.Description,
 		NoteMarkdown: spec.NoteMarkdown, TagIDs: spec.TagIDs,
 		JournalEntries: []JournalEntryInput{{EntryKind: "ordinary", Postings: postings}},
-	}, cleanTransactionOptions{DefaultStatus: "posted", ExistingTagIDs: retainedTagIDs})
+	}, cleanTransactionOptions{DefaultStatus: "posted", ExistingTagIDs: retained.TagIDs, RetainedAccounts: retained.Accounts})
 	if err != nil {
 		return spec, err
 	}
@@ -485,8 +505,11 @@ func recurringTemplateFromRecord(record db.RecurringTemplateRecord) (RecurringTe
 		spec.Postings = append(spec.Postings, db.RecurringTemplatePostingSpec{LineKey: posting.LineKey, AccountID: posting.AccountID,
 			QuantityValue: posting.QuantityValue, QuantityScale: posting.QuantityScale, CommodityID: posting.CommodityID, Memo: posting.Memo})
 	}
-	result := RecurringTemplate{ID: record.ID, Revision: record.Revision, Spec: spec,
+	result := RecurringTemplate{ID: record.ID, Revision: record.Revision, Spec: spec, Accounts: make(map[int64]AccountDisplay, len(record.Accounts)),
 		ArchivedAt: record.ArchivedAt.String, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
+	for id, account := range record.Accounts {
+		result.Accounts[id] = accountDisplay(account)
+	}
 	if spec.Enabled && result.ArchivedAt == "" {
 		from, err := time.Parse(time.DateOnly, max(spec.StartsOn, spec.GenerateFrom))
 		if err != nil {

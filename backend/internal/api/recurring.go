@@ -20,6 +20,23 @@ type recurringPostingRequest struct {
 	Memo          string            `json:"memo"`
 }
 
+// recurringPostingAccountResponse describes an account or category the
+// template's postings use, named as in postingResponse, so the editor can show
+// one a line holds after it is retired
+// (https://github.com/Rekenraam/rekenraam/issues/79). It stands beside the
+// postings, not in them: a client may send the postings it read back.
+type recurringPostingAccountResponse struct {
+	AccountID           int64   `json:"account_id"`
+	AccountName         *string `json:"account_name"`
+	AccountCode         *string `json:"account_code"`
+	AccountSystemRole   *string `json:"account_system_role"`
+	AccountBuiltinKey   *string `json:"account_builtin_key"`
+	AccountStarterKey   *string `json:"account_starter_key"`
+	AccountCurrencyCode *string `json:"account_currency_code"`
+	AccountClass        string  `json:"account_class"`
+	AccountStatus       string  `json:"account_status"`
+}
+
 type recurringTemplateRequest struct {
 	Name            *string                    `json:"name"`
 	Enabled         *bool                      `json:"enabled"`
@@ -43,32 +60,33 @@ type recurringTemplateRequest struct {
 }
 
 type recurringTemplateResponse struct {
-	ID              int64                     `json:"id"`
-	Revision        int64                     `json:"revision"`
-	Name            string                    `json:"name"`
-	Enabled         bool                      `json:"enabled"`
-	TransactionKind string                    `json:"transaction_kind"`
-	PayeeID         *int64                    `json:"payee_id"`
-	PayeeName       string                    `json:"payee_name"`
-	Description     string                    `json:"description"`
-	NoteMarkdown    string                    `json:"note_markdown"`
-	Frequency       string                    `json:"frequency"`
-	IntervalCount   int                       `json:"interval_count"`
-	ByWeekday       *int                      `json:"by_weekday"`
-	DayOfMonth      *int                      `json:"day_of_month"`
-	LastDayOfMonth  bool                      `json:"last_day_of_month"`
-	MonthOfYear     *int                      `json:"month_of_year"`
-	StartsOn        string                    `json:"starts_on"`
-	EndsOn          *string                   `json:"ends_on"`
-	MaxOccurrences  *int                      `json:"max_occurrences"`
-	LeadDays        int                       `json:"lead_days"`
-	GenerateFrom    string                    `json:"generate_from"`
-	NextDueOn       *string                   `json:"next_due_on"`
-	ArchivedAt      *string                   `json:"archived_at"`
-	CreatedAt       string                    `json:"created_at"`
-	UpdatedAt       string                    `json:"updated_at"`
-	Postings        []recurringPostingRequest `json:"postings"`
-	TagIDs          []int64                   `json:"tag_ids"`
+	ID              int64                             `json:"id"`
+	Revision        int64                             `json:"revision"`
+	Name            string                            `json:"name"`
+	Enabled         bool                              `json:"enabled"`
+	TransactionKind string                            `json:"transaction_kind"`
+	PayeeID         *int64                            `json:"payee_id"`
+	PayeeName       string                            `json:"payee_name"`
+	Description     string                            `json:"description"`
+	NoteMarkdown    string                            `json:"note_markdown"`
+	Frequency       string                            `json:"frequency"`
+	IntervalCount   int                               `json:"interval_count"`
+	ByWeekday       *int                              `json:"by_weekday"`
+	DayOfMonth      *int                              `json:"day_of_month"`
+	LastDayOfMonth  bool                              `json:"last_day_of_month"`
+	MonthOfYear     *int                              `json:"month_of_year"`
+	StartsOn        string                            `json:"starts_on"`
+	EndsOn          *string                           `json:"ends_on"`
+	MaxOccurrences  *int                              `json:"max_occurrences"`
+	LeadDays        int                               `json:"lead_days"`
+	GenerateFrom    string                            `json:"generate_from"`
+	NextDueOn       *string                           `json:"next_due_on"`
+	ArchivedAt      *string                           `json:"archived_at"`
+	CreatedAt       string                            `json:"created_at"`
+	UpdatedAt       string                            `json:"updated_at"`
+	Postings        []recurringPostingRequest         `json:"postings"`
+	PostingAccounts []recurringPostingAccountResponse `json:"posting_accounts"`
+	TagIDs          []int64                           `json:"tag_ids"`
 }
 
 type recurringTemplatesResponse struct {
@@ -103,10 +121,21 @@ func toRecurringTemplateResponse(template app.RecurringTemplate) recurringTempla
 		EndsOn: nonEmptyString(spec.EndsOn), MaxOccurrences: spec.MaxOccurrences, LeadDays: spec.LeadDays,
 		GenerateFrom: spec.GenerateFrom, NextDueOn: nonEmptyString(template.NextDueOn),
 		ArchivedAt: nonEmptyString(template.ArchivedAt), CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt,
-		TagIDs: append([]int64{}, spec.TagIDs...), Postings: make([]recurringPostingRequest, 0, len(spec.Postings))}
+		TagIDs: append([]int64{}, spec.TagIDs...), Postings: make([]recurringPostingRequest, 0, len(spec.Postings)),
+		PostingAccounts: make([]recurringPostingAccountResponse, 0, len(template.Accounts))}
+	described := make(map[int64]bool, len(template.Accounts))
 	for _, posting := range spec.Postings {
 		result.Postings = append(result.Postings, recurringPostingRequest{LineKey: posting.LineKey, AccountID: posting.AccountID,
 			QuantityValue: posting.QuantityValue, QuantityScale: posting.QuantityScale, CommodityID: posting.CommodityID, Memo: posting.Memo})
+		account, ok := template.Accounts[posting.AccountID]
+		if !ok || described[posting.AccountID] {
+			continue
+		}
+		described[posting.AccountID] = true
+		result.PostingAccounts = append(result.PostingAccounts, recurringPostingAccountResponse{AccountID: posting.AccountID,
+			AccountName: account.Name, AccountCode: account.Code, AccountSystemRole: account.SystemRole,
+			AccountBuiltinKey: account.BuiltinKey, AccountStarterKey: account.StarterKey, AccountCurrencyCode: account.CurrencyCode,
+			AccountClass: account.Class, AccountStatus: account.Status})
 	}
 	return result
 }

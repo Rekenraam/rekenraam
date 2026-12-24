@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 320,
-    "fr": 320,
-    "de": 320
+    "es": 323,
+    "fr": 323,
+    "de": 323
   },
   "keys": {
     "es": [
@@ -205,6 +205,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",
@@ -322,6 +323,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",
@@ -527,6 +530,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",
@@ -644,6 +648,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",
@@ -849,6 +855,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",
@@ -966,6 +973,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",
