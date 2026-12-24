@@ -266,14 +266,58 @@ func (s *PricingService) refreshFXTarget(ctx context.Context, ownerUserID int64,
 // attempts. A nil demand keeps direct calls self-contained by reading it when
 // triangulation is actually needed.
 func (s *PricingService) refreshFXTargetWithDemand(ctx context.Context, ownerUserID int64, target fxRefreshTarget, policy PricingPolicy, overrideSourceID int64, valuationDate string, now time.Time, demand []db.PricingCurrencyDemandRecord) (fxRefreshOutcome, error) {
-	if outcome, err := s.fetchAndStoreDirectFX(ctx, ownerUserID, target, policy, overrideSourceID, valuationDate, now); err == nil {
+	outcome, directErr := s.fetchAndStoreDirectFX(ctx, ownerUserID, target, policy, overrideSourceID, valuationDate, now)
+	if directErr == nil {
 		return outcome, nil
 	}
 
 	if policy.TriangulationMaxHops <= 0 {
-		return fxRefreshOutcome{}, fmt.Errorf("FX rate %s/%s is unavailable", target.Base.Code, target.Quote.Code)
+		return fxRefreshOutcome{}, fmt.Errorf("FX rate %s/%s is unavailable: %w", target.Base.Code, target.Quote.Code, directErr)
 	}
-	return s.fetchAndStoreDerivedFX(ctx, ownerUserID, target, policy, overrideSourceID, valuationDate, now, demand)
+	outcome, err := s.fetchAndStoreDerivedFX(ctx, ownerUserID, target, policy, overrideSourceID, valuationDate, now, demand)
+	if err != nil {
+		return fxRefreshOutcome{}, fmt.Errorf("%w; through other currencies: %w", directErr, err)
+	}
+	return outcome, nil
+}
+
+// fxFailureKind orders the reasons a source did not supply a rate by how much
+// they explain. Several sources are tried for one rate, so the last failure is
+// often the least useful one (https://github.com/Rekenraam/rekenraam/issues/270). An
+// ordinary refusal ranks below anything that went wrong.
+type fxFailureKind int
+
+const (
+	fxNotSupplied  fxFailureKind = iota + 1 // the source has no FX rates at all
+	fxNotServed                             // it cannot serve this pair or setup
+	fxNoRate                                // it answered, but has no rate for the pair or date
+	fxDateRejected                          // its rate is dated after the owner's day
+	fxFetchFailed                           // the request or its response failed
+	fxSaveFailed                            // a usable rate arrived but could not be saved
+)
+
+type fxFailure struct {
+	kind fxFailureKind
+	err  error
+}
+
+func (f *fxFailure) Error() string { return f.err.Error() }
+func (f *fxFailure) Unwrap() error { return f.err }
+
+// clearerFXFailure keeps the reason that explains more, and the earlier one
+// (the preferred source or shorter path) when both explain as much. An error
+// without a kind did not come from a source and outranks them all.
+func clearerFXFailure(current, next error) error {
+	rank := func(err error) fxFailureKind {
+		if failure, ok := errors.AsType[*fxFailure](err); ok {
+			return failure.kind
+		}
+		return fxSaveFailed + 1
+	}
+	if current == nil || rank(next) > rank(current) {
+		return next
+	}
+	return current
 }
 
 func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID int64, target fxRefreshTarget, policy PricingPolicy, overrideSourceID int64, valuationDate string, now time.Time) (fxRefreshOutcome, error) {
@@ -295,14 +339,23 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 		}
 	}
 
-	var lastErr error
+	var reason error
+	note := func(kind fxFailureKind, format string, args ...any) {
+		reason = clearerFXFailure(reason, &fxFailure{kind: kind, err: fmt.Errorf(format, args...)})
+	}
 	for _, source := range sources {
+		code := source.Record.Code
 		provider, ok := s.providerRegistry.FXRateProvider(source.ProviderKey)
 		if !ok {
-			lastErr = fmt.Errorf("market data provider is unavailable: %s", source.ProviderKey)
+			// Every active provider is a fallback, prices-only ones included.
+			// Only an explicit choice of one makes it the reason.
+			if overrideSourceID > 0 {
+				note(fxNotSupplied, "provider %s does not supply FX rates", code)
+			}
 			continue
 		}
 		if valuationDate != "" && !provider.Capabilities().HistoricalFXRates {
+			note(fxNotServed, "provider %s does not supply historical FX rates", code)
 			continue
 		}
 		observations, err := provider.FetchFXRates(ctx, marketdata.FXRateRequest{
@@ -311,33 +364,45 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 			Date:       valuationDate,
 		})
 		if err != nil {
-			if errors.Is(err, marketdata.ErrUnsupportedPair) || errors.Is(err, marketdata.ErrMissingSecret) {
-				lastErr = err
-				continue
+			kind := fxFetchFailed
+			switch {
+			case errors.Is(err, marketdata.ErrUnsupportedPair), errors.Is(err, marketdata.ErrMissingSecret):
+				kind = fxNotServed
+			case errors.Is(err, marketdata.ErrNoRateForDate):
+				kind = fxNoRate
 			}
-			lastErr = err
+			note(kind, "provider %s: %w", code, err)
 			continue
 		}
+		matched := false
 		for _, observation := range observations {
-			if strings.EqualFold(observation.BaseCode, target.Base.Code) && strings.EqualFold(observation.QuoteCode, target.Quote.Code) {
-				if _, err := time.Parse(time.DateOnly, observation.ValuationDate); err != nil || observation.ValuationDate > ceiling {
-					lastErr = fmt.Errorf("provider returned an invalid or future FX valuation date")
-					continue
-				}
-				price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
-				if err != nil {
-					lastErr = err
-					continue
-				}
-				return fxRefreshOutcome{Observation: price, SourceID: source.Record.ID, Skipped: skipped}, nil
+			if !strings.EqualFold(observation.BaseCode, target.Base.Code) || !strings.EqualFold(observation.QuoteCode, target.Quote.Code) {
+				continue
 			}
+			matched = true
+			if _, err := time.Parse(time.DateOnly, observation.ValuationDate); err != nil {
+				note(fxFetchFailed, "provider %s returned an invalid date for %s/%s", code, target.Base.Code, target.Quote.Code)
+				continue
+			}
+			if observation.ValuationDate > ceiling {
+				note(fxDateRejected, "provider %s returned a future date for %s/%s", code, target.Base.Code, target.Quote.Code)
+				continue
+			}
+			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
+			if err != nil {
+				note(fxSaveFailed, "save %s/%s rate from %s: %w", target.Base.Code, target.Quote.Code, code, err)
+				continue
+			}
+			return fxRefreshOutcome{Observation: price, SourceID: source.Record.ID, Skipped: skipped}, nil
 		}
-		lastErr = fmt.Errorf("provider %s returned no %s/%s rate", source.Record.Code, target.Base.Code, target.Quote.Code)
+		if !matched {
+			note(fxNoRate, "provider %s returned no %s/%s rate", code, target.Base.Code, target.Quote.Code)
+		}
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("no active FX provider is configured")
+	if reason == nil {
+		note(fxNotSupplied, "no active FX provider is configured")
 	}
-	return fxRefreshOutcome{}, lastErr
+	return fxRefreshOutcome{}, reason
 }
 
 func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID int64, target fxRefreshTarget, policy PricingPolicy, overrideSourceID int64, valuationDate string, now time.Time, demand []db.PricingCurrencyDemandRecord) (fxRefreshOutcome, error) {
@@ -357,7 +422,7 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 	sourceID := legs[0].SourceID
 	price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
 	if err != nil {
-		return fxRefreshOutcome{}, err
+		return fxRefreshOutcome{}, fmt.Errorf("save derived %s/%s rate: %w", target.Base.Code, target.Quote.Code, err)
 	}
 	return fxRefreshOutcome{Observation: price, SourceID: sourceID, Skipped: skipped}, nil
 }
@@ -425,24 +490,24 @@ func (s *PricingService) findFXPath(ctx context.Context, ownerUserID int64, targ
 		return result.leg, result.err
 	}
 
-	var lastErr error
+	var reason error
 	used := map[int64]bool{}
 	for hops := 1; hops <= policy.TriangulationMaxHops; hops++ {
-		if legs := searchFXPath(target.Base, target.Quote, candidates, hops, used, fetchLeg, &lastErr); legs != nil {
+		if legs := searchFXPath(target.Base, target.Quote, candidates, hops, used, fetchLeg, &reason); legs != nil {
 			return legs, nil
 		}
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("no triangulation currency is available for %s/%s", target.Base.Code, target.Quote.Code)
+	if reason == nil {
+		reason = fmt.Errorf("no triangulation currency is available for %s/%s", target.Base.Code, target.Quote.Code)
 	}
-	return nil, lastErr
+	return nil, reason
 }
 
 // searchFXPath walks candidate chains from `from` to `quote` using at most
 // remainingHops intermediate currencies, returning nil when none completes.
 // Callers deepen remainingHops one at a time (see findFXPath), which is what
 // makes the first chain returned a shortest one.
-func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord, candidates []db.PricingCurrencyRecord, remainingHops int, used map[int64]bool, fetchLeg func(db.PricingCurrencyRecord, db.PricingCurrencyRecord) (fxPathLeg, error), lastErr *error) []fxPathLeg {
+func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord, candidates []db.PricingCurrencyRecord, remainingHops int, used map[int64]bool, fetchLeg func(db.PricingCurrencyRecord, db.PricingCurrencyRecord) (fxPathLeg, error), reason *error) []fxPathLeg {
 	if remainingHops <= 0 {
 		return nil
 	}
@@ -452,17 +517,17 @@ func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord,
 		}
 		first, err := fetchLeg(from, via)
 		if err != nil {
-			*lastErr = err
+			*reason = clearerFXFailure(*reason, err)
 			continue
 		}
 		if last, err := fetchLeg(via, quote); err == nil {
 			return []fxPathLeg{first, last}
 		} else {
-			*lastErr = err
+			*reason = clearerFXFailure(*reason, err)
 		}
 
 		used[via.ID] = true
-		rest := searchFXPath(via, quote, candidates, remainingHops-1, used, fetchLeg, lastErr)
+		rest := searchFXPath(via, quote, candidates, remainingHops-1, used, fetchLeg, reason)
 		used[via.ID] = false
 		if rest != nil {
 			// Fresh slice: siblings in the search must not share a backing array.

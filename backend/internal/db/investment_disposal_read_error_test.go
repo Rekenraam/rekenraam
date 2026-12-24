@@ -15,7 +15,7 @@ import (
 	"rekenraam/backend/internal/exact"
 )
 
-// #269: a disposal must not choose lots or a pool rate from a lot list that
+// https://github.com/Rekenraam/rekenraam/issues/269: a disposal must not choose lots or a pool rate from a lot list that
 // stopped on an error. Each sale fits in the two lots that arrive, so a lost
 // error would commit it; for average cost, at the wrong pool rate.
 func TestDisposalReportsALotReadThatFailsPartway(t *testing.T) {

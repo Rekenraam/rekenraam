@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrUnsupportedPair = errors.New("market data provider does not support the requested currency pair")
+	ErrNoRateForDate   = errors.New("market data provider has no rate for the requested date")
 	ErrMissingSecret   = errors.New("market data provider requires a missing operator secret")
 )
 
@@ -140,7 +141,7 @@ func decimalToScaled(value string) (int64, int, error) {
 	}
 	rat, ok := new(big.Rat).SetString(value)
 	if !ok {
-		return 0, 0, fmt.Errorf("decimal value is invalid: %s", value)
+		return 0, 0, fmt.Errorf("decimal value is invalid")
 	}
 	if rat.Sign() <= 0 {
 		return 0, 0, fmt.Errorf("decimal value must be positive")
@@ -152,7 +153,7 @@ func decimalToScaled(value string) (int64, int, error) {
 	}
 	scaled := new(big.Rat).Mul(rat, new(big.Rat).SetInt(pow10(scale)))
 	if !scaled.IsInt() {
-		return 0, 0, fmt.Errorf("decimal value cannot be scaled exactly: %s", value)
+		return 0, 0, fmt.Errorf("decimal value cannot be scaled exactly")
 	}
 	numerator := scaled.Num()
 	if !numerator.IsInt64() {
