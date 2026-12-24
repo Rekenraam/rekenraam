@@ -29,6 +29,12 @@ state.
 The shared object picker had it too, and failed the reconcile check in CI
 (PR 215). Named check: *the reconcile account picker is fully opaque as soon
 as it is enabled* (`accessibility.spec.ts`).
+`transition-colors` has the same gap where a click swaps dark-on-light text for
+light-on-dark: `SegmentedControl` faded between them and failed the dividend
+review check in CI
+([PR 304](https://github.com/Rekenraam/rekenraam/pull/304)). Such a control
+gets no transition. Named check: *a chosen view has its final colours at once*
+(`accessibility.spec.ts`).
 
 ## 28. Contrast measured in one palette only
 
