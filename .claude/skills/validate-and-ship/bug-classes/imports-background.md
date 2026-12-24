@@ -99,3 +99,22 @@ first answer's `Location`. Named checks:
 `TestImportCommitRunRefusesADividendReviewUntilItFinishes`,
 `TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`,
 `TestImportCommitRunFailsOnlyTheCSVDividendWhosePayeeChangedAfterTheStart`.
+
+## 106. A fallback loop that reports its last failure
+
+An FX refresh tries every active source for one rate and kept only the last
+error ([#270](https://github.com/Rekenraam/rekenraam/issues/270)). Sources
+are tried in name order, so on a new installation the prices-only Yahoo
+Finance came last and every failure read "market data provider is unavailable:
+yahoo_finance", including a failed save. A loop over alternatives must keep
+the reason that explains the failure, not the most recent one: rank the
+reasons (`clearerFXFailure`), with an ordinary refusal (no rate for that date,
+a rate dated tomorrow) below anything that went wrong (a malformed date), or the first refusal hides a later outage or failed save. Skip alternatives
+that could never have answered, and carry the first attempt's reason into the
+error of the next strategy. Test with the seeded sources active: a fixture
+that disables the others hides this. A reason that becomes visible must not
+repeat provider response text, and decoder errors quote what they reject.
+Named checks: `TestFXRefreshReportsTheReasonThatExplainsTheFailure`,
+`TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure`,
+`TestFXRefreshKeepsAFailedLegSaveOverALaterMissingRate` and
+`TestFXAdapterErrorsDoNotRepeatResponseText`.

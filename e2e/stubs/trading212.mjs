@@ -11,7 +11,8 @@
  * Specs control fills through `PUT /__control/accounts/{key}` with
  * `{ orders: [...], dividends: [...], transactions: [...] }`; each PUT
  * replaces that account's whole history, so a revised fill is the same id
- * with new values. See playwright/support/trading212.ts.
+ * with new values. A DELETE revokes the key, and
+ * `{ outage: true }` answers 503 for it. See playwright/support/trading212.ts.
  */
 
 import { createServer } from 'node:http';
@@ -19,7 +20,7 @@ import process from 'node:process';
 
 const port = Number(process.env.TRADING212_STUB_PORT ?? '16890');
 const apiPrefix = '/api/v0';
-/** @type {Map<string, { orders: any[], dividends: any[], transactions: any[] }>} */
+/** @type {Map<string, { orders: any[], dividends: any[], transactions: any[], outage: boolean }>} */
 const accounts = new Map();
 const dividendFetches = new Map();
 const dividendDates = new Map();
@@ -91,8 +92,13 @@ const server = createServer(async (req, res) => {
     if (control && req.method === 'PUT') {
       const body = await readJSON(req);
       accounts.set(decodeURIComponent(control[1]), {
-        orders: body.orders ?? [], dividends: body.dividends ?? [], transactions: body.transactions ?? []
+        orders: body.orders ?? [], dividends: body.dividends ?? [], transactions: body.transactions ?? [], outage: body.outage === true
       });
+      return send(res, 204);
+    }
+    // The owner revoked the key at the provider: every later read gets 401.
+    if (control && req.method === 'DELETE') {
+      accounts.delete(decodeURIComponent(control[1]));
       return send(res, 204);
     }
 
@@ -131,6 +137,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== 'GET' || !url.pathname.startsWith(apiPrefix)) return send(res, 404, { error: 'not found' });
     const account = accounts.get(req.headers.authorization ?? '');
     if (!account) return send(res, 401, { error: 'unauthorized' });
+    if (account.outage) return send(res, 503, { error: 'unavailable' });
 
     switch (url.pathname.slice(apiPrefix.length)) {
       case '/equity/account/summary':

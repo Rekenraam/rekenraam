@@ -17,7 +17,8 @@ func httpClient(client *http.Client) *http.Client {
 }
 
 // Keep errors.Is/As classification without rendering a credential-bearing
-// URL (url.Error), transport text, or response body in health/history/logs.
+// URL (url.Error), transport text, or response body (a decoder quotes the text
+// it rejects) in health/history/logs.
 type fxHTTPError struct {
 	message string
 	cause   error

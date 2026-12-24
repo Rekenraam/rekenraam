@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// #269: every read of database rows checks rows.Err after its last Next. Next
+// https://github.com/Rekenraam/rekenraam/issues/269: every read of database rows checks rows.Err after its last Next. Next
 // returns false both at the end and on an error, and it closes the rows itself
 // on an error, so rows.Close reports nothing.
 func TestEveryRowReadChecksItsError(t *testing.T) {

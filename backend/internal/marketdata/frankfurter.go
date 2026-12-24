@@ -66,7 +66,7 @@ func parseFrankfurterRates(body []byte, fallbackBase string) ([]FXRateObservatio
 	decoder := json.NewDecoder(strings.NewReader(string(body)))
 	decoder.UseNumber()
 	if err := decoder.Decode(&response); err != nil {
-		return nil, fmt.Errorf("parse Frankfurter rates: %w", err)
+		return nil, &fxHTTPError{message: "parse Frankfurter rates failed", cause: err}
 	}
 	base := strings.ToUpper(strings.TrimSpace(response.Base))
 	if base == "" {
@@ -80,7 +80,7 @@ func parseFrankfurterRates(body []byte, fallbackBase string) ([]FXRateObservatio
 		quote := strings.ToUpper(strings.TrimSpace(quoteCode))
 		value, scale, err := decimalToScaled(rate.String())
 		if err != nil {
-			return nil, fmt.Errorf("parse Frankfurter %s rate: %w", quote, err)
+			return nil, fmt.Errorf("parse Frankfurter rate: %w", err)
 		}
 		observations = append(observations, FXRateObservation{
 			SourceCode:            FrankfurterCode,

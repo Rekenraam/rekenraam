@@ -48,7 +48,8 @@ test('fees sent with an imported trade show on a phone and a fee-only change off
   const charges = page.getByRole('list', { name: 'Fees and taxes sent by the provider' });
   await expect(charges.getByRole('listitem')).toHaveText([`Stamp duty reserve tax ${currency} 0.55`, `SOME_NEW_LEVY ${currency} 1.25`]);
   await charges.scrollIntoViewIfNeeded();
-  await expect(charges).toBeInViewport({ ratio: 1 });
+  // Not 1: a scroll to a fraction of a pixel measures a fully shown list as 0.998.
+  await expect(charges).toBeInViewport({ ratio: 0.99 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectNoAccessibilityViolations(page, 'Import review with provider fees on a phone');
   await page.getByRole('button', { name: 'Commit to ledger' }).click();

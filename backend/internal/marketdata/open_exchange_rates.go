@@ -73,7 +73,7 @@ func parseOpenExchangeRates(body []byte, quoteCodes []string) ([]FXRateObservati
 	decoder := json.NewDecoder(strings.NewReader(string(body)))
 	decoder.UseNumber()
 	if err := decoder.Decode(&response); err != nil {
-		return nil, fmt.Errorf("parse Open Exchange Rates: %w", err)
+		return nil, &fxHTTPError{message: "parse Open Exchange Rates failed", cause: err}
 	}
 	base := strings.ToUpper(strings.TrimSpace(response.Base))
 	if base == "" {
