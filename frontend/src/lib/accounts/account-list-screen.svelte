@@ -478,7 +478,9 @@
     <Panel>
       {#if (editor.type === 'account-create' || editor.type === 'account-edit') && (currenciesQuery.isPending || currencyCatalogQuery.isPending || currentBookQuery.isPending)}
         <p role="status" class="text-sm text-muted">{m.accounts_loading_copy()}</p>
-      {:else if (editor.type === 'account-create' || editor.type === 'account-edit') && (currenciesQuery.isError || currencyCatalogQuery.isError || currentBookQuery.isError)}
+      {:else if (editor.type === 'account-create' || editor.type === 'account-edit') && (currenciesQuery.isLoadingError || currencyCatalogQuery.isLoadingError || currentBookQuery.isLoadingError)}
+        <!-- Only a first load: a failed refresh keeps the lists already read,
+             and swapping the open form out would drop what was entered. -->
         <APIFormError error={currenciesQuery.error ?? currencyCatalogQuery.error ?? currentBookQuery.error} />
         <button type="button" class="min-h-11 text-sm underline" onclick={refreshAccounts}>{m.accounts_retry()}</button>
       {:else if editor.type === 'account-create'}
