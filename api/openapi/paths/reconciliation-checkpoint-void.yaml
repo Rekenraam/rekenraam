@@ -17,7 +17,9 @@ post:
     "413":
       $ref: "../openapi.yaml#/components/responses/JSONBodyTooLarge"
     "200":
-      description: Reconciliation checkpoint voided
+      description: >-
+        Reconciliation checkpoint voided. Repeating the request for an already
+        voided checkpoint returns it unchanged, with its first reason.
       content:
         application/json:
           schema:
@@ -42,6 +44,14 @@ post:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "404":
       description: Checkpoint not found
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: >-
+        Checkpoint was already invalidated by another change (CONFLICT). Only an
+        active checkpoint can be voided; nothing is written.
       content:
         application/json:
           schema:

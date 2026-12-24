@@ -651,7 +651,7 @@ func TestVoidReconciliationRefusesFinishedSession(t *testing.T) {
 func TestVoidReconciliationCheckpointIdempotencyReturnsRecord(t *testing.T) {
 	t.Parallel()
 
-	handler, _ := newSetupTestHandler(t)
+	handler, database := newSetupTestHandler(t)
 	sessionCookie, csrfToken, commodityID := setupAccountAPITest(t, handler)
 	checking := createLedgerAccount(t, handler, sessionCookie, csrfToken, "Void Checkpoint Checking", "asset", "checking", commodityID, 2)
 	income := createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Void Checkpoint Income","category_type":"income"}`)
@@ -673,10 +673,89 @@ func TestVoidReconciliationCheckpointIdempotencyReturnsRecord(t *testing.T) {
 	assert.Equal(t, "voided", voided.Status)
 	assert.Equal(t, "bad statement", voided.VoidReason)
 
-	repeatedVoid := voidReconciliationCheckpointForSession(t, handler, sessionCookie, csrfToken, checkpoint.ID, `{"change_reason":"bad statement"}`, http.StatusOK)
-	assert.Equal(t, checkpoint.ID, repeatedVoid.ID)
-	assert.Equal(t, "voided", repeatedVoid.Status)
-	assert.Equal(t, "bad statement", repeatedVoid.VoidReason)
+	auditEvents := func() int {
+		var count int
+		require.NoError(t, database.QueryRow("SELECT COUNT(*) FROM audit_events").Scan(&count))
+		return count
+	}
+	auditEventsBefore := auditEvents()
+	repeatedVoid := voidReconciliationCheckpointForSession(t, handler, sessionCookie, csrfToken, checkpoint.ID, `{"change_reason":"another reason"}`, http.StatusOK)
+	assert.Equal(t, voided, repeatedVoid, "a repeated void returns the saved record, first reason included")
+	assert.Equal(t, auditEventsBefore, auditEvents(), "a repeated void records nothing")
+}
+
+// Only an active checkpoint can be voided. Voiding one that a later change had
+// already invalidated once relabelled it as voided and recorded an undo that
+// undid nothing (https://github.com/Rekenraam/rekenraam/issues/212).
+func TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newSetupTestHandler(t)
+	sessionCookie, csrfToken, commodityID := setupAccountAPITest(t, handler)
+	checking := createLedgerAccount(t, handler, sessionCookie, csrfToken, "Invalidated Checkpoint Checking", "asset", "checking", commodityID, 2)
+	income := createCategoryForSession(t, handler, sessionCookie, csrfToken, `{"name":"Invalidated Checkpoint Income","category_type":"income"}`)
+	salary := createTransactionForSession(t, handler, sessionCookie, csrfToken, balancedBody("2026-03-01",
+		posting(checking.ID, 10000, 2, commodityID),
+		posting(income.ID, -10000, 2, commodityID),
+	), http.StatusCreated)
+	reconcilePostingForSession(t, handler, sessionCookie, csrfToken, checking.ID, commodityID, salary.JournalEntries[0].Postings[0], "2026-04-01")
+	checkpoints := listReconciliationCheckpointsForSession(t, handler, sessionCookie, checking.ID, "").Checkpoints
+	require.Len(t, checkpoints, 1)
+	checkpointID := checkpoints[0].ID
+
+	late := strings.Replace(balancedBody("2026-03-02",
+		posting(checking.ID, -1500, 2, commodityID),
+		posting(income.ID, 1500, 2, commodityID),
+	), "{", `{"reconciliation_override":true,"change_reason":"entered late",`, 1)
+	created := createTransactionForSession(t, handler, sessionCookie, csrfToken, late, http.StatusCreated)
+	require.Equal(t, []int64{checkpointID}, created.InvalidatedCheckpointIDs)
+
+	// Every stored column of the checkpoint, and the audit events beside it.
+	saved := func() (checkpoint []any, auditEvents int) {
+		rows, err := database.Query("SELECT * FROM reconciliation_checkpoints WHERE id = ?", checkpointID)
+		require.NoError(t, err)
+		defer rows.Close()
+		columns, err := rows.Columns()
+		require.NoError(t, err)
+		checkpoint = make([]any, len(columns))
+		targets := make([]any, len(columns))
+		for i := range checkpoint {
+			targets[i] = &checkpoint[i]
+		}
+		require.True(t, rows.Next())
+		require.NoError(t, rows.Scan(targets...))
+		require.NoError(t, rows.Close())
+		require.NoError(t, database.QueryRow("SELECT COUNT(*) FROM audit_events").Scan(&auditEvents))
+		return checkpoint, auditEvents
+	}
+	checkpointBefore, auditEventsBefore := saved()
+
+	// A repeat is refused too: unlike a repeated void, nothing was ever voided.
+	for range 2 {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/reconciliation-checkpoints/"+strconvFormatInt(checkpointID)+"/void", strings.NewReader(`{"change_reason":"bad statement"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(csrfTokenHeader, csrfToken)
+		setSameOrigin(req)
+		req.AddCookie(sessionCookie)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+		var refusal errorResponse
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&refusal))
+		assert.Equal(t, "CONFLICT", refusal.Error.Code)
+		assert.Equal(t, "reconciliation checkpoint was already invalidated", refusal.Error.Message)
+
+		checkpointAfter, auditEventsAfter := saved()
+		assert.Equal(t, checkpointBefore, checkpointAfter, "a refused void changes nothing")
+		assert.Equal(t, auditEventsBefore, auditEventsAfter, "a refused void records nothing")
+	}
+
+	listed := listReconciliationCheckpointsForSession(t, handler, sessionCookie, checking.ID, "").Checkpoints
+	require.Len(t, listed, 1)
+	assert.Equal(t, "invalidated", listed[0].Status)
+	assert.Equal(t, "entered late", listed[0].InvalidationReason)
+	assert.Empty(t, listed[0].VoidedAt)
+	assert.Empty(t, listed[0].VoidReason)
 }
 
 func TestPostingScopedReconciliationAllowsCategoryEditsAndSplits(t *testing.T) {
