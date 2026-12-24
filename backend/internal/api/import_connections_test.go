@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -207,6 +208,13 @@ func (rejectingProber) Probe(_ context.Context, _ string, _ string, _ string) er
 	return app.ErrProviderUnauthorized
 }
 
+// outageProber simulates a provider that cannot check the key.
+type outageProber struct{}
+
+func (outageProber) Probe(_ context.Context, _ string, _ string, _ string) error {
+	return errors.New("trading212: unexpected status 503 Service Unavailable")
+}
+
 // --- Lifecycle ---
 
 func TestImportConnectionLifecycle_CreateListUpdateRotateDelete(t *testing.T) {
@@ -287,6 +295,33 @@ func TestImportConnectionResponses_NeverExposeTheRawKey(t *testing.T) {
 	handler.ServeHTTP(updateRes, updateReq)
 	require.Equal(t, http.StatusOK, updateRes.Code)
 	assert.NotContains(t, updateRes.Body.String(), secretKey)
+}
+
+func TestCreateImportConnection_ProviderOutageSaysNothingWasSaved(t *testing.T) {
+	t.Parallel()
+
+	handler, database := newImportConnectionsTestHandler(t, outageProber{})
+	sessionCookie, csrfToken, _ := setupAccountAPITest(t, handler)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/import-connections", strings.NewReader(`{
+		"source":"trading212","display_name":"ISA","api_key":"some-key-value"
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfTokenHeader, csrfToken)
+	setSameOrigin(req)
+	req.AddCookie(sessionCookie)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+
+	require.Equal(t, http.StatusBadGateway, res.Code)
+	assert.NotContains(t, res.Body.String(), "503", "provider details stay in the log")
+	var body errorResponse
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+	assert.Equal(t, "PROVIDER_UNAVAILABLE", body.Error.Code)
+
+	var count int
+	require.NoError(t, database.QueryRowContext(context.Background(), `SELECT COUNT(1) FROM import_connections`).Scan(&count))
+	assert.Zero(t, count)
 }
 
 func TestCreateImportConnection_ProviderRejectionDoesNotLeakKeyInError(t *testing.T) {

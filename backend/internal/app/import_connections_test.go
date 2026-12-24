@@ -193,6 +193,36 @@ func TestCreateImportConnection_ProbeFailureStoresNothing(t *testing.T) {
 	assert.Empty(t, conns)
 }
 
+func TestImportConnection_ProviderOutageStoresNothing(t *testing.T) {
+	t.Parallel()
+	repo := openTestConnectionRepo(t)
+	outage := errors.New("trading212: unexpected status 503")
+	down := NewImportConnectionService(repo, nil, testKey(), errProber{err: outage})
+	ctx := context.Background()
+
+	_, err := down.CreateImportConnection(ctx, CreateImportConnectionInput{
+		OwnerUserID: 1, SourceKind: "trading212", DisplayName: "ISA", APIKey: "first-key-aaaa",
+	})
+	require.ErrorIs(t, err, ErrProviderUnavailable)
+	require.ErrorIs(t, err, outage)
+	require.NotErrorIs(t, err, ErrProviderUnauthorized)
+	conns, err := repo.ListImportConnections(ctx, 1)
+	require.NoError(t, err)
+	assert.Empty(t, conns)
+
+	up := NewImportConnectionService(repo, nil, testKey(), NoOpProber{})
+	created, err := up.CreateImportConnection(ctx, CreateImportConnectionInput{
+		OwnerUserID: 1, SourceKind: "trading212", DisplayName: "ISA", APIKey: "first-key-aaaa",
+	})
+	require.NoError(t, err)
+	_, err = down.UpdateImportConnection(ctx, UpdateImportConnectionInput{ID: created.ID, NewAPIKey: "second-key-bbbb"})
+	require.ErrorIs(t, err, ErrProviderUnavailable)
+	conns2, err := up.ListImportConnections(ctx)
+	require.NoError(t, err)
+	require.Len(t, conns2, 1)
+	assert.Equal(t, created.KeyHint, conns2[0].KeyHint)
+}
+
 func TestCreateImportConnection_DuplicateNameRejected(t *testing.T) {
 	t.Parallel()
 	svc := newTestConnectionService(t, testKey(), NoOpProber{})

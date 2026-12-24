@@ -179,6 +179,7 @@
   "api_error_network": "The server could not be reached. Check the connection and try again.",
   "api_error_not_found": "The requested item could not be found.",
   "api_error_provider_error": "The external provider rejected the request. Check the connection and try again.",
+  "api_error_provider_unavailable": "The external provider did not answer as expected. Nothing was saved. Try again later.",
   "api_error_qif_account_unsupported": "QIF cannot represent some of the selected accounts. Export them in the archive format, or confirm to continue without them.",
   "api_error_rate_limited": "Too many attempts were made. Wait a moment and try again.",
   "api_error_mfa_authenticator_unavailable": "Authenticator codes can't be checked on this server right now. Sign in with one of your recovery codes instead.",

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// #269: a read that stops on an error must not pass for a complete one.
+// https://github.com/Rekenraam/rekenraam/issues/269: a read that stops on an error must not pass for a complete one.
 // database/sql closes the rows itself when Next fails, so only rows.Err still
 // reports the failure.
 func TestBudgetSnapshotReportsATargetReadThatFailsPartway(t *testing.T) {

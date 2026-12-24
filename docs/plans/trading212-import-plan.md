@@ -357,8 +357,8 @@ Connections (`/api/v1/import-connections`):
   Seals `api_key`, stores it, validates by making one authenticated probe call to
   Trading 212 (`/equity/account/summary`, confirmed 2026-07-03 against the
   published API spec) and returns `201` with the
-  masked connection. A failing probe returns `502 PROVIDER_ERROR` and stores
-  nothing.
+  masked connection. A rejected key returns `502 PROVIDER_ERROR` and a probe
+  that fails for another reason `502 PROVIDER_UNAVAILABLE`; both store nothing.
 - `GET` — list connections (masked, never the key).
 - `PATCH /{id}` — rename, rotate key (re-seal), update non-secret config.
 - `DELETE /{id}` — remove a connection (does **not** touch already-committed
@@ -382,6 +382,7 @@ Imports (extend the existing handlers):
 
 Error mapping (extend `writeImportServiceError`): add `ErrImportConnectionNotFound`
 → 404, `ErrProviderUnauthorized` → 502 `PROVIDER_ERROR` (do not leak the key),
+`ErrProviderUnavailable` → 502 `PROVIDER_UNAVAILABLE`,
 `ErrSecretKeyMissing` → 503 `CONFIG_REQUIRED`.
 
 ---

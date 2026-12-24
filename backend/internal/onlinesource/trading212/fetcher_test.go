@@ -357,6 +357,19 @@ func TestProbeUnauthorized(t *testing.T) {
 	}
 }
 
+func TestProbeRateLimitedDoesNotAcceptTheKey(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(server.Client(), server.URL)
+	if err := fetcher.Probe(context.Background(), "unchecked-key"); err != ErrRateLimited {
+		t.Fatalf("expected ErrRateLimited, got %v", err)
+	}
+}
+
 func TestFetchRespectsContextCancellation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "5")

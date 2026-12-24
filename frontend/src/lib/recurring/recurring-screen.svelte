@@ -19,6 +19,7 @@
   import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, getRecurringTemplate, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { blockedReason, displayDate, scheduleLabel } from './recurring-model';
+  import { focusLost, focusPlaces, recoverFocus, type FocusPlaces } from './focus-places.ts';
 
   // SvelteKit 3 keeps shallow URL changes separate from page.url.
   const filterURL = $derived(page.shallow?.url ?? page.url);
@@ -76,7 +77,32 @@
       queryClient.invalidateQueries({ queryKey: forecastQueryKey })
     ]);
   }
-  function open(next: Review) { impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
+  let screen = $state<HTMLElement>();
+  // Where focus goes when the open dialog closes and its opener cannot take it.
+  let dialogPlaces: FocusPlaces = { places: [], scroll: false };
+  let cancelButton = $state<HTMLButtonElement>();
+  async function restoreFocus(from: FocusPlaces) {
+    await tick();
+    recoverFocus(from, () => screen?.querySelector<HTMLElement>('[data-retry]')
+      ?? screen?.querySelector<HTMLElement>('article button:enabled')
+      ?? screen?.querySelector<HTMLElement>('button[aria-pressed="true"]'));
+  }
+  // The next page starts at the first new row, not at the button after it.
+  async function loadMore() {
+    const { places, scroll } = focusPlaces();
+    const shown = items.length;
+    await due.fetchNextPage();
+    await tick();
+    const added = screen?.querySelectorAll('article')[shown];
+    await restoreFocus({ places: added && places.length ? [added, ...places] : places, scroll });
+  }
+  // The failed list's button goes while it loads again.
+  async function reload(refetch: () => Promise<unknown>) {
+    const from = focusPlaces();
+    await refetch();
+    await restoreFocus(from);
+  }
+  function open(next: Review) { dialogPlaces = focusPlaces(); impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
   // Reads what a dialog shows, then opens it. `opening` holds back every such
   // button, during that read and after a save until the lists are fresh. The
   // buttons are only aria-disabled meanwhile: a disabled button drops focus,
@@ -96,13 +122,19 @@
   // The list may be older than an account, category or tag retired since, and
   // the editor names each with its status: read the template again.
   function editTemplate(id: number) { return openAfter(async () => ({ kind: 'template', template: await getRecurringTemplate(id) })); }
-  function close() { if (!pending) review = null; }
+  function close() {
+    if (pending) return;
+    review = null;
+    void restoreFocus(dialogPlaces);
+  }
   async function action(fn: () => Promise<void>) {
     if (pending) return;
+    const places = focusPlaces();
     pending = true; error = undefined; notice = '';
     try { await fn(); await refresh(); }
     catch (e) { error = e; }
     finally { pending = false; }
+    await restoreFocus(places);
   }
   async function preparePost(rows: DueItem[]) {
     if (!rows.length) return;
@@ -154,6 +186,10 @@
       review = null;
     } catch (e) { dialogError = e; }
     finally { await refresh(); pending = false; }
+    if (!review) return restoreFocus(dialogPlaces);
+    // It failed and the dialog stays. Confirm was disabled and may still be.
+    await tick();
+    if (focusLost()) cancelButton?.focus();
   }
   // The opener is enabled again before the dialog hands focus back to it, but
   // stays aria-disabled until the lists hold the saved version: Post would
@@ -186,7 +222,7 @@
   }
 </script>
 
-<div class="space-y-5">
+<div class="space-y-5" bind:this={screen}>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex gap-2" role="group" aria-label={m.recurring_views()}>
       <button class={toggleButton(tab === 'due')} aria-pressed={tab === 'due'} onclick={() => selectTab('due')}>{m.recurring_due()}</button>
@@ -204,7 +240,7 @@
     <h2 class="text-lg font-semibold">{m.recurring_due()}</h2>
     <p class="text-sm text-muted">{m.recurring_due_help()}</p>
     {#if due.isPending}<StatePanel title={m.recurring_loading()} copy={m.recurring_due_help()} />
-    {:else if due.isError}<StatePanel title={m.recurring_unavailable()} copy={m.recurring_retry_help()}><APIFormError error={due.error} /><button class={button} onclick={() => due.refetch()}>{m.recurring_refresh()}</button></StatePanel>
+    {:else if due.isError}<StatePanel title={m.recurring_unavailable()} copy={m.recurring_retry_help()}><APIFormError error={due.error} /><button class={button} data-retry onclick={() => reload(() => due.refetch())}>{m.recurring_refresh()}</button></StatePanel>
     {:else if !items.length}<StatePanel title={m.recurring_due_empty()} copy={m.recurring_due_empty_copy()} />
     {:else}
       <button class={button} aria-disabled={opening} disabled={pending || !items.some(i => selected.includes(i.id) && i.transaction_id)} onclick={() => preparePost(items.filter(i => selected.includes(i.id) && !!i.transaction_id))}>{m.recurring_post_selected()}</button>
@@ -240,12 +276,12 @@
           </article>
         {/each}
       </div>
-      {#if due.hasNextPage}<button class={button} disabled={due.isFetchingNextPage} onclick={() => due.fetchNextPage()}>{m.recurring_load_more()}</button>{/if}
+      {#if due.hasNextPage}<button class={button} disabled={due.isFetchingNextPage} onclick={loadMore}>{m.recurring_load_more()}</button>{/if}
     {/if}
   {:else}
     <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-lg font-semibold">{m.recurring_templates()}</h2><label class="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" bind:checked={includeArchived} />{m.recurring_show_archived()}</label></div>
     {#if templates.isPending}<StatePanel title={m.recurring_loading()} copy={m.recurring_template_help()} />
-    {:else if templates.isError}<StatePanel title={m.recurring_unavailable()} copy={m.recurring_retry_help()}><APIFormError error={templates.error} /><button class={button} onclick={() => templates.refetch()}>{m.recurring_refresh()}</button></StatePanel>
+    {:else if templates.isError}<StatePanel title={m.recurring_unavailable()} copy={m.recurring_retry_help()}><APIFormError error={templates.error} /><button class={button} data-retry onclick={() => reload(() => templates.refetch())}>{m.recurring_refresh()}</button></StatePanel>
     {:else if !templates.data?.templates.length}<StatePanel title={m.recurring_templates_empty()} copy={m.recurring_template_help()} />
     {:else}
       <div class="space-y-3">{#each templates.data.templates as template (template.id)}
@@ -267,7 +303,7 @@
             <section class="mt-4 border-t border-border pt-3" aria-label={m.recurring_occurrences()}>
               <p class="text-sm text-muted">{m.recurring_occurrences_help()}</p>
               {#if occurrences.isPending}<p>{m.recurring_loading()}</p>
-              {:else if occurrences.isError}<APIFormError error={occurrences.error} /><button class={button} onclick={() => occurrences.refetch()}>{m.recurring_refresh()}</button>
+              {:else if occurrences.isError}<APIFormError error={occurrences.error} /><button class={button} onclick={() => reload(() => occurrences.refetch())}>{m.recurring_refresh()}</button>
               {:else if !occurrences.data?.occurrences.length}<p>{m.recurring_no_dates()}</p>
               {:else}<ul class="mt-2 max-h-80 space-y-2 overflow-y-auto">{#each occurrences.data.occurrences as occurrence (occurrence.occurrence_date)}<li class="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{displayDate(occurrence.occurrence_date,locale)} · {occurrenceStatus(occurrence.status)} {occurrence.skip_reason}</span>{#if occurrence.status==='scheduled' && !template.archived_at}<button class={button} disabled={pending || !csrf} onclick={() => open({kind:'skip',templateID:template.id,date:occurrence.occurrence_date})}>{m.recurring_skip()}</button>{/if}</li>{/each}</ul>{/if}
             </section>
@@ -303,7 +339,7 @@
     {#if impactChanged}<p role="alert" class="my-3 text-sm text-danger">{m.recurring_impact_changed()}</p>{/if}
     {#if dialogError}<APIFormError error={dialogError} />{/if}
     {#if notice}<p role="status" class="my-2 text-sm">{notice}</p>{/if}
-    <div class="mt-4 flex flex-wrap justify-end gap-2"><button class={button} disabled={pending} onclick={close}>{m.recurring_cancel()}</button><button class={button} disabled={pending || impactChanged || reviewStale || !csrf || (review.kind==='skip' && !reason.trim())} onclick={confirm}>{pending?m.recurring_saving():m.recurring_confirm()}</button></div>
+    <div class="mt-4 flex flex-wrap justify-end gap-2"><button bind:this={cancelButton} class={button} disabled={pending} onclick={close}>{m.recurring_cancel()}</button><button class={button} disabled={pending || impactChanged || reviewStale || !csrf || (review.kind==='skip' && !reason.trim())} onclick={confirm}>{pending?m.recurring_saving():m.recurring_confirm()}</button></div>
   {/if}
 </ModalDialog>
 {/if}

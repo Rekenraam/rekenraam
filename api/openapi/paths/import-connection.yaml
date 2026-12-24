@@ -57,7 +57,10 @@ patch:
           schema:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "502":
-      description: Provider rejected the new API key
+      description: >-
+        Nothing was saved. PROVIDER_ERROR: the provider rejected the new API
+        key. PROVIDER_UNAVAILABLE: the provider could not be reached or did not
+        answer as expected, so the key was not checked.
       content:
         application/json:
           schema:

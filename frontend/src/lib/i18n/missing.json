@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 324,
-    "fr": 324,
-    "de": 324
+    "es": 328,
+    "fr": 328,
+    "de": 328
   },
   "keys": {
     "es": [
@@ -90,6 +90,7 @@
       "api_error_posting_reentry_not_open",
       "api_error_posting_reentry_posting_rules",
       "api_error_posting_reentry_postings_disabled_repair",
+      "api_error_provider_unavailable",
       "categories_archive_import_rules",
       "categories_lifecycle_confirm_archive",
       "categories_lifecycle_confirm_restore",
@@ -109,6 +110,9 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unavailable",
+      "import_connections_error_unknown",
+      "import_connections_fetch_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",
@@ -416,6 +420,7 @@
       "api_error_posting_reentry_not_open",
       "api_error_posting_reentry_posting_rules",
       "api_error_posting_reentry_postings_disabled_repair",
+      "api_error_provider_unavailable",
       "categories_archive_import_rules",
       "categories_lifecycle_confirm_archive",
       "categories_lifecycle_confirm_restore",
@@ -435,6 +440,9 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unavailable",
+      "import_connections_error_unknown",
+      "import_connections_fetch_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",
@@ -742,6 +750,7 @@
       "api_error_posting_reentry_not_open",
       "api_error_posting_reentry_posting_rules",
       "api_error_posting_reentry_postings_disabled_repair",
+      "api_error_provider_unavailable",
       "categories_archive_import_rules",
       "categories_lifecycle_confirm_archive",
       "categories_lifecycle_confirm_restore",
@@ -761,6 +770,9 @@
       "import_committing_progress_label",
       "import_committing_queued",
       "import_committing_title",
+      "import_connections_error_unavailable",
+      "import_connections_error_unknown",
+      "import_connections_fetch_unknown",
       "import_payees_all_resolved",
       "import_payees_error_title",
       "import_payees_loading",

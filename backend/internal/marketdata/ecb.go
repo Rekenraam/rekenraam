@@ -3,6 +3,7 @@ package marketdata
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -70,21 +71,26 @@ type ecbCubeRate struct {
 func parseECBReferenceRates(body []byte, requestedDate string, quoteCodes []string) ([]FXRateObservation, error) {
 	var envelope ecbEnvelope
 	if err := xml.Unmarshal(body, &envelope); err != nil {
-		return nil, fmt.Errorf("parse ECB reference rates: %w", err)
+		return nil, &fxHTTPError{message: "parse ECB reference rates failed", cause: err}
 	}
 	quoteFilter := quoteSet(quoteCodes)
 	var selected ecbCube
+	dated := false
 	for _, cube := range envelope.Cubes {
 		if cube.Time == "" {
 			continue
 		}
+		dated = true
 		if requestedDate == "" || cube.Time == requestedDate {
 			selected = cube
 			break
 		}
 	}
+	if !dated {
+		return nil, errors.New("ECB response has no dated reference rates")
+	}
 	if selected.Time == "" {
-		return nil, fmt.Errorf("ECB reference rate date not found: %s", requestedDate)
+		return nil, fmt.Errorf("%w: ECB reference rate date not found: %s", ErrNoRateForDate, requestedDate)
 	}
 	observations := make([]FXRateObservation, 0, len(selected.Rates))
 	for _, rate := range selected.Rates {

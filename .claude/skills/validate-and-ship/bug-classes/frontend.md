@@ -29,6 +29,12 @@ state.
 The shared object picker had it too, and failed the reconcile check in CI
 (PR 215). Named check: *the reconcile account picker is fully opaque as soon
 as it is enabled* (`accessibility.spec.ts`).
+`transition-colors` has the same gap where a click swaps dark-on-light text for
+light-on-dark: `SegmentedControl` faded between them and failed the dividend
+review check in CI
+([PR 304](https://github.com/Rekenraam/rekenraam/pull/304)). Such a control
+gets no transition. Named check: *a chosen view has its final colours at once*
+(`accessibility.spec.ts`).
 
 ## 28. Contrast measured in one palette only
 
@@ -80,9 +86,19 @@ control that just took focus. A dialog that reads something before it opens
 must not disable the pressed button for the read: a disabled button drops
 focus, so the dialog finds no opener. Recurring uses `aria-disabled`
 (`openAfter`), and enables the opener before a saved editor closes, still
-`aria-disabled` until the refreshed row replaces the one it edited. Named
-checks: `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
-(*recurring dialogs give keyboard focus back*).
+`aria-disabled` until the refreshed row replaces the one it edited. A
+confirmed action that removes the opener's row leaves the dialog nothing to
+return focus to, and so does a direct button disabled while it runs
+([#311](https://github.com/Rekenraam/rekenraam/issues/311)): the page
+chooses a place after the refresh. Recurring notes the rows around the
+pressed button first (`focusPlaces`, `recoverFocus`), so focus lands on the
+row that takes the removed one's place. It scrolls there only when the
+keyboard pressed the button: a mouse user may have scrolled on during the
+write. A dialog that stays open after a failed action needs the same, since
+its confirm button was disabled too. Named checks:
+`dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
+(*recurring dialogs give keyboard focus back* and the tests after
+`onlyRowsNamed`).
 
 ## 55. Layout and hover states no sweep looked at
 
@@ -424,7 +440,17 @@ same way (PR 121 review); it uses `changesRecurringDueTags` and
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
 `recurring.spec.ts` *an archived-tag reason wraps a maximum-length name on a
-phone and follows a rename*.
+phone and follows a rename*. Import writes use raw `fetch`, which the
+middleware never sees, and the four connection writes refreshed only their own
+list, so a deleted connection stayed in the Review count until the next poll
+([#252](https://github.com/Rekenraam/rekenraam/issues/252)). Every import write
+calls `invalidateImportReads`, a connection write or online fetch also when
+its reply is lost, and a list that import work changes belongs in its
+`importMutationQueryKeys`. It cancels only first loads and reads of lists not on
+screen: `cancelQueries` on a list that has data hands the old data to whoever
+waits for that read, so an overlapping refresh decided from the old list. Named
+checks: `invalidate.test.ts`, `attention.spec.ts` *online connections* and
+*excluding the last row of an import lowers the Review count at once*.
 
 ## 97. Two choices in one list that read the same
 
