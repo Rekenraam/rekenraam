@@ -65,7 +65,8 @@ post:
     "409":
       $ref: "../openapi.yaml#/components/responses/ReferenceVersionConflict"
       description: >-
-        REFERENCE_VERSION_BACKDATED when dated before the account's latest
+        ACCOUNT_VERSION_STALE when the account changed since
+        `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest
         version; CONFLICT when the lifecycle transition is invalid, the account
         is a system account or a category (managed through the category API),
         or the new version would leave an existing posting outside the

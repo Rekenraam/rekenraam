@@ -121,7 +121,8 @@ patch:
     "409":
       $ref: "../openapi.yaml#/components/responses/ReferenceVersionConflict"
       description: >-
-        REFERENCE_VERSION_BACKDATED for a structural edit dated before the
+        ACCOUNT_VERSION_STALE when the account changed since
+        `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the
         account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit
         dated on or after opened_on but before the account's first version (a
         date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system

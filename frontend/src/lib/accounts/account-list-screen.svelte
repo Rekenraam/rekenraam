@@ -23,9 +23,9 @@
   import { forecastQueryKey } from '#lib/api/forecast.ts';
   import {
     accountsQueryKey,
-    archiveAccount,
-    closeAccount,
+    changeAccountLifecycle,
     deleteAccount,
+    getAccount,
     type AccountResponse
   } from '#lib/api/accounts.ts';
   import { currenciesQueryOptions, currencyCatalogQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
@@ -54,6 +54,7 @@
     isCategoryAccount,
     accountLabelWithStatus
   } from './account-labels';
+  import { accountLifecycleCommands, isAccountVersionStale } from './account-version.ts';
   import { parseStatusFilter, type AccountTypeFilter, type StatusFilter } from './account-list-options';
 
   type EditorState =
@@ -357,6 +358,14 @@
     ]);
   }
 
+  /**
+   * The lists the account editor chooses from. It reloads an account that
+   * changed elsewhere, whose parent, institution or currency can be newer.
+   */
+  async function refreshEditorLists() {
+    await Promise.all([overview.refetch({ throwOnError: true }), currenciesQuery.refetch({ throwOnError: true })]);
+  }
+
   async function getCSRFToken(): Promise<string> {
     if (csrfToken) {
       return csrfToken;
@@ -385,15 +394,17 @@
     }
   }
 
+  const sendLifecycle = accountLifecycleCommands({ send: changeAccountLifecycle, read: getAccount });
+
   async function handleCloseAccount(account: AccountResponse) {
     await runAccountAction(`close:${account.id}`, async (token) => {
-      await closeAccount(account.id, token);
+      await sendLifecycle(account, 'close', token);
     });
   }
 
   async function handleArchiveAccount(account: AccountResponse) {
     await runAccountAction(`archive:${account.id}`, async (token) => {
-      await archiveAccount(account.id, token);
+      await sendLifecycle(account, 'archive', token);
     });
   }
 
@@ -427,6 +438,8 @@
       await refreshAccounts();
     } catch (error) {
       actionError = error;
+      // Show the account as it is now before it can be acted on again.
+      if (isAccountVersionStale(error)) await refreshAccounts();
     } finally {
       actionPendingKey = '';
     }
@@ -500,6 +513,7 @@
         <AccountEditor
           mode="edit"
           account={editor.account}
+          refreshLists={refreshEditorLists}
           accounts={manageableAccounts}
           institutions={institutionsQuery.data?.institutions ?? []}
           currencies={currenciesQuery.data?.currencies ?? []}

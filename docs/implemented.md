@@ -93,6 +93,20 @@ them through the same boundary. The
 [per-kind contract and named regressions](design/accounts-system-design.md)
 record the field split, the window rule, and API and translation coverage.
 
+## Account changes based on an older copy are refused — [#155](https://github.com/Rekenraam/rekenraam/issues/155), [#55](https://github.com/Rekenraam/rekenraam/issues/55)
+
+An account form left open while the account changed elsewhere used to put every
+old value back. The editor and the close, archive, restore and reopen actions
+now send the version they show, and the server refuses an older one with
+`409 ACCOUNT_VERSION_STALE`, writing nothing. The editor keeps what was
+entered, says the account changed and offers to load the current one; the
+actions show the account as it is now and ask again. A save whose answer was
+lost is recognised by what the account holds instead of being reported as
+someone else's change. The server also refuses a change committed between its
+own read and write. The
+[account contract and named regressions](design/accounts-system-design.md)
+record the rules.
+
 ## Unvoid and restore check the original posting dates — [#78](https://github.com/Rekenraam/rekenraam/issues/78)
 
 Voided and soft-deleted entries do not hold back a close, archive or category

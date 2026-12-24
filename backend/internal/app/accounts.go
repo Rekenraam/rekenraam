@@ -37,6 +37,9 @@ var (
 	ErrAccountNotFound         = errors.New("account not found")
 	ErrSystemAccountProtected  = errors.New("system account cannot be changed through account management")
 	ErrAccountInvalidLifecycle = errors.New("account lifecycle transition is invalid")
+	// ErrAccountVersionStale: the caller named the version it prepared the
+	// change from, and another one is in effect now.
+	ErrAccountVersionStale     = errors.New("the account changed after this request was prepared; reload it and try again")
 	ErrAccountParentInvalid    = errors.New("account parent is invalid")
 	ErrAccountReferenceInvalid = errors.New("account reference is invalid")
 	ErrAccountCurrencyLocked   = errors.New("account currency cannot be changed after postings exist")
@@ -181,6 +184,11 @@ type UpdateAccountInput struct {
 	EffectiveFrom         string
 	ChangeReason          string
 	CostBasisMethod       string
+	// ExpectedVersionID, when set, is the version in effect today that the
+	// caller prepared this update from. It is not the version in effect on
+	// EffectiveFrom: an editor restates today's account whatever date it is
+	// given.
+	ExpectedVersionID *int64
 }
 
 type AccountLifecycleInput struct {
@@ -192,6 +200,8 @@ type AccountLifecycleInput struct {
 	EffectiveFrom string
 	ClosedOn      string
 	ChangeReason  string
+	// ExpectedVersionID, when set, is the version the owner decided on.
+	ExpectedVersionID *int64
 }
 
 type DeleteAccountInput struct {
@@ -462,6 +472,9 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	if input.AccountID <= 0 {
 		return Account{}, ValidationError{Message: "account id is required"}
 	}
+	if input.ExpectedVersionID != nil && *input.ExpectedVersionID <= 0 {
+		return Account{}, ValidationError{Message: "expected version id is invalid"}
+	}
 
 	current, err := s.Account(ctx, input.AccountID)
 	if err != nil {
@@ -472,6 +485,11 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	}
 	if isCategoryAccount(current) {
 		return Account{}, ErrCategoryAccountProtected
+	}
+	// Before every rule below: what the caller holds is out of date, so a
+	// refusal about it would describe an account the owner has not seen.
+	if input.ExpectedVersionID != nil && *input.ExpectedVersionID != current.VersionID {
+		return Account{}, ErrAccountVersionStale
 	}
 
 	spec, err := s.accountSpec(ctx, accountSpecInput{
@@ -559,6 +577,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		// the answer cannot change before the version is inserted (T-100).
 		RequireNoPostingsForStructure: structureChanged,
 		RequireNoPostingsForCommodity: commodityChanged,
+		BaseVersionID:                 current.VersionID,
 	})
 	if err != nil {
 		switch {
@@ -569,7 +588,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		case errors.Is(err, db.ErrAccountStructureLocked):
 			return Account{}, ErrAccountStructureLocked
 		}
-		if refusal, ok := accountWriteRefusal(err); ok {
+		if refusal, ok := accountWriteRefusal(err, input.ExpectedVersionID != nil); ok {
 			return Account{}, refusal
 		}
 		return Account{}, fmt.Errorf("persist account update: %w", err)
@@ -702,6 +721,9 @@ func (s *AccountService) changeAccountStatus(ctx context.Context, input AccountL
 	if input.AccountID <= 0 {
 		return Account{}, ValidationError{Message: "account id is required"}
 	}
+	if input.ExpectedVersionID != nil && *input.ExpectedVersionID <= 0 {
+		return Account{}, ValidationError{Message: "expected version id is invalid"}
+	}
 
 	current, err := s.Account(ctx, input.AccountID)
 	if err != nil {
@@ -712,6 +734,11 @@ func (s *AccountService) changeAccountStatus(ctx context.Context, input AccountL
 	}
 	if isCategoryAccount(current) {
 		return Account{}, ErrCategoryAccountProtected
+	}
+	// Before every rule below: what the caller holds is out of date, so a
+	// refusal about it would describe an account the owner has not seen.
+	if input.ExpectedVersionID != nil && *input.ExpectedVersionID != current.VersionID {
+		return Account{}, ErrAccountVersionStale
 	}
 	if !slices.Contains(allowedCurrentStatuses, current.Status) {
 		return Account{}, ErrAccountInvalidLifecycle
@@ -766,12 +793,13 @@ func (s *AccountService) changeAccountStatus(ctx context.Context, input AccountL
 		ChangeReason:    changeReason,
 		RecordedAt:      now.Format(time.RFC3339),
 		EffectiveFrom:   effectiveFrom,
+		BaseVersionID:   current.VersionID,
 	})
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return Account{}, ErrAccountNotFound
 		}
-		if refusal, ok := accountWriteRefusal(err); ok {
+		if refusal, ok := accountWriteRefusal(err, input.ExpectedVersionID != nil); ok {
 			return Account{}, refusal
 		}
 		return Account{}, fmt.Errorf("persist account status: %w", err)
@@ -800,9 +828,13 @@ func hasCategoryMetadata(metadataJSON string) bool {
 }
 
 // accountWriteRefusal translates the refusals an account write raises inside
-// its own transaction (#292, #293, #294) into the service's errors.
-func accountWriteRefusal(err error) (error, bool) {
+// its own transaction (#292, #293, #294) into the service's errors. A change
+// committed after the service read the account is the stale-version refusal
+// when the caller named a version, since the version it named was that read's.
+func accountWriteRefusal(err error, versionExpected bool) (error, bool) {
 	switch {
+	case versionExpected && errors.Is(err, db.ErrReferenceVersionChanged):
+		return ErrAccountVersionStale, true
 	case errors.Is(err, db.ErrAccountHasUnarchivedChildren):
 		return ErrAccountHasDependents, true
 	case errors.Is(err, db.ErrAccountParentArchived):

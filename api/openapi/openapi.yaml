@@ -646,7 +646,8 @@ components:
         conflict_date is that version's date. REFERENCE_VERSION_BEFORE_FIRST —
         dated before the record's first version; conflict_date is the first
         version's date. CONFLICT — a version was added while the edit was
-        prepared; reload and retry. Which of these an operation can return is
+        prepared; reload and retry. ACCOUNT_VERSION_STALE — the account is no
+        longer the version the request named. Which of these an operation can return is
         in its own description. No audit event or version is written.
       headers:
         X-Request-ID:
