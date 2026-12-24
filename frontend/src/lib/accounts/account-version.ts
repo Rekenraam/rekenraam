@@ -90,7 +90,9 @@ export async function saveAccountEdit(
   } catch (error) {
     if (!isAccountVersionStale(error) || unanswered.length === 0) throw error;
     const stored = await io.read();
-    if (unanswered.some((earlier) => sameEdit(earlier, edit)) && io.holds(stored, edit) && recordedAs(stored, edit)) return;
+    // Only when every unanswered save was this one: with a different one among
+    // them, the stored version does not say which was applied.
+    if (unanswered.every((earlier) => sameEdit(earlier, edit)) && io.holds(stored, edit) && recordedAs(stored, edit)) return;
     if (!unanswered.some((earlier) => io.holds(stored, earlier))) throw error;
     // The change was this form's own, so going on from it replaces nothing.
     await io.send({ ...edit, expected_version_id: stored.version_id });

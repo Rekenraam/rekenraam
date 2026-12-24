@@ -97,14 +97,26 @@ describe('saveAccountEdit', () => {
 
   it('writes a lost dated save again unless the stored version is that one', async () => {
     const dated = { ...edit, effective_from: '2026-03-01' };
-    const unanswered = [dated, edit];
     const send = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValue(applied);
-    await saveAccountEdit(base, dated, unanswered, { send, read: async () => ({ ...applied, effective_from: '2026-12-24' }), holds });
+    await saveAccountEdit(base, dated, [dated], { send, read: async () => ({ ...applied, effective_from: '2026-12-24' }), holds });
     expect(send).toHaveBeenCalledTimes(2);
 
     send.mockReset().mockRejectedValue(stale());
-    await saveAccountEdit(base, dated, unanswered, { send, read: async () => ({ ...applied, effective_from: '2026-03-01' }), holds });
+    await saveAccountEdit(base, dated, [dated], { send, read: async () => ({ ...applied, effective_from: '2026-03-01' }), holds });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  // PR 315 review: the first save never arrived, the second was applied. The
+  // stored version cannot say which, so taking the retry as written kept the
+  // date or the reason the owner had just removed.
+  it.each<[string, Partial<AccountEdit>, Partial<AccountResponse>]>([
+    ['date', { effective_from: '2026-03-01' }, { effective_from: '2026-03-01' }],
+    ['reason', { change_reason: 'Corrected' }, { change_reason: 'Corrected' }]
+  ])('writes a retry that removes the %s of a lost save', async (_, removed, recorded) => {
+    const send = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValue(applied);
+    await saveAccountEdit(base, edit, [edit, { ...edit, ...removed }], { send, read: async () => ({ ...applied, ...recorded }), holds });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith({ ...edit, expected_version_id: 41 });
   });
 
   it('reports the same change made by someone else, whatever its date', async () => {
