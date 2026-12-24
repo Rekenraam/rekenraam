@@ -156,8 +156,8 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 		exchangeRateAPITomorrow    = `{"result":"success","base_code":"USD","time_last_update_utc":"Sat, 13 Jun 2026 00:00:01 +0000","rates":{"GBP":0.8}}`
 		exchangeRateAPIUnsupported = `{"result":"error","error-type":"unsupported-code"}`
 		ecbRecentOnly              = `<Envelope><Cube><Cube time="2026-06-12"><Cube currency="USD" rate="1.1"/></Cube></Cube></Envelope>`
-		frankfurterToday           = `{"base":"USD","date":"2026-06-12","rates":{"GBP":0.8}}`
-		frankfurterMalformed       = `{"base":"USD","date":"12-06-2026","rates":{"GBP":0.8}}`
+		frankfurterToday           = `[{"date":"2026-06-12","base":"USD","quote":"GBP","rate":0.8}]`
+		frankfurterMalformed       = `[{"date":"12-06-2026","base":"USD","quote":"GBP","rate":0.8}]`
 		outage                     = "provider frankfurter: market data request failed: 503"
 	)
 	for _, test := range []struct {

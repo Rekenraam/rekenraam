@@ -174,6 +174,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 76 — Completing future demand before it becomes due
 - 100 — A long write bound to the request that started it
 - 106 — A fallback loop that reports its last failure
+- 107 — A provider fixture written from the adapter
 
 **Frontend** — `bug-classes/frontend.md`
 

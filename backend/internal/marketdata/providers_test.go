@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -47,50 +49,103 @@ func TestECBReferenceRatesRejectsNonEURBase(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedPair)
 }
 
-func TestFrankfurterProviderParsesRates(t *testing.T) {
-	client := testHTTPClient(func(r *http.Request) string {
-		assert.Equal(t, "/rates", r.URL.Path)
-		assert.Equal(t, "USD", r.URL.Query().Get("base"))
-		assert.Equal(t, "EUR,GBP", r.URL.Query().Get("quotes"))
-		return `{"base":"USD","date":"2026-06-12","rates":{"EUR":0.8645,"GBP":0.74612}}`
-	})
+// The 200 and 422 bodies below were captured from the live API on 2026-12-24
+// (https://github.com/Rekenraam/rekenraam/issues/317).
+func TestFrankfurterProviderParsesLiveResponses(t *testing.T) {
+	type rate struct {
+		quote, date string
+		value       int64
+		scale       int
+	}
+	for _, test := range []struct {
+		name      string
+		request   FXRateRequest
+		wantQuery string
+		body      string
+		want      []rate
+	}{
+		{
+			name:      "latest",
+			request:   FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}},
+			wantQuery: "base=EUR&quotes=USD",
+			body:      `[{"date":"2026-12-24","base":"EUR","quote":"USD","rate":1.0684}]`,
+			want:      []rate{{"USD", "2026-12-24", 10684, 4}},
+		},
+		{
+			name:      "requested_date_and_repeated_quotes",
+			request:   FXRateRequest{BaseCode: " usd ", QuoteCodes: []string{"gbp", "EUR", "GBP", " "}, Date: "2025-06-02"},
+			wantQuery: "base=USD&date=2025-06-02&quotes=GBP%2CEUR",
+			body:      `[{"date":"2025-06-02","base":"USD","quote":"EUR","rate":0.87843},{"date":"2025-06-02","base":"USD","quote":"GBP","rate":0.74026}]`,
+			want:      []rate{{"EUR", "2025-06-02", 87843, 5}, {"GBP", "2025-06-02", 74026, 5}},
+		},
+		{
+			name:      "small_rates_stay_exact",
+			request:   FXRateRequest{BaseCode: "IDR", QuoteCodes: []string{"EUR", "KWD"}},
+			wantQuery: "base=IDR&quotes=EUR%2CKWD",
+			body:      `[{"date":"2026-12-24","base":"IDR","quote":"EUR","rate":0.000050791},{"date":"2026-12-24","base":"IDR","quote":"KWD","rate":0.000016887}]`,
+			want:      []rate{{"EUR", "2026-12-24", 50791, 9}, {"KWD", "2026-12-24", 16887, 9}},
+		},
+		{
+			name:      "each_rate_keeps_its_own_date",
+			request:   FXRateRequest{BaseCode: "IDR", QuoteCodes: []string{"BTC", "XAU"}},
+			wantQuery: "base=IDR&quotes=BTC%2CXAU",
+			body:      `[{"date":"2026-12-23","base":"IDR","quote":"BTC","rate":0.0000000011539},{"date":"2026-12-24","base":"IDR","quote":"XAU","rate":0.000000015026}]`,
+			want:      []rate{{"BTC", "2026-12-23", 11539, 13}, {"XAU", "2026-12-24", 15026, 12}},
+		},
+		{
+			name:      "no_rate_for_the_date",
+			request:   FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}, Date: "1950-01-01"},
+			wantQuery: "base=EUR&date=1950-01-01&quotes=USD",
+			body:      `[]`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			provider := NewFrankfurterProvider(testHTTPClient(func(r *http.Request) string {
+				assert.Equal(t, "/rates", r.URL.Path)
+				assert.Equal(t, test.wantQuery, r.URL.RawQuery)
+				return test.body
+			}), "https://example.test")
 
-	provider := NewFrankfurterProvider(client, "https://example.test")
-	rates, err := provider.FetchFXRates(context.Background(), FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR", "GBP"}})
-	require.NoError(t, err)
-
-	require.Len(t, rates, 2)
-	assert.Equal(t, []string{"EUR", "GBP"}, fxQuoteCodes(rates))
-	eur := requireFXQuote(t, rates, "EUR")
-	assert.Equal(t, FrankfurterCode, eur.SourceCode)
-	assert.Equal(t, "USD", eur.BaseCode)
-	assert.Equal(t, "2026-06-12", eur.ValuationDate)
-	assert.Equal(t, int64(8645), eur.PriceValue)
-	assert.Equal(t, 4, eur.PriceScale)
-	gbp := requireFXQuote(t, rates, "GBP")
-	assert.Equal(t, int64(74612), gbp.PriceValue)
-	assert.Equal(t, 5, gbp.PriceScale)
+			observations, err := provider.FetchFXRates(context.Background(), test.request)
+			require.NoError(t, err)
+			var got []rate
+			for _, observation := range observations {
+				assert.Equal(t, FrankfurterCode, observation.SourceCode)
+				assert.Equal(t, strings.ToUpper(strings.TrimSpace(test.request.BaseCode)), observation.BaseCode)
+				assert.Equal(t, "FRANKFURTER:"+observation.ValuationDate+":"+observation.BaseCode+":"+observation.QuoteCode, observation.ProviderObservationID)
+				got = append(got, rate{observation.QuoteCode, observation.ValuationDate, observation.PriceValue, observation.PriceScale})
+			}
+			assert.Equal(t, test.want, got)
+		})
+	}
 }
 
-func TestFrankfurterProviderUsesRequestedDateAndDeduplicatesQuotes(t *testing.T) {
-	client := testHTTPClient(func(r *http.Request) string {
-		assert.Equal(t, "/rates", r.URL.Path)
-		assert.Equal(t, "2026-06-01", r.URL.Query().Get("date"))
-		assert.Equal(t, "EUR,JPY", r.URL.Query().Get("quotes"))
-		return `{"base":"USD","date":"2026-06-01","rates":{"JPY":145.32,"EUR":0.91234}}`
-	})
-
-	provider := NewFrankfurterProvider(client, "https://example.test")
-	rates, err := provider.FetchFXRates(context.Background(), FXRateRequest{
-		BaseCode:   " usd ",
-		QuoteCodes: []string{"eur", "JPY", "EUR", " "},
-		Date:       "2026-06-01",
-	})
-	require.NoError(t, err)
-
-	assert.Equal(t, []string{"EUR", "JPY"}, fxQuoteCodes(rates))
-	assert.Equal(t, int64(91234), requireFXQuote(t, rates, "EUR").PriceValue)
-	assert.Equal(t, int64(14532), requireFXQuote(t, rates, "JPY").PriceValue)
+// An unknown currency is a pair Frankfurter cannot serve. It uses the same
+// status for a bad date, so the status alone does not decide it.
+func TestFrankfurterProviderClassifiesRefusals(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		status      int
+		body        string
+		unsupported bool
+	}{
+		{name: "unknown_currency", status: http.StatusUnprocessableEntity, body: `{"status":422,"message":"invalid currency: XXX"}`, unsupported: true},
+		{name: "bad_date", status: http.StatusUnprocessableEntity, body: `{"status":422,"message":"invalid date"}`},
+		{name: "unreadable_refusal", status: http.StatusUnprocessableEntity, body: `invalid currency`},
+		{name: "missing_endpoint", status: http.StatusNotFound, body: `{"status":404,"message":"invalid currency: XXX"}`},
+		{name: "outage", status: http.StatusServiceUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			provider := NewFrankfurterProvider(testHTTPClientStatus(test.status, http.StatusText(test.status), func(*http.Request) string { return test.body }), "https://example.test")
+			_, err := provider.FetchFXRates(context.Background(), FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"XXX"}})
+			require.Error(t, err)
+			assert.Equal(t, test.unsupported, errors.Is(err, ErrUnsupportedPair))
+			assert.NotContains(t, err.Error(), "invalid currency")
+			if !test.unsupported {
+				assert.ErrorContains(t, err, fmt.Sprintf("market data request failed: %d", test.status))
+			}
+		})
+	}
 }
 
 func TestFrankfurterProviderRejectsMalformedRates(t *testing.T) {
@@ -98,10 +153,16 @@ func TestFrankfurterProviderRejectsMalformedRates(t *testing.T) {
 		name string
 		body string
 	}{
-		{name: "missing date", body: `{"base":"USD","rates":{"EUR":0.9}}`},
-		{name: "zero rate", body: `{"base":"USD","date":"2026-06-12","rates":{"EUR":0}}`},
-		{name: "non numeric rate", body: `{"base":"USD","date":"2026-06-12","rates":{"EUR":"nope"}}`},
-		{name: "invalid json", body: `{`},
+		{name: "missing date", body: `[{"base":"USD","quote":"EUR","rate":0.9}]`},
+		{name: "missing base", body: `[{"date":"2026-06-12","quote":"EUR","rate":0.9}]`},
+		{name: "missing quote", body: `[{"date":"2026-06-12","base":"USD","rate":0.9}]`},
+		{name: "missing rate", body: `[{"date":"2026-06-12","base":"USD","quote":"EUR"}]`},
+		{name: "zero rate", body: `[{"date":"2026-06-12","base":"USD","quote":"EUR","rate":0}]`},
+		{name: "non numeric rate", body: `[{"date":"2026-06-12","base":"USD","quote":"EUR","rate":"nope"}]`},
+		{name: "one bad entry", body: `[{"date":"2026-06-12","base":"USD","quote":"EUR","rate":0.9},{"base":"USD","quote":"GBP","rate":0.8}]`},
+		{name: "object instead of a list", body: `{"base":"USD","date":"2026-06-12","rates":{"EUR":0.9}}`},
+		{name: "null", body: `null`},
+		{name: "invalid json", body: `[{`},
 	}
 
 	for _, test := range tests {
@@ -110,8 +171,9 @@ func TestFrankfurterProviderRejectsMalformedRates(t *testing.T) {
 				return test.body
 			}), "https://example.test")
 
-			_, err := provider.FetchFXRates(context.Background(), FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR"}})
+			rates, err := provider.FetchFXRates(context.Background(), FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR"}})
 			require.Error(t, err)
+			assert.Empty(t, rates)
 		})
 	}
 }
@@ -330,23 +392,4 @@ func testHTTPClientStatus(statusCode int, status string, handler func(*http.Requ
 			Request:    request,
 		}, nil
 	})}
-}
-
-func fxQuoteCodes(rates []FXRateObservation) []string {
-	codes := make([]string, 0, len(rates))
-	for _, rate := range rates {
-		codes = append(codes, rate.QuoteCode)
-	}
-	return codes
-}
-
-func requireFXQuote(t *testing.T, rates []FXRateObservation, quoteCode string) FXRateObservation {
-	t.Helper()
-	for _, rate := range rates {
-		if rate.QuoteCode == quoteCode {
-			return rate
-		}
-	}
-	require.Failf(t, "FX quote not found", "quote=%s", quoteCode)
-	return FXRateObservation{}
 }

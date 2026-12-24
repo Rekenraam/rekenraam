@@ -3,6 +3,7 @@ package marketdata
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -50,35 +51,54 @@ func (p *FrankfurterProvider) FetchFXRates(ctx context.Context, request FXRateRe
 	}
 	body, err := getBytes(ctx, p.client, p.baseURL+"/rates?"+values.Encode())
 	if err != nil {
+		if frankfurterRefusesCurrency(err) {
+			return nil, fmt.Errorf("%w: Frankfurter does not know one of its currencies", ErrUnsupportedPair)
+		}
 		return nil, err
 	}
-	return parseFrankfurterRates(body, base)
+	return parseFrankfurterRates(body)
 }
 
-type frankfurterRatesResponse struct {
-	Base  string                 `json:"base"`
-	Date  string                 `json:"date"`
-	Rates map[string]json.Number `json:"rates"`
+// frankfurterRefusesCurrency recognizes 422 {"message":"invalid currency: XXX"}.
+// A bad date has the same status, so the message decides.
+func frankfurterRefusesCurrency(err error) bool {
+	refusal, ok := errors.AsType[*fxStatusError](err)
+	if !ok || refusal.status != http.StatusUnprocessableEntity {
+		return false
+	}
+	var response struct {
+		Message string `json:"message"`
+	}
+	return json.Unmarshal(refusal.body, &response) == nil && strings.HasPrefix(response.Message, "invalid currency")
 }
 
-func parseFrankfurterRates(body []byte, fallbackBase string) ([]FXRateObservation, error) {
-	var response frankfurterRatesResponse
-	decoder := json.NewDecoder(strings.NewReader(string(body)))
-	decoder.UseNumber()
-	if err := decoder.Decode(&response); err != nil {
+// frankfurterRate is one entry of the v2 rates list. Each quote has its own
+// date: currencies in one response can be published on different days.
+type frankfurterRate struct {
+	Date  string      `json:"date"`
+	Base  string      `json:"base"`
+	Quote string      `json:"quote"`
+	Rate  json.Number `json:"rate"`
+}
+
+// parseFrankfurterRates reads the v2 list. An empty list is a valid answer: no
+// rate for that date.
+func parseFrankfurterRates(body []byte) ([]FXRateObservation, error) {
+	var rates []frankfurterRate
+	if err := json.Unmarshal(body, &rates); err != nil {
 		return nil, &fxHTTPError{message: "parse Frankfurter rates failed", cause: err}
 	}
-	base := strings.ToUpper(strings.TrimSpace(response.Base))
-	if base == "" {
-		base = strings.ToUpper(strings.TrimSpace(fallbackBase))
+	if rates == nil {
+		return nil, errors.New("Frankfurter response has no list of rates")
 	}
-	if base == "" || response.Date == "" {
-		return nil, fmt.Errorf("Frankfurter response is missing base or date")
-	}
-	observations := make([]FXRateObservation, 0, len(response.Rates))
-	for quoteCode, rate := range response.Rates {
-		quote := strings.ToUpper(strings.TrimSpace(quoteCode))
-		value, scale, err := decimalToScaled(rate.String())
+	observations := make([]FXRateObservation, 0, len(rates))
+	for _, rate := range rates {
+		base := strings.ToUpper(strings.TrimSpace(rate.Base))
+		quote := strings.ToUpper(strings.TrimSpace(rate.Quote))
+		if base == "" || quote == "" || rate.Date == "" {
+			return nil, errors.New("Frankfurter rate is missing its base, quote or date")
+		}
+		value, scale, err := decimalToScaled(rate.Rate.String())
 		if err != nil {
 			return nil, fmt.Errorf("parse Frankfurter rate: %w", err)
 		}
@@ -92,9 +112,9 @@ func parseFrankfurterRates(body []byte, fallbackBase string) ([]FXRateObservatio
 			PriceScale:            scale,
 			BaseQuantityValue:     1,
 			BaseQuantityScale:     0,
-			ValuationDate:         response.Date,
+			ValuationDate:         rate.Date,
 			ProviderSeriesID:      "FRANKFURTER:" + base + ":" + quote,
-			ProviderObservationID: "FRANKFURTER:" + response.Date + ":" + base + ":" + quote,
+			ProviderObservationID: "FRANKFURTER:" + rate.Date + ":" + base + ":" + quote,
 			MetadataJSON:          `{"provider":"Frankfurter"}`,
 			RawJSON:               "{}",
 		})

@@ -34,7 +34,7 @@ func TestFXCoverageWorkerHolidayDoesNotStarveLaterPublicationDates(t *testing.T)
 		if date == "2026-06-10" {
 			date = "2026-06-09"
 		}
-		_, _ = fmt.Fprintf(w, `{"base":%q,"date":%q,"rates":{%q:%s}}`, base, date, quote, rate)
+		_, _ = fmt.Fprintf(w, `[{"base":%q,"date":%q,"quote":%q,"rate":%s}]`, base, date, quote, rate)
 	}))
 	defer server.Close()
 	registry := marketdata.DefaultRegistryAt(server.URL, "", "", "")
@@ -136,7 +136,7 @@ func (f *fxProgressFixture) drain(t *testing.T, reopen bool) {
 }
 
 func writeFXProgressRate(w http.ResponseWriter, r *http.Request, date string) {
-	_, _ = fmt.Fprintf(w, `{"base":%q,"date":%q,"rates":{%q:1}}`, r.URL.Query().Get("base"), date, r.URL.Query().Get("quotes"))
+	_, _ = fmt.Fprintf(w, `[{"base":%q,"date":%q,"quote":%q,"rate":1}]`, r.URL.Query().Get("base"), date, r.URL.Query().Get("quotes"))
 }
 
 func TestFXCoverageCursorSurvivesReopenAcrossManyGapsAndPairs(t *testing.T) {
