@@ -140,7 +140,9 @@ for (const committed of [true, false]) {
 
 // https://github.com/Rekenraam/rekenraam/issues/212: a statement another tab
 // invalidated after this list loaded cannot be voided. Its history keeps saying
-// Invalidated, and the owner is told so whether or not the refusal arrives.
+// Invalidated, and the owner is told so whether or not the refusal arrives. The
+// same change ends every later statement too, in each currency it moved, and the
+// cached register shows none of them as reconciled.
 for (const response of ['delivered', 'lost', 'unchecked'] as const) {
   const outcome = {
     delivered: 'shows it as invalidated',
@@ -150,24 +152,32 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
   test(`voiding a statement invalidated meanwhile ${outcome}`, async ({ page }) => {
     const { csrfToken, currencyID } = await readyForLedger(page);
     const suffix = Date.now();
-    const day = todayISO();
+    const day = daysFromTodayISO(-1);
     const movedOn = daysFromTodayISO(-2);
-    const cash = await createCashAccount(page, csrfToken, `Stale void ${suffix}`, currencyID, movedOn);
+    const chf = await ensureCurrency(page, csrfToken, 'CHF', 'Swiss franc');
+    expect(chf).not.toBe(currencyID);
+    // A receivable needs no default currency, so it takes postings in both.
+    const cash = await apiJSON<{ id: number; name: string }>(page, 'POST', '/api/v1/accounts', csrfToken, {
+      name: `Stale void ${suffix}`, account_class: 'asset', account_kind: 'receivable', allows_postings: true, opened_on: movedOn
+    });
     const income = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, {
       name: `Stale void income ${suffix}`, category_type: 'income'
     });
-    const session = await apiJSON<{ id: number }>(page, 'POST', `/api/v1/accounts/${cash.id}/reconciliations/start`, csrfToken, {
-      commodity_id: currencyID, source_kind: 'statement', statement_date: day,
-      statement_balance_value: '0', statement_balance_scale: 2
-    });
-    await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrfToken, { change_reason: 'empty statement' });
+    for (const [commodityID, statementDate] of [[currencyID, day], [currencyID, todayISO()], [chf, todayISO()]] as const) {
+      const session = await apiJSON<{ id: number }>(page, 'POST', `/api/v1/accounts/${cash.id}/reconciliations/start`, csrfToken, {
+        commodity_id: commodityID, source_kind: 'statement', statement_date: statementDate,
+        statement_balance_value: '0', statement_balance_scale: 2
+      });
+      await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrfToken, { change_reason: 'empty statement' });
+    }
     const checkpoints = async () =>
       (await apiJSON<{ checkpoints: Checkpoint[] }>(page, 'GET', `/api/v1/accounts/${cash.id}/reconciliation-checkpoints`)).checkpoints;
 
-    // Reached from the register, so its cached page still holds the statement row.
+    // Reached from the register, so its cached page still holds the statement rows.
     await page.goto(`/app/ledger/accounts/${cash.id}/register`);
     const statementRow = page.locator('[data-register-statement]');
-    await statementRow.getByRole('link', { name: 'Open in Reconcile' }).click();
+    await expect(statementRow).toHaveCount(3);
+    await statementRow.filter({ hasNotText: 'CHF' }).first().getByRole('link', { name: 'Open in Reconcile' }).click();
     const voidButton = page.getByRole('button', { name: `Void the statement of ${day}` });
     await voidButton.click();
     const dialog = page.getByRole('alertdialog', { name: 'Void this statement?' });
@@ -178,13 +188,16 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
     await apiJSON(page, 'POST', '/api/v1/transactions', csrfToken, {
       transaction_date: movedOn, status: 'posted', description: `Late salary ${suffix}`,
       reconciliation_override: true, reconciliation_override_checkpoint_ids: reviewed, change_reason: lateReason,
-      journal_entries: [{ entry_date: movedOn, postings: [
-        { account_id: cash.id, commodity_id: currencyID, quantity_value: '20000', quantity_scale: 2 },
-        { account_id: income.id, commodity_id: currencyID, quantity_value: '-20000', quantity_scale: 2 }
-      ] }]
+      journal_entries: [currencyID, chf].map((commodityID) => ({ entry_date: movedOn, postings: [
+        { account_id: cash.id, commodity_id: commodityID, quantity_value: '20000', quantity_scale: 2 },
+        { account_id: income.id, commodity_id: commodityID, quantity_value: '-20000', quantity_scale: 2 }
+      ] }))
     });
     const invalidated = await checkpoints();
-    expect(invalidated).toEqual([expect.objectContaining({ status: 'invalidated', invalidation_reason: lateReason })]);
+    expect(invalidated).toHaveLength(3);
+    for (const checkpoint of invalidated) {
+      expect(checkpoint).toMatchObject({ status: 'invalidated', invalidation_reason: lateReason });
+    }
 
     const refusals: number[] = [];
     let statusReadsFail = response === 'unchecked';
@@ -197,6 +210,8 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
     await page.route(`**/api/v1/accounts/${cash.id}/reconciliation-checkpoints*`, (route) =>
       statusReadsFail ? route.abort('failed') : route.continue());
 
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
     try {
       await dialog.getByRole('button', { name: 'Void statement' }).click();
       if (response === 'unchecked') {
@@ -212,14 +227,12 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
       await expect(notice).toBeFocused();
       await expect(voidButton).toBeHidden();
       await expect(notice).toBeFocused();
-      await expect(page.getByRole('row').filter({ hasText: lateReason })).toContainText('Invalidated');
+      await expect(page.getByRole('row').filter({ hasText: day }).filter({ hasText: lateReason })).toContainText('Invalidated');
       await expect(page.getByText('This account has not been reconciled yet.')).toBeVisible();
       expect(refusals).toEqual(response === 'unchecked' ? [409, 409] : [409]);
       expect(await checkpoints()).toEqual(invalidated);
 
       // With the register's refetch held, only its cached page can be on screen.
-      let release: () => void = () => {};
-      const held = new Promise<void>((resolve) => { release = resolve; });
       let refetches = 0;
       await page.route(`**/api/v1/accounts/${cash.id}/register**`, async (route) => {
         refetches++;
@@ -235,6 +248,7 @@ for (const response of ['delivered', 'lost', 'unchecked'] as const) {
       await expect(page.getByText(`Late salary ${suffix}`).first()).toBeVisible();
       await expect(statementRow).toHaveCount(0);
     } finally {
+      release();
       await page.unrouteAll({ behavior: 'wait' });
     }
   });

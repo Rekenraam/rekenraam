@@ -9,7 +9,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import { autofocus } from '#lib/components/autofocus.ts';
   import { formatQuantity } from '#lib/money/format.ts';
-  import { afterStatementVoided } from '#lib/reconcile/invalidate.ts';
+  import { afterStatementsEnded } from '#lib/reconcile/invalidate.ts';
   import { coveredByLaterActiveCheckpoint } from '#lib/reconcile/checkpoint-chain.ts';
   import {
     getReconciliationCheckpoints,
@@ -119,29 +119,31 @@
       // Or another change invalidated the statement after this list loaded:
       // then nothing is left to void, whether or not the refusal arrived
       // (https://github.com/Rekenraam/rekenraam/issues/212).
-      const saved = await savedCheckpoint(target.id).catch(() => undefined);
-      if (saved && saved.status !== 'active' && voidTarget === target) {
+      const notActive = await savedEndedCheckpoints().catch(() => []);
+      const saved = notActive.find((checkpoint) => checkpoint.id === target.id);
+      if (saved && voidTarget === target) {
         voidError = undefined;
-        await closeEnded(saved);
+        await closeEnded(saved, notActive);
       }
     } finally {
       voidPending = false;
     }
   }
 
-  // A voided and an invalidated statement leave the same reads behind: neither
-  // anchors the account any more.
-  async function closeEnded(checkpoint: ReconciliationCheckpointResponse) {
+  // A void ends one statement. A change that invalidated it also ended every
+  // later one, so the recovery names all it read as ended.
+  async function closeEnded(checkpoint: ReconciliationCheckpointResponse, allEnded = [checkpoint]) {
     ended = checkpoint;
     voidTarget = undefined;
-    await afterStatementVoided(queryClient, checkpoint.account_id, checkpoint.id);
+    await afterStatementsEnded(queryClient, checkpoint.account_id, allEnded.map((c) => c.id));
   }
 
-  async function savedCheckpoint(checkpointID: number) {
+  async function savedEndedCheckpoints() {
     // A request of its own: a cancelled cache fetch resolves with the cached
-    // list from before the write (#644 review).
-    const saved = await getReconciliationCheckpoints(accountID, commodityID);
-    return saved.checkpoints.find((checkpoint) => checkpoint.id === checkpointID);
+    // list from before the write (#644 review). In every currency, because the
+    // register shows them together and one change can end statements in several.
+    const saved = await getReconciliationCheckpoints(accountID);
+    return saved.checkpoints.filter((checkpoint) => checkpoint.status !== 'active');
   }
 </script>
 

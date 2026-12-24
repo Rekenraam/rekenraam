@@ -309,7 +309,10 @@ refused. The refusal is half the fix: the screen that sent it was showing an old
 state, so it reads the record again and shows what that read says, whether the
 refusal arrived or was lost. Reconcile acted only on the status its own command
 produces, so a refused void would have left the dialog open over a list that
-still showed the statement as reconciled. Named checks:
+still showed the statement as reconciled. What ended the record may have ended
+others: a change invalidates every later statement too, in each currency it
+moves, so the recovery clears all of them from the cached register, not only the
+one it asked about (PR 310 review). Named checks:
 `TestVoidReconciliationRefusesFinishedSession`,
 `TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint`,
 `TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
