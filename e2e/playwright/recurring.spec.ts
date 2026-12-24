@@ -5,6 +5,7 @@ import { addDays } from './support/dates';
 import { createCashAccount, readyForLedger } from './support/ledger';
 import { expectNoAccessibilityViolations } from './support/a11y';
 import { useDarkTheme } from './support/session';
+import { observePageRequests, waitForPageReady } from './support/page-readiness';
 
 async function templateForm(page:Page,name:string,account:string){
  await page.getByRole('button',{name:'New template',exact:true}).click();
@@ -1090,5 +1091,39 @@ test('a review that cannot open because its draft is gone keeps keyboard focus o
  await pressKey(page,page.getByRole('button',{name:'Post selected drafts',exact:true}));
  await expect(card('b')).toHaveCount(0);
  await expect(post('c')).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
+});
+
+test('a saved draft that is gone from the refreshed list keeps keyboard focus on the page',async({page})=>{
+ observePageRequests(page);
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Saved then gone ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const made:Array<{id:number}>=[];
+ for(const label of ['a','b'])made.push(await seedDue(page,`${name} ${label}`,account.id,currencyID));
+ try{
+ for(const t of made)await apiJSON(page,'POST',`/api/v1/recurring/templates/${t.id}/run-now`,await csrfTokenFor(page),{});
+ const inbox=await apiJSON<{items:Array<{template_id:number;transaction_id:number}>}>(page,'GET','/api/v1/recurring/due');
+ const draft=`/api/v1/transactions/${inbox.items.find(i=>i.template_id===made[0].id)!.transaction_id}`;
+ await onlyRowsNamed(page,name,'due');
+ await page.goto('/app/planning/recurring');
+ const dialog=page.getByRole('dialog');
+ const card=(label:string)=>page.getByRole('article',{name:`${name} ${label}`,exact:true});
+ await pressKey(page,card('a').getByRole('button',{name:'Edit draft',exact:true}));
+ await expect(dialog).toBeVisible();
+ // Opening the editor refreshes the lists too, and that would return focus.
+ await waitForPageReady(page);
+ // Another tab discards the draft between the save and the refresh after it.
+ await page.route(`**${draft}`,async route=>{
+  if(route.request().method()!=='PATCH')return route.fallback();
+  const response=await route.fetch();
+  await apiJSON(page,'DELETE',draft,await csrfTokenFor(page),undefined,[200,204]);
+  await route.fulfill({response});
+ });
+ await pressKey(page,dialog.getByRole('button',{name:'Save transaction',exact:true}));
+ await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('status').filter({hasText:'Draft saved'})).toBeVisible();
+ await expect(card('a')).toHaveCount(0);
+ await expect(card('b').getByRole('button',{name:'Post draft',exact:true})).toBeFocused();
  }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
 });

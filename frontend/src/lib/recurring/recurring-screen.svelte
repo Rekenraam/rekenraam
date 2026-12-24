@@ -205,12 +205,15 @@
   // stays aria-disabled until the lists hold the saved version: Post would
   // otherwise review the amounts and version from before the edit.
   async function saved(message: string) {
+    const from = dialogPlaces;
     opening = true;
     pending = false;
     await tick();
     review = null; notice = message;
     try { await refresh(); }
     finally { opening = false; }
+    // The refresh may have removed the opener's row after all.
+    if (!review && !pending) await restoreFocus(from);
   }
   function templateSaved() { return saved(m.recurring_saved()); }
   function draftSaved() { return saved(m.recurring_draft_saved()); }
