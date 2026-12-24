@@ -200,6 +200,14 @@ retries only read. The same spec covers late success, failed status recovery,
 and a committed Finish with a lost response. One page-level read serves both
 views: on the session itself (#644) writes stay blocked until it answers.
 
+Keying the account editor on each opening fixed a late answer landing in the
+next account's form, and brought two new faults
+([PR 315](https://github.com/Rekenraam/rekenraam/pull/315)): a late refusal was
+set in a form that was gone, so nobody saw it, and pressing *Add account*
+again emptied the form already open. Report a failure outside a view that can
+be left, and open a record that is already open by doing nothing. Named checks:
+the *left* and *already open* cases in `account-stale-version.spec.ts`.
+
 ## 78. A dismissal guard that sees only part of a write chain
 
 The editor's busy state covered the save but not the payee it creates first,

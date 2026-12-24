@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { ledgerOverviewQueryOptions } from '#lib/api/ledger.ts';
@@ -20,6 +20,7 @@
   import Panel from '#lib/components/panel.svelte';
   import StatePanel from '#lib/components/state-panel.svelte';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
+  import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { currentBookQueryOptions } from '#lib/api/books.ts';
   import { forecastQueryKey } from '#lib/api/forecast.ts';
   import {
@@ -37,6 +38,7 @@
     institutionsQueryKey,
     type InstitutionResponse
   } from '#lib/api/institutions.ts';
+  import { getFormErrorState } from '#lib/form-errors.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { localizedCurrencyCatalog } from '#lib/install-gate/currency-options.ts';
   import AccountEditor from './account-editor.svelte';
@@ -66,6 +68,38 @@
     | { type: 'institution-edit'; institution: InstitutionResponse };
 
   let editor = $state<EditorState>({ type: 'none' });
+
+  /**
+   * Opens a form. One already open for the same record, or for the same kind
+   * of new record, stays as it is with what was entered in it.
+   */
+  function openEditor(next: EditorState) {
+    if (next.type === editor.type) {
+      if (next.type === 'account-create' || next.type === 'institution-create') return;
+      if (next.type === 'account-edit' && editor.type === 'account-edit' && next.account.id === editor.account.id) return;
+      if (next.type === 'institution-edit' && editor.type === 'institution-edit' && next.institution.id === editor.institution.id) return;
+    }
+    editor = next;
+  }
+
+  // Saves that failed after their form was left. Each stays until dismissed:
+  // no form is open to show it, and what was entered is gone.
+  type LeftSaveFailure = { name: string; error: unknown };
+  let leftSaveFailures = $state.raw<LeftSaveFailure[]>([]);
+  let addAccountButton = $state<HTMLButtonElement>();
+
+  async function handleSaveFailed(opened: EditorState, name: string, error: unknown) {
+    if (editor === opened) return;
+    leftSaveFailures = [...leftSaveFailures, { name, error }];
+    // The record can have changed, or the save can have been applied.
+    await refreshAccounts();
+  }
+
+  async function dismissSaveFailure(failure: LeftSaveFailure) {
+    leftSaveFailures = leftSaveFailures.filter((other) => other !== failure);
+    await tick();
+    addAccountButton?.focus();
+  }
 
   const overview = createQuery(() => ledgerOverviewQueryOptions());
   // Each row account's reconciliation age, judged by the server against the
@@ -470,9 +504,10 @@
       {/if}
       <div class="flex flex-wrap gap-2 xl:justify-end">
         <button
+          bind:this={addAccountButton}
           type="button"
           class="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95"
-          onclick={() => (editor = { type: 'account-create' })}
+          onclick={() => openEditor({ type: 'account-create' })}
         >
           <Plus size={16} aria-hidden="true" />
           {m.accounts_add_account()}
@@ -480,7 +515,7 @@
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover"
-          onclick={() => (editor = { type: 'institution-create' })}
+          onclick={() => openEditor({ type: 'institution-create' })}
         >
           <BuildingComplex size={16} aria-hidden="true" />
           {m.institutions_add_institution()}
@@ -490,6 +525,21 @@
   </Panel>
 
   <APIFormError error={actionError} id="accounts-action-error" />
+
+  {#each leftSaveFailures as failure (failure)}
+    <div role="alert" class="rounded-(--radius-panel) border border-danger/25 bg-danger-soft px-4 py-3 text-sm">
+      <p class="font-semibold wrap-anywhere text-foreground">
+        {saveOutcomeUnknown(failure.error) ? m.accounts_left_save_unknown({ name: failure.name }) : m.accounts_left_save_failed({ name: failure.name })}
+      </p>
+      <p class="mt-1 leading-6 text-danger">{getFormErrorState(failure.error)?.message}</p>
+      <button
+        type="button"
+        class="mt-2 min-h-11 rounded-(--radius-control) border border-border bg-control px-4 text-sm font-semibold text-foreground transition hover:bg-control-hover"
+        onclick={() => dismissSaveFailure(failure)}
+        aria-label={m.accounts_left_save_dismiss_named({ name: failure.name })}
+      >{m.accounts_left_save_dismiss()}</button>
+    </div>
+  {/each}
 
   {#if editor.type !== 'none'}
     <Panel>
@@ -515,8 +565,9 @@
             defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
             {csrfToken}
             onSaved={() => handleSaved(opened)}
+            onSaveFailed={(name, error) => handleSaveFailed(opened, name, error)}
             onCancel={() => (editor = { type: 'none' })}
-            onQuickInstitution={() => (editor = { type: 'institution-create' })}
+            onQuickInstitution={() => openEditor({ type: 'institution-create' })}
           />
         {:else if editor.type === 'account-edit'}
           <AccountEditor
@@ -530,14 +581,16 @@
             defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
             {csrfToken}
             onSaved={() => handleSaved(opened)}
+            onSaveFailed={(name, error) => handleSaveFailed(opened, name, error)}
             onCancel={() => (editor = { type: 'none' })}
-            onQuickInstitution={() => (editor = { type: 'institution-create' })}
+            onQuickInstitution={() => openEditor({ type: 'institution-create' })}
           />
         {:else if editor.type === 'institution-create'}
           <InstitutionEditor
             mode="create"
             {csrfToken}
             onSaved={() => handleInstitutionSaved(opened)}
+            onSaveFailed={(name, error) => handleSaveFailed(opened, name, error)}
             onCancel={() => (editor = { type: 'none' })}
           />
         {:else if editor.type === 'institution-edit'}
@@ -546,6 +599,7 @@
             institution={editor.institution}
             {csrfToken}
             onSaved={() => handleInstitutionSaved(opened)}
+            onSaveFailed={(name, error) => handleSaveFailed(opened, name, error)}
             onCancel={() => (editor = { type: 'none' })}
           />
         {/if}
@@ -574,7 +628,7 @@
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95"
-          onclick={() => (editor = { type: 'account-create' })}
+          onclick={() => openEditor({ type: 'account-create' })}
         >
           <WalletCards size={16} aria-hidden="true" />
           {m.accounts_add_account()}
@@ -582,7 +636,7 @@
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover"
-          onclick={() => (editor = { type: 'institution-create' })}
+          onclick={() => openEditor({ type: 'institution-create' })}
         >
           <BuildingComplex size={16} aria-hidden="true" />
           {m.institutions_add_institution()}
@@ -590,7 +644,7 @@
       </div>
     </StatePanel>
   {:else if view === 'institutions'}
-    <LedgerInstitutions institutions={institutionsQuery.data?.institutions ?? []} accounts={overview.data?.accounts ?? []} onEdit={(institution) => (editor = { type: 'institution-edit', institution })} onArchive={(institution) => institutionAction(institution)} onRestore={(institution) => institutionAction(institution, true)} pending={actionPendingKey} />
+    <LedgerInstitutions institutions={institutionsQuery.data?.institutions ?? []} accounts={overview.data?.accounts ?? []} onEdit={(institution) => openEditor({ type: 'institution-edit', institution })} onArchive={(institution) => institutionAction(institution)} onRestore={(institution) => institutionAction(institution, true)} pending={actionPendingKey} />
   {:else if statusFilter === 'archived'}
     {#if archivedAccounts.length === 0}
       <StatePanel title={m.accounts_no_results_title()} copy={m.accounts_no_results_copy()} />
@@ -624,11 +678,11 @@
       {countryNames}
       {collapsedNodeIDs}
       onToggle={toggleNode}
-      onEditAccount={(account) => (editor = { type: 'account-edit', account })}
+      onEditAccount={(account) => openEditor({ type: 'account-edit', account })}
       onCloseAccount={handleCloseAccount}
       onArchiveAccount={handleArchiveAccount}
       onDeleteAccount={handleDeleteAccount}
-      onEditInstitution={(institution) => (editor = { type: 'institution-edit', institution })}
+      onEditInstitution={(institution) => openEditor({ type: 'institution-edit', institution })}
       onDeleteInstitution={handleDeleteInstitution}
       {institutionAccountCounts}
       {childDependentCounts}

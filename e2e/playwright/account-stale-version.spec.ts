@@ -202,6 +202,84 @@ test('a late save of one institution leaves the form opened after it alone', asy
   await expect(name).toHaveValue('Typed during the save');
 });
 
+// PR 315 review: the refusal was set in a form that was no longer there.
+test('a save refused after its form was left is reported on the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const first = await createCashAccount(page, csrfToken, `Left ${suffix}`, currencyID);
+  await createCashAccount(page, csrfToken, `Next ${suffix}`, currencyID);
+  const bank = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/institutions', csrfToken, { name: `Left bank ${suffix}`, kind: 'bank' });
+  const name = editorForm(page).getByLabel('Name', { exact: true });
+  const notice = (text: string) => page.getByRole('alert').filter({ hasText: text });
+  /** Holds the next PATCH, then answers it as the server did, or not at all. */
+  const holdSave = async (path: string, answered: boolean) => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(path, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const response = answered ? await route.fetch() : null;
+      await released;
+      await (response ? route.fulfill({ response }) : route.abort());
+    });
+    return release;
+  };
+
+  const form = await openEditor(page, `Left ${suffix}`);
+  await changeElsewhere(page, csrfToken, first.id, currencyID, { name: `Left renamed ${suffix}` });
+  await name.fill('Refused name');
+  const refuse = await holdSave(`**/api/v1/accounts/${first.id}`, true);
+  await form.getByRole('button', { name: 'Save account' }).click();
+  await page.getByRole('button', { name: `Edit Next ${suffix}`, exact: true }).click();
+  await expect(name).toHaveValue(`Next ${suffix}`);
+  await name.fill('Typed meanwhile');
+  refuse();
+  const refused = notice(`“Left ${suffix}” was not saved.`);
+  await expect(refused).toContainText('This account has changed since this page loaded it');
+  await expect(name).toHaveValue('Typed meanwhile');
+  // The list shows the account as it is now, ready to be opened again.
+  await expect(page.getByRole('button', { name: `Edit Left renamed ${suffix}`, exact: true })).toBeVisible();
+
+  // A form closed with Cancel, and an institution. Its connection is lost, so
+  // the page does not claim that nothing was saved.
+  await editorForm(page).getByRole('button', { name: 'Cancel' }).last().click();
+  await page.getByRole('button', { name: `Edit Left bank ${suffix}`, exact: true }).click();
+  const bankForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Edit institution' }) });
+  await bankForm.getByLabel('Name', { exact: true }).fill('Lost name');
+  const lose = await holdSave(`**/api/v1/institutions/${bank.id}`, false);
+  await bankForm.getByRole('button', { name: 'Save institution' }).click();
+  await bankForm.getByRole('button', { name: 'Cancel' }).last().click();
+  await expect(bankForm).toBeHidden();
+  lose();
+  await expect(notice(`“Left bank ${suffix}” may not have been saved.`)).toBeVisible();
+  await expect(refused).toBeVisible();
+  await expectNoAccessibilityViolations(page, 'left save notices');
+
+  await page.getByRole('button', { name: `Dismiss the message about “Left ${suffix}”` }).click();
+  await expect(refused).toBeHidden();
+  await expect(notice('may not have been saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add account' })).toBeFocused();
+});
+
+// PR 315 review: every opening got a new form, the one already open included.
+test('opening a form that is already open keeps what was typed in it', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  await createCashAccount(page, csrfToken, `Kept ${suffix}`, currencyID);
+  await apiJSON(page, 'POST', '/api/v1/institutions', csrfToken, { name: `Kept bank ${suffix}`, kind: 'bank' });
+  await page.goto('/app/ledger');
+  const name = page.locator('form').getByLabel('Name', { exact: true });
+  for (const button of ['Add account', 'Add institution', `Edit Kept ${suffix}`, `Edit Kept bank ${suffix}`]) {
+    const open = page.getByRole('button', { name: button, exact: true });
+    await open.click();
+    // The previous form's text is gone: this is a different form.
+    await expect(name).not.toHaveValue('Typed so far');
+    await name.fill('Typed so far');
+    await open.click();
+    await expect(name).toHaveValue('Typed so far');
+  }
+});
+
 // The editor offers no archived parent, so the one the loaded account has is
 // missing from its choices. Missing is not removed: a save must not take the
 // account out from under it.

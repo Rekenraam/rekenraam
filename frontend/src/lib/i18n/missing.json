@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 328,
-    "fr": 328,
-    "de": 328
+    "es": 332,
+    "fr": 332,
+    "de": 332
   },
   "keys": {
     "es": [
@@ -10,6 +10,10 @@
       "accounts_form_deleted_elsewhere",
       "accounts_form_load_current",
       "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",
@@ -340,6 +344,10 @@
       "accounts_form_deleted_elsewhere",
       "accounts_form_load_current",
       "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",
@@ -670,6 +678,10 @@
       "accounts_form_deleted_elsewhere",
       "accounts_form_load_current",
       "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",

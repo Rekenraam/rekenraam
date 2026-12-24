@@ -42,6 +42,7 @@
     csrfToken,
     refreshLists,
     onSaved,
+    onSaveFailed,
     onCancel,
     onQuickInstitution
   }: {
@@ -56,6 +57,8 @@
     /** Rereads the accounts, institutions and currencies above; rejects when it cannot. */
     refreshLists?: () => Promise<void>;
     onSaved: () => Promise<void> | void;
+    /** Told of every failed save, so one can be reported after this form is gone. */
+    onSaveFailed: (name: string, error: unknown) => Promise<void> | void;
     onCancel: () => void;
     onQuickInstitution: () => void;
   } = $props();
@@ -290,6 +293,7 @@
     formError = undefined;
     staleEdit = null;
     const edit = requestFromForm();
+    const savedName = mode === 'edit' && base ? accountDisplayName(base) : edit.name;
 
     try {
       if (mode === 'edit' && base) {
@@ -308,6 +312,7 @@
         formError = error;
         if (mode === 'edit' && saveOutcomeUnknown(error)) unanswered.push(edit);
       }
+      void onSaveFailed(savedName, error);
     } finally {
       pending = false;
     }

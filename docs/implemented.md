@@ -102,7 +102,8 @@ now send the version they show, and the server refuses an older one with
 entered, says the account changed and offers to load the current one; the
 actions show the account as it is now and ask again. A save whose answer was
 lost is recognised by what the account holds instead of being reported as
-someone else's change. The server also refuses a change committed between its
+someone else's change, and one that fails after its form was left is reported
+on the page. The server also refuses a change committed between its
 own read and write. The
 [account contract and named regressions](design/accounts-system-design.md)
 record the rules.
