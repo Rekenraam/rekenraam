@@ -89,8 +89,10 @@ pressed button first (`focusPlaces`, `recoverFocus`), so focus lands on the
 row that takes the removed one's place. It scrolls there only when the
 keyboard pressed the button: a mouse user may have scrolled on during the
 write. A dialog that stays open after a failed action needs the same, since
-its confirm button was disabled too. Named checks:
-`dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
+its confirm button was disabled too. Do it in the `finally`: code after the
+block is skipped by a refusal that returns early from the `try`. A review
+that fails to open needs it as well, when the refresh removes its row. Named
+checks: `dialog-focus.spec.ts`, `panel-focus.spec.ts`, `recurring.spec.ts`
 (*recurring dialogs give keyboard focus back* and the tests after
 `onlyRowsNamed`).
 

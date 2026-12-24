@@ -1038,3 +1038,57 @@ test('a recurring action that fails keeps keyboard focus in its dialog',async({p
  await expect(discard).toBeFocused();
  }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
 });
+
+for(const refusal of ['a changed reconciliation','a draft edited elsewhere'] as const)test(`a post refused for ${refusal} keeps keyboard focus in its dialog`,async({page})=>{
+ const name=`Refused post ${Date.now()}`;
+ const template=await oneDraft(page,name);
+ try{
+ await page.goto('/app/planning/recurring');
+ const dialog=page.getByRole('dialog');
+ const post=page.getByRole('article',{name,exact:true}).getByRole('button',{name:'Post draft',exact:true});
+ await pressKey(page,post);
+ await expect(dialog.getByRole('heading',{name:'Review before posting'})).toBeVisible();
+ const code=refusal==='a changed reconciliation'?'RECONCILIATION_IMPACT_STALE':'TRANSACTION_VERSION_STALE';
+ await page.route('**/api/v1/transactions/*/post',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:{code,message:'Changed'}})}));
+ await confirmByKeyboard(page);
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ // Confirm stays disabled: the owner has to review again.
+ await expect(dialog.getByRole('button',{name:'Confirm',exact:true})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(dialog).toHaveCount(0);
+ await expect(post).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});await archive(page,template.id);}
+});
+
+test('a review that cannot open because its draft is gone keeps keyboard focus on the page',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Gone draft ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const made:Array<{id:number}>=[];
+ for(const label of ['a','b','c'])made.push(await seedDue(page,`${name} ${label}`,account.id,currencyID));
+ try{
+ for(const t of made)await apiJSON(page,'POST',`/api/v1/recurring/templates/${t.id}/run-now`,await csrfTokenFor(page),{});
+ const inbox=await apiJSON<{items:Array<{template_id:number;transaction_id:number}>}>(page,'GET','/api/v1/recurring/due');
+ const discardElsewhere=async(index:number)=>apiJSON(page,'DELETE',`/api/v1/transactions/${inbox.items.find(i=>i.template_id===made[index].id)!.transaction_id}`,await csrfTokenFor(page),undefined,[200,204]);
+ await onlyRowsNamed(page,name,'due');
+ await page.goto('/app/planning/recurring');
+ const card=(label:string)=>page.getByRole('article',{name:`${name} ${label}`,exact:true});
+ const post=(label:string)=>card(label).getByRole('button',{name:'Post draft',exact:true});
+ await expect(page.getByRole('article')).toHaveCount(3);
+
+ // The read fails, and the refresh after it takes the pressed button's row.
+ await discardElsewhere(0);
+ await pressKey(page,post('a'));
+ await expect(card('a')).toHaveCount(0);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(post('b')).toBeFocused();
+
+ // Here it takes the only selected row, which disables the pressed button.
+ await card('b').getByRole('checkbox').check();
+ await discardElsewhere(1);
+ await pressKey(page,page.getByRole('button',{name:'Post selected drafts',exact:true}));
+ await expect(card('b')).toHaveCount(0);
+ await expect(post('c')).toBeFocused();
+ }finally{await page.unrouteAll({behavior:'ignoreErrors'});for(const t of made)await archive(page,t.id);}
+});

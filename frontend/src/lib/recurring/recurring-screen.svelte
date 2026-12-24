@@ -110,6 +110,7 @@
   let opening = $state(false);
   async function openAfter(read: () => Promise<Review>) {
     if (pending || opening) return;
+    const from = focusPlaces();
     opening = true; error = undefined; notice = '';
     try {
       const next = await read();
@@ -118,6 +119,9 @@
     } catch (e) { error = e; }
     finally { opening = false; }
     await refresh();
+    // A read often fails because the row is out of date; the refresh then
+    // removes it with the pressed button. A running action does this itself.
+    if (!review && !pending) await restoreFocus(from);
   }
   // The list may be older than an account, category or tag retired since, and
   // the editor names each with its status: read the template again.
@@ -185,11 +189,17 @@
       }
       review = null;
     } catch (e) { dialogError = e; }
-    finally { await refresh(); pending = false; }
-    if (!review) return restoreFocus(dialogPlaces);
-    // It failed and the dialog stays. Confirm was disabled and may still be.
-    await tick();
-    if (focusLost()) cancelButton?.focus();
+    finally {
+      await refresh();
+      pending = false;
+      // Here, not after the block: a refused post returns early.
+      if (!review) await restoreFocus(dialogPlaces);
+      else {
+        // It failed and the dialog stays. Confirm was disabled and may still be.
+        await tick();
+        if (focusLost()) cancelButton?.focus();
+      }
+    }
   }
   // The opener is enabled again before the dialog hands focus back to it, but
   // stays aria-disabled until the lists hold the saved version: Post would
