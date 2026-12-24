@@ -102,6 +102,7 @@ const apiErrorMessageByCode: Record<APIErrorCode, () => string> = {
   SETUP_ALREADY_COMPLETE: () => m.api_error_setup_already_complete(),
   CONFIG_REQUIRED: () => m.api_error_config_required(),
   PROVIDER_ERROR: () => m.api_error_provider_error(),
+  PROVIDER_UNAVAILABLE: () => m.api_error_provider_unavailable(),
   QIF_ACCOUNT_UNSUPPORTED: () => m.api_error_qif_account_unsupported(),
   POSTING_REENTRY_INELIGIBLE: () => m.api_error_posting_reentry_ineligible(),
   INTERNAL_ERROR: () => m.api_error_internal_error()

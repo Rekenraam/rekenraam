@@ -2,6 +2,7 @@ import { test, expect } from './support/owned-book';
 import { apiJSON } from './support/api';
 import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
 import { expectNoAccessibilityViolations } from './support/a11y';
+import { requireTrading212Stub, revokeTrading212Key, setTrading212Fills } from './support/trading212';
 
 const review = (page: import('@playwright/test').Page) => page.locator('header').getByRole('link', { name: /^Review / });
 const run = { last_success_at: null, last_failure_at: null, latest_status: '', running: false };
@@ -91,6 +92,153 @@ test('real draft count reaches header, Home and tab, and updates after discard',
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(review(page)).toContainText('0');
   await expect(page.getByRole('navigation', { name: 'Planning pages' }).getByRole('link', { name: 'Recurring', exact: true })).toBeVisible();
+});
+
+// The shell polls every 30 seconds, so these checks pass only when the write
+// itself refreshes the shared read (https://github.com/Rekenraam/rekenraam/issues/252).
+test.describe('online connections', () => {
+  requireTrading212Stub();
+  const instrument = { ticker: 'ATTN', isin: '', currency: 'EUR' };
+
+  test('deleting a connection whose download failed lowers the Review count at once', async ({ page }) => {
+    const { csrfToken } = await readyForLedger(page);
+    const apiKey = 'e2e-attention-revoked';
+    await setTrading212Fills(apiKey, instrument, []);
+    const connection = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/import-connections', csrfToken, {
+      source: 'trading212', display_name: 'Revoked broker', api_key: apiKey
+    });
+    await revokeTrading212Key(apiKey);
+    await apiJSON(page, 'POST', `/api/v1/import-connections/${connection.id}/refresh`, csrfToken, undefined, [202]);
+    // The failed download counts twice: its connection and its import batch.
+    await expect.poll(async () => (await apiJSON<{ total_known: number }>(page, 'GET', '/api/v1/attention')).total_known).toBe(2);
+    await page.goto('/app/ledger/import?view=connections');
+    await expect(review(page)).toHaveAccessibleDescription(/^2 known items/);
+
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Revoked broker', exact: true }) });
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    // The row asks first; its confirming button is also named Delete.
+    await expect(row).toContainText('Delete this connection?');
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await expect(row).toHaveCount(0);
+    await expect(review(page)).toHaveAccessibleDescription(/^1 known item/);
+  });
+
+  test('an added connection is listed on Review at once', async ({ page }) => {
+    await readyForLedger(page);
+    const apiKey = 'e2e-attention-added';
+    await setTrading212Fills(apiKey, instrument, []);
+    await page.goto('/app/ledger/import?view=connections');
+    await expect(review(page)).toHaveAccessibleDescription('Items to review: 0');
+    await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+    await page.getByLabel('Display name', { exact: true }).fill('New broker');
+    await page.getByLabel('API key', { exact: true }).fill(apiKey);
+    await page.getByRole('button', { name: 'Save connection', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'New broker', exact: true })).toBeVisible();
+
+    await review(page).click();
+    await expect(page.getByRole('list', { name: 'Status', exact: true }).getByRole('link', { name: 'New broker', exact: true })).toBeVisible();
+  });
+
+  test('a download that fails on the import page shows on its connection at once', async ({ page }) => {
+    const { csrfToken } = await readyForLedger(page);
+    const apiKey = 'e2e-attention-fetch';
+    await setTrading212Fills(apiKey, instrument, []);
+    await apiJSON(page, 'POST', '/api/v1/import-connections', csrfToken, {
+      source: 'trading212', display_name: 'Failing broker', api_key: apiKey
+    });
+    await revokeTrading212Key(apiKey);
+    await page.goto('/app/ledger/import?view=connections');
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Failing broker', exact: true }) });
+    await expect(row).toContainText('Never fetched');
+
+    await row.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByText('The fetch failed', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Online connections', exact: true }).click();
+
+    await expect(row).toContainText('Failed');
+    await expect(row.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+  });
+
+  test('a Review count still loading when a connection is deleted is read again', async ({ page }) => {
+    const { csrfToken } = await readyForLedger(page);
+    const apiKey = 'e2e-attention-first-read';
+    await setTrading212Fills(apiKey, instrument, []);
+    const connection = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/import-connections', csrfToken, {
+      source: 'trading212', display_name: 'Early broker', api_key: apiKey
+    });
+    await revokeTrading212Key(apiKey);
+    await apiJSON(page, 'POST', `/api/v1/import-connections/${connection.id}/refresh`, csrfToken, undefined, [202]);
+    await expect.poll(async () => (await apiJSON<{ total_known: number }>(page, 'GET', '/api/v1/attention')).total_known).toBe(2);
+    let release!: () => void;
+    const released = new Promise<void>(resolve => { release = resolve; });
+    let reads = 0;
+    // The first read sees the book before the delete and answers after it.
+    await page.route('**/api/v1/attention', async route => {
+      if (++reads > 1) return route.continue();
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+    await page.goto('/app/ledger/import?view=connections');
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Early broker', exact: true }) });
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(row).toContainText('Delete this connection?');
+    await row.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(row).toHaveCount(0);
+
+    release();
+
+    await expect(review(page)).toHaveAccessibleDescription(/^1 known item/);
+  });
+
+  for (const action of ['Import', 'Refresh'] as const) {
+    test(`a download whose ${action} reply was lost shows what was started`, async ({ page }) => {
+      const { csrfToken } = await readyForLedger(page);
+      const apiKey = `e2e-attention-lost-${action}`;
+      await setTrading212Fills(apiKey, instrument, []);
+      const connection = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/import-connections', csrfToken, {
+        source: 'trading212', display_name: 'Lost broker', api_key: apiKey
+      });
+      await revokeTrading212Key(apiKey);
+      const known = async () => (await apiJSON<{ total_known: number }>(page, 'GET', '/api/v1/attention')).total_known;
+      if (action === 'Refresh') {
+        await apiJSON(page, 'POST', `/api/v1/import-connections/${connection.id}/refresh`, csrfToken, undefined, [202]);
+        await expect.poll(known).toBe(2);
+      }
+      const after = action === 'Refresh' ? 3 : 2;
+      await page.goto('/app/ledger/import?view=connections');
+      await expect(review(page)).toHaveAccessibleDescription(action === 'Refresh' ? /^2 known/ : 'Items to review: 0');
+      // Drop the reply only once the download has ended.
+      await page.route(url => /^\/api\/v1\/(imports|import-connections\/\d+\/refresh)$/.test(url.pathname), async route => {
+        await route.fetch();
+        await expect.poll(known).toBe(after);
+        await route.abort();
+      });
+      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Lost broker', exact: true }) });
+      await row.getByRole('button', { name: action, exact: true }).click();
+
+      await expect(page.getByText('The fetch may have started. Check the import history under Files before you try again.')).toBeVisible();
+      await expect(row).toContainText('Failed');
+      await expect(review(page)).toHaveAccessibleDescription(new RegExp(`^${after} known items`));
+    });
+  }
+});
+
+test('excluding the last row of an import lowers the Review count at once', async ({ page }) => {
+  await readyForLedger(page);
+  await page.goto('/app/ledger/import');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'one-row.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Description,Amount\n2026-01-15,Bakery,-12.34\n')
+  });
+  await page.getByLabel('Mapping name').fill('One row');
+  await page.getByRole('button', { name: 'Upload & preview' }).click();
+  await expect(review(page)).toHaveAccessibleDescription('Items to review: 1');
+
+  await page.getByRole('checkbox', { name: /Exclude/ }).first().check();
+  await page.getByRole('button', { name: 'Check for transactions already entered', exact: true }).click();
+
+  await expect(review(page)).toHaveAccessibleDescription('Items to review: 0');
 });
 
 for (const theme of ['light', 'dark'] as const) {
