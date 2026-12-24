@@ -82,7 +82,10 @@ type frankfurterRate struct {
 }
 
 // parseFrankfurterRates reads the v2 list. An empty list is a valid answer: no
-// rate for that date.
+// rate for that date. Without a chosen provider the API averages the rates of
+// many central banks, so a rate is a midpoint and not an official fixing. Its
+// series ID differs from the one used for fixings, because a series has one
+// quote type.
 func parseFrankfurterRates(body []byte) ([]FXRateObservation, error) {
 	var rates []frankfurterRate
 	if err := json.Unmarshal(body, &rates); err != nil {
@@ -106,14 +109,14 @@ func parseFrankfurterRates(body []byte) ([]FXRateObservation, error) {
 			SourceCode:            FrankfurterCode,
 			BaseCode:              base,
 			QuoteCode:             quote,
-			QuoteType:             "official_fixing",
+			QuoteType:             "spot_mid",
 			AdjustmentBasis:       "not_applicable",
 			PriceValue:            value,
 			PriceScale:            scale,
 			BaseQuantityValue:     1,
 			BaseQuantityScale:     0,
 			ValuationDate:         rate.Date,
-			ProviderSeriesID:      "FRANKFURTER:" + base + ":" + quote,
+			ProviderSeriesID:      "FRANKFURTER:BLENDED:" + base + ":" + quote,
 			ProviderObservationID: "FRANKFURTER:" + rate.Date + ":" + base + ":" + quote,
 			MetadataJSON:          `{"provider":"Frankfurter"}`,
 			RawJSON:               "{}",

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -194,5 +195,48 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 			_, err = service.refreshFXTarget(context.Background(), 1, fxTargetForTest(t, database, test.base, test.quote), policyWithHops(0), 0, test.date, time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC))
 			assert.ErrorContains(t, err, test.want)
 		})
+	}
+}
+
+// Frankfurter's rate is an average across providers, so neither it nor a rate
+// derived from it is an official fixing. The book here already has both series
+// from when they were stored as fixings; a series keeps one quote type, so the
+// average needs series of its own.
+func TestFXRefreshStoresAveragesApartFromOfficialFixings(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("base") + "/" + r.URL.Query().Get("quotes") {
+		case "USD/GBP":
+			_, _ = fmt.Fprint(w, `[{"date":"2026-06-12","base":"USD","quote":"GBP","rate":0.8}]`)
+		case "GBP/EUR":
+			_, _ = fmt.Fprint(w, `[{"date":"2026-06-12","base":"GBP","quote":"EUR","rate":1.25}]`)
+		default:
+			_, _ = fmt.Fprint(w, `[]`)
+		}
+	}))
+	defer server.Close()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.DefaultRegistryAt(server.URL, "", "", ""))
+	sourceID := marketDataSourceIDByCode(t, database, "frankfurter")
+	for _, existing := range []struct {
+		quote  int64
+		series string
+	}{{3, "FRANKFURTER:USD:GBP"}, {2, "DERIVED:1:2"}} {
+		_, err := service.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: existing.quote, SourceID: &sourceID,
+			QuoteType: "official_fixing", AdjustmentBasis: "not_applicable", ProviderSeriesID: existing.series, ValuationDate: "2026-06-11", PriceValue: 7, PriceScale: 1})
+		require.NoError(t, err)
+	}
+
+	outcome, err := service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policyWithHops(1), sourceID, "", time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.True(t, outcome.Observation.IsDerived)
+
+	for _, quote := range []int64{3, 2} {
+		prices, err := service.ListPrices(ctx, 1, quote, 10, false)
+		require.NoError(t, err)
+		require.Len(t, prices, 2)
+		assert.Equal(t, "2026-06-12", prices[0].ValuationDate)
+		assert.Equal(t, "spot_mid", prices[0].QuoteType)
+		assert.Equal(t, "official_fixing", prices[1].QuoteType, "the stored fixing is untouched")
 	}
 }

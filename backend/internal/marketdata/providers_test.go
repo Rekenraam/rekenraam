@@ -111,6 +111,7 @@ func TestFrankfurterProviderParsesLiveResponses(t *testing.T) {
 			var got []rate
 			for _, observation := range observations {
 				assert.Equal(t, FrankfurterCode, observation.SourceCode)
+				assert.Equal(t, "spot_mid", observation.QuoteType, "an average is not an official fixing")
 				assert.Equal(t, strings.ToUpper(strings.TrimSpace(test.request.BaseCode)), observation.BaseCode)
 				assert.Equal(t, "FRANKFURTER:"+observation.ValuationDate+":"+observation.BaseCode+":"+observation.QuoteCode, observation.ProviderObservationID)
 				got = append(got, rate{observation.QuoteCode, observation.ValuationDate, observation.PriceValue, observation.PriceScale})

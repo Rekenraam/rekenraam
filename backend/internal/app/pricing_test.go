@@ -141,6 +141,7 @@ func TestPricingRefreshStoresDerivedRateWithVintageMetadata(t *testing.T) {
 	assert.True(t, derived.IsDerived)
 	assert.Equal(t, int64(1000000000000), derived.PriceValue)
 	assert.Equal(t, 12, derived.PriceScale)
+	assert.Equal(t, "official_fixing", derived.QuoteType, "every leg is an official fixing")
 	assert.Contains(t, derived.DerivationJSON, `"mixed_vintage":true`)
 	assert.Contains(t, derived.DerivationJSON, `"source_published_at":"2026-06-11T00:00:00Z"`)
 }
