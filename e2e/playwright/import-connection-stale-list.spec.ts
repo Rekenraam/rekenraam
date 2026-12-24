@@ -114,19 +114,25 @@ test('a cash account that could not be saved is not left selected', async ({ pag
 
 // A failed reply does not say what is stored: the save may have landed, or
 // another tab may have saved since this list was read. The screen re-reads.
-test('a saved change whose reply was lost shows what was stored', async ({ page }) => {
+test('a saved change whose reply was lost shows what was stored, without an error', async ({ page }) => {
   const { second, connection, row, stored } = await openConnection(page, 'Lost reply');
   await page.route(`**/api/v1/import-connections/${connection.id}`, async route => {
     await route.fetch();
+    await new Promise(resolve => setTimeout(resolve, 500));
     await route.abort();
   });
 
   await row.getByRole('combobox').selectOption(String(second.id));
-  await expect(page.getByText('Could not set the cash account.')).toBeVisible();
+  // Locked until the list was read again, so the outcome is known by then.
+  await expect(row.getByRole('combobox')).toBeDisabled();
+  await expect(row.getByRole('combobox')).toBeEnabled();
   await expect(row.getByRole('combobox')).toHaveValue(String(second.id));
+  await expect(page.getByText('Could not set the cash account.')).toHaveCount(0);
 
   await row.getByRole('switch').click();
   await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(row.getByRole('switch')).toBeEnabled();
+  await expect(page.getByText('Could not change auto-refresh.')).toHaveCount(0);
   expect(await stored()).toMatchObject({ cash_account_id: second.id, auto_refresh_enabled: true });
 });
 

@@ -1433,7 +1433,8 @@
   }
 
   // A failed reply does not say what is stored: the save may have landed, or
-  // another tab may have saved since the list was read.
+  // another tab may have saved since the list was read. A re-read that fails
+  // keeps the old list, so the change then counts as not saved.
   async function storedConnection(conn: ImportConnection): Promise<ImportConnection> {
     const list = await refreshConnections();
     return list?.connections.find((candidate) => candidate.id === conn.id) ?? conn;
@@ -1452,11 +1453,11 @@
       );
       await refreshConnections();
     } catch (err) {
-      cashAccountError = err;
       // Set the picker even when the re-read changes nothing: its binding does
       // not run then, and it would keep the account that was not saved.
       const stored = await storedConnection(conn);
       picker.value = String(stored.cash_account_id ?? '');
+      if (picker.value !== accountId) cashAccountError = err;
     } finally {
       updatingCashAccounts.delete(conn.id);
     }
@@ -1485,18 +1486,19 @@
   }
 
   async function handleToggleAutoRefresh(conn: ImportConnection) {
+    const enabled = !conn.auto_refresh_enabled;
     togglingAutoRefresh.add(conn.id);
     autoRefreshError = undefined;
     try {
       await updateImportConnection(
         conn.id,
-        { auto_refresh_enabled: !conn.auto_refresh_enabled },
+        { auto_refresh_enabled: enabled },
         csrfToken
       );
       await refreshConnections();
     } catch (err) {
-      autoRefreshError = err;
-      await storedConnection(conn);
+      const stored = await storedConnection(conn);
+      if (stored.auto_refresh_enabled !== enabled) autoRefreshError = err;
     } finally {
       togglingAutoRefresh.delete(conn.id);
     }
