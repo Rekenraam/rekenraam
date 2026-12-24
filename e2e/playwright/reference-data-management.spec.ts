@@ -66,6 +66,41 @@ test('[acceptance] accounts can be created, renamed and closed at 390 px', async
   await expectNoHorizontalScroll(page);
 });
 
+// https://github.com/Rekenraam/rekenraam/issues/301: the list was still
+// loading when the account was saved. The refresh after the save joined that
+// older read, so the new account stayed out of the list until a later visit.
+test('an account saved while the list is still loading appears in it', async ({ page }) => {
+  const { currencyID } = await readyForLedger(page);
+  const name = `Early savings ${Date.now()}`;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let answerOlder!: () => void;
+  const olderAnswered = new Promise<void>((resolve) => { answerOlder = resolve; });
+  let reads = 0;
+  await page.route('**/api/v1/ledger/overview*', async (route) => {
+    if (++reads > 1) return route.continue();
+    // Read before the save, answered after it.
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+    answerOlder();
+  });
+
+  await page.goto('/app/ledger');
+  await page.getByRole('button', { name: 'Add account' }).first().click();
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create account' }) });
+  await form.getByLabel('Name', { exact: true }).fill(name);
+  await form.getByLabel('Account type').selectOption('savings');
+  await form.getByLabel('Currency').selectOption(String(currencyID));
+  await expect.poll(() => reads).toBe(1);
+  await form.getByRole('button', { name: 'Create account' }).click();
+  await expect(form).toHaveCount(0);
+  release();
+  await olderAnswered;
+
+  await expect(page.getByRole('link', { name: `View register for ${name}` })).toBeVisible();
+});
+
 test('[acceptance] categories can be created under a parent and archived at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await readyForLedger(page);

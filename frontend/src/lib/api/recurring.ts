@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 export type RecurringTemplate = components['schemas']['RecurringTemplateResponse'];
 export type RecurringTemplates = components['schemas']['RecurringTemplatesResponse'];
@@ -104,13 +105,10 @@ export function changesRecurringDueTags(path: string): boolean {
 }
 
 /**
- * Refreshes Due after a tag write. A read in flight saw the old name and
- * would mark the rows fresh if it landed after the invalidation, so it is
- * cancelled first.
+ * Refreshes Due after a tag write. A read in flight saw the old name.
  */
-export async function refreshRecurringDue(queryClient: QueryClient): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: recurringDueQueryKey });
-  void queryClient.invalidateQueries({ queryKey: recurringDueQueryKey });
+export function refreshRecurringDue(queryClient: QueryClient): Promise<void> {
+  return refreshReads(queryClient, recurringDueQueryKey);
 }
 
 export function recurringDueInfiniteQueryOptions(limit = 50) {
