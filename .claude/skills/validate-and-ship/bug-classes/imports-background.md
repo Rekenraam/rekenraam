@@ -100,7 +100,7 @@ first answer's `Location`. Named checks:
 `TestImportCommitRunHoldsOnlyTheCSVDividendACheckpointCoversAfterTheStart`,
 `TestImportCommitRunFailsOnlyTheCSVDividendWhosePayeeChangedAfterTheStart`.
 
-## 105. A fallback loop that reports its last failure
+## 106. A fallback loop that reports its last failure
 
 An FX refresh tries every active source for one rate and kept only the last
 error ([#270](https://github.com/Rekenraam/rekenraam/issues/270)). Sources

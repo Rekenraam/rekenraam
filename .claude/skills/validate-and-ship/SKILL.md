@@ -173,7 +173,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 75 — A loaded empty demand treated as uninitialized
 - 76 — Completing future demand before it becomes due
 - 100 — A long write bound to the request that started it
-- 105 — A fallback loop that reports its last failure
+- 106 — A fallback loop that reports its last failure
 
 **Frontend** — `bug-classes/frontend.md`
 
