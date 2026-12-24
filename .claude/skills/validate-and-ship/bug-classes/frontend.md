@@ -445,6 +445,8 @@ tag renames the same way (PR 121 review); it uses `changesRecurringDueTags`
 and `refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
 `refresh-reads.test.ts`, *an account saved while the list is still loading
 appears in it* in `reference-data-management.spec.ts`,
+*the entry form does not offer a tag archived while its tag list was loading*
+in `tags.spec.ts`,
 `import-rules.test.ts`, `recurring.test.ts`, in `import-rule-repair.spec.ts`
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
