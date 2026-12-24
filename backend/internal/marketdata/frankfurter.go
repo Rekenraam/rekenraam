@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -36,18 +37,66 @@ func (p *FrankfurterProvider) Capabilities() ProviderCapabilities {
 	return ProviderCapabilities{FXRates: true, HistoricalFXRates: true}
 }
 
+// frankfurterKind is where a rate comes from. Its name is part of the series
+// and observation IDs: a series has one quote type, and a stored observation
+// ID, voided or not, blocks another rate with the same ID.
+type frankfurterKind struct {
+	name      string
+	providers string
+	quoteType string
+}
+
+var (
+	frankfurterECB = frankfurterKind{name: "ECB", providers: "ECB", quoteType: "official_fixing"}
+	// Without a chosen provider the API averages the rates of many central
+	// banks, so the rate is a midpoint and not an official fixing.
+	frankfurterBlended = frankfurterKind{name: "BLENDED", quoteType: "spot_mid"}
+)
+
+// FetchFXRates returns the ECB's rates, and the average only for a currency
+// the ECB does not publish. A failed ECB request is an error and never a
+// reason to use the average: a stored rate keeps its place for that date.
 func (p *FrankfurterProvider) FetchFXRates(ctx context.Context, request FXRateRequest) ([]FXRateObservation, error) {
 	base, quotes := normalizedCodes(request.BaseCode, request.QuoteCodes)
 	if base == "" {
 		base = "EUR"
 	}
+	rates, err := p.fetchRates(ctx, frankfurterECB, base, quotes, request.Date)
+	if err != nil {
+		return nil, err
+	}
+	published := map[string]bool{}
+	for _, rate := range rates {
+		published[rate.QuoteCode] = true
+	}
+	missing := slices.DeleteFunc(slices.Clone(quotes), func(quote string) bool { return published[quote] })
+	if len(quotes) > 0 && len(missing) == 0 {
+		return rates, nil
+	}
+	averages, err := p.fetchRates(ctx, frankfurterBlended, base, missing, request.Date)
+	if err != nil {
+		return nil, err
+	}
+	for _, average := range averages {
+		if !published[average.QuoteCode] {
+			rates = append(rates, average)
+		}
+	}
+	sortFXRateObservations(rates)
+	return rates, nil
+}
+
+func (p *FrankfurterProvider) fetchRates(ctx context.Context, kind frankfurterKind, base string, quotes []string, date string) ([]FXRateObservation, error) {
 	values := url.Values{}
+	if kind.providers != "" {
+		values.Set("providers", kind.providers)
+	}
 	values.Set("base", base)
 	if len(quotes) > 0 {
 		values.Set("quotes", strings.Join(quotes, ","))
 	}
-	if strings.TrimSpace(request.Date) != "" {
-		values.Set("date", strings.TrimSpace(request.Date))
+	if strings.TrimSpace(date) != "" {
+		values.Set("date", strings.TrimSpace(date))
 	}
 	body, err := getBytes(ctx, p.client, p.baseURL+"/rates?"+values.Encode())
 	if err != nil {
@@ -56,7 +105,7 @@ func (p *FrankfurterProvider) FetchFXRates(ctx context.Context, request FXRateRe
 		}
 		return nil, err
 	}
-	return parseFrankfurterRates(body)
+	return parseFrankfurterRates(kind, body)
 }
 
 // frankfurterRefusesCurrency recognizes 422 {"message":"invalid currency: XXX"}.
@@ -82,11 +131,8 @@ type frankfurterRate struct {
 }
 
 // parseFrankfurterRates reads the v2 list. An empty list is a valid answer: no
-// rate for that date. Without a chosen provider the API averages the rates of
-// many central banks, so a rate is a midpoint and not an official fixing. Its
-// series and observation IDs say so: a series has one quote type, and a stored
-// observation ID, voided or not, blocks another rate with the same ID.
-func parseFrankfurterRates(body []byte) ([]FXRateObservation, error) {
+// rate for that date.
+func parseFrankfurterRates(kind frankfurterKind, body []byte) ([]FXRateObservation, error) {
 	var rates []frankfurterRate
 	if err := json.Unmarshal(body, &rates); err != nil {
 		return nil, &fxHTTPError{message: "parse Frankfurter rates failed", cause: err}
@@ -109,19 +155,18 @@ func parseFrankfurterRates(body []byte) ([]FXRateObservation, error) {
 			SourceCode:            FrankfurterCode,
 			BaseCode:              base,
 			QuoteCode:             quote,
-			QuoteType:             "spot_mid",
+			QuoteType:             kind.quoteType,
 			AdjustmentBasis:       "not_applicable",
 			PriceValue:            value,
 			PriceScale:            scale,
 			BaseQuantityValue:     1,
 			BaseQuantityScale:     0,
 			ValuationDate:         rate.Date,
-			ProviderSeriesID:      "FRANKFURTER:BLENDED:" + base + ":" + quote,
-			ProviderObservationID: "FRANKFURTER:BLENDED:" + rate.Date + ":" + base + ":" + quote,
+			ProviderSeriesID:      "FRANKFURTER:" + kind.name + ":" + base + ":" + quote,
+			ProviderObservationID: "FRANKFURTER:" + kind.name + ":" + rate.Date + ":" + base + ":" + quote,
 			MetadataJSON:          `{"provider":"Frankfurter"}`,
 			RawJSON:               "{}",
 		})
 	}
-	sortFXRateObservations(observations)
 	return observations, nil
 }

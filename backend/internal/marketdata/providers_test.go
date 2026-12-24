@@ -49,76 +49,124 @@ func TestECBReferenceRatesRejectsNonEURBase(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedPair)
 }
 
-// The 200 and 422 bodies below were captured from the live API on 2026-12-24
+// The ECB's rate comes first and the average fills only what the ECB does not
+// publish (https://github.com/Rekenraam/rekenraam/issues/319). The 200 and 422
+// bodies in these tests were captured from the live API on 2026-12-24
 // (https://github.com/Rekenraam/rekenraam/issues/317).
 func TestFrankfurterProviderParsesLiveResponses(t *testing.T) {
 	type rate struct {
-		quote, date string
-		value       int64
-		scale       int
+		kind, quote, date string
+		value             int64
+		scale             int
 	}
 	for _, test := range []struct {
-		name      string
-		request   FXRateRequest
-		wantQuery string
-		body      string
+		name    string
+		request FXRateRequest
+		// Each expected request in order, with its live answer.
+		exchanges [][2]string
 		want      []rate
 	}{
 		{
-			name:      "latest",
-			request:   FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}},
-			wantQuery: "base=EUR&quotes=USD",
-			body:      `[{"date":"2026-12-24","base":"EUR","quote":"USD","rate":1.0684}]`,
-			want:      []rate{{"USD", "2026-12-24", 10684, 4}},
+			name:    "latest_ecb_rate_needs_no_average",
+			request: FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR"}},
+			exchanges: [][2]string{
+				{"base=USD&providers=ECB&quotes=EUR", `[{"date":"2026-12-24","base":"USD","quote":"EUR","rate":0.93502}]`},
+			},
+			want: []rate{{"ECB", "EUR", "2026-12-24", 93502, 5}},
 		},
 		{
-			name:      "requested_date_and_repeated_quotes",
-			request:   FXRateRequest{BaseCode: " usd ", QuoteCodes: []string{"gbp", "EUR", "GBP", " "}, Date: "2025-06-02"},
-			wantQuery: "base=USD&date=2025-06-02&quotes=GBP%2CEUR",
-			body:      `[{"date":"2025-06-02","base":"USD","quote":"EUR","rate":0.87843},{"date":"2025-06-02","base":"USD","quote":"GBP","rate":0.74026}]`,
-			want:      []rate{{"EUR", "2025-06-02", 87843, 5}, {"GBP", "2025-06-02", 74026, 5}},
+			name:    "requested_date_and_repeated_quotes",
+			request: FXRateRequest{BaseCode: " usd ", QuoteCodes: []string{"gbp", "EUR", "GBP", " "}, Date: "2025-06-02"},
+			exchanges: [][2]string{
+				{"base=USD&date=2025-06-02&providers=ECB&quotes=GBP%2CEUR", `[{"date":"2025-06-02","base":"USD","quote":"EUR","rate":0.87573},{"date":"2025-06-02","base":"USD","quote":"GBP","rate":0.73859}]`},
+			},
+			want: []rate{{"ECB", "EUR", "2025-06-02", 87573, 5}, {"ECB", "GBP", "2025-06-02", 73859, 5}},
 		},
 		{
-			name:      "small_rates_stay_exact",
-			request:   FXRateRequest{BaseCode: "IDR", QuoteCodes: []string{"EUR", "KWD"}},
-			wantQuery: "base=IDR&quotes=EUR%2CKWD",
-			body:      `[{"date":"2026-12-24","base":"IDR","quote":"EUR","rate":0.000050791},{"date":"2026-12-24","base":"IDR","quote":"KWD","rate":0.000016887}]`,
-			want:      []rate{{"EUR", "2026-12-24", 50791, 9}, {"KWD", "2026-12-24", 16887, 9}},
+			name:    "average_only_for_the_currency_the_ecb_lacks",
+			request: FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR", "RUB"}, Date: "2025-06-02"},
+			exchanges: [][2]string{
+				{"base=USD&date=2025-06-02&providers=ECB&quotes=EUR%2CRUB", `[{"date":"2025-06-02","base":"USD","quote":"EUR","rate":0.87573}]`},
+				{"base=USD&date=2025-06-02&quotes=RUB", `[{"date":"2025-06-02","base":"USD","quote":"RUB","rate":78.52}]`},
+			},
+			want: []rate{{"ECB", "EUR", "2025-06-02", 87573, 5}, {"BLENDED", "RUB", "2025-06-02", 7852, 2}},
 		},
 		{
-			name:      "each_rate_keeps_its_own_date",
-			request:   FXRateRequest{BaseCode: "IDR", QuoteCodes: []string{"BTC", "XAU"}},
-			wantQuery: "base=IDR&quotes=BTC%2CXAU",
-			body:      `[{"date":"2026-12-23","base":"IDR","quote":"BTC","rate":0.0000000011539},{"date":"2026-12-24","base":"IDR","quote":"XAU","rate":0.000000015026}]`,
-			want:      []rate{{"BTC", "2026-12-23", 11539, 13}, {"XAU", "2026-12-24", 15026, 12}},
+			// 2025-12-26 was an ECB holiday. The ECB publishes this currency, so
+			// its earlier rate stands and no average replaces it.
+			name:    "ecb_holiday_keeps_the_earlier_ecb_rate",
+			request: FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}, Date: "2025-12-26"},
+			exchanges: [][2]string{
+				{"base=EUR&date=2025-12-26&providers=ECB&quotes=USD", `[{"date":"2025-12-24","base":"EUR","quote":"USD","rate":1.1787}]`},
+			},
+			want: []rate{{"ECB", "USD", "2025-12-24", 11787, 4}},
 		},
 		{
-			name:      "no_rate_for_the_date",
-			request:   FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}, Date: "1950-01-01"},
-			wantQuery: "base=EUR&date=1950-01-01&quotes=USD",
-			body:      `[]`,
+			name:    "small_averages_stay_exact_and_keep_their_own_dates",
+			request: FXRateRequest{BaseCode: "IDR", QuoteCodes: []string{"BTC", "XAU"}},
+			exchanges: [][2]string{
+				{"base=IDR&providers=ECB&quotes=BTC%2CXAU", `[]`},
+				{"base=IDR&quotes=BTC%2CXAU", `[{"date":"2026-12-23","base":"IDR","quote":"BTC","rate":0.0000000011539},{"date":"2026-12-24","base":"IDR","quote":"XAU","rate":0.000000015026}]`},
+			},
+			want: []rate{{"BLENDED", "BTC", "2026-12-23", 11539, 13}, {"BLENDED", "XAU", "2026-12-24", 15026, 12}},
+		},
+		{
+			name:    "no_rate_for_the_date",
+			request: FXRateRequest{BaseCode: "EUR", QuoteCodes: []string{"USD"}, Date: "1950-01-01"},
+			exchanges: [][2]string{
+				{"base=EUR&date=1950-01-01&providers=ECB&quotes=USD", `[]`},
+				{"base=EUR&date=1950-01-01&quotes=USD", `[]`},
+			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			var queries []string
 			provider := NewFrankfurterProvider(testHTTPClient(func(r *http.Request) string {
 				assert.Equal(t, "/rates", r.URL.Path)
-				assert.Equal(t, test.wantQuery, r.URL.RawQuery)
-				return test.body
+				queries = append(queries, r.URL.RawQuery)
+				for _, exchange := range test.exchanges {
+					if exchange[0] == r.URL.RawQuery {
+						return exchange[1]
+					}
+				}
+				return `[]`
 			}), "https://example.test")
 
 			observations, err := provider.FetchFXRates(context.Background(), test.request)
 			require.NoError(t, err)
+			var wantQueries []string
+			for _, exchange := range test.exchanges {
+				wantQueries = append(wantQueries, exchange[0])
+			}
+			assert.Equal(t, wantQueries, queries)
 			var got []rate
 			for _, observation := range observations {
+				kind := map[string]string{"official_fixing": "ECB", "spot_mid": "BLENDED"}[observation.QuoteType]
+				pair := observation.BaseCode + ":" + observation.QuoteCode
 				assert.Equal(t, FrankfurterCode, observation.SourceCode)
-				assert.Equal(t, "spot_mid", observation.QuoteType, "an average is not an official fixing")
 				assert.Equal(t, strings.ToUpper(strings.TrimSpace(test.request.BaseCode)), observation.BaseCode)
-				assert.Equal(t, "FRANKFURTER:BLENDED:"+observation.ValuationDate+":"+observation.BaseCode+":"+observation.QuoteCode, observation.ProviderObservationID)
-				got = append(got, rate{observation.QuoteCode, observation.ValuationDate, observation.PriceValue, observation.PriceScale})
+				assert.Equal(t, "FRANKFURTER:"+kind+":"+pair, observation.ProviderSeriesID)
+				assert.Equal(t, "FRANKFURTER:"+kind+":"+observation.ValuationDate+":"+pair, observation.ProviderObservationID)
+				got = append(got, rate{kind, observation.QuoteCode, observation.ValuationDate, observation.PriceValue, observation.PriceScale})
 			}
 			assert.Equal(t, test.want, got)
 		})
 	}
+}
+
+// An unanswered ECB request is not "the ECB does not publish this": an average
+// stored then would keep its place after the ECB rate is available again.
+func TestFrankfurterProviderDoesNotAverageWhenTheECBRequestFails(t *testing.T) {
+	calls := 0
+	provider := NewFrankfurterProvider(testHTTPClientStatus(http.StatusServiceUnavailable, "503", func(r *http.Request) string {
+		calls++
+		assert.Equal(t, "ECB", r.URL.Query().Get("providers"))
+		return ""
+	}), "https://example.test")
+	rates, err := provider.FetchFXRates(context.Background(), FXRateRequest{BaseCode: "USD", QuoteCodes: []string{"EUR"}})
+	require.ErrorContains(t, err, "market data request failed: 503")
+	assert.Empty(t, rates)
+	assert.Equal(t, 1, calls)
 }
 
 // An unknown currency is a pair Frankfurter cannot serve. It uses the same
