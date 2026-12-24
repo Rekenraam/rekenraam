@@ -5,6 +5,7 @@ import { datedHoldingsQueryKey, investmentPositionsQueryKey, investmentReturnsQu
 import { ledgerQueryKey } from '#lib/api/ledger.ts';
 import { priceManagementQueryKey } from '#lib/api/price-management.ts';
 import { reconciliationQueryKey } from '#lib/api/reconciliation.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 import { reportsQueryKey } from '#lib/api/reports.ts';
 import { planningOverviewQueryKey } from '#lib/api/section-overviews.ts';
 import { accountRegisterQueryKey, transactionsQueryKey } from '#lib/api/transactions.ts';
@@ -34,5 +35,5 @@ export const transactionWriteReadKeys = [
 ] as const;
 
 export async function invalidateTransactionReads(queryClient: QueryClient): Promise<void> {
-  await Promise.all(transactionWriteReadKeys.map(queryKey => queryClient.invalidateQueries({ queryKey })));
+  await Promise.all(transactionWriteReadKeys.map(queryKey => refreshReads(queryClient, queryKey)));
 }
