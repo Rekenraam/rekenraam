@@ -95,6 +95,7 @@
   "accounts_filter_type_all": "Alle rekeningsoorten",
   "accounts_form_cancel": "Annuleren",
   "accounts_left_save_failed": "“{name}” is niet opgeslagen.",
+  "accounts_left_save_invalid": "Sommige waarden zijn niet geaccepteerd. Controleer ze als u dit opnieuw invoert.",
   "accounts_left_save_unknown": "“{name}” is mogelijk niet opgeslagen. Controleer dit voordat u het opnieuw invoert.",
   "accounts_left_save_dismiss": "Sluiten",
   "accounts_left_save_dismiss_named": "Sluiten: melding over “{name}”",

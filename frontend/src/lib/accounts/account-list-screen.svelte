@@ -20,6 +20,7 @@
   import Panel from '#lib/components/panel.svelte';
   import StatePanel from '#lib/components/state-panel.svelte';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
+  import { APIClientError } from '#lib/api/client.ts';
   import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { currentBookQueryOptions } from '#lib/api/books.ts';
   import { forecastQueryKey } from '#lib/api/forecast.ts';
@@ -89,10 +90,20 @@
   let addAccountButton = $state<HTMLButtonElement>();
 
   async function handleSaveFailed(opened: EditorState, name: string, error: unknown) {
-    if (editor === opened) return;
+    if (editor === opened) {
+      // The open form says so itself; the list must not go on offering it.
+      if (error instanceof APIClientError && error.code === 'NOT_FOUND') await refreshAccounts();
+      return;
+    }
     leftSaveFailures = [...leftSaveFailures, { name, error }];
     // The record can have changed, or the save can have been applied.
     await refreshAccounts();
+  }
+
+  /** The usual text for a refused value points at the fields of an open form. */
+  function leftSaveReason(error: unknown): string | undefined {
+    if (error instanceof APIClientError && error.code === 'VALIDATION_FAILED') return m.accounts_left_save_invalid();
+    return getFormErrorState(error)?.message;
   }
 
   async function dismissSaveFailure(failure: LeftSaveFailure) {
@@ -531,7 +542,7 @@
       <p class="font-semibold wrap-anywhere text-foreground">
         {saveOutcomeUnknown(failure.error) ? m.accounts_left_save_unknown({ name: failure.name }) : m.accounts_left_save_failed({ name: failure.name })}
       </p>
-      <p class="mt-1 leading-6 text-danger">{getFormErrorState(failure.error)?.message}</p>
+      <p class="mt-1 leading-6 text-danger">{leftSaveReason(failure.error)}</p>
       <button
         type="button"
         class="mt-2 min-h-11 rounded-(--radius-control) border border-border bg-control px-4 text-sm font-semibold text-foreground transition hover:bg-control-hover"

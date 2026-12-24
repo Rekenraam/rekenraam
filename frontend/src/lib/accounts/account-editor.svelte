@@ -359,6 +359,8 @@
         return;
       }
       staleEdit = 'deleted';
+      // Take it off the list too. The notice stands when that fails.
+      void refreshLists?.().catch(() => {});
     } finally {
       loadingCurrent = false;
     }

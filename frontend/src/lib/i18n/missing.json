@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 332,
-    "fr": 332,
-    "de": 332
+    "es": 333,
+    "fr": 333,
+    "de": 333
   },
   "keys": {
     "es": [
@@ -13,6 +13,7 @@
       "accounts_left_save_dismiss",
       "accounts_left_save_dismiss_named",
       "accounts_left_save_failed",
+      "accounts_left_save_invalid",
       "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
@@ -347,6 +348,7 @@
       "accounts_left_save_dismiss",
       "accounts_left_save_dismiss_named",
       "accounts_left_save_failed",
+      "accounts_left_save_invalid",
       "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
@@ -681,6 +683,7 @@
       "accounts_left_save_dismiss",
       "accounts_left_save_dismiss_named",
       "accounts_left_save_failed",
+      "accounts_left_save_invalid",
       "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",

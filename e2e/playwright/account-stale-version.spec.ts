@@ -301,7 +301,11 @@ test('loading an account archived elsewhere keeps its archived parent', async ({
 
   const answered = page.waitForResponse((response) => response.request().method() === 'PATCH');
   await form.getByRole('button', { name: 'Save account' }).click();
-  expect((await answered).request().postDataJSON()).toMatchObject({ parent_account_id: parent.id });
+  const response = await answered;
+  expect(response.request().postDataJSON()).toMatchObject({ parent_account_id: parent.id });
+  // The server refuses any archived parent, a kept one included, until
+  // https://github.com/Rekenraam/rekenraam/issues/54 changes that.
+  expect(response.status()).toBe(400);
   expect(await readAccount(page, child.id)).toMatchObject({ status: 'archived', parent_account_id: parent.id });
 });
 
@@ -314,6 +318,46 @@ test('an account deleted elsewhere is reported in its open editor', async ({ pag
   await form.getByRole('button', { name: 'Save account' }).click();
   await expect(form.getByRole('alert')).toContainText('This account no longer exists.');
   await expect(form.getByRole('button', { name: 'Load the current account' })).toHaveCount(0);
+  // PR 315 review: the list went on offering it.
+  await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(0);
+});
+
+test('an account deleted before the current one is loaded leaves the list', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const name = `Deleted before load ${Date.now()}`;
+  const account = await createCashAccount(page, csrfToken, name, currencyID);
+  const form = await openEditor(page, name);
+  await changeElsewhere(page, csrfToken, account.id, currencyID, { name: `${name} renamed` });
+  await form.getByRole('button', { name: 'Save account' }).click();
+  await expect(form.getByRole('alert')).toContainText('This account has changed since you opened it');
+  await apiJSON(page, 'DELETE', `/api/v1/accounts/${account.id}`, csrfToken, undefined, [204]);
+  await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(1);
+  await form.getByRole('button', { name: 'Load the current account' }).click();
+  await expect(form.getByRole('alert')).toContainText('This account no longer exists.');
+  await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(0);
+});
+
+test('a refused value is explained without the form that held it', async ({ page }) => {
+  await readyForLedger(page);
+  await page.goto('/app/ledger');
+  let refuse!: () => void;
+  const released = new Promise<void>((resolve) => { refuse = resolve; });
+  await page.route('**/api/v1/accounts', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await released;
+    await route.fulfill({ status: 400, json: { error: { code: 'VALIDATION_FAILED', message: 'refused' } } });
+  });
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const form = page.locator('form').filter({ has: page.getByLabel('Name', { exact: true }) });
+  await form.getByLabel('Name', { exact: true }).fill('Never saved');
+  const sent = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/accounts');
+  await form.locator('button[type="submit"]').click();
+  await sent;
+  await form.getByRole('button', { name: 'Cancel' }).last().click();
+  refuse();
+  const notice = page.getByRole('alert').filter({ hasText: '“Never saved” was not saved.' });
+  await expect(notice).toContainText('Some of the values were not accepted.');
+  await expect(notice).not.toContainText('highlighted');
 });
 
 test('closing an account that changed elsewhere asks again with the account as it is now', async ({ page }) => {

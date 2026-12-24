@@ -95,6 +95,7 @@
   "accounts_filter_type_all": "Все типы счетов",
   "accounts_form_cancel": "Отмена",
   "accounts_left_save_failed": "«{name}»: изменения не сохранены.",
+  "accounts_left_save_invalid": "Некоторые значения не приняты. Проверьте их при повторном вводе.",
   "accounts_left_save_unknown": "«{name}»: возможно, изменения не сохранены. Проверьте это, прежде чем вводить их снова.",
   "accounts_left_save_dismiss": "Закрыть",
   "accounts_left_save_dismiss_named": "Закрыть сообщение о «{name}»",

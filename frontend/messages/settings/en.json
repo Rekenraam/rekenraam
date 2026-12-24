@@ -95,6 +95,7 @@
   "accounts_filter_type_all": "All account types",
   "accounts_form_cancel": "Cancel",
   "accounts_left_save_failed": "“{name}” was not saved.",
+  "accounts_left_save_invalid": "Some of the values were not accepted. Check them when you enter it again.",
   "accounts_left_save_unknown": "“{name}” may not have been saved. Check it before you enter it again.",
   "accounts_left_save_dismiss": "Dismiss",
   "accounts_left_save_dismiss_named": "Dismiss the message about “{name}”",
