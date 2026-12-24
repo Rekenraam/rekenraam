@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 318,
-    "fr": 318,
-    "de": 318
+    "es": 319,
+    "fr": 319,
+    "de": 319
   },
   "keys": {
     "es": [
@@ -201,6 +201,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",
@@ -521,6 +522,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",
@@ -841,6 +843,7 @@
       "payees_search_retry",
       "payees_search_searching",
       "payees_search_too_long",
+      "reconcile_checkpoint_already_invalidated",
       "reconcile_discard_copy",
       "reconcile_discard_keep",
       "reconcile_discard_title",

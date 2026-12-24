@@ -410,6 +410,7 @@
   "reconcile_checkpoint_void_confirm": "Void statement",
   "reconcile_checkpoint_voiding": "Voiding…",
   "reconcile_checkpoint_voided": "The statement of {date} was voided.",
+  "reconcile_checkpoint_already_invalidated": "The statement of {date} was already invalidated by another change, so it was not voided.",
   "import_connections_title": "Online connections",
   "import_connections_copy": "Connect an online provider to import transactions automatically.",
   "import_connections_add": "Add connection",

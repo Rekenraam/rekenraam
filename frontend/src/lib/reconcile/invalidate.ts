@@ -39,16 +39,16 @@ export function invalidateClosedSessionReads(queryClient: QueryClient, session: 
 }
 
 /**
- * Removes a voided statement's row from the account's cached register pages
+ * Removes ended statements' rows from the account's cached register pages
  * at once (#595 review). The refetch that invalidation starts can still be
  * pending when the owner goes back to the register, and until it lands the
- * cached pages would show the voided statement as reconciled. Statement
+ * cached pages would show the ended statements as reconciled. Statement
  * indexes count entries only, so the other rows keep their places.
  */
-export function dropStatementFromCachedRegister(
+export function dropStatementsFromCachedRegister(
   queryClient: Pick<QueryClient, 'setQueriesData'>,
   accountID: number,
-  checkpointID: number
+  checkpointIDs: readonly number[]
 ): void {
   queryClient.setQueriesData<AccountRegisterInfiniteData>(
     { queryKey: [...accountRegisterQueryKey, accountID] },
@@ -57,7 +57,7 @@ export function dropStatementFromCachedRegister(
       let changed = false;
       const pages = data.pages.map((page) => {
         const statements = page.statements ?? [];
-        const kept = statements.filter((statement) => statement.checkpoint_id !== checkpointID);
+        const kept = statements.filter((statement) => !checkpointIDs.includes(statement.checkpoint_id));
         if (kept.length === statements.length) return page;
         changed = true;
         return { ...page, statements: kept };
@@ -68,16 +68,18 @@ export function dropStatementFromCachedRegister(
 }
 
 /**
- * A voided statement: cancel the account's in-flight reads, drop its cached
- * row, then refetch what it changed. In that order, no response requested
- * before the void can put the row back.
+ * Statements that ended: cancel the account's in-flight reads, drop their
+ * cached rows, then refetch what changed. In that order, no response requested
+ * before the change can put a row back. A void ends one statement; another
+ * change can invalidate several at once, so the caller names every one it
+ * knows has ended.
  */
-export async function afterStatementVoided(
+export async function afterStatementsEnded(
   queryClient: Pick<QueryClient, 'cancelQueries' | 'setQueriesData' | 'invalidateQueries'>,
   accountID: number,
-  checkpointID: number
+  checkpointIDs: readonly number[]
 ): Promise<void> {
   await cancelReconciliationReads(queryClient, accountID);
-  dropStatementFromCachedRegister(queryClient, accountID, checkpointID);
+  dropStatementsFromCachedRegister(queryClient, accountID, checkpointIDs);
   await invalidateReconciliationReads(queryClient, accountID);
 }
