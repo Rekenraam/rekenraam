@@ -4,6 +4,7 @@
   import { accountLabelByID, accountOptionLabel } from '#lib/accounts/account-labels.ts';
   import { maskFinancialText } from '#lib/money/format.ts';
   import { onDestroy, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import SegmentedControl from '#lib/components/segmented-control.svelte';
@@ -26,7 +27,7 @@
   import Panel from '#lib/components/panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import { APIClientError } from '#lib/api/client.ts';
-  import { RequestKey } from '#lib/api/request-key.ts';
+  import { RequestKey, saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { cryptoCSVSummary } from '#lib/imports/crypto-csv.ts';
   import PayeeResolutionPanel from '#lib/imports/payee-resolution-panel.svelte';
   import ImportRulesPanel from '#lib/imports/import-rules-panel.svelte';
@@ -286,6 +287,7 @@
   // Online import (fetching) step
   let startingOnlineConnectionId = $state<number | null>(null);
   let onlineImportError = $state<unknown>(undefined);
+  let onlineStartUnknown = $state(false);
   let fetchFailed = $state(false);
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -628,7 +630,7 @@
       step = 'fetching';
       pollFetchStatus();
     } catch (err) {
-      onlineImportError = err;
+      showStartFailure(err);
     } finally {
       startingOnlineConnectionId = null;
     }
@@ -648,10 +650,17 @@
       step = 'fetching';
       pollFetchStatus();
     } catch (err) {
-      onlineImportError = err;
+      showStartFailure(err);
     } finally {
       startingOnlineConnectionId = null;
     }
+  }
+
+  // Without an answer the download may be running, or may have ended already.
+  function showStartFailure(err: unknown) {
+    onlineImportError = err;
+    onlineStartUnknown = saveOutcomeUnknown(err);
+    void invalidateImportReads(queryClient);
   }
 
   async function pollFetchStatus() {
@@ -691,6 +700,7 @@
       pollTimer = setTimeout(pollFetchStatus, 2000);
     } catch (err) {
       onlineImportError = err;
+      onlineStartUnknown = false;
       fetchFailed = true;
     }
   }
@@ -1033,7 +1043,13 @@
         dedupe_status: getResolution(row.id).exclude ? 'excluded' : row.dedupe_status,
         resolution: getResolution(row.id)
       }));
-    if (patches.length > 0) await patchImportBatch(batchId, patches, csrfToken);
+    if (patches.length === 0) return;
+    try {
+      await patchImportBatch(batchId, patches, csrfToken);
+    } finally {
+      // Excluding rows can take the batch out of the Review count.
+      void invalidateImportReads(queryClient);
+    }
   }
 
   function sameCheckpoints(reviewed: readonly BatchCheckpoint[] | null, current: readonly BatchCheckpoint[]): boolean {
@@ -1358,16 +1374,17 @@
   let addConnectionError = $state<unknown>(undefined);
 
   // Delete connection
-  let deletingConnectionId = $state<number | null>(null);
+  // Changes to different connections can overlap, so each row has its own lock.
+  const deletingConnections = new SvelteSet<number>();
   let confirmDeleteConnectionId = $state<number | null>(null);
   let deleteConnectionError = $state<unknown>(undefined);
 
   // Auto-refresh toggle
-  let togglingAutoRefreshId = $state<number | null>(null);
+  const togglingAutoRefresh = new SvelteSet<number>();
   let autoRefreshError = $state<unknown>(undefined);
 
   // Cash account picker
-  let updatingCashAccountId = $state<number | null>(null);
+  const updatingCashAccounts = new SvelteSet<number>();
   let cashAccountError = $state<unknown>(undefined);
 
   // Accounts the preview offers as a row's account or transfer side; one
@@ -1378,6 +1395,13 @@
   const postableAccounts = $derived(
     accounts.filter((a) => a.allows_postings && a.status === 'active' && a.account_class === 'asset' && !a.is_system && !isSubledgerManagedAccountKind(a.account_kind))
   );
+
+  // Waits for the list this page shows, not for the shared counts: they can
+  // answer much later, and a form must not be held or reset by them.
+  async function refreshConnections(): Promise<ListImportConnectionsResponse | undefined> {
+    await invalidateImportReads(queryClient, [importConnectionsQueryKey]);
+    return queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+  }
 
   async function handleAddConnection() {
     if (!newConnName.trim() || !newConnKey.trim()) return;
@@ -1393,12 +1417,15 @@
         },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await refreshConnections();
       showAddConnection = false;
       newConnName = '';
       newConnKey = '';
       newConnCashAccountId = '';
     } catch (err) {
+      // The save may have landed even though its reply was lost. A listed name
+      // does not prove this form saved it, so the form stays open and says so.
+      await refreshConnections();
       addConnectionError = err;
     } finally {
       addingConnection = false;
@@ -1406,17 +1433,17 @@
   }
 
   // A failed reply does not say what is stored: the save may have landed, or
-  // another tab may have saved since the list was read.
+  // another tab may have saved since the list was read. A re-read that fails
+  // keeps the old list, so the change then counts as not saved.
   async function storedConnection(conn: ImportConnection): Promise<ImportConnection> {
-    await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
-    const list = queryClient.getQueryData<ListImportConnectionsResponse>(importConnectionsQueryKey);
+    const list = await refreshConnections();
     return list?.connections.find((candidate) => candidate.id === conn.id) ?? conn;
   }
 
   async function handleSetCashAccount(conn: ImportConnection, picker: HTMLSelectElement) {
     const accountId = picker.value;
     if (!accountId) return;
-    updatingCashAccountId = conn.id;
+    updatingCashAccounts.add(conn.id);
     cashAccountError = undefined;
     try {
       await updateImportConnection(
@@ -1424,47 +1451,56 @@
         { cash_account_id: Number(accountId) },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await refreshConnections();
     } catch (err) {
-      cashAccountError = err;
       // Set the picker even when the re-read changes nothing: its binding does
       // not run then, and it would keep the account that was not saved.
       const stored = await storedConnection(conn);
       picker.value = String(stored.cash_account_id ?? '');
+      if (picker.value !== accountId) cashAccountError = err;
     } finally {
-      updatingCashAccountId = null;
+      updatingCashAccounts.delete(conn.id);
     }
   }
 
+  // The owner may have asked about another connection in the meantime.
+  function closeDeleteQuestion(id: number) {
+    if (confirmDeleteConnectionId === id) confirmDeleteConnectionId = null;
+  }
+
   async function handleDeleteConnection(id: number) {
-    deletingConnectionId = id;
+    deletingConnections.add(id);
     deleteConnectionError = undefined;
     try {
       await deleteImportConnection(id, csrfToken);
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
-      confirmDeleteConnectionId = null;
+      await refreshConnections();
+      closeDeleteQuestion(id);
     } catch (err) {
-      deleteConnectionError = err;
+      // The delete may have landed even though its reply was lost.
+      const list = await refreshConnections();
+      if (list && !list.connections.some((candidate) => candidate.id === id)) closeDeleteQuestion(id);
+      else deleteConnectionError = err;
     } finally {
-      deletingConnectionId = null;
+      deletingConnections.delete(id);
     }
   }
 
   async function handleToggleAutoRefresh(conn: ImportConnection) {
-    togglingAutoRefreshId = conn.id;
+    const enabled = !conn.auto_refresh_enabled;
+    togglingAutoRefresh.add(conn.id);
     autoRefreshError = undefined;
     try {
       await updateImportConnection(
         conn.id,
-        { auto_refresh_enabled: !conn.auto_refresh_enabled },
+        { auto_refresh_enabled: enabled },
         csrfToken
       );
-      await queryClient.invalidateQueries({ queryKey: importConnectionsQueryKey });
+      await refreshConnections();
     } catch (err) {
-      autoRefreshError = err;
-      await storedConnection(conn);
+      const stored = await storedConnection(conn);
+      if (stored.auto_refresh_enabled !== enabled) autoRefreshError = err;
     } finally {
-      togglingAutoRefreshId = null;
+      togglingAutoRefresh.delete(conn.id);
     }
   }
 
@@ -1643,7 +1679,8 @@
         </div>
         <button
           type="button"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover"
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-medium text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={addingConnection}
           onclick={() => { showAddConnection = !showAddConnection; addConnectionError = undefined; }}
         >
           <Plus size={14} aria-hidden="true" />
@@ -1693,7 +1730,7 @@
                         ? 'bg-accent'
                         : 'bg-control'} border border-border"
                       onclick={() => handleToggleAutoRefresh(conn)}
-                      disabled={togglingAutoRefreshId === conn.id}
+                      disabled={togglingAutoRefresh.has(conn.id)}
                     >
                       <span
                         class="inline-block h-3.5 w-3.5 transform rounded-full bg-background transition {conn.auto_refresh_enabled
@@ -1707,7 +1744,7 @@
                       aria-label={m.import_connections_col_cash_account()}
                       class="rounded-(--radius-control) border border-border bg-control px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-foreground disabled:cursor-not-allowed disabled:opacity-60"
                       value={conn.cash_account_id ?? ''}
-                      disabled={updatingCashAccountId === conn.id}
+                      disabled={updatingCashAccounts.has(conn.id)}
                       onchange={(e) => handleSetCashAccount(conn, e.currentTarget)}
                     >
                       <option value="" disabled>{m.import_connections_cash_account_placeholder()}</option>
@@ -1761,7 +1798,7 @@
                           type="button"
                           class="inline-flex items-center gap-1 rounded-(--radius-control) bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground transition hover:opacity-95 disabled:opacity-60"
                           onclick={() => handleDeleteConnection(conn.id)}
-                          disabled={deletingConnectionId === conn.id}
+                          disabled={deletingConnections.has(conn.id)}
                         >
                           <Trash size={12} aria-hidden="true" />
                           {m.import_connections_delete_confirm_button()}
@@ -1792,7 +1829,7 @@
       {/if}
 
       {#if onlineImportError}
-        <p class="mt-3 text-sm text-warning">{m.import_connections_fetch_error()}</p>
+        <p class="mt-3 text-sm text-warning">{onlineStartUnknown ? m.import_connections_fetch_unknown() : m.import_connections_fetch_error()}</p>
       {/if}
 
       {#if deleteConnectionError}
@@ -1811,7 +1848,8 @@
       {#if showAddConnection}
         <div class="mt-5 border-t border-border pt-5">
           <p class="text-sm font-semibold text-foreground">{m.import_connections_add_title()}</p>
-          <div class="mt-4 space-y-4">
+          <!-- Cancel cannot stop a save, and an entry typed meanwhile would be cleared by it. -->
+          <fieldset class="mt-4 min-w-0 space-y-4" disabled={addingConnection}>
             <div class="flex flex-col gap-1.5">
               <label class="text-xs font-medium text-muted" for="conn-name">
                 {m.import_connections_add_name_label()}
@@ -1860,10 +1898,14 @@
               <p class="text-sm text-warning">
                 {#if errCode === 'PROVIDER_ERROR'}
                   {m.import_connections_error_provider()}
+                {:else if errCode === 'PROVIDER_UNAVAILABLE'}
+                  {m.import_connections_error_unavailable()}
                 {:else if errCode === 'CONFIG_REQUIRED'}
                   {m.import_connections_error_config()}
                 {:else if errCode === 'CONFLICT'}
                   {m.import_connections_error_duplicate()}
+                {:else if saveOutcomeUnknown(addConnectionError)}
+                  {m.import_connections_error_unknown()}
                 {:else}
                   {m.import_connections_error_generic()}
                 {/if}
@@ -1881,13 +1923,13 @@
               </button>
               <button
                 type="button"
-                class="text-sm text-muted hover:text-foreground"
+                class="text-sm text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                 onclick={() => { showAddConnection = false; addConnectionError = undefined; newConnName = ''; newConnKey = ''; newConnCashAccountId = ''; }}
               >
                 {m.import_discard_cancel()}
               </button>
             </div>
-          </div>
+          </fieldset>
         </div>
       {/if}
     </Panel>

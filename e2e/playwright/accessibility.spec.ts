@@ -134,6 +134,28 @@ test('the reconcile account picker is fully opaque as soon as it is enabled', as
   expect(await opacity).toBe('1');
 });
 
+// Bug class 16: the chosen segment swaps dark text on a light fill for light
+// text on the accent. A fade between them passes through unreadable colours.
+test('a chosen view has its final colours at once', async ({ page }) => {
+  await readyForLedger(page);
+  await page.goto('/app/ledger/import');
+  const segment = page.getByRole('button', { name: 'Online connections', exact: true });
+  await expect(segment).toHaveAttribute('aria-pressed', 'false');
+  const colours = await segment.evaluate((button) => new Promise<{ first: string; settled: string }>((resolve) => {
+    const read = () => { const style = getComputedStyle(button); return `${style.color} on ${style.backgroundColor}`; };
+    new MutationObserver((_, observer) => {
+      if (button.getAttribute('aria-pressed') !== 'true') return;
+      observer.disconnect();
+      requestAnimationFrame(() => {
+        const first = read();
+        setTimeout(() => resolve({ first, settled: read() }), 400);
+      });
+    }).observe(button, { attributes: true, attributeFilter: ['aria-pressed'] });
+    (button as HTMLButtonElement).click();
+  }));
+  expect(colours.first).toBe(colours.settled);
+});
+
 test('[acceptance] the budget screen is accessible and usable on mobile', async ({ page }) => {
   await readyForLedger(page);
   await page.setViewportSize({ width: 390, height: 844 });

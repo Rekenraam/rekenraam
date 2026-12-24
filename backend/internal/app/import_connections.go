@@ -15,9 +15,12 @@ import (
 
 // sentinel errors exposed to the API layer
 var (
-	ErrImportConnectionNotFound  = errors.New("import connection not found")
-	ErrSecretKeyMissing          = errors.New("REKENRAAM_SECRET_KEY is not configured; set it to use online import connections")
-	ErrProviderUnauthorized      = errors.New("provider rejected the API key")
+	ErrImportConnectionNotFound = errors.New("import connection not found")
+	ErrSecretKeyMissing         = errors.New("REKENRAAM_SECRET_KEY is not configured; set it to use online import connections")
+	ErrProviderUnauthorized     = errors.New("provider rejected the API key")
+	// ErrProviderUnavailable means the key check itself failed (no answer, a
+	// provider error), so nothing was stored and the key may be fine.
+	ErrProviderUnavailable       = errors.New("provider could not check the API key")
 	ErrImportConnectionDuplicate = errors.New("a connection with this name already exists for this source")
 	// ErrImportConnectionChanged refuses a key rotation whose key was checked
 	// against a config another request has since replaced. Nothing is stored.
@@ -147,7 +150,7 @@ func (s *ImportConnectionService) CreateImportConnection(ctx context.Context, in
 		if errors.Is(err, ErrProviderUnauthorized) {
 			return ImportConnection{}, ErrProviderUnauthorized
 		}
-		return ImportConnection{}, fmt.Errorf("provider probe: %w", err)
+		return ImportConnection{}, fmt.Errorf("%w: %w", ErrProviderUnavailable, err)
 	}
 
 	box, err := secretbox.New(s.secretKey)
@@ -277,7 +280,7 @@ func (s *ImportConnectionService) UpdateImportConnection(ctx context.Context, in
 			if errors.Is(err, ErrProviderUnauthorized) {
 				return ImportConnection{}, ErrProviderUnauthorized
 			}
-			return ImportConnection{}, fmt.Errorf("provider probe: %w", err)
+			return ImportConnection{}, fmt.Errorf("%w: %w", ErrProviderUnavailable, err)
 		}
 		box, err := secretbox.New(s.secretKey)
 		if err != nil {
