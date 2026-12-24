@@ -26,7 +26,7 @@ func TestFXCoverageWorkerFinishesEveryContinuationChunk(t *testing.T) {
 		if base == "EUR" {
 			rate = "1.25"
 		}
-		_, _ = fmt.Fprintf(w, `{"base":%q,"date":%q,"rates":{%q:%s}}`, base, r.URL.Query().Get("date"), quote, rate)
+		_, _ = fmt.Fprintf(w, `[{"base":%q,"date":%q,"quote":%q,"rate":%s}]`, base, r.URL.Query().Get("date"), quote, rate)
 	}))
 	defer server.Close()
 	registry := marketdata.DefaultRegistryAt(server.URL, "", "", "")

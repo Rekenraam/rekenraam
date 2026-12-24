@@ -67,7 +67,7 @@ func TestPricingWorkersRecoverInterruptedHTTPAfterDatabaseReopen(t *testing.T) {
 				case "/dividends":
 					_, _ = fmt.Fprint(w, `{"meta":{"symbol":"ASML","currency":"EUR","mic_code":"XAMS","exchange_timezone":"Europe/Amsterdam"},"dividends":[{"ex_date":"2026-07-29","amount":1.6}]}`)
 				case "/rates":
-					_, _ = fmt.Fprintf(w, `{"base":%q,"date":%q,"rates":{%q:1}}`, r.URL.Query().Get("base"), r.URL.Query().Get("date"), r.URL.Query().Get("quotes"))
+					_, _ = fmt.Fprintf(w, `[{"base":%q,"date":%q,"quote":%q,"rate":1}]`, r.URL.Query().Get("base"), r.URL.Query().Get("date"), r.URL.Query().Get("quotes"))
 				default:
 					http.NotFound(w, r)
 				}
