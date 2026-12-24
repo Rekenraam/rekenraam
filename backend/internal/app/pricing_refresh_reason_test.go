@@ -201,7 +201,8 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 // Frankfurter's rate is an average across providers, so neither it nor a rate
 // derived from it is an official fixing. The book here already has both series
 // from when they were stored as fixings; a series keeps one quote type, so the
-// average needs series of its own.
+// average needs series of its own. It needs its own observation ID as well, or
+// one kind blocks the other for the same pair and date.
 func TestFXRefreshStoresAveragesApartFromOfficialFixings(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -219,11 +220,11 @@ func TestFXRefreshStoresAveragesApartFromOfficialFixings(t *testing.T) {
 	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.DefaultRegistryAt(server.URL, "", "", ""))
 	sourceID := marketDataSourceIDByCode(t, database, "frankfurter")
 	for _, existing := range []struct {
-		quote  int64
-		series string
-	}{{3, "FRANKFURTER:USD:GBP"}, {2, "DERIVED:1:2"}} {
+		quote               int64
+		series, observation string
+	}{{3, "FRANKFURTER:USD:GBP", "FRANKFURTER:2026-06-12:USD:GBP"}, {2, "DERIVED:1:2", ""}} {
 		_, err := service.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: existing.quote, SourceID: &sourceID,
-			QuoteType: "official_fixing", AdjustmentBasis: "not_applicable", ProviderSeriesID: existing.series, ValuationDate: "2026-06-11", PriceValue: 7, PriceScale: 1})
+			QuoteType: "official_fixing", AdjustmentBasis: "not_applicable", ProviderSeriesID: existing.series, ProviderObservationID: existing.observation, ValuationDate: "2026-06-12", PriceValue: 7, PriceScale: 1})
 		require.NoError(t, err)
 	}
 
@@ -234,9 +235,10 @@ func TestFXRefreshStoresAveragesApartFromOfficialFixings(t *testing.T) {
 	for _, quote := range []int64{3, 2} {
 		prices, err := service.ListPrices(ctx, 1, quote, 10, false)
 		require.NoError(t, err)
-		require.Len(t, prices, 2)
-		assert.Equal(t, "2026-06-12", prices[0].ValuationDate)
-		assert.Equal(t, "spot_mid", prices[0].QuoteType)
-		assert.Equal(t, "official_fixing", prices[1].QuoteType, "the stored fixing is untouched")
+		quoteTypes := []string{}
+		for _, price := range prices {
+			quoteTypes = append(quoteTypes, price.QuoteType)
+		}
+		assert.ElementsMatch(t, []string{"spot_mid", "official_fixing"}, quoteTypes, "the average is stored beside the fixing")
 	}
 }
