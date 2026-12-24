@@ -118,3 +118,17 @@ Named checks: `TestFXRefreshReportsTheReasonThatExplainsTheFailure`,
 `TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure`,
 `TestFXRefreshKeepsAFailedLegSaveOverALaterMissingRate` and
 `TestFXAdapterErrorsDoNotRepeatResponseText`.
+
+## 107. A provider fixture written from the adapter
+
+The Frankfurter adapter read one object with a `rates` map while the live v2
+API sends a list with one entry per quote, so every request failed
+([#317](https://github.com/Rekenraam/rekenraam/issues/317)). Every test
+passed, because each body was written by hand in the shape the adapter
+expected, in the service tests too. A fixture for a provider's response is
+captured from the live provider, with its date noted beside it, and covers its
+refusals (status and body) and its empty answer as well as a success. When the
+shape changes, change every stub that imitates that provider. An adapter that
+could not be checked against the live provider says so in its pull request.
+Named checks: `TestFrankfurterProviderParsesLiveResponses` and
+`TestFrankfurterProviderClassifiesRefusals`.

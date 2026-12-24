@@ -494,6 +494,10 @@ Goal: add power-user workflows after the core ledger is stable.
   including closed accounts and accounts without a default currency; zero
   balances and non-posted records create no new exposure obligation. See
   `docs/plans/pricing-management-plan.md`.
+- Frankfurter supplies the ECB's rate where the ECB publishes the currency. Only
+  otherwise does it supply its average across central banks, stored and shown as
+  a spot midpoint and never as an official fixing. A failed ECB request is a
+  failure, not a reason to use the average.
 - FX coverage is demand-driven and restart-safe. Activating a currency or durably
   posting an older transaction extends required provider history from the
   earliest needed date through today. Persisted producer drafts do not enqueue

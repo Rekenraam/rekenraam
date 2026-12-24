@@ -684,6 +684,7 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 	if err != nil {
 		return PriceObservation{}, false, err
 	}
+	quoteType, seriesID := fxDerivedSeries(target, observations)
 	record, err := s.repository.CreatePriceObservation(ctx, db.CreatePriceObservationParams{
 		BookID:       BookID,
 		ActorUserID:  ownerUserID,
@@ -694,7 +695,7 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 		Spec: db.PriceObservationSpec{
 			BaseCommodityID:       target.Base.ID,
 			QuoteCommodityID:      target.Quote.ID,
-			QuoteType:             "official_fixing",
+			QuoteType:             quoteType,
 			AdjustmentBasis:       "not_applicable",
 			PriceValue:            priceValue,
 			PriceScale:            fxDerivedPriceScale,
@@ -702,7 +703,7 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 			BaseQuantityScale:     0,
 			ValuationDate:         valuationDate,
 			SourceID:              sql.NullInt64{Int64: sourceID, Valid: true},
-			ProviderSeriesID:      fmt.Sprintf("DERIVED:%d:%d", target.Base.ID, target.Quote.ID),
+			ProviderSeriesID:      seriesID,
 			ProviderObservationID: providerObservationID,
 			IsManual:              false,
 			IsDerived:             true,
@@ -862,6 +863,18 @@ func fxDerivedProviderObservationID(target fxRefreshTarget, legs []fxPathLeg, va
 	}
 	return fmt.Sprintf("DERIVED:%s:%d:%d:via:%s:%s", valuationDate, target.Base.ID, target.Quote.ID,
 		strings.Join(viaIDs, "-"), strings.Join(observationIDs, ":"))
+}
+
+// fxDerivedSeries names a derived rate's quote type and series. It is an
+// official fixing only when every leg is one. A series has one quote type and
+// a source uses a series ID once, so the two kinds have separate IDs.
+func fxDerivedSeries(target fxRefreshTarget, observations []PriceObservation) (quoteType string, seriesID string) {
+	for _, observation := range observations {
+		if observation.QuoteType != "official_fixing" {
+			return "spot_mid", fmt.Sprintf("DERIVED:SPOT_MID:%d:%d", target.Base.ID, target.Quote.ID)
+		}
+	}
+	return "official_fixing", fmt.Sprintf("DERIVED:%d:%d", target.Base.ID, target.Quote.ID)
 }
 
 func fxPathObservations(legs []fxPathLeg) []PriceObservation {
