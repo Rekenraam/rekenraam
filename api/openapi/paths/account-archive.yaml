@@ -63,4 +63,6 @@ post:
         a child account is not archived yet,
         or the new version would leave an existing posting outside the
         account's open dates (for example a closed_on before the last posting;
-        the message names the earliest such date).
+        the message names the earliest such date). CONFLICT also answers a
+        request without `expected_version_id` when the account changed while
+        the request was handled; reload and retry.

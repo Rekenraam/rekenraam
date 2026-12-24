@@ -128,7 +128,9 @@ patch:
         date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system
         account, a category (managed through the category API), a structural
         edit after postings exist, or a version that would leave an existing
-        posting outside the account's open dates.
+        posting outside the account's open dates. CONFLICT also answers a
+        request without `expected_version_id` when the account changed while
+        the request was handled; reload and retry.
 delete:
   summary: Delete an unused user-created account
   description: System accounts, accounts with postings, and accounts referenced by child accounts or other durable records cannot be hard deleted.

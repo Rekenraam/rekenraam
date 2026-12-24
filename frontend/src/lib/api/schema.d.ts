@@ -5765,7 +5765,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -5850,7 +5850,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -5929,7 +5929,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -6008,7 +6008,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), a child account is not archived yet, or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), a child account is not archived yet, or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -6087,7 +6087,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
