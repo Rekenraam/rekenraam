@@ -22,7 +22,8 @@ func TestFXRefreshReportsTheReasonThatExplainsTheFailure(t *testing.T) {
 	t.Parallel()
 	const (
 		noRate   = "provider frankfurter returned no USD/GBP rate"
-		badDate  = "provider frankfurter returned an invalid or future date for USD/GBP"
+		future   = "provider frankfurter returned a future date for USD/GBP"
+		badDate  = "provider frankfurter returned an invalid date for USD/GBP"
 		saveFail = "save USD/GBP rate from frankfurter: "
 		injected = "injected save failure"
 	)
@@ -34,7 +35,7 @@ func TestFXRefreshReportsTheReasonThatExplainsTheFailure(t *testing.T) {
 		wants      []string
 	}{
 		{name: "no_matching_pair", wants: []string{noRate}},
-		{name: "future_date", rates: map[string]fakeFXRate{"USD/GBP": {value: 8, scale: 1, publishedAt: "2026-06-13T00:00:00Z"}}, wants: []string{badDate}},
+		{name: "future_date", rates: map[string]fakeFXRate{"USD/GBP": {value: 8, scale: 1, publishedAt: "2026-06-13T00:00:00Z"}}, wants: []string{future}},
 		{name: "invalid_date", rates: map[string]fakeFXRate{"USD/GBP": {value: 8, scale: 1, publishedAt: "2026-06-3xT00:00:00Z"}}, wants: []string{badDate}},
 		{name: "failed_save", rates: map[string]fakeFXRate{"USD/GBP": usable}, failSaving: "NEW.is_derived = 0", wants: []string{saveFail, injected}},
 	} {
@@ -156,6 +157,7 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 		exchangeRateAPIUnsupported = `{"result":"error","error-type":"unsupported-code"}`
 		ecbRecentOnly              = `<Envelope><Cube><Cube time="2026-06-12"><Cube currency="USD" rate="1.1"/></Cube></Cube></Envelope>`
 		frankfurterToday           = `{"base":"USD","date":"2026-06-12","rates":{"GBP":0.8}}`
+		frankfurterMalformed       = `{"base":"USD","date":"12-06-2026","rates":{"GBP":0.8}}`
 		outage                     = "provider frankfurter: market data request failed: 503"
 	)
 	for _, test := range []struct {
@@ -168,6 +170,7 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 	}{
 		{name: "future_date_then_failed_save", base: 1, quote: 3, earlier: exchangeRateAPITomorrow, frankfurter: frankfurterToday, want: "save USD/GBP rate from frankfurter: "},
 		{name: "future_date_then_outage", base: 1, quote: 3, earlier: exchangeRateAPITomorrow, want: outage},
+		{name: "future_date_then_malformed_date", base: 1, quote: 3, earlier: exchangeRateAPITomorrow, frankfurter: frankfurterMalformed, want: "provider frankfurter returned an invalid date for USD/GBP"},
 		{name: "unsupported_code_then_outage", base: 1, quote: 3, earlier: exchangeRateAPIUnsupported, want: outage},
 		{name: "date_outside_ecb_file_then_outage", base: 2, quote: 1, date: "2025-06-02", earlier: ecbRecentOnly, want: outage},
 	} {

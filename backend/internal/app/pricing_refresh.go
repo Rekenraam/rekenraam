@@ -291,7 +291,7 @@ const (
 	fxNotSupplied  fxFailureKind = iota + 1 // the source has no FX rates at all
 	fxNotServed                             // it cannot serve this pair or setup
 	fxNoRate                                // it answered, but has no rate for the pair or date
-	fxDateRejected                          // its rate is dated after the day, or not validly
+	fxDateRejected                          // its rate is dated after the owner's day
 	fxFetchFailed                           // the request or its response failed
 	fxSaveFailed                            // a usable rate arrived but could not be saved
 )
@@ -380,8 +380,12 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 				continue
 			}
 			matched = true
-			if _, err := time.Parse(time.DateOnly, observation.ValuationDate); err != nil || observation.ValuationDate > ceiling {
-				note(fxDateRejected, "provider %s returned an invalid or future date for %s/%s", code, target.Base.Code, target.Quote.Code)
+			if _, err := time.Parse(time.DateOnly, observation.ValuationDate); err != nil {
+				note(fxFetchFailed, "provider %s returned an invalid date for %s/%s", code, target.Base.Code, target.Quote.Code)
+				continue
+			}
+			if observation.ValuationDate > ceiling {
+				note(fxDateRejected, "provider %s returned a future date for %s/%s", code, target.Base.Code, target.Quote.Code)
 				continue
 			}
 			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
