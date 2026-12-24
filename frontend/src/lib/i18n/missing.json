@@ -1,8 +1,8 @@
 {
   "counts": {
-    "es": 316,
-    "fr": 316,
-    "de": 316
+    "es": 318,
+    "fr": 318,
+    "de": 318
   },
   "keys": {
     "es": [
@@ -318,6 +318,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",
@@ -636,6 +638,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",
@@ -954,6 +958,8 @@
       "transactions_posting_tags",
       "transactions_reference_archived",
       "transactions_reference_closed",
+      "transactions_reference_no_new_entries",
+      "transactions_retired_accounts_template_help",
       "transactions_tag_archived",
       "transactions_tags_archived_help",
       "transactions_tags_archived_not_added",

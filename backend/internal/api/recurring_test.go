@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,4 +160,69 @@ func TestRecurringTemplateAPIRequiresAuthenticationAndCSRF(t *testing.T) {
 		}
 		recurringAPIRequest(t, handler, cookie, "", method, path, `{}`, http.StatusForbidden)
 	}
+}
+
+// TestRecurringTemplateAPIKeepsAndNamesRetiredTargets sends what the editor
+// sends, every field of the template, after its account was archived and its
+// category disabled (https://github.com/Rekenraam/rekenraam/issues/79). Every
+// response names both with their status, so the editor can show them.
+func TestRecurringTemplateAPIKeepsAndNamesRetiredTargets(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	cookie, csrf, commodityID := setupAccountAPITest(t, handler)
+	input := recurringAPIInput(t, handler, cookie, csrf, commodityID)
+	// A start after today puts the check past the category's disable day.
+	input["starts_on"] = "2099-01-01"
+	send := func(method, path string, body any, status int) recurringTemplateResponse {
+		t.Helper()
+		return recurringResponse(t, recurringAPIRequest(t, handler, cookie, csrf, method, path, recurringJSON(t, body), status))
+	}
+	type held struct{ name, class, status string }
+	heldBy := func(template recurringTemplateResponse) []held {
+		t.Helper()
+		result := []held{}
+		for i, account := range template.PostingAccounts {
+			require.NotNil(t, account.AccountName)
+			assert.Equal(t, template.Postings[i].AccountID, account.AccountID)
+			result = append(result, held{*account.AccountName, account.AccountClass, account.AccountStatus})
+		}
+		return result
+	}
+	created := send(http.MethodPost, "/api/v1/recurring/templates", input, http.StatusCreated)
+	assert.Equal(t, []held{{"Recurring checking", "asset", "active"}, {"Recurring rent", "expense", "active"}}, heldBy(created))
+	checking, rent := created.Postings[0].AccountID, created.Postings[1].AccountID
+	mutateAccount(t, handler, cookie, csrf, http.MethodPost, "/api/v1/accounts/"+strconvFormatInt(checking)+"/close", http.StatusOK)
+	mutateAccount(t, handler, cookie, csrf, http.MethodPost, "/api/v1/accounts/"+strconvFormatInt(checking)+"/archive", http.StatusOK)
+	recurringAPIRequest(t, handler, cookie, csrf, http.MethodPost, "/api/v1/categories/"+strconvFormatInt(rent)+"/disable", `{}`, http.StatusOK)
+
+	retired := []held{{"Recurring checking", "asset", "archived"}, {"Recurring rent", "expense", "archived"}}
+	path := "/api/v1/recurring/templates/" + strconvFormatInt(created.ID)
+	read := recurringResponse(t, recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, path, "", http.StatusOK))
+	assert.Equal(t, retired, heldBy(read))
+	var list recurringTemplatesResponse
+	res := recurringAPIRequest(t, handler, cookie, csrf, http.MethodGet, "/api/v1/recurring/templates", "", http.StatusOK)
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
+	require.Len(t, list.Templates, 1)
+	assert.Equal(t, read, list.Templates[0])
+
+	payload := func(description string, postings []recurringPostingRequest) map[string]any {
+		return map[string]any{"name": read.Name, "enabled": read.Enabled, "transaction_kind": read.TransactionKind, "payee_id": nil, "payee_name": "",
+			"description": description, "note_markdown": "Edited note", "lead_days": read.LeadDays, "tag_ids": []int64{}, "postings": postings}
+	}
+	updated := send(http.MethodPatch, path, payload("Edited", read.Postings), http.StatusOK)
+	assert.Equal(t, "Edited", updated.Description)
+	assert.Equal(t, read.Postings, updated.Postings)
+
+	unkeyed := slices.Clone(read.Postings)
+	unkeyed[0].LineKey = ""
+	refused := recurringAPIRequest(t, handler, cookie, csrf, http.MethodPatch, path, recurringJSON(t, payload("Refused", unkeyed)), http.StatusBadRequest)
+	assert.Contains(t, refused.Body.String(), "VALIDATION_FAILED")
+	assert.Contains(t, refused.Body.String(), "posting account is not active for postings")
+
+	repaired := slices.Clone(read.Postings)
+	repaired[0].AccountID = createLedgerAccount(t, handler, cookie, csrf, "New checking", "asset", "checking", commodityID, 2).ID
+	replaced := send(http.MethodPatch, path, payload("Repaired", repaired), http.StatusOK)
+	assert.Equal(t, updated.Revision+1, replaced.Revision, "the refused edit wrote no revision")
+	assert.Equal(t, []held{{"New checking", "asset", "active"}, retired[1]}, heldBy(replaced))
+	assert.Equal(t, []held{{"New checking", "asset", "active"}, retired[1]}, heldBy(send(http.MethodPost, path+"/archive", map[string]any{}, http.StatusOK)))
 }

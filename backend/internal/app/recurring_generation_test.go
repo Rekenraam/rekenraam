@@ -353,3 +353,52 @@ func TestDowntimeCatchUpBeyondEnumerationCapMakesProgress(t *testing.T) {
 	assert.Equal(t, "2026-08-30", first)
 	assert.Equal(t, "2026-12-07", last)
 }
+
+// TestRecurringGenerationRefusesATargetTheTemplateKept covers the other half
+// of https://github.com/Rekenraam/rekenraam/issues/79: an edit keeps a retired
+// category, but each occurrence is still judged on its own date. The one on the
+// category's disable day generates; the next is blocked until the line is
+// replaced, and its retry then creates one draft.
+func TestRecurringGenerationRefusesATargetTheTemplateKept(t *testing.T) {
+	t.Parallel()
+	r := newRecurringRetirement(t)
+	ctx := context.Background()
+	generate := func() RecurringGenerationResult {
+		t.Helper()
+		result, err := r.service.GenerateDue(ctx, GenerateRecurringInput{OwnerUserID: r.f.ownerUserID})
+		require.NoError(t, err)
+		return result
+	}
+	daily, err := r.update(RecurringTemplatePatch{Frequency: new("daily"), DayOfMonth: NullablePatch[int]{Set: true}, LeadDays: new(0)})
+	require.NoError(t, err)
+	r.template = daily
+	r.disableCategory(t)
+	r.nextDay()
+	_, err = r.update(r.editorPatch(r.cash, r.category))
+	require.NoError(t, err)
+
+	assert.Equal(t, RecurringGenerationResult{Generated: 1, Blocked: 1}, generate())
+	assert.Equal(t, 1, recurringCounts(t, r.f.database)["transactions"])
+	rows, err := r.service.repository.RecurringOccurrencesInRange(ctx, BookID, r.template.ID, "2026-08-30", "2026-08-31")
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	statuses := map[string]string{rows[0].OccurrenceDate: rows[0].Status, rows[1].OccurrenceDate: rows[1].Status}
+	assert.Equal(t, map[string]string{"2026-08-30": "generated", "2026-08-31": "blocked"}, statuses)
+
+	retry := func() RecurringGenerationResult {
+		t.Helper()
+		result, err := r.service.RetryOccurrence(ctx, ReviewRecurringInput{OwnerUserID: r.f.ownerUserID, TemplateID: r.template.ID, OccurrenceDate: "2026-08-31"})
+		require.NoError(t, err)
+		return result
+	}
+	assert.Equal(t, RecurringGenerationResult{Blocked: 1}, retry(), "keeping the category does not repair the occurrence")
+	assert.Equal(t, 1, recurringCounts(t, r.f.database)["transactions"])
+
+	replacement := r.category
+	replacement.AccountID = r.spare
+	_, err = r.update(r.editorPatch(r.cash, replacement))
+	require.NoError(t, err)
+	assert.Equal(t, RecurringGenerationResult{Generated: 1}, retry())
+	assert.Equal(t, 2, recurringCounts(t, r.f.database)["transactions"])
+	assert.Equal(t, RecurringGenerationResult{}, generate())
+}

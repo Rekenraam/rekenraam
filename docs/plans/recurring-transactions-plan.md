@@ -536,7 +536,12 @@ Implemented slice-2 contract:
   Exception ([#283](https://github.com/sergeyfarin/rekenraam/issues/283)): a
   PATCH that only renames and/or sets `enabled=false` checks the name alone, so
   a template whose posting account was archived can still be paused or renamed.
-  Enabling, or any other field in the same PATCH, validates in full.
+  Any other field in the same PATCH validates the template, except that a line
+  keeps the account or category it already posts to after that stops accepting
+  postings ([#79](https://github.com/Rekenraam/rekenraam/issues/79);
+  rule in [Archived references by
+  operation](../design/accounts-system-design.md#archived-references-by-operation)).
+  Turning a paused template on validates in full.
 
 Errors: `RECURRING_TEMPLATE_UNBALANCED`, `RECURRING_SCHEDULE_INVALID`,
 `RECURRING_OCCURRENCE_ALREADY_MATERIALIZED`, `RECURRING_TEMPLATE_ARCHIVED`,
