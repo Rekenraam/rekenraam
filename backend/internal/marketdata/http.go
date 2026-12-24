@@ -27,6 +27,18 @@ type fxHTTPError struct {
 func (e *fxHTTPError) Error() string { return e.message }
 func (e *fxHTTPError) Unwrap() error { return e.cause }
 
+// fxStatusError is an answer outside 200-299. Its body is kept so an adapter
+// can recognize a documented refusal; it is provider text and is never
+// rendered.
+type fxStatusError struct {
+	status int
+	body   []byte
+}
+
+func (e *fxStatusError) Error() string {
+	return fmt.Sprintf("market data request failed: %d %s", e.status, http.StatusText(e.status))
+}
+
 func getBytes(ctx context.Context, client *http.Client, url string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -39,7 +51,9 @@ func getBytes(ctx context.Context, client *http.Client, url string) ([]byte, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("market data request failed: %d %s", response.StatusCode, http.StatusText(response.StatusCode))
+		// The status is the failure; a body that cannot be read changes nothing.
+		refusal, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+		return nil, &fxStatusError{status: response.StatusCode, body: refusal}
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 10<<20))
 	if err != nil {

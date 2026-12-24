@@ -19,8 +19,8 @@ func TestFXAdapterErrorsDoNotRepeatResponseText(t *testing.T) {
 	for _, test := range []struct{ name, code, body string }{
 		{"ecb_malformed", ECBReferenceRatesCode, `<a><` + leaked + `></b>`},
 		{"ecb_rate", ECBReferenceRatesCode, `<Envelope><Cube><Cube time="2026-06-12"><Cube currency="USD" rate="` + leaked + `"/></Cube></Cube></Envelope>`},
-		{"frankfurter_rate", FrankfurterCode, `{"base":"EUR","date":"2026-06-12","rates":{"USD":"` + leaked + `"}}`},
-		{"frankfurter_currency", FrankfurterCode, `{"base":"EUR","date":"2026-06-12","rates":{"` + leaked + `":-1}}`},
+		{"frankfurter_rate", FrankfurterCode, `[{"date":"2026-06-12","base":"EUR","quote":"USD","rate":"` + leaked + `"}]`},
+		{"frankfurter_currency", FrankfurterCode, `[{"date":"2026-06-12","base":"EUR","quote":"` + leaked + `","rate":-1}]`},
 		{"exchangerate_api_rate", ExchangeRateAPIOpenAccessCode, `{"result":"success","base_code":"EUR","rates":{"USD":"` + leaked + `"}}`},
 		{"exchangerate_api_error", ExchangeRateAPIOpenAccessCode, `{"result":"error","error-type":"` + leaked + `"}`},
 		{"open_exchange_rates_rate", OpenExchangeRatesFreeCode, `{"base":"USD","rates":{"EUR":"` + leaked + `"}}`},

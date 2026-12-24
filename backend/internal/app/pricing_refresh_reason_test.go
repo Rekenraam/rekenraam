@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,8 +158,8 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 		exchangeRateAPITomorrow    = `{"result":"success","base_code":"USD","time_last_update_utc":"Sat, 13 Jun 2026 00:00:01 +0000","rates":{"GBP":0.8}}`
 		exchangeRateAPIUnsupported = `{"result":"error","error-type":"unsupported-code"}`
 		ecbRecentOnly              = `<Envelope><Cube><Cube time="2026-06-12"><Cube currency="USD" rate="1.1"/></Cube></Cube></Envelope>`
-		frankfurterToday           = `{"base":"USD","date":"2026-06-12","rates":{"GBP":0.8}}`
-		frankfurterMalformed       = `{"base":"USD","date":"12-06-2026","rates":{"GBP":0.8}}`
+		frankfurterToday           = `[{"date":"2026-06-12","base":"USD","quote":"GBP","rate":0.8}]`
+		frankfurterMalformed       = `[{"date":"12-06-2026","base":"USD","quote":"GBP","rate":0.8}]`
 		outage                     = "provider frankfurter: market data request failed: 503"
 	)
 	for _, test := range []struct {
@@ -195,4 +197,81 @@ func TestFXRefreshOrdinaryRefusalDoesNotHideALaterFailure(t *testing.T) {
 			assert.ErrorContains(t, err, test.want)
 		})
 	}
+}
+
+// Where the ECB publishes no rate, Frankfurter's is an average across
+// providers, so neither it nor a rate derived from it is an official fixing. The book here already has both series
+// from when they were stored as fixings; a series keeps one quote type, so the
+// average needs series of its own. It needs its own observation ID as well, or
+// one kind blocks the other for the same pair and date.
+func TestFXRefreshStoresAveragesApartFromOfficialFixings(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("providers") == "ECB" {
+			_, _ = fmt.Fprint(w, `[]`)
+			return
+		}
+		switch r.URL.Query().Get("base") + "/" + r.URL.Query().Get("quotes") {
+		case "USD/GBP":
+			_, _ = fmt.Fprint(w, `[{"date":"2026-06-12","base":"USD","quote":"GBP","rate":0.8}]`)
+		case "GBP/EUR":
+			_, _ = fmt.Fprint(w, `[{"date":"2026-06-12","base":"GBP","quote":"EUR","rate":1.25}]`)
+		default:
+			_, _ = fmt.Fprint(w, `[]`)
+		}
+	}))
+	defer server.Close()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.DefaultRegistryAt(server.URL, "", "", ""))
+	sourceID := marketDataSourceIDByCode(t, database, "frankfurter")
+	for _, existing := range []struct {
+		quote               int64
+		series, observation string
+	}{{3, "FRANKFURTER:USD:GBP", "FRANKFURTER:2026-06-12:USD:GBP"}, {2, "DERIVED:1:2", ""}} {
+		_, err := service.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: existing.quote, SourceID: &sourceID,
+			QuoteType: "official_fixing", AdjustmentBasis: "not_applicable", ProviderSeriesID: existing.series, ProviderObservationID: existing.observation, ValuationDate: "2026-06-12", PriceValue: 7, PriceScale: 1})
+		require.NoError(t, err)
+	}
+
+	outcome, err := service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policyWithHops(1), sourceID, "", time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.True(t, outcome.Observation.IsDerived)
+
+	for _, quote := range []int64{3, 2} {
+		prices, err := service.ListPrices(ctx, 1, quote, 10, false)
+		require.NoError(t, err)
+		quoteTypes := []string{}
+		for _, price := range prices {
+			quoteTypes = append(quoteTypes, price.QuoteType)
+		}
+		assert.ElementsMatch(t, []string{"spot_mid", "official_fixing"}, quoteTypes, "the average is stored beside the fixing")
+	}
+}
+
+// An average can change during its day. The first one read is kept, so a
+// figure does not move with the hour of the refresh.
+func TestFXRefreshKeepsTheFirstAverageOfADay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var averages atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("providers") == "ECB" {
+			_, _ = fmt.Fprint(w, `[]`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `[{"date":"2026-06-12","base":"USD","quote":"RUB","rate":78.5%d}]`, averages.Add(1))
+	}))
+	defer server.Close()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "RUB"}, marketdata.DefaultRegistryAt(server.URL, "", "", ""))
+	sourceID := marketDataSourceIDByCode(t, database, "frankfurter")
+	for range 2 {
+		outcome, err := service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policyWithHops(0), sourceID, "", time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC))
+		require.NoError(t, err)
+		assert.Equal(t, int64(7851), outcome.Observation.PriceValue)
+	}
+	assert.Equal(t, int32(2), averages.Load(), "the second refresh read the changed average")
+	prices, err := service.ListPrices(ctx, 1, 2, 10, false)
+	require.NoError(t, err)
+	require.Len(t, prices, 1)
+	assert.Equal(t, "spot_mid", prices[0].QuoteType)
 }
