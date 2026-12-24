@@ -2,6 +2,7 @@
   import { resolveAccountLabel } from '#lib/transactions/transaction-labels.ts';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
+  import { tick } from 'svelte';
   import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
   import { addDays, formatISO, parseISO } from 'date-fns';
   import StatePanel from '#lib/components/state-panel.svelte';
@@ -76,9 +77,24 @@
     ]);
   }
   function open(next: Review) { impactChanged = false; reviewStale = false; dialogError = undefined; reason = ''; review = next; }
+  // Reads what a dialog shows, then opens it. The pressed button is only
+  // aria-disabled meanwhile: a disabled button drops focus, and the dialog
+  // would have no opener to return it to (bug class 54).
+  let opening = $state(false);
+  async function openAfter(read: () => Promise<Review>) {
+    if (pending || opening) return;
+    opening = true; error = undefined; notice = '';
+    try {
+      const next = await read();
+      // Another button was pressed during the read: that one wins.
+      if (!review && !pending) open(next);
+    } catch (e) { error = e; }
+    finally { opening = false; }
+    await refresh();
+  }
   // The list may be older than an account, category or tag retired since, and
   // the editor names each with its status: read the template again.
-  function editTemplate(id: number) { return action(async () => open({ kind: 'template', template: await getRecurringTemplate(id) })); }
+  function editTemplate(id: number) { return openAfter(async () => ({ kind: 'template', template: await getRecurringTemplate(id) })); }
   function close() { if (!pending) review = null; }
   async function action(fn: () => Promise<void>) {
     if (pending) return;
@@ -89,10 +105,10 @@
   }
   async function preparePost(rows: DueItem[]) {
     if (!rows.length) return;
-    await action(async () => {
+    await openAfter(async () => {
       const impacts: ReconciliationImpactResponse[] = [];
       for (const row of rows) impacts.push(await getPostReconciliationImpact(row.transaction_id!));
-      open({ kind: 'post', items: rows, impacts });
+      return { kind: 'post', items: rows, impacts };
     });
   }
   async function confirm() {
@@ -138,14 +154,15 @@
     } catch (e) { dialogError = e; }
     finally { await refresh(); pending = false; }
   }
-  async function templateSaved() { review = null; notice = m.recurring_saved(); await refresh(); pending=false; }
-  async function draftSaved() { review = null; notice = m.recurring_draft_saved(); await refresh(); pending=false; }
+  // The opener is enabled again before the dialog hands focus back to it.
+  async function templateSaved() { pending = false; await tick(); review = null; notice = m.recurring_saved(); await refresh(); }
+  async function draftSaved() { pending = false; await tick(); review = null; notice = m.recurring_draft_saved(); await refresh(); }
   function amount(value: string, scale: number) { return formatQuantity(value, scale, locale); }
   function commodity(id: number) { return currencies.data?.currencies.find(c => c.id === id)?.code ?? String(id); }
   function occurrenceStatus(status: string) {
     switch (status) { case 'generated': return m.recurring_generated(); case 'blocked': return m.recurring_blocked(); case 'skipped': return m.recurring_skipped_label(); default: return m.recurring_scheduled(); }
   }
-  const button = 'min-h-10 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-semibold text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50';
+  const button = 'min-h-10 rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm font-semibold text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 aria-disabled:opacity-50';
   // Due / Templates view toggle. Only the unselected view takes the hover
   // fill: on the selected one it would replace bg-selected under
   // text-selected-foreground (1.16:1 light, 1.78:1 dark). The underline keeps
@@ -179,7 +196,7 @@
     {:else if due.isError}<StatePanel title={m.recurring_unavailable()} copy={m.recurring_retry_help()}><APIFormError error={due.error} /><button class={button} onclick={() => due.refetch()}>{m.recurring_refresh()}</button></StatePanel>
     {:else if !items.length}<StatePanel title={m.recurring_due_empty()} copy={m.recurring_due_empty_copy()} />
     {:else}
-      <button class={button} disabled={pending || !items.some(i => selected.includes(i.id) && i.transaction_id)} onclick={() => preparePost(items.filter(i => selected.includes(i.id) && !!i.transaction_id))}>{m.recurring_post_selected()}</button>
+      <button class={button} aria-disabled={opening} disabled={pending || !items.some(i => selected.includes(i.id) && i.transaction_id)} onclick={() => preparePost(items.filter(i => selected.includes(i.id) && !!i.transaction_id))}>{m.recurring_post_selected()}</button>
       <div class="space-y-3">
         {#each items as item (item.id)}
           <article class="rounded-(--radius-panel) border border-border bg-surface p-4" aria-labelledby={`occurrence-${item.id}`}>
@@ -199,12 +216,12 @@
             {/if}
             <div class="flex flex-wrap gap-2">
               {#if item.transaction_id}
-                <button class={button} disabled={pending || !csrf} onclick={() => preparePost([item])}>{m.recurring_post()}</button>
-                <button class={button} disabled={pending || !csrf} onclick={() => action(async () => open({kind:'edit',transaction:await getTransaction(item.transaction_id!)}))}>{m.recurring_edit_draft()}</button>
+                <button class={button} aria-disabled={opening} disabled={pending || !csrf} onclick={() => preparePost([item])}>{m.recurring_post()}</button>
+                <button class={button} aria-disabled={opening} disabled={pending || !csrf} onclick={() => openAfter(async () => ({kind:'edit',transaction:await getTransaction(item.transaction_id!)}))}>{m.recurring_edit_draft()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'discard',transactionID:item.transaction_id!})}>{m.recurring_discard()}</button>
               {:else}
                 {const blockedTemplate = $derived(!item.template_archived ? templates.data?.templates.find(t => t.id === item.template_id && !t.archived_at) : undefined)}
-                {#if blockedTemplate}<button class={button} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(blockedTemplate.id)}>{m.recurring_edit_template()}</button>{/if}
+                {#if blockedTemplate}<button class={button} aria-disabled={opening} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(blockedTemplate.id)}>{m.recurring_edit_template()}</button>{/if}
                 <button class={button} disabled={pending || !csrf || !item.template_enabled || item.template_archived} onclick={() => action(async () => {const result=await retryRecurringOccurrence(item.template_id,item.occurrence_date,csrf);notice=result.blocked?m.recurring_still_blocked():m.recurring_generated_notice();})}>{m.recurring_retry()}</button>
                 <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'skip',templateID:item.template_id,date:item.occurrence_date})}>{m.recurring_skip()}</button>
               {/if}
@@ -228,7 +245,7 @@
           <ul class="my-2 text-sm tabular-nums">{#each template.postings.filter(p => !p.quantity_value.startsWith('-')) as posting,i (i)}<li>{commodity(posting.commodity_id)} {amount(posting.quantity_value,posting.quantity_scale)}</li>{/each}</ul>
           <div class="flex flex-wrap gap-2">
             {#if !template.archived_at}
-              <button class={button} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(template.id)}>{m.recurring_edit_template()}</button>
+              <button class={button} aria-disabled={opening} disabled={pending || !csrf || !summary.data} onclick={() => editTemplate(template.id)}>{m.recurring_edit_template()}</button>
               <button class={button} disabled={pending || !csrf} onclick={() => action(async () => {await updateRecurringTemplate(template.id,{enabled:!template.enabled},csrf);notice=m.recurring_saved();})}>{template.enabled?m.recurring_pause():m.recurring_resume()}</button>
               <button class={button} disabled={pending || !csrf || !template.enabled} onclick={() => action(async () => {const result=await runRecurringNow(template.id,csrf);notice=m.recurring_run_result({generated:new Intl.NumberFormat(locale).format(result.generated),blocked:new Intl.NumberFormat(locale).format(result.blocked)});selectTab('due');})}>{m.recurring_run_now()}</button>
               <button class={button} disabled={pending || !csrf} onclick={() => open({kind:'archive',template})}>{m.recurring_archive()}</button>

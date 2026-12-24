@@ -415,6 +415,52 @@ test('a template line whose account or category stops allowing postings says so 
  }finally{await archive(page,template.id);}
 });
 
+// The dialogs that read something first: a button disabled for the read would
+// drop focus, and the dialog would have nowhere to return it (bug class 54).
+test('recurring dialogs give keyboard focus back to the button that opened them',async({page})=>{
+ const {csrfToken,currencyID}=await readyForLedger(page);
+ const name=`Focus return ${Date.now()}`;
+ const account=await createCashAccount(page,csrfToken,`${name} account`,currencyID);
+ const template=await seedDue(page,name,account.id,currencyID,true);
+ try{
+ await apiJSON(page,'POST',`/api/v1/recurring/templates/${template.id}/run-now`,await csrfTokenFor(page),{});
+ const dialog=page.getByRole('dialog');
+ const card=page.getByRole('article',{name,exact:true});
+ const button=(label:string)=>card.getByRole('button',{name:label,exact:true});
+ const openAndClose=async(label:string)=>{
+  await expect(button(label)).toBeEnabled();
+  await button(label).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.soft(button(label),`${label} has focus again`).toBeFocused();
+ };
+ await page.goto('/app/planning/recurring');
+ await openAndClose('Edit draft');
+ await openAndClose('Post draft');
+ await card.getByRole('checkbox').check();
+ const postSelected=page.getByRole('button',{name:'Post selected drafts',exact:true});
+ await postSelected.focus();
+ await page.keyboard.press('Enter');
+ await expect(dialog).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect.soft(postSelected).toBeFocused();
+
+ await page.getByRole('button',{name:'Templates',exact:true}).click();
+ await openAndClose('Edit template');
+ // Not the opener of the dialog before it.
+ await openAndClose('Archive template');
+ await openAndClose('Edit template');
+ // Saving closes the editor too.
+ await page.keyboard.press('Enter');
+ await dialog.getByLabel('Description',{exact:true}).fill('Saved');
+ await dialog.getByRole('button',{name:'Save template',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect.soft(button('Edit template'),'after a save').toBeFocused();
+ }finally{await archive(page,template.id);}
+});
+
 test('an archived-tag block names the tag, and the repaired template retries the same occurrence (#76)',async({page})=>{
  const {csrfToken,currencyID}=await readyForLedger(page);
  const name=`Archived tag block ${Date.now()}`;
