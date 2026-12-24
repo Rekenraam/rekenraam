@@ -8,7 +8,7 @@ import {
   type AccountRegisterInfiniteData
 } from '#lib/api/transactions.ts';
 import type { AccountRegisterStatementResponse } from '#lib/transactions/register-statements.ts';
-import { afterStatementVoided, invalidateReconciliationReads } from './invalidate.ts';
+import { afterStatementsEnded, invalidateReconciliationReads } from './invalidate.ts';
 
 function prefixOf(prefix: readonly unknown[], key: readonly unknown[]): boolean {
   return prefix.every((part, index) => JSON.stringify(part) === JSON.stringify(key[index]));
@@ -34,7 +34,7 @@ describe('invalidateReconciliationReads', () => {
   });
 });
 
-describe('afterStatementVoided', () => {
+describe('afterStatementsEnded', () => {
   function statement(checkpointID: number, beforeEntryIndex: number): AccountRegisterStatementResponse {
     return {
       checkpoint_id: checkpointID, commodity_id: 1, commodity_code: 'EUR', commodity_symbol: '€',
@@ -60,7 +60,7 @@ describe('afterStatementVoided', () => {
     // No observer is mounted (the owner is on Reconcile), so nothing refetches
     // here: what the register shows on return is the cache until it does.
 
-    await afterStatementVoided(queryClient, 12, 8);
+    await afterStatementsEnded(queryClient, 12, [8]);
 
     const cached = queryClient.getQueryData<AccountRegisterInfiniteData>(key)!;
     expect(cached.pages.map((page) => page.statements.map((s) => s.checkpoint_id))).toEqual([[9], [7]]);
@@ -69,6 +69,23 @@ describe('afterStatementVoided', () => {
     // Another account's register is untouched.
     const other = queryClient.getQueryData<AccountRegisterInfiniteData>(otherKey)!;
     expect(other.pages[0].statements.map((s) => s.checkpoint_id)).toEqual([9, 8]);
+  });
+
+  it('drops every statement one change invalidated, on every cached page', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = accountRegisterInfiniteQueryOptions(12, { status: 'posted' }).queryKey;
+    queryClient.setQueryData(key, {
+      pageParams: ['', 'next'],
+      pages: [
+        { entries: [], statements: [statement(9, 0), statement(8, 0)], next_cursor: 'next' },
+        { entries: [], statements: [statement(7, 0), statement(6, 0)], next_cursor: null }
+      ]
+    } as unknown as AccountRegisterInfiniteData);
+
+    await afterStatementsEnded(queryClient, 12, [7, 8, 9]);
+
+    const cached = queryClient.getQueryData<AccountRegisterInfiniteData>(key)!;
+    expect(cached.pages.map((page) => page.statements.map((s) => s.checkpoint_id))).toEqual([[], [6]]);
   });
 
   it('keeps a register response requested before the void from restoring the row (#595 review)', async () => {
@@ -91,7 +108,7 @@ describe('afterStatementVoided', () => {
     expect(requested).toBe(1);
     expect(queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe('fetching');
 
-    await afterStatementVoided(queryClient, 12, 8);
+    await afterStatementsEnded(queryClient, 12, [8]);
     answer(before.pages[0]);
     await inflight;
 
