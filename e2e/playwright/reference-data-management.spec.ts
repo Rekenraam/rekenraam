@@ -76,13 +76,17 @@ test('an account saved while the list is still loading appears in it', async ({ 
   const released = new Promise<void>((resolve) => { release = resolve; });
   let answerOlder!: () => void;
   const olderAnswered = new Promise<void>((resolve) => { answerOlder = resolve; });
-  let reads = 0;
+  let held = false;
   await page.route('**/api/v1/ledger/overview*', async (route) => {
-    if (++reads > 1) return route.continue();
-    // Read before the save, answered after it.
+    if (held) return route.continue();
     const response = await route.fetch();
+    // The list comes in pages and a new account is on the last one, so only
+    // that page, read before the save and answered after it, shows the bug.
+    if (((await response.json()) as { next_cursor?: string | null }).next_cursor) return route.fulfill({ response });
+    held = true;
     await released;
-    await route.fulfill({ response });
+    // The refresh after the save cancels this read, so it may be gone by now.
+    await route.fulfill({ response }).catch(() => undefined);
     answerOlder();
   });
 
@@ -92,7 +96,7 @@ test('an account saved while the list is still loading appears in it', async ({ 
   await form.getByLabel('Name', { exact: true }).fill(name);
   await form.getByLabel('Account type').selectOption('savings');
   await form.getByLabel('Currency').selectOption(String(currencyID));
-  await expect.poll(() => reads).toBe(1);
+  await expect.poll(() => held).toBe(true);
   await form.getByRole('button', { name: 'Create account' }).click();
   await expect(form).toHaveCount(0);
   release();
