@@ -117,6 +117,91 @@ test('an account save whose answer was lost is recognised, not reported as anoth
   expect(await readAccount(page, account.id)).toMatchObject({ name: `Lost renamed ${suffix}`, number_last4: '4321' });
 });
 
+// PR 315 review: one editor stayed mounted while the owner moved on to another
+// record, so an answer for the first one landed in the second one's form.
+test('a late answer for one account leaves the form opened after it alone', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const suffix = Date.now();
+  const first = await createCashAccount(page, csrfToken, `First ${suffix}`, currencyID);
+  const second = await createCashAccount(page, csrfToken, `Second ${suffix}`, currencyID);
+  const firstPath = `**/api/v1/accounts/${first.id}`;
+  const name = editorForm(page).getByLabel('Name', { exact: true });
+  const openSecond = async (typed: string) => {
+    await page.getByRole('button', { name: `Edit Second ${suffix}`, exact: true }).click();
+    await expect(name).toHaveValue(`Second ${suffix}`);
+    // The first account's notice does not follow it.
+    await expect(editorForm(page).getByRole('alert')).toHaveCount(0);
+    await name.fill(typed);
+  };
+  /** Holds the first account's next answer to `method` until released. */
+  const hold = async (method: string) => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(firstPath, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+    return release;
+  };
+  const listRefreshed = () => page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/ledger/overview');
+
+  // Loading the current account.
+  let form = await openEditor(page, `First ${suffix}`);
+  await changeElsewhere(page, csrfToken, first.id, currencyID, { name: `First renamed ${suffix}` });
+  await form.getByRole('button', { name: 'Save account' }).click();
+  let release = await hold('GET');
+  await form.getByRole('button', { name: 'Load the current account' }).click();
+  await openSecond('Typed during the load');
+  let refreshed = listRefreshed();
+  release();
+  await (await refreshed).finished();
+  await expect(page.getByRole('button', { name: `Edit First renamed ${suffix}`, exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Typed during the load');
+  await page.unroute(firstPath);
+
+  // Saving.
+  form = await openEditor(page, `First renamed ${suffix}`);
+  await form.getByLabel('Name', { exact: true }).fill(`First saved ${suffix}`);
+  release = await hold('PATCH');
+  await form.getByRole('button', { name: 'Save account' }).click();
+  await openSecond('Typed during the save');
+  release();
+  await expect(page.getByRole('button', { name: `Edit First saved ${suffix}`, exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Typed during the save');
+  await page.unroute(firstPath);
+  expect((await readAccount(page, second.id)).name).toBe(`Second ${suffix}`);
+});
+
+test('a late save of one institution leaves the form opened after it alone', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const suffix = Date.now();
+  const create = (name: string) => apiJSON<{ id: number }>(page, 'POST', '/api/v1/institutions', csrfToken, { name, kind: 'bank' });
+  const first = await create(`First bank ${suffix}`);
+  await create(`Second bank ${suffix}`);
+  await page.goto('/app/ledger');
+  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Edit institution' }) });
+  const name = form.getByLabel('Name', { exact: true });
+  await page.getByRole('button', { name: `Edit First bank ${suffix}`, exact: true }).click();
+  await name.fill(`First bank saved ${suffix}`);
+
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/api/v1/institutions/${first.id}`, async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  await form.getByRole('button', { name: 'Save institution' }).click();
+  await page.getByRole('button', { name: `Edit Second bank ${suffix}`, exact: true }).click();
+  await expect(name).toHaveValue(`Second bank ${suffix}`);
+  await name.fill('Typed during the save');
+  release();
+  await expect(page.getByRole('button', { name: `Edit First bank saved ${suffix}`, exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Typed during the save');
+});
+
 // The editor offers no archived parent, so the one the loaded account has is
 // missing from its choices. Missing is not removed: a save must not take the
 // account out from under it.

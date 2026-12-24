@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { ledgerOverviewQueryOptions } from '#lib/api/ledger.ts';
@@ -380,13 +381,16 @@
     return token;
   }
 
-  async function handleSaved() {
-    editor = { type: 'none' };
+  // A save can be answered after its form was left for another one, which
+  // `opened` tells apart: only the form that saved is closed.
+  async function handleSaved(opened: EditorState) {
+    if (editor === opened) editor = { type: 'none' };
     await refreshAccounts();
   }
 
-  async function handleInstitutionSaved(institution: InstitutionResponse) {
+  async function handleInstitutionSaved(opened: EditorState) {
     await refreshAccounts();
+    if (editor !== opened) return;
     editor = { type: 'none' };
 
     if (manageableAccounts.length === 0) {
@@ -496,49 +500,56 @@
              and swapping the open form out would drop what was entered. -->
         <APIFormError error={currenciesQuery.error ?? currencyCatalogQuery.error ?? currentBookQuery.error} />
         <button type="button" class="min-h-11 text-sm underline" onclick={refreshAccounts}>{m.accounts_retry()}</button>
-      {:else if editor.type === 'account-create'}
-        <AccountEditor
-          mode="create"
-          accounts={manageableAccounts}
-          institutions={institutionsQuery.data?.institutions ?? []}
-          currencies={currenciesQuery.data?.currencies ?? []}
-          {currencyCatalog}
-          defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
-          {csrfToken}
-          onSaved={handleSaved}
-          onCancel={() => (editor = { type: 'none' })}
-          onQuickInstitution={() => (editor = { type: 'institution-create' })}
-        />
-      {:else if editor.type === 'account-edit'}
-        <AccountEditor
-          mode="edit"
-          account={editor.account}
-          refreshLists={refreshEditorLists}
-          accounts={manageableAccounts}
-          institutions={institutionsQuery.data?.institutions ?? []}
-          currencies={currenciesQuery.data?.currencies ?? []}
-          {currencyCatalog}
-          defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
-          {csrfToken}
-          onSaved={handleSaved}
-          onCancel={() => (editor = { type: 'none' })}
-          onQuickInstitution={() => (editor = { type: 'institution-create' })}
-        />
-      {:else if editor.type === 'institution-create'}
-        <InstitutionEditor
-          mode="create"
-          {csrfToken}
-          onSaved={handleInstitutionSaved}
-          onCancel={() => (editor = { type: 'none' })}
-        />
-      {:else if editor.type === 'institution-edit'}
-        <InstitutionEditor
-          mode="edit"
-          institution={editor.institution}
-          {csrfToken}
-          onSaved={handleInstitutionSaved}
-          onCancel={() => (editor = { type: 'none' })}
-        />
+      {:else}
+        <!-- Keyed on each opening: a load, save, notice or error that belongs
+             to one record's form never reaches the form opened after it. -->
+        {#key editor}
+        {const opened = untrack(() => editor)}
+        {#if editor.type === 'account-create'}
+          <AccountEditor
+            mode="create"
+            accounts={manageableAccounts}
+            institutions={institutionsQuery.data?.institutions ?? []}
+            currencies={currenciesQuery.data?.currencies ?? []}
+            {currencyCatalog}
+            defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
+            {csrfToken}
+            onSaved={() => handleSaved(opened)}
+            onCancel={() => (editor = { type: 'none' })}
+            onQuickInstitution={() => (editor = { type: 'institution-create' })}
+          />
+        {:else if editor.type === 'account-edit'}
+          <AccountEditor
+            mode="edit"
+            account={editor.account}
+            refreshLists={refreshEditorLists}
+            accounts={manageableAccounts}
+            institutions={institutionsQuery.data?.institutions ?? []}
+            currencies={currenciesQuery.data?.currencies ?? []}
+            {currencyCatalog}
+            defaultCurrencyCommodityID={currentBookQuery.data?.default_currency_commodity_id ?? undefined}
+            {csrfToken}
+            onSaved={() => handleSaved(opened)}
+            onCancel={() => (editor = { type: 'none' })}
+            onQuickInstitution={() => (editor = { type: 'institution-create' })}
+          />
+        {:else if editor.type === 'institution-create'}
+          <InstitutionEditor
+            mode="create"
+            {csrfToken}
+            onSaved={() => handleInstitutionSaved(opened)}
+            onCancel={() => (editor = { type: 'none' })}
+          />
+        {:else if editor.type === 'institution-edit'}
+          <InstitutionEditor
+            mode="edit"
+            institution={editor.institution}
+            {csrfToken}
+            onSaved={() => handleInstitutionSaved(opened)}
+            onCancel={() => (editor = { type: 'none' })}
+          />
+        {/if}
+        {/key}
       {/if}
     </Panel>
   {/if}
