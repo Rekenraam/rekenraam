@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
-import { apiJSON } from './support/api';
+import { apiJSON, ownerToday } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
-import { createCashAccount, readyForLedger } from './support/ledger';
+import { createCashAccount, ensureCurrency, readyForLedger } from './support/ledger';
 import { expect, test } from './support/owned-book';
 
 /**
@@ -81,6 +81,67 @@ test('a transaction restored while the ledger list was still loading is back in 
   await expect(row).toBeVisible();
 });
 
+/** Budgets lists this month's spending; opening it first leaves it cached. */
+async function budgetsOpenedFirst(page: Page, category: string) {
+  await page.goto('/app/planning/budgets');
+  const row = page.locator('form').filter({ has: page.getByLabel(`Target for ${category}`, { exact: true }) });
+  await expect(row).toBeVisible();
+  return row;
+}
+
+test('Budgets counts a transaction restored after it was opened', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const cash = await createCashAccount(page, csrfToken, 'Budget restore cash', currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Budget restore food', category_type: 'expense' });
+  const day = todayISO();
+  const spent = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/transactions', csrfToken, {
+    transaction_date: day, status: 'posted', description: 'Restored dinner',
+    journal_entries: [{ entry_date: day, postings: [
+      { account_id: cash.id, commodity_id: currencyID, quantity_value: '-1000', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '1000', quantity_scale: 2 }
+    ] }]
+  });
+  await apiJSON(page, 'POST', `/api/v1/transactions/${spent.id}/soft-delete`, csrfToken, { change_reason: 'duplicate' });
+
+  const budget = await budgetsOpenedFirst(page, 'Budget restore food');
+  await expect(budget).not.toContainText('10.00');
+  await page.getByRole('link', { name: 'Ledger', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Transactions', exact: true }).first().click();
+  await page.getByTestId('transactions-view-deleted').click();
+  const row = page.getByRole('row').filter({ hasText: 'Restored dinner' });
+  await row.getByRole('button', { name: /^Restore/ }).click();
+  await expect(row).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Planning', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Budgets', exact: true }).first().click();
+  await expect(budget).toContainText('10.00');
+});
+
+test('Budgets counts a recurring draft posted after it was opened', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const cash = await createCashAccount(page, csrfToken, 'Budget rent cash', currencyID);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Budget rent', category_type: 'expense' });
+  const template = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/recurring/templates', csrfToken, {
+    name: 'Budget rent due', frequency: 'daily', starts_on: await ownerToday(page), lead_days: 0, description: 'Budget rent due',
+    postings: [
+      { account_id: cash.id, commodity_id: currencyID, quantity_value: '-5000', quantity_scale: 2 },
+      { account_id: category.id, commodity_id: currencyID, quantity_value: '5000', quantity_scale: 2 }
+    ]
+  });
+  await apiJSON(page, 'POST', `/api/v1/recurring/templates/${template.id}/run-now`, csrfToken, {});
+
+  const budget = await budgetsOpenedFirst(page, 'Budget rent');
+  await expect(budget).not.toContainText('50.00');
+  await page.getByRole('link', { name: /^Recurring/ }).first().click();
+  const due = page.getByRole('article', { name: 'Budget rent due', exact: true });
+  await due.getByRole('button', { name: 'Post draft', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(due).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Budgets', exact: true }).first().click();
+  await expect(budget).toContainText('50.00');
+});
+
 test('a reconciliation started while the list was being refreshed is listed on return', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const [earlier, today] = [daysFromTodayISO(-1), todayISO()];
@@ -136,6 +197,79 @@ test('a budget target saved while another month opens stays in its own month', a
   await expect(target).toHaveValue('');
 });
 
+test('a budget save leaves alone what was typed since, for another currency or over the saved amount', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const euroID = await ensureCurrency(page, csrfToken, 'EUR', 'Euro');
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Typed budget', category_type: 'expense' });
+  await page.goto(`/app/planning/budgets?month=2020-01&currency_id=${currencyID}`);
+  const target = page.getByLabel('Target for Typed budget', { exact: true });
+  const save = page.locator('form').filter({ has: target }).getByRole('button', { name: 'Save', exact: true });
+
+  const first = await holdNext(page, 'PUT', `/api/v1/budgets/targets/${category.id}/${currencyID}`);
+  await target.fill('24');
+  await save.click();
+  await first.answered;
+  await target.fill('25');
+  await first.release();
+  await expect(save).toBeEnabled();
+  await expect(target).toHaveValue('25');
+
+  const second = await holdNext(page, 'PUT', `/api/v1/budgets/targets/${category.id}/${currencyID}`);
+  await save.click();
+  await second.answered;
+  await page.getByRole('combobox', { name: 'Currency' }).selectOption(String(euroID));
+  await expect(target).toHaveValue('');
+  await target.fill('7');
+  await second.release();
+  await expect(save).toBeEnabled();
+  await expect(target).toHaveValue('7');
+});
+
+test('a budget save that fails after the month changed names what was not saved', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Failed budget', category_type: 'expense' });
+  await page.goto(`/app/planning/budgets?month=2020-01&currency_id=${currencyID}`);
+  const target = page.getByLabel('Target for Failed budget', { exact: true });
+  const save = page.locator('form').filter({ has: target }).getByRole('button', { name: 'Save', exact: true });
+  await target.fill('-5');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('Enter a non-negative amount');
+
+  let fail!: () => void;
+  const failed = new Promise<void>((resolve) => { fail = resolve; });
+  await page.route(`**/api/v1/budgets/targets/${category.id}/${currencyID}`, async (route) => { await failed; await route.abort('failed'); });
+  await target.fill('24');
+  const sent = page.waitForRequest((request) => request.method() === 'PUT');
+  await save.click();
+  await sent;
+  await page.getByLabel('Month', { exact: true }).fill('2020-02');
+  await expect(target).toHaveValue('');
+  fail();
+  await expect(page.getByRole('alert')).toContainText('Failed budget for 2020-01 USD');
+});
+
+test('a budget target saved while the Planning overview was loading shows there', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Overview budget', category_type: 'expense' });
+  await apiJSON(page, 'PUT', `/api/v1/budgets/targets/${category.id}/${currencyID}`, csrfToken, {
+    period_start: `${(await ownerToday(page)).slice(0, 7)}-01`, quantity_value: '10000', quantity_scale: 2, change_reason: 'plan'
+  });
+  const older = await holdNext(page, 'GET', '/api/v1/planning/overview');
+  await page.goto('/app/planning');
+  await older.answered;
+  await page.getByRole('link', { name: 'Budgets', exact: true }).first().click();
+  const target = page.getByLabel('Target for Overview budget', { exact: true });
+  await expect(target).toHaveValue('100.00');
+  await target.fill('250');
+  const save = page.locator('form').filter({ has: target }).getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(page.locator('form').filter({ has: target })).toContainText('$250');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/planning$/);
+  await older.release();
+  await expect(page.getByTestId('planning-overview')).toContainText('250');
+});
+
 test('a budget account choice reaches a later month that was already open', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   await createCashAccount(page, csrfToken, 'Budget cash', currencyID);
@@ -162,6 +296,27 @@ test('the time zone cannot be saved before the stored one is shown', async ({ pa
   await expect(save).toBeDisabled();
   await stored.release();
   await expect(save).toBeEnabled();
+});
+
+test('the time zone cannot be saved while the stored one could not be read', async ({ page }) => {
+  await readyForLedger(page);
+  let failing = true;
+  await page.route('**/api/v1/settings/preferences', (route) => failing && route.request().method() === 'GET'
+    ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"UNAVAILABLE","message":"unavailable"}}' })
+    : route.fallback());
+  await page.goto('/app/settings');
+  const form = page.getByTestId('general-settings');
+  const save = form.getByRole('button', { name: 'Save preferences', exact: true });
+  const zone = form.getByRole('combobox', { name: 'Time zone', exact: true });
+  const again = form.getByRole('button', { name: 'Try again', exact: true });
+  await expect(again).toBeVisible();
+  await expect(zone).toBeDisabled();
+  await expect(zone).toHaveValue('');
+  await expect(save).toBeDisabled();
+  failing = false;
+  await again.click();
+  await expect(save).toBeEnabled();
+  await expect(again).toHaveCount(0);
 });
 
 test('a currency added in Settings is offered by the report currency picker at once', async ({ page }) => {
