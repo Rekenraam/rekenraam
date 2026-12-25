@@ -91,14 +91,21 @@ type Condition = { test: string; holds: boolean };
 type ClassPart = { text: string; when: Condition[] };
 type Expression = { type: string; start: number; end: number; operator?: string; argument?: Expression; left?: Expression; right?: Expression };
 
-/** A condition and whether it must hold, with `!on` and `a !== b` read as the opposites of `on` and `a === b`. */
-function condition(node: Expression, text: string, holds: boolean): Condition {
-  if (node.type === 'UnaryExpression' && node.operator === '!') return condition(node.argument!, text, !holds);
+/**
+ * The conditions that must all be as given for `node` to be `holds`: `!on` and
+ * `a !== b` are the opposites of `on` and `a === b`, and a true `&&` (or a false
+ * `||`) settles both its sides.
+ */
+function conditions(node: Expression, text: string, holds: boolean): Condition[] {
+  if (node.type === 'UnaryExpression' && node.operator === '!') return conditions(node.argument!, text, !holds);
+  if (node.type === 'LogicalExpression' && node.operator === (holds ? '&&' : '||')) {
+    return [...conditions(node.left!, text, holds), ...conditions(node.right!, text, holds)];
+  }
   const source = (part: Expression) => text.slice(part.start, part.end);
   if (node.type === 'BinaryExpression' && /^[!=]==?$/.test(node.operator!)) {
-    return { test: `${source(node.left!)} === ${source(node.right!)}`, holds: node.operator!.startsWith('!') ? !holds : holds };
+    return [{ test: `${source(node.left!)} === ${source(node.right!)}`, holds: node.operator!.startsWith('!') ? !holds : holds }];
   }
-  return { test: source(node), holds };
+  return [{ test: source(node), holds }];
 }
 
 /**
@@ -119,18 +126,18 @@ function classLists(text: string): { line: number; parts: ClassPart[] }[] {
     // A condition's own strings are not classes, so only what it guards is read.
     if (type === 'ConditionalExpression') {
       const { test, consequent, alternate } = node as unknown as Record<'test' | 'consequent' | 'alternate', Expression>;
-      collect(consequent, parts, [...when, condition(test, text, true)]);
-      collect(alternate, parts, [...when, condition(test, text, false)]);
+      collect(consequent, parts, [...when, ...conditions(test, text, true)]);
+      collect(alternate, parts, [...when, ...conditions(test, text, false)]);
       return;
     }
     if (type === 'LogicalExpression' && (node as unknown as Expression).operator === '&&') {
       const { left, right } = node as unknown as Record<'left' | 'right', Expression>;
-      collect(right, parts, [...when, condition(left, text, true)]);
+      collect(right, parts, [...when, ...conditions(left, text, true)]);
       return;
     }
     if (type === 'Property') {
       const { key, value: test } = node as unknown as { key: Expression; value: Expression };
-      collect(key, parts, [...when, condition(test, text, true)]);
+      collect(key, parts, [...when, ...conditions(test, text, true)]);
       return;
     }
     for (const [key, child] of Object.entries(node)) if (!skippedKeys.has(key)) collect(child, parts, when);
@@ -242,7 +249,13 @@ describe('theme tokens', () => {
       "<a class={['px-3', { 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !disabled }]}></a>",
       `<a class="px-3 {on ? 'bg-selected text-selected-foreground' : 'bg-control'} {disabled ? '' : 'hover:bg-control-hover'}"></a>`,
       "<a class={[on && 'bg-selected text-selected-foreground', !disabled && 'hover:bg-control-hover']}></a>",
-      "<a class={[tab === 'due' && 'bg-selected text-selected-foreground', { 'hover:bg-control-hover': tab !== 'due' }]}></a>"
+      "<a class={[tab === 'due' && 'bg-selected text-selected-foreground', { 'hover:bg-control-hover': tab !== 'due' }]}></a>",
+      // The opposite can be one side of an `&&`; one side of an `||` proves nothing.
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !on && !disabled }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on && !disabled, 'hover:bg-control-hover': !on }}></a>",
+      "<a class={[on && 'bg-selected text-selected-foreground', !on && !disabled && 'hover:bg-control-hover']}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !on || active }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !(on && active) }}></a>"
     ].join('\n');
     expect(unreadableSelections('fixture.svelte', component)).toEqual([
       'fixture.svelte:1 hover fill over selected text',
@@ -252,7 +265,9 @@ describe('theme tokens', () => {
       'fixture.svelte:4 hover fill over selected text',
       'fixture.svelte:9 hover fill over selected text',
       'fixture.svelte:10 hover fill over selected text',
-      'fixture.svelte:11 hover fill over selected text'
+      'fixture.svelte:11 hover fill over selected text',
+      'fixture.svelte:16 hover fill over selected text',
+      'fixture.svelte:17 hover fill over selected text'
     ]);
   });
 
