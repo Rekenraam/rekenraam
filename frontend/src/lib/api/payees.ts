@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 export type PayeeResponse = components['schemas']['PayeeResponse'];
 export type PayeesResponse = components['schemas']['PayeesResponse'];
@@ -35,14 +36,10 @@ export function refreshesPayeeSuggestions(method: string, path: string): boolean
 
 /**
  * Refreshes payee suggestions after a write. A lookup still in flight saw
- * the use before that write; TanStack Query hands a pending first fetch to
- * the invalidation instead of starting a new one, so left alone the older
- * answer would land afterwards and stay fresh. It is cancelled first, as
- * `refreshImportRules` does (#182 review; the shell-wide fix is #119).
+ * the use before that write (#182 review).
  */
-export async function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: payeeSuggestionsQueryKey });
-  void queryClient.invalidateQueries({ queryKey: payeeSuggestionsQueryKey });
+export function refreshPayeeSuggestions(queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>): Promise<void> {
+  return refreshReads(queryClient, payeeSuggestionsQueryKey);
 }
 
 export function payeeDirectoryQueryOptions(q: string, cursor?: string) {

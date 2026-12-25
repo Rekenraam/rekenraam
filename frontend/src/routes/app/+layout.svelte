@@ -16,6 +16,7 @@
   import { payeeDirectoryQueryKey, payeesQueryKey, refreshesPayeeSuggestions, refreshPayeeSuggestions } from '#lib/api/payees.ts';
   import { changesImportRuleTargets, refreshImportRules } from '#lib/api/import-rules.ts';
   import { changesRecurringDueTags, refreshRecurringDue } from '#lib/api/recurring.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { isAPIWrite } from '#lib/api/write-requests.ts';
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
@@ -114,25 +115,25 @@
       async onResponse({ request, response }) {
         const path = new URL(request.url).pathname;
         if (path !== '/api/v1/home/layout' && response.ok && isAPIWrite(request.method, path)) {
-          void queryClient.invalidateQueries({ queryKey: attentionQueryKey });
-          void queryClient.invalidateQueries({ queryKey: homeQueryKey });
-          void queryClient.invalidateQueries({ queryKey: ledgerQueryKey });
-          void queryClient.invalidateQueries({ queryKey: payeeDirectoryQueryKey });
+          void refreshReads(queryClient, attentionQueryKey);
+          void refreshReads(queryClient, homeQueryKey);
+          void refreshReads(queryClient, ledgerQueryKey);
+          void refreshReads(queryClient, payeeDirectoryQueryKey);
           // Suggestions are ordered by use, which a transaction write changes.
           if (refreshesPayeeSuggestions(request.method, path)) void refreshPayeeSuggestions(queryClient);
-          void queryClient.invalidateQueries({ queryKey: tagDirectoryQueryKey });
+          void refreshReads(queryClient, tagDirectoryQueryKey);
           if (path === '/api/v1/tags' || path.startsWith('/api/v1/tags/')) {
-            void queryClient.invalidateQueries({ queryKey: tagsQueryKey });
+            void refreshReads(queryClient, tagsQueryKey);
           }
           if (path.startsWith('/api/v1/payees/')) {
-            void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
-            void queryClient.invalidateQueries({ queryKey: searchCatalogQueryKey });
+            void refreshReads(queryClient, payeesQueryKey);
+            void refreshReads(queryClient, searchCatalogQueryKey);
           }
           if (changesImportRuleTargets(path)) {
-            await refreshImportRules(queryClient);
+            void refreshImportRules(queryClient);
           }
           if (changesRecurringDueTags(path)) {
-            await refreshRecurringDue(queryClient);
+            void refreshRecurringDue(queryClient);
           }
           // Awaited, so the caller sees the response only after a disabled
           // category has left every cached picker (#664 review).

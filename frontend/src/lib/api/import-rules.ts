@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
 import { changesCategories } from '#lib/api/categories.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 export type ImportRule = components['schemas']['ImportRuleResponse'];
 export type CreateImportRuleRequest = components['schemas']['CreateImportRuleRequest'];
@@ -22,13 +23,10 @@ export function changesImportRuleTargets(path: string): boolean {
 
 /**
  * Refreshes the rules after a write that changed their targets. A read still
- * in flight saw the targets before that write; left alone it would land
- * after the invalidation and mark the rules fresh with what it saw, so it is
- * cancelled first (PR 118 review).
+ * in flight saw the targets before that write (PR 118 review).
  */
-export async function refreshImportRules(queryClient: QueryClient): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: importRulesQueryKey });
-  void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+export function refreshImportRules(queryClient: QueryClient): Promise<void> {
+  return refreshReads(queryClient, importRulesQueryKey);
 }
 
 export function importRulesQueryOptions() {

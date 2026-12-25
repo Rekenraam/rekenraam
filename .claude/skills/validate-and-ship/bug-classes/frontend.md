@@ -433,11 +433,22 @@ middleware uses it. Do not grow a per-path branch for one owner at a time.
 The refresh cancels that key's in-flight reads before invalidating: a read
 that started before the write answers with the old state, and if it lands
 after the invalidation it marks the cache fresh again (`refreshImportRules`;
-PR 118 review, round 2). The shell's other refreshed keys still lack this
-([#119](https://github.com/Rekenraam/rekenraam/issues/119)). Recurring Due
-names the archived tags that blocked an occurrence and missed tag renames the
-same way (PR 121 review); it uses `changesRecurringDueTags` and
-`refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
+PR 118 review, round 2). A first load is worse: `invalidateQueries` and
+`refetch()` join it, so the screen that made the write shows the old answer.
+An account saved while a long account list was still loading stayed out of it,
+which showed up as a flaky journey
+([#301](https://github.com/Rekenraam/rekenraam/issues/301)). `refreshReads`
+(`#lib/api/refresh-reads.ts`) handles both for every key the shell refreshes
+([#119](https://github.com/Rekenraam/rekenraam/issues/119)); use it for any
+refresh after a write. To tell this from a slow read in a failed browser run,
+read the app log in the artifact: no request for the list follows the write.
+Recurring Due names the archived tags that blocked an occurrence and missed
+tag renames the same way (PR 121 review); it uses `changesRecurringDueTags`
+and `refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
+`refresh-reads.test.ts`, *an account saved while the list is still loading
+appears in it* in `reference-data-management.spec.ts`,
+*the entry form does not offer a tag archived while its tag list was loading*
+in `tags.spec.ts`,
 `import-rules.test.ts`, `recurring.test.ts`, in `import-rule-repair.spec.ts`
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
