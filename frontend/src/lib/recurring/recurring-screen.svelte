@@ -15,6 +15,7 @@
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { currenciesQueryOptions } from '#lib/api/currencies.ts';
   import { forecastQueryKey } from '#lib/api/forecast.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { getTransaction, getPostReconciliationImpact, postTransaction, deleteDraftTransaction, isReconciliationImpactStale, isTransactionVersionStale, reviewedOverride, transactionsQueryKey, type TransactionResponse, type ReconciliationImpactResponse } from '#lib/api/transactions.ts';
   import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, getRecurringTemplate, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
@@ -70,11 +71,11 @@
   }));
   async function refresh() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['api', 'recurring'] }),
-      queryClient.invalidateQueries({ queryKey: transactionsQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ['api', 'accounts'] }),
-      queryClient.invalidateQueries({ queryKey: ['api', 'reports'] }),
-      queryClient.invalidateQueries({ queryKey: forecastQueryKey })
+      refreshReads(queryClient, ['api', 'recurring']),
+      refreshReads(queryClient, transactionsQueryKey),
+      refreshReads(queryClient, ['api', 'accounts']),
+      refreshReads(queryClient, ['api', 'reports']),
+      refreshReads(queryClient, forecastQueryKey)
     ]);
   }
   let screen = $state<HTMLElement>();

@@ -7,6 +7,7 @@
   import { pricingSourcesQueryOptions, pricingSourceAssignmentsQueryOptions, pricingSourceHealthQueryOptions, queueQuoteRefresh, createPricingSourceAssignment, updatePricingSourceAssignment } from '#lib/api/pricing.ts';
   import { saveInstrument, createInstrumentHolding, type Instrument, type InstrumentType } from '#lib/api/instruments.ts';
   import { accountsQueryKey } from '#lib/api/accounts.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import { m } from '#lib/paraglide/messages.js';
@@ -84,7 +85,7 @@
     if (!selected) return; pending = true; error = undefined; success = false;
     try {
       await createInstrumentHolding({ instrument_id: selected.id, name: holdingName, opened_on: openedOn, effective_from: openedOn }, csrfToken);
-      await client.invalidateQueries({ queryKey: accountsQueryKey }); holdingName = ''; success = true;
+      await refreshReads(client, accountsQueryKey); holdingName = ''; success = true;
     } catch (err) { error = err; } finally { pending = false; }
   }
 </script>

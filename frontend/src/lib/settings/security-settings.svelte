@@ -18,6 +18,7 @@
   } from '#lib/api/auth.ts';
   import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { applySavedRead } from '#lib/api/saved-read.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
 
   const queryClient = useQueryClient();
@@ -70,7 +71,7 @@
     'inline-flex items-center gap-2 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60';
 
   async function refreshStatus() {
-    await queryClient.invalidateQueries({ queryKey: mfaStatusQueryKey });
+    await refreshReads(queryClient, mfaStatusQueryKey);
   }
 
   // After a failed write, read the saved status as a request of its own: a

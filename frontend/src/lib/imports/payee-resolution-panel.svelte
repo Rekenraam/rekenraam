@@ -12,6 +12,7 @@
     suggestPayeesBatch,
     type PayeeResponse
   } from '#lib/api/payees.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import PayeeSearchField from '#lib/payees/payee-search-field.svelte';
   import { createPayeeNameBatcher, unknownImportPayeeGroups, type PayeeNameLookup } from './payee-resolution';
@@ -242,7 +243,7 @@
     // every create that may have written, even one this panel no longer owns
     // (a reopened batch offered Create again and got 409; PR 112 review). A
     // failed create refreshes too: a lost response may still have saved it.
-    const refreshLookups = () => void queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+    const refreshLookups = () => void refreshReads(queryClient, payeesQueryKey);
     let created: PayeeResponse;
     try {
       created = await createPayee({ name }, csrfToken);

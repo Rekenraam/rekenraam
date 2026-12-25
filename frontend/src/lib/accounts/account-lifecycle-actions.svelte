@@ -14,6 +14,7 @@
     type AccountResponse
   } from '#lib/api/accounts.ts';
   import { ledgerQueryKey } from '#lib/api/ledger.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { accountDisplayName, accountLabelWithStatus, accountStatusLabel } from './account-labels.ts';
   import { childDependents, noDependents } from './dependents.ts';
@@ -68,8 +69,8 @@
     try {
       await action(csrfToken);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
-        queryClient.invalidateQueries({ queryKey: ledgerQueryKey })
+        refreshReads(queryClient, accountsQueryKey),
+        refreshReads(queryClient, ledgerQueryKey)
       ]);
       if (deleted) await goto(afterDelete);
     } catch (err) {

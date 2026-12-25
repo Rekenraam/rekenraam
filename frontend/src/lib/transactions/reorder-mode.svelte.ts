@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import { APIClientError } from '#lib/api/client.ts';
 import { forecastQueryKey } from '#lib/api/forecast.ts';
 import { accountRegisterQueryKey, transactionsQueryKey } from '#lib/api/transactions.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 /**
  * The reorder mode of one list screen (#185): off by default, so the arrows
@@ -107,9 +108,9 @@ export class ReorderMode {
   // A move can change the journal, any register's running balance and the forecast.
   private async refresh() {
     await Promise.all([
-      this.queryClient.invalidateQueries({ queryKey: transactionsQueryKey }),
-      this.queryClient.invalidateQueries({ queryKey: accountRegisterQueryKey }),
-      this.queryClient.invalidateQueries({ queryKey: forecastQueryKey })
+      refreshReads(this.queryClient, transactionsQueryKey),
+      refreshReads(this.queryClient, accountRegisterQueryKey),
+      refreshReads(this.queryClient, forecastQueryKey)
     ]);
   }
 }

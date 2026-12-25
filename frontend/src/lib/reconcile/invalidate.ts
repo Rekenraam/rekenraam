@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { reconciliationQueryKey, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 import { accountRegisterQueryKey, transactionsQueryKey, type AccountRegisterInfiniteData } from '#lib/api/transactions.ts';
 
 /**
@@ -28,14 +29,13 @@ export async function invalidateReconciliationReads(
   queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
   accountID: number
 ): Promise<void> {
-  await cancelReconciliationReads(queryClient, accountID);
-  await Promise.all(reconciliationWriteReadKeys(accountID).map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  await Promise.all(reconciliationWriteReadKeys(accountID).map((queryKey) => refreshReads(queryClient, queryKey)));
 }
 
 export function invalidateClosedSessionReads(queryClient: QueryClient, session: ReconciliationSessionResponse): Promise<void> {
   return session.status === 'finished'
     ? invalidateReconciliationReads(queryClient, session.account_id)
-    : queryClient.invalidateQueries({ queryKey: reconciliationQueryKey });
+    : refreshReads(queryClient, reconciliationQueryKey);
 }
 
 /**

@@ -29,6 +29,7 @@
   import TransactionTable from '#lib/transactions/transaction-table.svelte';
   import type { Column } from '#lib/transactions/transaction-table-types.ts';
   import { forecastQueryKey } from '#lib/api/forecast.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
 
   const queryClient = useQueryClient();
   const sessionQuery = createQuery(() => authSessionQueryOptions());
@@ -73,10 +74,9 @@
       expected_version_id: row.version_id,
       ...(reviewed ? reviewedOverride({ affected_checkpoints: reviewed }) : {})
     });
-    // Invalidate both the deleted list and the ordinary transactions list.
-    await queryClient.invalidateQueries({ queryKey: deletedTransactionsQueryKey });
-    await queryClient.invalidateQueries({ queryKey: transactionsQueryKey });
-    await queryClient.invalidateQueries({ queryKey: forecastQueryKey });
+    await Promise.all(
+      [deletedTransactionsQueryKey, transactionsQueryKey, forecastQueryKey].map((queryKey) => refreshReads(queryClient, queryKey))
+    );
   }
 
   async function handleRestoreClick(row: DeletedTransactionResponse) {

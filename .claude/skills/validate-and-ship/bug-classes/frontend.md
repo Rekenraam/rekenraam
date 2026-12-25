@@ -440,7 +440,14 @@ which showed up as a flaky journey
 ([#301](https://github.com/Rekenraam/rekenraam/issues/301)). `refreshReads`
 (`#lib/api/refresh-reads.ts`) handles both for every key the shell refreshes
 ([#119](https://github.com/Rekenraam/rekenraam/issues/119)); use it for any
-refresh after a write. To tell this from a slow read in a failed browser run,
+refresh after a write. The sweep for
+[#321](https://github.com/Rekenraam/rekenraam/issues/321) found the same on
+token, restore, reconcile, budget and currency pages;
+`refresh-reads-owner.test.ts` now fails on a bare `invalidateQueries`. Look for
+its relatives too: a cache key read after an `await`, when the owner may have
+moved to another month, and a mark-stale-only refresh
+(`refetchType: 'none'`), which a read already running clears.
+To tell this from a slow read in a failed browser run,
 read the app log in the artifact: no request for the list follows the write.
 Recurring Due names the archived tags that blocked an occurrence and missed
 tag renames the same way (PR 121 review); it uses `changesRecurringDueTags`
@@ -448,7 +455,7 @@ and `refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
 `refresh-reads.test.ts`, *an account saved while the list is still loading
 appears in it* in `reference-data-management.spec.ts`,
 *the entry form does not offer a tag archived while its tag list was loading*
-in `tags.spec.ts`,
+in `tags.spec.ts`, `refresh-after-write.spec.ts`,
 `import-rules.test.ts`, `recurring.test.ts`, in `import-rule-repair.spec.ts`
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in
