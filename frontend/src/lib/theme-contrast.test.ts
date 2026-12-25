@@ -153,7 +153,8 @@ describe('theme contrast', () => {
         ]),
         ['selected text', contrast(p['selected-foreground'], p['selected'])],
         // Softly filled selected controls keep ordinary text, so the shared
-        // hover fill may replace theirs (#320).
+        // hover fill may replace theirs
+        // (https://github.com/Rekenraam/rekenraam/issues/320).
         ['text on a hovered control', contrast(p['foreground'], p['control-hover'])],
         // Confirmation buttons carry the page background on their fill (#324).
         ['button text on danger', contrast(p['background'], p['danger'])],

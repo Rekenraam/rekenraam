@@ -4,7 +4,8 @@ import { expectNoAccessibilityViolations } from './support/a11y';
 import { ensureBrowserSession, useDarkTheme } from './support/session';
 import { CURRENT_PAGE, expectFinalColoursAtOnce, expectReadableWhileHovered } from './support/selected-colours';
 
-// #320 — the settings links and the rate direction buttons took the hover fill
+// https://github.com/Rekenraam/rekenraam/issues/320
+// The settings links and the rate direction buttons took the hover fill
 // while selected, right under the pointer that had just clicked them (1.19:1
 // light, 1.48:1 dark), and faded there through unreadable colours. The default
 // currency buttons in first-time setup faded the same way.

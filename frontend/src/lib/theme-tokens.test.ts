@@ -87,30 +87,53 @@ function unknownUtilities(file: string, text: string): string[] {
   return unknown;
 }
 
-type ClassPart = { text: string; branch: string[] };
+type Condition = { test: string; holds: boolean };
+type ClassPart = { text: string; when: Condition[] };
+type Expression = { type: string; start: number; end: number; operator?: string; argument?: Expression; left?: Expression; right?: Expression };
+
+/** A condition and whether it must hold, with `!on` and `a !== b` read as the opposites of `on` and `a === b`. */
+function condition(node: Expression, text: string, holds: boolean): Condition {
+  if (node.type === 'UnaryExpression' && node.operator === '!') return condition(node.argument!, text, !holds);
+  const source = (part: Expression) => text.slice(part.start, part.end);
+  if (node.type === 'BinaryExpression' && /^[!=]==?$/.test(node.operator!)) {
+    return { test: `${source(node.left!)} === ${source(node.right!)}`, holds: node.operator!.startsWith('!') ? !holds : holds };
+  }
+  return { test: source(node), holds };
+}
 
 /**
- * The parts of each `class` attribute, each with the conditional branches it is
- * in: ternary arms, the right side of `&&`, and object keys. Only text written
- * in the attribute is read; a class name built in a script constant is not.
+ * The parts of each `class` attribute, each with the conditions it needs:
+ * ternary arms, the right side of `&&`, and object keys. Only text written in
+ * the attribute is read; a class name built in a script constant is not.
  */
 function classLists(text: string): { line: number; parts: ClassPart[] }[] {
   const lists: { line: number; parts: ClassPart[] }[] = [];
-  const collect = (node: unknown, parts: ClassPart[], branch: string[]): void => {
-    if (Array.isArray(node)) return node.forEach((child) => collect(child, parts, branch));
+  const collect = (node: unknown, parts: ClassPart[], when: Condition[]): void => {
+    if (Array.isArray(node)) return node.forEach((child) => collect(child, parts, when));
     if (!node || typeof node !== 'object') return;
     const { type, start, end, value } = node as { type?: string; start: number; end: number; value?: unknown };
     if (type === 'Text' || type === 'TemplateElement' || (type === 'Literal' && typeof value === 'string')) {
-      parts.push({ text: text.slice(start, end), branch });
+      parts.push({ text: text.slice(start, end), when });
       return;
     }
-    for (const [key, child] of Object.entries(node)) {
-      if (skippedKeys.has(key)) continue;
-      if (key === 'test') continue; // a condition's own strings are not classes
-      const conditional =
-        type === 'ConditionalExpression' || (type === 'LogicalExpression' && key === 'right') || (type === 'Property' && key === 'key');
-      collect(child, parts, conditional ? [...branch, `${start}:${key}`] : branch);
+    // A condition's own strings are not classes, so only what it guards is read.
+    if (type === 'ConditionalExpression') {
+      const { test, consequent, alternate } = node as unknown as Record<'test' | 'consequent' | 'alternate', Expression>;
+      collect(consequent, parts, [...when, condition(test, text, true)]);
+      collect(alternate, parts, [...when, condition(test, text, false)]);
+      return;
     }
+    if (type === 'LogicalExpression' && (node as unknown as Expression).operator === '&&') {
+      const { left, right } = node as unknown as Record<'left' | 'right', Expression>;
+      collect(right, parts, [...when, condition(left, text, true)]);
+      return;
+    }
+    if (type === 'Property') {
+      const { key, value: test } = node as unknown as { key: Expression; value: Expression };
+      collect(key, parts, [...when, condition(test, text, true)]);
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) if (!skippedKeys.has(key)) collect(child, parts, when);
   };
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -134,16 +157,17 @@ const hoverFill = /(?<![\w-])hover:bg-/;
 const colourFade = /(?<![\w:-])transition(?:-all|-colors)?(?![\w-])/;
 
 /**
- * Controls that select by swapping to text paired with a fill (#320, bug
- * classes 16 and 55), and either let a hover fill replace that fill or fade
- * between the two text colours.
+ * Controls that select by swapping to text paired with a fill, and either let
+ * a hover fill replace that fill or fade between the two text colours (bug
+ * classes 16 and 55, https://github.com/Rekenraam/rekenraam/issues/320).
  */
 function unreadableSelections(file: string, text: string): string[] {
   return classLists(text).flatMap(({ line, parts }) => {
     const found = new Set<string>();
-    for (const selected of parts.filter((part) => pairedText.test(part.text) && part.branch.length > 0)) {
-      // Parts that can apply together with the selected colours: not another branch.
-      const together = parts.filter((part) => part.branch.every((step, index) => step === selected.branch[index]));
+    for (const selected of parts.filter((part) => pairedText.test(part.text) && part.when.length > 0)) {
+      // Every part that can apply with the selected colours: all but those that need the opposite of one of their conditions.
+      const together = parts.filter((part) =>
+        !part.when.some((need) => selected.when.some(({ test, holds }) => test === need.test && holds !== need.holds)));
       if (together.some((part) => hoverFill.test(part.text))) found.add(`${file}:${line} hover fill over selected text`);
       if (parts.some((part) => colourFade.test(part.text))) found.add(`${file}:${line} fades to selected text`);
     }
@@ -213,14 +237,22 @@ describe('theme tokens', () => {
       "<a class={['px-3', { 'bg-selected text-selected-foreground': on, 'text-foreground hover:bg-control-hover': !on }]}></a>",
       "<a class={`px-3 ${on ? 'bg-accent text-accent-foreground' : 'bg-control hover:bg-control-hover'}`}></a>",
       "<a class={['transition hover:bg-control-hover text-foreground', { 'bg-control-hover': on }]}></a>",
-      '<a class="bg-accent text-accent-foreground transition hover:opacity-95"></a>'
+      '<a class="bg-accent text-accent-foreground transition hover:opacity-95"></a>',
+      // Two conditions that can both hold, then the same choice written as opposites.
+      "<a class={['px-3', { 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !disabled }]}></a>",
+      `<a class="px-3 {on ? 'bg-selected text-selected-foreground' : 'bg-control'} {disabled ? '' : 'hover:bg-control-hover'}"></a>`,
+      "<a class={[on && 'bg-selected text-selected-foreground', !disabled && 'hover:bg-control-hover']}></a>",
+      "<a class={[tab === 'due' && 'bg-selected text-selected-foreground', { 'hover:bg-control-hover': tab !== 'due' }]}></a>"
     ].join('\n');
     expect(unreadableSelections('fixture.svelte', component)).toEqual([
       'fixture.svelte:1 hover fill over selected text',
       'fixture.svelte:1 fades to selected text',
       'fixture.svelte:2 hover fill over selected text',
       'fixture.svelte:3 fades to selected text',
-      'fixture.svelte:4 hover fill over selected text'
+      'fixture.svelte:4 hover fill over selected text',
+      'fixture.svelte:9 hover fill over selected text',
+      'fixture.svelte:10 hover fill over selected text',
+      'fixture.svelte:11 hover fill over selected text'
     ]);
   });
 
