@@ -11,6 +11,7 @@
   import { backupStatusQueryOptions } from '#lib/api/maintenance.ts';
   import { saveUserPreferences, userPreferencesQueryOptions } from '#lib/api/settings.ts';
   import { getAPIClientErrorMessage } from '#lib/api-error-messages.ts';
+  import APIFormError from '#lib/components/api-form-error.svelte';
   import Panel from '#lib/components/panel.svelte';
   import ReconciliationSettings from './reconciliation-settings.svelte';
   import StatusBadge from '#lib/components/status-badge.svelte';
@@ -117,10 +118,13 @@
   ] as const);
 
   $effect(() => {
-    const marker = [preferencesQuery.data?.id ?? 'missing', preferencesQuery.data?.updated_at ?? ''].join(':');
+    // Nothing is chosen until the stored zone is known: the browser's could
+    // replace it on Save.
+    if (!preferencesQuery.data) return;
+    const marker = [preferencesQuery.data.id ?? 'missing', preferencesQuery.data.updated_at ?? ''].join(':');
     if (preferencesMarker === marker || preferencesPending) return;
     preferencesMarker = marker;
-    selectedTimeZone = preferencesQuery.data?.time_zone ?? browserTimeZone;
+    selectedTimeZone = preferencesQuery.data.time_zone ?? browserTimeZone;
   });
 
   async function csrfToken() {
@@ -181,7 +185,7 @@
         <select
           bind:value={selectedTimeZone}
           class="mt-2 w-full rounded-(--radius-control) border border-border bg-control px-3 py-2 text-sm text-foreground"
-          disabled={preferencesPending || preferencesQuery.isPending}
+          disabled={preferencesPending || !preferencesQuery.data}
         >
           {#each timeZoneOptions as timeZone}
             <option value={timeZone}>{timeZone}</option>
@@ -191,11 +195,19 @@
       <button
         type="submit"
         class="rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-colors hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={preferencesPending || preferencesQuery.isPending || selectedTimeZone === ''}
+        disabled={preferencesPending || !preferencesQuery.data || selectedTimeZone === ''}
       >
         {preferencesPending ? m.settings_preferences_saving() : m.settings_preferences_save()}
       </button>
     </form>
+    {#if preferencesQuery.isError && !preferencesQuery.data}
+      <div class="mt-3 space-y-2">
+        <APIFormError error={preferencesQuery.error} id="preferences-load-error" />
+        <button type="button" class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3 text-sm font-semibold transition-colors hover:bg-control-hover" onclick={() => preferencesQuery.refetch()}>
+          {m.settings_data_backups_retry()}
+        </button>
+      </div>
+    {/if}
     {#if preferencesSuccess}
       <p role="status" class="mt-3 text-sm font-semibold text-positive">{preferencesSuccess}</p>
     {/if}
