@@ -11,7 +11,6 @@
   import {
     deletedTransactionsInfiniteQueryOptions,
     deletedTransactionsQueryKey,
-    transactionsQueryKey,
     restoreTransaction,
     getLifecycleReconciliationImpact,
     isReconciliationOverrideRequired,
@@ -28,7 +27,7 @@
   } from '#lib/transactions/transaction-labels.ts';
   import TransactionTable from '#lib/transactions/transaction-table.svelte';
   import type { Column } from '#lib/transactions/transaction-table-types.ts';
-  import { forecastQueryKey } from '#lib/api/forecast.ts';
+  import { invalidateTransactionReads } from '#lib/transactions/invalidate.ts';
   import { refreshReads } from '#lib/api/refresh-reads.ts';
 
   const queryClient = useQueryClient();
@@ -75,7 +74,7 @@
       ...(reviewed ? reviewedOverride({ affected_checkpoints: reviewed }) : {})
     });
     await Promise.all(
-      [deletedTransactionsQueryKey, transactionsQueryKey, forecastQueryKey].map((queryKey) => refreshReads(queryClient, queryKey))
+      [refreshReads(queryClient, deletedTransactionsQueryKey), invalidateTransactionReads(queryClient)]
     );
   }
 

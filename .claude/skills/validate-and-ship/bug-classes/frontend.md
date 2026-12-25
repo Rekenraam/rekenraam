@@ -455,6 +455,11 @@ token, restore, reconcile, budget and currency pages;
 its relatives too: a cache key read after an `await`, when the owner may have
 moved to another month, and a mark-stale-only refresh
 (`refetchType: 'none'`), which a read already running clears.
+The guard checks how keys are refreshed, not which: restore, recurring posts,
+reorder and import commits each kept a short list of their own and left Budgets
+stale (PR 330 review). Anything that writes a transaction calls
+`invalidateTransactionReads` (or `invalidateInvestmentReads`, which includes
+it) and adds only its own keys.
 To tell this from a slow read in a failed browser run,
 read the app log in the artifact: no request for the list follows the write.
 Recurring Due names the archived tags that blocked an occurrence and missed

@@ -8,15 +8,15 @@
   import StatePanel from '#lib/components/state-panel.svelte';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import ModalDialog from '#lib/components/modal-dialog.svelte';
+  import { invalidateTransactionReads } from '#lib/transactions/invalidate.ts';
   import TransactionEditor from '#lib/transactions/transaction-editor.svelte';
   import TemplateEditor from './template-editor.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { currenciesQueryOptions } from '#lib/api/currencies.ts';
-  import { forecastQueryKey } from '#lib/api/forecast.ts';
   import { refreshReads } from '#lib/api/refresh-reads.ts';
-  import { getTransaction, getPostReconciliationImpact, postTransaction, deleteDraftTransaction, isReconciliationImpactStale, isTransactionVersionStale, reviewedOverride, transactionsQueryKey, type TransactionResponse, type ReconciliationImpactResponse } from '#lib/api/transactions.ts';
+  import { getTransaction, getPostReconciliationImpact, postTransaction, deleteDraftTransaction, isReconciliationImpactStale, isTransactionVersionStale, reviewedOverride, type TransactionResponse, type ReconciliationImpactResponse } from '#lib/api/transactions.ts';
   import { recurringTemplatesQueryOptions, recurringDueInfiniteQueryOptions, recurringSummaryQueryOptions, getRecurringOccurrences, getRecurringTemplate, archiveRecurringTemplate, updateRecurringTemplate, skipRecurringOccurrence, retryRecurringOccurrence, runRecurringNow, type RecurringTemplate, type RecurringDueResponse } from '#lib/api/recurring.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { blockedReason, displayDate, scheduleLabel } from './recurring-model';
@@ -72,10 +72,8 @@
   async function refresh() {
     await Promise.all([
       refreshReads(queryClient, ['api', 'recurring']),
-      refreshReads(queryClient, transactionsQueryKey),
       refreshReads(queryClient, ['api', 'accounts']),
-      refreshReads(queryClient, ['api', 'reports']),
-      refreshReads(queryClient, forecastQueryKey)
+      invalidateTransactionReads(queryClient)
     ]);
   }
   let screen = $state<HTMLElement>();

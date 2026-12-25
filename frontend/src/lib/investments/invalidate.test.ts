@@ -8,7 +8,8 @@ import {
 import { netWorthSeriesQueryOptions } from '#lib/api/reports.ts';
 import { planningOverviewQueryOptions, reportsOverviewQueryOptions } from '#lib/api/section-overviews.ts';
 import { accountRegisterQueryKey, transactionsQueryKey } from '#lib/api/transactions.ts';
-import { invalidateInvestmentReads } from './invalidate';
+import { transactionWriteReadKeys } from '#lib/transactions/invalidate.ts';
+import { invalidateInvestmentReads, investmentMutationQueryKeys } from './invalidate';
 
 describe('invalidateInvestmentReads', () => {
   it('marks the canonical net-worth report stale after investment entry', async () => {
@@ -19,6 +20,10 @@ describe('invalidateInvestmentReads', () => {
     await invalidateInvestmentReads(client);
 
     expect(client.getQueryState(netWorth)?.isInvalidated).toBe(true);
+  });
+
+  it('covers every read an ordinary transaction changes: an import commit posts spending too', () => {
+    expect(investmentMutationQueryKeys).toEqual(expect.arrayContaining([...transactionWriteReadKeys]));
   });
 
   it('marks both section overviews stale after investment entry', async () => {

@@ -1,37 +1,24 @@
-import { ledgerQueryKey } from '#lib/api/ledger.ts';
 import type { QueryClient } from '@tanstack/svelte-query';
-import { priceManagementQueryKey } from '#lib/api/price-management.ts';
-import { forecastQueryKey } from '#lib/api/forecast.ts';
 import { refreshReads } from '#lib/api/refresh-reads.ts';
-import { reportsQueryKey } from '#lib/api/reports.ts';
-import { planningOverviewQueryKey } from '#lib/api/section-overviews.ts';
 import {
-  cashInLieuLotsQueryKey, datedHoldingsQueryKey, incomeCoverageQueryKey, investmentCorrectionChainQueryKey, investmentGainsQueryKey, investmentInstrumentsQueryKey,
-  investmentLotsQueryKey, investmentPositionsQueryKey, investmentReturnsQueryKey, investmentSplitsQueryKey
+  cashInLieuLotsQueryKey, incomeCoverageQueryKey, investmentCorrectionChainQueryKey, investmentGainsQueryKey, investmentInstrumentsQueryKey,
+  investmentLotsQueryKey, investmentSplitsQueryKey
 } from '#lib/api/investments.ts';
-import { accountRegisterQueryKey, transactionsQueryKey } from '#lib/api/transactions.ts';
+import { transactionWriteReadKeys } from '#lib/transactions/invalidate.ts';
 
-// Every read an investment write can change. A correction or reversal can
+// Every read an investment write or an import commit can change: those of any
+// transaction (dividends and imported spending reach Budgets), and its own. A correction or reversal can
 // restate earlier lots and realized gains (replay), and an import can create
 // instruments, so one list serves every investment mutation (T-138).
 export const investmentMutationQueryKeys = [
-  ledgerQueryKey,
-  transactionsQueryKey,
-  accountRegisterQueryKey,
-  forecastQueryKey,
-  reportsQueryKey,
-  planningOverviewQueryKey,
-  priceManagementQueryKey,
-  investmentPositionsQueryKey,
+  ...transactionWriteReadKeys,
   investmentSplitsQueryKey,
   investmentLotsQueryKey,
   cashInLieuLotsQueryKey,
-  datedHoldingsQueryKey,
   investmentGainsQueryKey,
   investmentInstrumentsQueryKey,
   investmentCorrectionChainQueryKey,
-  incomeCoverageQueryKey,
-  investmentReturnsQueryKey
+  incomeCoverageQueryKey
 ] as const;
 
 export async function invalidateInvestmentReads(queryClient: QueryClient): Promise<void> {
