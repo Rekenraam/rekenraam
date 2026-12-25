@@ -152,6 +152,9 @@ describe('theme contrast', () => {
           contrast(over(p['accent-foreground'], 0.95, p[surface]), over(p['accent'], 0.95, p[surface]))
         ]),
         ['selected text', contrast(p['selected-foreground'], p['selected'])],
+        // Softly filled selected controls keep ordinary text, so the shared
+        // hover fill may replace theirs (#320).
+        ['text on a hovered control', contrast(p['foreground'], p['control-hover'])],
         // Confirmation buttons carry the page background on their fill (#324).
         ['button text on danger', contrast(p['background'], p['danger'])],
         ['button text on warning', contrast(p['background'], p['warning'])],
@@ -255,7 +258,8 @@ describe('entry mode accents', () => {
         const pairs: [string, number, number][] = [
           [`${mode} indicator on its soft fill`, contrast(mark, soft), NON_TEXT],
           [`label on ${mode} soft fill`, contrast(p['foreground'], soft), AA],
-          ...['surface', 'background', 'control'].map((surface): [string, number, number] =>
+          // `control-hover` covers the soft fill while the tab is hovered.
+          ...['surface', 'background', 'control', 'control-hover'].map((surface): [string, number, number] =>
             [`${mode} indicator on ${surface}`, contrast(mark, p[surface]), NON_TEXT])
         ];
         for (const [name, ratio, floor] of pairs) if (ratio < floor) failing.push(`${name} ${ratio.toFixed(2)}:1`);

@@ -557,7 +557,7 @@
               <button
                 type="button"
                 aria-pressed={rateDirection === option.value}
-                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground': rateDirection !== option.value }]}
+                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground hover:bg-control-hover': rateDirection !== option.value }]}
                 onclick={() => (rateDirection = option.value)}
               >
                 {option.label}

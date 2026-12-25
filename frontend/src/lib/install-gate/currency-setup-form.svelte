@@ -64,7 +64,7 @@
           {#if currency}
             <button
               type="button"
-              class={['min-h-16 rounded-2xl border px-3 py-2 text-left transition hover:border-accent', { 'border-accent bg-accent text-accent-foreground': defaultCode === code, 'bg-surface-strong text-foreground': defaultCode !== code }]}
+              class={['min-h-16 rounded-2xl border px-3 py-2 text-left hover:border-accent', { 'border-accent bg-accent text-accent-foreground': defaultCode === code, 'bg-surface-strong text-foreground': defaultCode !== code }]}
               aria-pressed={defaultCode === code}
               onclick={() => (defaultCode = code)}
             >
