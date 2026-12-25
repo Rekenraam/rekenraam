@@ -79,6 +79,8 @@
     const categoryID = category.id;
     if (!currency || !periodStart || !session.data?.csrf_token) return;
     const draft = drafts[categoryID];
+    // Nothing was typed. Only a field the owner emptied removes its target.
+    if (draft === undefined) return;
     const parsed = parseDecimalAmount(draft || '0', { maxScale: currency.scale });
     if (!parsed || parsed.value.startsWith('-')) { mutationError = new TranslatedFormError(m.budgets_invalid_amount()); return; }
     savingID = categoryID; mutationError = undefined;

@@ -248,6 +248,33 @@ test('a budget save that fails after the month changed names what was not saved'
   await expect(page.getByRole('alert')).toContainText('Failed budget for 2020-01 USD');
 });
 
+test('a budget target stays when Save is pressed without a change and goes when it is emptied', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Kept budget', category_type: 'expense' });
+  await page.goto(`/app/planning/budgets?month=2020-01&currency_id=${currencyID}`);
+  const target = page.getByLabel('Target for Kept budget', { exact: true });
+  const row = page.locator('form').filter({ has: target });
+  const save = row.getByRole('button', { name: 'Save', exact: true });
+  await target.fill('24');
+  await save.click();
+  await expect(row).toContainText('$24');
+  await expect(save).toBeEnabled();
+
+  const writes: string[] = [];
+  page.on('request', (request) => { if (request.method() === 'PUT') writes.push(request.url()); });
+  await save.click();
+  await target.press('Enter');
+  await page.reload();
+  await expect(target).toHaveValue(/^24/);
+  expect(writes).toEqual([]);
+
+  await target.fill('');
+  await save.click();
+  await expect(row).not.toContainText('$24');
+  await page.reload();
+  await expect(target).toHaveValue('');
+});
+
 test('a budget target saved while the Planning overview was loading shows there', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Overview budget', category_type: 'expense' });
