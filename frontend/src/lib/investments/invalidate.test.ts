@@ -31,9 +31,26 @@ describe('invalidateInvestmentReads', () => {
     for (const queryKey of keys) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
   });
 
+  it('discards a gains report read before the investment entry was saved', async () => {
+    const client = new QueryClient();
+    const queryKey = [...investmentGainsQueryKey, 'statement'];
+    let answer!: (value: string) => void;
+    const older = client.fetchQuery({
+      queryKey, queryFn: () => new Promise<string>((resolve) => { answer = resolve; }), staleTime: 10_000
+    }).catch(() => undefined);
+
+    await invalidateInvestmentReads(client);
+    answer('gains before the entry');
+    await older;
+
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+
   it('invalidates every read an investment write can restate, including gains', async () => {
     const invalidated: unknown[] = [];
     const queryClient = {
+      cancelQueries: async () => {},
       invalidateQueries: async (filters: { queryKey: unknown }) => { invalidated.push(filters.queryKey); }
     } as unknown as QueryClient;
 

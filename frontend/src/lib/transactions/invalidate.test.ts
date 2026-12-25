@@ -30,4 +30,20 @@ describe('invalidateTransactionReads', () => {
     for (const key of affected) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
     for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false);
   });
+
+  it('discards a report read before the entry was saved', async () => {
+    const client = new QueryClient();
+    const queryKey = ['api', 'reports', 'spending', { start: '2026-10-01' }];
+    let answer!: (value: string) => void;
+    const older = client.fetchQuery({
+      queryKey, queryFn: () => new Promise<string>((resolve) => { answer = resolve; }), staleTime: 10_000
+    }).catch(() => undefined);
+
+    await invalidateTransactionReads(client);
+    answer('spending before the entry');
+    await older;
+
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
 });
