@@ -26,6 +26,13 @@ const trading212FetchWorkKind = "import.fetch.trading212"
 // than leave it "fetching" indefinitely.
 const maxTrading212FetchAttempts = 8
 
+// maxTrading212FetchChunks bounds one endpoint of a download. At 50 pages a
+// chunk it is far beyond any real account; it ends a download whose provider
+// keeps offering new pages, which the page-loop check cannot see.
+const maxTrading212FetchChunks = 1000
+
+var errTrading212HistoryTooLong = errors.New("trading212 history did not end within the page limit")
+
 // ErrImportFetchInProgress is returned when a connection already has an
 // unfinished fetch (an existing previewing batch with fetch_status=fetching).
 // The durable queue does not coalesce different connection/cursor payloads,
@@ -286,9 +293,10 @@ func (s *ImportService) StartBackgroundWorker(ctx context.Context, logger *slog.
 // items (a fetch is at least three, and scheduled refreshes queue together), so
 // a cap here leaves the rest, an owner's import included, to the next tick
 // (https://github.com/Rekenraam/rekenraam/issues/309). A continuation is due
-// at once, so a history is read to its end here: the run ends because a repeated
-// page fails the download, a retry is due later and a failed write keeps its
-// lease.
+// at once, so a history is read to its end here. The run ends because every
+// continuation has read new pages, up to maxTrading212FetchChunks; a repeated
+// page fails the download, a retry (throttling included) is due later and a
+// failed write keeps its lease.
 func (s *ImportService) runDueTrading212Fetches(ctx context.Context, logger *slog.Logger, workerID string) {
 	for ctx.Err() == nil {
 		now := s.now().UTC()
@@ -331,7 +339,7 @@ func (s *ImportService) processTrading212FetchWork(ctx context.Context, logger *
 		return
 	}
 
-	terminal := errors.Is(err, trading212.ErrUnauthorized) || errors.Is(err, trading212.ErrPageLoop) || item.Attempts >= maxTrading212FetchAttempts
+	terminal := errors.Is(err, trading212.ErrUnauthorized) || errors.Is(err, trading212.ErrPageLoop) || errors.Is(err, errTrading212HistoryTooLong) || item.Attempts >= maxTrading212FetchAttempts
 	if !terminal {
 		now := s.now().UTC()
 		delay := retryDelay(item.Attempts, item.ID)
@@ -483,6 +491,9 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 		continuation.ResumePath = nextPageToken
 		continuation.MaxCursorSoFar = runningMax
 		continuation.Chunk++
+		if continuation.Chunk >= maxTrading212FetchChunks {
+			return "", errTrading212HistoryTooLong
+		}
 		if continuation.Chunk&(continuation.Chunk-1) == 0 {
 			continuation.LoopCheckPath = nextPageToken
 		}

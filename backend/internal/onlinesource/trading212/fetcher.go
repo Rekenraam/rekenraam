@@ -185,6 +185,7 @@ func fetchPaginated[T any](
 	}
 	maxSeen = cursor
 	read := map[string]bool{readPage: readPage != ""}
+	progressed := false
 
 	for page := 0; page < maxPages; page++ {
 		if nextPath == "" {
@@ -203,6 +204,7 @@ func fetchPaginated[T any](
 			return nil, "", false, "", pageErr
 		}
 
+		progressed = true
 		stop := false
 		for _, item := range pageItems {
 			ts := timestampOf(item)
@@ -227,6 +229,12 @@ func fetchPaginated[T any](
 			return nil, "", false, "", ErrPageLoop
 		}
 		nextPath = next
+	}
+
+	// Throttled for the whole budget: nothing was read, so this is a failed
+	// attempt with a backoff, not a chunk to continue from.
+	if !progressed {
+		return nil, "", false, "", ErrRateLimited
 	}
 
 	// nextPath is non-empty here only if the loop ran out of page budget

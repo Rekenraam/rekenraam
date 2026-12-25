@@ -149,7 +149,12 @@ starts the work.
 Before removing a cap, look for what it was hiding. A continuation is due at
 once, so without the cap a provider whose pages repeat was downloaded and
 staged without pause ([#326](https://github.com/Rekenraam/rekenraam/issues/326));
-the download now fails with `ErrPageLoop`. Named checks:
+the download now fails with `ErrPageLoop`. The first fix still counted a chunk
+that was throttled throughout as progress, and each continuation started with a
+fresh attempt count. List every way an item can queue its successor, and check
+that each one is bounded. Named checks:
 `TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes`,
-`TestTrading212FetchFailsWhenProviderPagesRepeat` and
+`TestTrading212FetchFailsWhenProviderPagesRepeat`,
+`TestTrading212FetchThrottledForAWholeChunkBacksOff`,
+`TestTrading212FetchFailsWhenHistoryNeverEnds` and
 `TestTrading212FetchChunkAndItsFollowUpAreRecordedTogether`.
