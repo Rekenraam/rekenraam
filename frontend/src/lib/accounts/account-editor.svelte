@@ -1,6 +1,6 @@
 <script lang="ts">
   import { accountOptionLabel, institutionOptionLabel } from '#lib/accounts/account-labels.ts';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Save from '@lucide/svelte/icons/save';
   import X from '@lucide/svelte/icons/x';
@@ -8,11 +8,13 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import {
     createAccountAdvanced,
+    getAccount,
     updateAccount,
-    type AccountRequest,
     type AccountResponse
   } from '#lib/api/accounts.ts';
-  import type { CurrencyResponse } from '#lib/api/currencies.ts';
+  import { APIClientError } from '#lib/api/client.ts';
+  import { getCurrencies, type CurrencyResponse } from '#lib/api/currencies.ts';
+  import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import type { InstitutionResponse } from '#lib/api/institutions.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { deriveRecordCode } from '#lib/record-code.ts';
@@ -25,6 +27,7 @@
     type ManagedAccountClass,
     type AccountKind
   } from './account-labels';
+  import { holdsAccountEdit, isAccountVersionStale, saveAccountEdit, type AccountEdit } from './account-version.ts';
 
   type AccountEditorMode = 'create' | 'edit';
 
@@ -37,7 +40,9 @@
     currencyCatalog,
     defaultCurrencyCommodityID,
     csrfToken,
+    refreshLists,
     onSaved,
+    onSaveFailed,
     onCancel,
     onQuickInstitution
   }: {
@@ -49,7 +54,11 @@
     currencyCatalog: LocalizedCurrencyCatalogEntry[];
     defaultCurrencyCommodityID?: number;
     csrfToken?: string;
+    /** Rereads the accounts, institutions and currencies above; rejects when it cannot. */
+    refreshLists?: () => Promise<void>;
     onSaved: () => Promise<void> | void;
+    /** Told of every failed save, so one can be reported after this form is gone. */
+    onSaveFailed: (name: string, error: unknown) => Promise<void> | void;
     onCancel: () => void;
     onQuickInstitution: () => void;
   } = $props();
@@ -61,6 +70,10 @@
   const labelClass = 'block text-xs font-semibold uppercase tracking-[0.12em] text-muted';
   const otherCurrencyOptionValue = '__other_currency__';
 
+  // The account as this form read it: its fields and the version a save names
+  // always come from this one read, never from a later refresh of the lists.
+  // Loading the current account replaces it.
+  let base = $derived(account);
   let accountID = $state<number | undefined>(undefined);
   let name = $state('');
   let code = $state('');
@@ -79,6 +92,15 @@
   let commentMarkdown = $state('');
   let pending = $state(false);
   let formError = $state<unknown>(undefined);
+  // Why the last save of an edit was refused: the account changed, or was
+  // deleted, after this form read it.
+  let staleEdit = $state<'changed' | 'deleted' | null>(null);
+  let loadingCurrent = $state(false);
+  let nameField = $state<HTMLInputElement>();
+  let cancelButton = $state<HTMLButtonElement>();
+  // Saves of this edit that got no definite answer. The server may have
+  // applied one, which makes the version this form holds an old one.
+  let unanswered: AccountEdit[] = [];
   let codeEdited = $state(false);
   let currencyDialogOpen = $state(false);
   let currencySearch = $state('');
@@ -106,7 +128,7 @@
     return institutions.filter(
       (institution: InstitutionResponse) =>
         institution.status === 'active' ||
-        institution.id === account?.institution_id ||
+        institution.id === base?.institution_id ||
         institution.id === selectedParent?.institution_id
     );
   });
@@ -126,7 +148,7 @@
         addCurrencyID(ids, currencyByID, candidate.default_commodity_id);
       }
     }
-    addCurrencyID(ids, currencyByID, account?.default_commodity_id);
+    addCurrencyID(ids, currencyByID, base?.default_commodity_id);
     addCurrencyID(ids, currencyByID, defaultCommodityID === '' ? undefined : Number(defaultCommodityID));
 
     return ids
@@ -147,7 +169,7 @@
         ? m.accounts_field_choose_currency()
         : m.accounts_field_no_currency()
   );
-  const structureLocked = $derived(mode === 'edit' && !!account?.has_activity);
+  const structureLocked = $derived(mode === 'edit' && !!base?.has_activity);
   const filteredCurrencyCatalog = $derived.by(() => {
     const query = currencySearch.trim().toLocaleLowerCase();
     const values = query
@@ -189,7 +211,7 @@
   // data (currencies, the book default) can refetch while the form is open;
   // reading it tracked here would wipe the owner's unsaved input.
   $effect(() => {
-    const nextAccount = account;
+    const nextAccount = base;
     const nextMode = mode;
     untrack(() => resetForm(nextAccount, nextMode));
   });
@@ -216,6 +238,8 @@
     changeReason = '';
     commentMarkdown = source?.comment_markdown ?? '';
     formError = undefined;
+    staleEdit = null;
+    unanswered = [];
   }
 
   $effect(() => {
@@ -240,6 +264,12 @@
   });
 
   $effect(() => {
+    // The account's own parent can be missing from the list, which leaves out
+    // archived accounts. That does not make it unsuitable: dropping it here
+    // would take the account out from under it on the next save.
+    if (parentAccountID === String(base?.parent_account_id) && !accounts.some((candidate) => String(candidate.id) === parentAccountID)) {
+      return;
+    }
     if (parentAccountID !== '' && !parentOptions.some((parent: AccountResponse) => String(parent.id) === parentAccountID)) {
       parentAccountID = '';
     }
@@ -261,26 +291,87 @@
 
     pending = true;
     formError = undefined;
+    staleEdit = null;
+    const edit = requestFromForm();
+    const savedName = mode === 'edit' && base ? accountDisplayName(base) : edit.name;
 
     try {
-      const input = requestFromForm();
-
-      if (mode === 'edit' && accountID) {
-        await updateAccount(accountID, input, csrfToken);
+      if (mode === 'edit' && base) {
+        await saveEdit(base, edit, csrfToken);
       } else {
-        await createAccountAdvanced(input, csrfToken);
+        await createAccountAdvanced(edit, csrfToken);
       }
 
       await onSaved();
     } catch (error) {
-      formError = error;
+      if (mode === 'edit' && isAccountVersionStale(error)) {
+        staleEdit = 'changed';
+      } else if (mode === 'edit' && isNotFound(error)) {
+        staleEdit = 'deleted';
+      } else {
+        formError = error;
+        if (mode === 'edit' && saveOutcomeUnknown(error)) unanswered.push(edit);
+      }
+      void onSaveFailed(savedName, error);
     } finally {
       pending = false;
     }
   }
 
-  function requestFromForm(): AccountRequest {
-    const request: AccountRequest = {
+  async function saveEdit(from: AccountResponse, edit: AccountEdit, token: string) {
+    // The account names its currency by ID. A save that added the currency
+    // cannot be recognised from the currencies this form was opened with.
+    let known = currencies;
+    await saveAccountEdit(from, edit, unanswered, {
+      send: (request) => updateAccount(from.id, request, token),
+      read: async () => {
+        if (edit.default_commodity_code) known = (await getCurrencies()).currencies;
+        return getAccount(from.id);
+      },
+      holds: (stored, sent) =>
+        holdsAccountEdit(stored, sent, {
+          currencyCode: (id) => known.find((currency) => currency.id === id)?.code,
+          inheritedCountry: ({ parent_account_id: parentID, institution_id: institution }) =>
+            parentID
+              ? accounts.find((candidate) => candidate.id === parentID)?.country_code
+              : institutions.find((candidate) => candidate.id === institution)?.country_code
+        })
+    });
+  }
+
+  function isNotFound(error: unknown): boolean {
+    return error instanceof APIClientError && error.code === 'NOT_FOUND';
+  }
+
+  /** Restarts the edit from the stored account, replacing what the form holds. */
+  async function loadCurrentAccount() {
+    if (!base || loadingCurrent || pending) return;
+    loadingCurrent = true;
+    formError = undefined;
+    try {
+      const current = await getAccount(base.id);
+      // Its parent, institution or currency can be newer than the lists.
+      await refreshLists?.();
+      base = current;
+    } catch (error) {
+      if (!isNotFound(error)) {
+        formError = error;
+        return;
+      }
+      staleEdit = 'deleted';
+      // Take it off the list too. The notice stands when that fails.
+      void refreshLists?.().catch(() => {});
+    } finally {
+      loadingCurrent = false;
+    }
+    // The button that had focus is gone; Cancel is what is left to do for a
+    // deleted account.
+    await tick();
+    (staleEdit === 'deleted' ? cancelButton : nameField)?.focus();
+  }
+
+  function requestFromForm(): AccountEdit {
+    const request: AccountEdit = {
       name: name.trim(),
       account_class: accountClass,
       account_kind: accountKind,
@@ -400,8 +491,8 @@
   <div class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <h2 class="text-base font-semibold text-foreground">{title}</h2>
-      {#if mode === 'edit' && account}
-        <p class="mt-1 truncate text-sm text-muted">{accountDisplayName(account)}</p>
+      {#if mode === 'edit' && base}
+        <p class="mt-1 truncate text-sm text-muted">{accountDisplayName(base)}</p>
       {/if}
     </div>
     <button
@@ -415,12 +506,10 @@
     </button>
   </div>
 
-  <APIFormError error={formError} id="account-form-error" />
-
   <div class="grid gap-3 sm:grid-cols-2">
     <label>
       <span class={labelClass}>{m.accounts_field_name()}</span>
-      <input value={name} class={inputClass} required maxlength="200" oninput={handleNameInput} />
+      <input bind:this={nameField} value={name} class={inputClass} required maxlength="200" oninput={handleNameInput} />
     </label>
 
     <label>
@@ -537,10 +626,25 @@
     </button>
   {/if}
 
+  <!-- Beside Save, where the owner is when a save is refused: on a phone the
+       top of this form is off screen. -->
+  {#if staleEdit}
+    <div role="alert" class="space-y-2 rounded-(--radius-control) border border-warning/30 bg-warning-soft p-3 text-sm text-foreground">
+      <p>{staleEdit === 'changed' ? m.accounts_form_changed() : m.accounts_form_deleted_elsewhere()}</p>
+      {#if staleEdit === 'changed'}
+        <button type="button" class="min-h-11 text-left font-semibold underline" aria-busy={loadingCurrent} onclick={loadCurrentAccount}>
+          {loadingCurrent ? m.accounts_form_loading_current() : m.accounts_form_load_current()}
+        </button>
+      {/if}
+    </div>
+  {/if}
+  <APIFormError error={formError} id="account-form-error" />
+
   <div class="flex flex-wrap items-center justify-end gap-2">
     <button
       type="button"
       class="inline-flex items-center gap-2 rounded-(--radius-control) border border-border bg-control px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-control-hover"
+      bind:this={cancelButton}
       onclick={onCancel}
     >
       <X size={16} aria-hidden="true" />
@@ -549,7 +653,7 @@
     <button
       type="submit"
       class="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-      disabled={pending}
+      disabled={pending || loadingCurrent}
     >
       <Save size={16} aria-hidden="true" />
       {submitLabel}

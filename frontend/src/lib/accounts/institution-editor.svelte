@@ -19,12 +19,15 @@
     institution,
     csrfToken,
     onSaved,
+    onSaveFailed,
     onCancel
   }: {
     mode: InstitutionEditorMode;
     institution?: InstitutionResponse;
     csrfToken?: string;
     onSaved: (institution: InstitutionResponse) => Promise<void> | void;
+    /** Told of every failed save, so one can be reported after this form is gone. */
+    onSaveFailed: (name: string, error: unknown) => Promise<void> | void;
     onCancel: () => void;
   } = $props();
 
@@ -86,6 +89,7 @@
 
     pending = true;
     formError = undefined;
+    const savedName = (mode === 'edit' && institution?.name) || name.trim();
 
     try {
       const saved =
@@ -96,6 +100,7 @@
       await onSaved(saved);
     } catch (error) {
       formError = error;
+      void onSaveFailed(savedName, error);
     } finally {
       pending = false;
     }
