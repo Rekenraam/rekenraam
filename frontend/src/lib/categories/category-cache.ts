@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/svelte-query';
 import { accountsQueryKey } from '#lib/api/accounts.ts';
 import { categoriesQueryKey, changesCategories } from '#lib/api/categories.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 import { searchCatalogQueryKey } from '#lib/api/search.ts';
 
 type CacheClient = Pick<QueryClient, 'cancelQueries' | 'getQueryCache' | 'setQueryData' | 'invalidateQueries'>;
@@ -48,7 +49,7 @@ export async function applyCategoryWrite(queryClient: CacheClient, method: strin
     }
   }
   for (const queryKey of [categoriesQueryKey, accountsQueryKey, searchCatalogQueryKey]) {
-    void queryClient.invalidateQueries({ queryKey });
+    void refreshReads(queryClient, queryKey);
   }
 }
 

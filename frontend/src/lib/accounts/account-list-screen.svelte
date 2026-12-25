@@ -40,6 +40,7 @@
     type InstitutionResponse
   } from '#lib/api/institutions.ts';
   import { getFormErrorState } from '#lib/form-errors.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { localizedCurrencyCatalog } from '#lib/install-gate/currency-options.ts';
   import AccountEditor from './account-editor.svelte';
@@ -394,13 +395,13 @@
   async function refreshAccounts() {
     await Promise.all([
       accountsQuery.refetch(),
-      queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
-      queryClient.invalidateQueries({ queryKey: institutionsQueryKey }),
+      refreshReads(queryClient, accountsQueryKey),
+      refreshReads(queryClient, institutionsQueryKey),
       currenciesQuery.refetch(),
       currencyCatalogQuery.refetch(),
       currentBookQuery.refetch(),
       sessionQuery.refetch(),
-      queryClient.invalidateQueries({ queryKey: forecastQueryKey })
+      refreshReads(queryClient, forecastQueryKey)
     ]);
   }
 

@@ -2,6 +2,7 @@ import { ledgerQueryKey } from '#lib/api/ledger.ts';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { priceManagementQueryKey } from '#lib/api/price-management.ts';
 import { forecastQueryKey } from '#lib/api/forecast.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 import { reportsQueryKey } from '#lib/api/reports.ts';
 import { planningOverviewQueryKey } from '#lib/api/section-overviews.ts';
 import {
@@ -34,5 +35,5 @@ export const investmentMutationQueryKeys = [
 ] as const;
 
 export async function invalidateInvestmentReads(queryClient: QueryClient): Promise<void> {
-  await Promise.all(investmentMutationQueryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  await Promise.all(investmentMutationQueryKeys.map((queryKey) => refreshReads(queryClient, queryKey)));
 }

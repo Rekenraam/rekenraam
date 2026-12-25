@@ -91,6 +91,48 @@ test('find, rename, archive and restore a tag from Categories on a phone', async
   await expect(untaggedTransaction).toBeVisible();
 });
 
+// https://github.com/Rekenraam/rekenraam/issues/119: a tag list the entry form
+// asked for before an archive, answered after it, must not count as fresh.
+test('the entry form does not offer a tag archived while its tag list was loading', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  await apiJSON(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Racing tag', kind: 'flag' });
+  await apiJSON(page, 'POST', '/api/v1/tags', csrfToken, { name: 'Steady tag', kind: 'flag' });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let held = false;
+  let answered = false;
+  await page.route('**/api/v1/tags', async (route) => {
+    if (held || route.request().method() !== 'GET') return route.fallback();
+    held = true;
+    const response = await route.fetch();
+    answered = true;
+    await released;
+    await route.fulfill({ response });
+  });
+
+  await page.goto('/app/ledger/categories?view=tags');
+  const archive = page.getByRole('main').getByRole('button', { name: 'Archive Racing tag' });
+  await expect(archive).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await page.keyboard.press('n');
+  // The list has to be read before the archive, or it is not out of date.
+  await expect.poll(() => answered).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await archive.click();
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const older = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/tags');
+  release();
+  await (await older).finished();
+
+  // The archive left the focus in the search field, where N is only a letter.
+  await page.locator('#main-content').focus();
+  await page.keyboard.press('n');
+  await expect(dialog.getByRole('checkbox', { name: 'Steady tag' })).toBeAttached();
+  await expect(dialog.getByRole('checkbox', { name: 'Racing tag' })).toHaveCount(0);
+});
+
 test('load the remaining tags and keep long names inside a dark phone layout', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 768 });
   const { csrfToken } = await readyForLedger(page);
