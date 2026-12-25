@@ -1,5 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { test as ownedBookTest } from './support/owned-book';
+import { expectNoAccessibilityViolations } from './support/a11y';
 import { ensureBrowserSession, useDarkTheme } from './support/session';
 import { CURRENT_PAGE, expectFinalColoursAtOnce, expectReadableWhileHovered } from './support/selected-colours';
 
@@ -48,4 +49,6 @@ ownedBookTest('a default currency chosen in first-time setup has its final colou
   await expect(page.getByRole('heading', { name: 'Choose default currencies' })).toBeVisible();
 
   await expectFinalColoursAtOnce(page.getByRole('button', { pressed: false }).filter({ hasText: /^EUR/ }), 'EUR');
+  // The currency's name is fainter than its code, and must still be readable on the selected fill.
+  await expectNoAccessibilityViolations(page, 'currency setup with a currency chosen');
 });

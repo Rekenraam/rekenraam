@@ -69,7 +69,7 @@
               onclick={() => (defaultCode = code)}
             >
               <span class="block text-sm font-semibold">{currency.code}</span>
-              <span class="block truncate text-xs opacity-80">{currency.name}</span>
+              <span class="block truncate text-xs opacity-90">{currency.name}</span>
             </button>
           {/if}
         {/each}
