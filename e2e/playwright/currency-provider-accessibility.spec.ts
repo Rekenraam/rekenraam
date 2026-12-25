@@ -1,8 +1,11 @@
 import { expect, test } from './support/fixtures';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
+import { expectNoAccessibilityViolations } from './support/a11y';
 import { ensureCurrency, readyForLedger } from './support/ledger';
 import { translationLocales } from './support/locales';
+import { test as ownedBookTest } from './support/owned-book';
+import { ensureBrowserSession } from './support/session';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -42,3 +45,18 @@ for (const locale of translationLocales) {
     }
   });
 }
+
+// With only the default currency, no row holds a control, so the scrolling
+// area itself has to take keyboard focus.
+ownedBookTest('the rates table of a one-currency book scrolls by keyboard', async ({ page }) => {
+  await ensureBrowserSession(page);
+  await page.goto('/app/settings/currencies');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expectNoAccessibilityViolations(page, 'one-currency rates table');
+
+  const region = page.getByRole('region', { name: 'Currencies', exact: true });
+  await region.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+});

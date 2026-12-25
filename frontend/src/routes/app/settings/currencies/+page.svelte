@@ -610,7 +610,8 @@
     {/if}
 
     <Panel padding="none">
-      <div class="overflow-x-auto">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="overflow-x-auto" role="region" tabindex="0" aria-label={m.currencies_title()}>
         <table class="w-full min-w-272 text-left text-sm">
           <thead class="border-b border-border bg-toolbar text-xs font-semibold uppercase tracking-[0.12em] text-muted">
             <tr>
