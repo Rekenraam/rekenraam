@@ -188,8 +188,10 @@ func (r *BackgroundWorkRepository) CompleteBackgroundWork(ctx context.Context, i
 // atomically. Retire the current item before deduplicating: a continuation may
 // have exactly the same payload as the running item (#314). A crash or failed
 // enqueue must leave the original lease reclaimable, never lose the horizon.
-func (r *BackgroundWorkRepository) CompleteBackgroundWorkAndEnqueue(ctx context.Context, id int64, leaseOwner, now, payloadJSON string) error {
-	return r.CompleteBackgroundWorkWithSuccessors(ctx, id, leaseOwner, now, []BackgroundWorkSuccessor{{PayloadJSON: payloadJSON, AvailableAt: now}})
+// The successor is due at availableAt: now, or later when a provider asked for
+// a pause.
+func (r *BackgroundWorkRepository) CompleteBackgroundWorkAndEnqueue(ctx context.Context, id int64, leaseOwner, now, payloadJSON, availableAt string) error {
+	return r.CompleteBackgroundWorkWithSuccessors(ctx, id, leaseOwner, now, []BackgroundWorkSuccessor{{PayloadJSON: payloadJSON, AvailableAt: availableAt}})
 }
 
 // BackgroundWorkSuccessor preserves independent retries beside scan progress.

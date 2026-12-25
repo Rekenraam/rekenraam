@@ -92,7 +92,13 @@ Pattern: a once-a-minute ticker service started from `command.go`
    overridable only for the development provider stub (`TRADING212_BASE_URL`),
    which is a startup error outside `APP_ENV=development` (conventions §
    Observability).
-6. Respect `Retry-After` on 429s (see `trading212.Fetcher`).
+6. **Never wait for a rate limit inside a work item.** The worker runs one item
+   at a time, so the wait holds up everyone else's work. Keep what was read and
+   queue the rest, due when the provider allows it
+   ([#333](https://github.com/Rekenraam/rekenraam/issues/333)). Read the
+   provider's published limit and headers: Trading 212 allows 20 requests a
+   minute and documents `x-ratelimit-reset`, not `Retry-After`. Put an upper
+   limit on the wait it may ask for (see `trading212.retryDelay`).
 7. **User-started work should not wait for the tick.** Enqueueing a fetch
    signals the worker's non-blocking, one-slot wake channel
    (`ImportService.wakeFetchWorker`); the ticker stays the fallback for

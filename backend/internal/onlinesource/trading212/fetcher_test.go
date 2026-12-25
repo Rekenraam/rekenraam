@@ -3,6 +3,7 @@ package trading212
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestFetchHitsRealHistoryPath locks in the corrected endpoint path — the
@@ -275,45 +279,81 @@ func TestFetchIncludesMovementsAtExactCursorTimestamp(t *testing.T) {
 	}
 }
 
-func TestFetchHonorsRetryAfter(t *testing.T) {
+// A 429 after at least one page keeps what was read. Dropping it made every
+// attempt start again, so a history longer than the provider's 20 requests a
+// minute never finished (https://github.com/Rekenraam/rekenraam/issues/333).
+func TestFetchRateLimitedPartwayKeepsThePagesRead(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if calls == 1 {
-			w.Header().Set("Retry-After", "0")
+		if calls == 3 {
+			w.Header().Set("Retry-After", "40")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		writeJSON(w, map[string]any{
-			"items":        []map[string]any{{"id": 1, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "1.00", "currency": "EUR", "reference": "ref-1"}},
-			"nextPagePath": "",
+			"items":        []map[string]any{{"id": calls, "type": "DEPOSIT", "dateTime": fmt.Sprintf("2024-01-%02dT00:00:00Z", 10-calls), "amount": "1.00", "currency": "EUR", "reference": fmt.Sprintf("ref-%d", calls)}},
+			"nextPagePath": fmt.Sprintf("/equity/history/transactions?p=%d", calls),
 		})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
-	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	if calls != 2 {
-		t.Fatalf("expected a retry after 429, got %d calls", calls)
-	}
-	if len(result.Movements) != 1 {
-		t.Fatalf("expected fetch to succeed after retry, got %+v", result)
-	}
+	started := time.Now()
+	result, err := NewFetcher(server.Client(), server.URL).Fetch(context.Background(), "test-key", "", "")
+	require.NoError(t, err)
+	assert.Less(t, time.Since(started), 20*time.Second, "the fetcher must not wait itself")
+	assert.Equal(t, 3, calls)
+	assert.Len(t, result.Movements, 2)
+	assert.Equal(t, "2024-01-09T00:00:00Z", result.Cursor)
+	assert.True(t, result.HasMore)
+	assert.Equal(t, "/equity/history/transactions?p=2", result.NextPageToken, "the refused page is asked for again")
+	assert.Equal(t, 40*time.Second, result.RetryAfter)
 }
 
-func TestFetchRateLimitedWithoutRetryAfterReturnsError(t *testing.T) {
+func TestFetchRateLimitedOnTheFirstPageIsAFailedAttempt(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "40")
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
-	_, err := fetcher.Fetch(context.Background(), "test-key", "", "")
-	if err != ErrRateLimited {
-		t.Fatalf("expected ErrRateLimited, got %v", err)
+	_, err := NewFetcher(server.Client(), server.URL).Fetch(context.Background(), "test-key", "", "")
+	require.ErrorIs(t, err, ErrRateLimited)
+	var limited RateLimitError
+	require.ErrorAs(t, err, &limited)
+	assert.Equal(t, 40*time.Second, limited.RetryAfter)
+}
+
+func TestRetryDelay(t *testing.T) {
+	// The provider's clock is an hour ahead of this machine's.
+	now := time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
+	provider := now.Add(time.Hour)
+	reset := func(at time.Time) string { return strconv.FormatInt(at.Unix(), 10) }
+	for name, tc := range map[string]struct {
+		header map[string]string
+		want   time.Duration
+	}{
+		"nothing sent":               {nil, defaultRetryAfter},
+		"retry-after":                {map[string]string{"Retry-After": "7"}, 7 * time.Second},
+		"retry-after zero":           {map[string]string{"Retry-After": "0"}, 0},
+		"retry-after too long":       {map[string]string{"Retry-After": "86400"}, maxRetryAfter},
+		"retry-after overflows":      {map[string]string{"Retry-After": "9223372036854775807"}, maxRetryAfter},
+		"retry-after unreadable":     {map[string]string{"Retry-After": "soon"}, defaultRetryAfter},
+		"retry-after negative":       {map[string]string{"Retry-After": "-5"}, defaultRetryAfter},
+		"reset by provider's clock":  {map[string]string{"x-ratelimit-reset": reset(provider.Add(42 * time.Second)), "Date": provider.Format(http.TimeFormat)}, 42 * time.Second},
+		"reset without a date":       {map[string]string{"x-ratelimit-reset": reset(now.Add(42 * time.Second))}, 42 * time.Second},
+		"reset already passed":       {map[string]string{"x-ratelimit-reset": reset(now.Add(-time.Minute))}, 0},
+		"reset too far away":         {map[string]string{"x-ratelimit-reset": reset(now.Add(48 * time.Hour))}, maxRetryAfter},
+		"reset in milliseconds":      {map[string]string{"x-ratelimit-reset": "1782820842000"}, maxRetryAfter},
+		"retry-after goes before it": {map[string]string{"Retry-After": "7", "x-ratelimit-reset": reset(now.Add(42 * time.Second))}, 7 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			header := http.Header{}
+			for key, value := range tc.header {
+				header.Set(key, value)
+			}
+			assert.Equal(t, tc.want, retryDelay(header, now))
+		})
 	}
 }
 
@@ -365,26 +405,22 @@ func TestProbeRateLimitedDoesNotAcceptTheKey(t *testing.T) {
 	defer server.Close()
 
 	fetcher := NewFetcher(server.Client(), server.URL)
-	if err := fetcher.Probe(context.Background(), "unchecked-key"); err != ErrRateLimited {
+	if err := fetcher.Probe(context.Background(), "unchecked-key"); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("expected ErrRateLimited, got %v", err)
 	}
 }
 
 func TestFetchRespectsContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "5")
-		w.WriteHeader(http.StatusTooManyRequests)
+		cancel()
+		<-r.Context().Done()
 	}))
 	defer server.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-
-	fetcher := NewFetcher(server.Client(), server.URL)
-	_, err := fetcher.Fetch(ctx, "test-key", "", "")
-	if err == nil {
-		t.Fatal("expected context deadline error")
-	}
+	_, err := NewFetcher(server.Client(), server.URL).Fetch(ctx, "test-key", "", "")
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

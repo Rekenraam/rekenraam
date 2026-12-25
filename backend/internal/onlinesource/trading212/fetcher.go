@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -42,6 +43,15 @@ const dividendsPath = "/equity/history/dividends"
 // A var, not a const, so fetcher_test.go can exercise the >maxPages path
 // without an actual 50-page fake server.
 var maxPages = 50
+
+// The history endpoints allow 20 requests a minute (published OpenAPI spec,
+// read 2026-12-25), so a long history meets a 429 in the middle of a call.
+// defaultRetryAfter is used when a 429 does not say when to ask again;
+// maxRetryAfter bounds what the provider may ask for.
+const (
+	defaultRetryAfter = time.Minute
+	maxRetryAfter     = 15 * time.Minute
+)
 
 // Fetcher talks HTTP to the Trading 212 public API. It holds no secret and
 // no DB handle: the caller supplies the API key per call and persists
@@ -92,11 +102,8 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 	// request succeeds or the provider rejects the key — so any item type
 	// works here; json.RawMessage avoids committing to a schema for a
 	// response this code never actually reads.
-	_, _, _, retry, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
-	if err == nil && retry {
-		// A throttled answer says nothing about the key.
-		return ErrRateLimited
-	}
+	// A throttled answer says nothing about the key, so it is an error too.
+	_, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
 	return err
 }
 
@@ -114,7 +121,7 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 // follow-up call to continue exactly where the previous call's page budget
 // (maxPages) cut it off, without re-scanning everything already seen.
 func (f *Fetcher) Fetch(ctx context.Context, apiKey string, cursor string, resumeFrom string) (FetchResult, error) {
-	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
+	items, maxSeen, hasMore, nextToken, retryAfter, err := fetchPaginated(
 		ctx, apiKey, historyPath, resumeFrom, f.readPage, cursor,
 		func(m Movement) string { return m.Timestamp },
 		f.fetchTransactionsPage,
@@ -122,7 +129,7 @@ func (f *Fetcher) Fetch(ctx context.Context, apiKey string, cursor string, resum
 	if err != nil {
 		return FetchResult{}, err
 	}
-	return FetchResult{Movements: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken}, nil
+	return FetchResult{Movements: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken, RetryAfter: retryAfter}, nil
 }
 
 // FetchOrders pages through order-fill history exactly like Fetch, but
@@ -130,7 +137,7 @@ func (f *Fetcher) Fetch(ctx context.Context, apiKey string, cursor string, resum
 // comment for what cursor/resumeFrom mean — identical contract, reusing the
 // same maxPages/continuation machinery (T-14) rather than duplicating it.
 func (f *Fetcher) FetchOrders(ctx context.Context, apiKey string, cursor string, resumeFrom string) (OrdersFetchResult, error) {
-	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
+	items, maxSeen, hasMore, nextToken, retryAfter, err := fetchPaginated(
 		ctx, apiKey, ordersPath, resumeFrom, f.readPage, cursor,
 		func(o OrderFill) string { return o.FilledAt },
 		f.fetchOrdersPage,
@@ -138,13 +145,13 @@ func (f *Fetcher) FetchOrders(ctx context.Context, apiKey string, cursor string,
 	if err != nil {
 		return OrdersFetchResult{}, err
 	}
-	return OrdersFetchResult{Fills: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken}, nil
+	return OrdersFetchResult{Fills: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken, RetryAfter: retryAfter}, nil
 }
 
 // FetchDividends pages through dividend history exactly like Fetch, but
 // against /equity/history/dividends and returning []Dividend.
 func (f *Fetcher) FetchDividends(ctx context.Context, apiKey string, cursor string, resumeFrom string) (DividendsFetchResult, error) {
-	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
+	items, maxSeen, hasMore, nextToken, retryAfter, err := fetchPaginated(
 		ctx, apiKey, dividendsPath, resumeFrom, f.readPage, cursor,
 		func(d Dividend) string { return d.PaidOn },
 		f.fetchDividendsPage,
@@ -152,15 +159,14 @@ func (f *Fetcher) FetchDividends(ctx context.Context, apiKey string, cursor stri
 	if err != nil {
 		return DividendsFetchResult{}, err
 	}
-	return DividendsFetchResult{Dividends: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken}, nil
+	return DividendsFetchResult{Dividends: items, Cursor: maxSeen, HasMore: hasMore, NextPageToken: nextToken, RetryAfter: retryAfter}, nil
 }
 
 // fetchOnePage is the shape every endpoint-specific page fetcher
 // (fetchTransactionsPage/fetchOrdersPage/fetchDividendsPage) implements:
-// one HTTP GET decoded into that endpoint's item type, the next page path
-// (empty if exhausted), and shouldRetry=true with a delay if the caller
-// should back off and retry this same page (429 within-call throttling).
-type fetchOnePage[T any] func(ctx context.Context, apiKey string, path string) (items []T, nextPagePath string, retryAfter time.Duration, shouldRetry bool, err error)
+// one HTTP GET decoded into that endpoint's item type and the next page path
+// (empty if exhausted). A 429 is a RateLimitError.
+type fetchOnePage[T any] func(ctx context.Context, apiKey string, path string) (items []T, nextPagePath string, err error)
 
 // fetchPaginated is the shared pagination/incremental-cursor/continuation
 // engine behind Fetch, FetchOrders, and FetchDividends. It is generic over
@@ -169,6 +175,12 @@ type fetchOnePage[T any] func(ctx context.Context, apiKey string, path string) (
 // same-timestamp-rescan, and continuation-token implementation rather than
 // tripling it — see docs/plans/trading212-import-plan.md Slice 4b, which calls
 // this machinery out by name as something to reuse, not duplicate.
+//
+// It never waits for a rate limit: the durable worker runs one item at a time,
+// so a wait here holds up every other import
+// (https://github.com/Rekenraam/rekenraam/issues/333). Pages already read are
+// returned with the page to continue from and the time to wait first. A 429 on
+// the first page is a failed attempt, not a chunk to continue from.
 func fetchPaginated[T any](
 	ctx context.Context,
 	apiKey string,
@@ -178,33 +190,27 @@ func fetchPaginated[T any](
 	cursor string,
 	timestampOf func(T) string,
 	fetchPage fetchOnePage[T],
-) (items []T, maxSeen string, hasMore bool, nextPageToken string, err error) {
+) (items []T, maxSeen string, hasMore bool, nextPageToken string, retryAfter time.Duration, err error) {
 	nextPath := startPath
 	if resumeFrom != "" {
 		nextPath = resumeFrom
 	}
 	maxSeen = cursor
 	read := map[string]bool{readPage: readPage != ""}
-	progressed := false
 
 	for page := 0; page < maxPages; page++ {
 		if nextPath == "" {
 			break
 		}
-		pageItems, next, retryAfter, shouldRetry, pageErr := fetchPage(ctx, apiKey, nextPath)
-		if shouldRetry {
-			select {
-			case <-ctx.Done():
-				return nil, "", false, "", ctx.Err()
-			case <-time.After(retryAfter):
-			}
-			continue // retry the same page
+		pageItems, next, pageErr := fetchPage(ctx, apiKey, nextPath)
+		var limited RateLimitError
+		if page > 0 && errors.As(pageErr, &limited) {
+			return items, maxSeen, true, nextPath, limited.RetryAfter, nil
 		}
 		if pageErr != nil {
-			return nil, "", false, "", pageErr
+			return nil, "", false, "", 0, pageErr
 		}
 
-		progressed = true
 		stop := false
 		for _, item := range pageItems {
 			ts := timestampOf(item)
@@ -226,21 +232,15 @@ func fetchPaginated[T any](
 		}
 		read[nextPath] = true
 		if read[next] {
-			return nil, "", false, "", ErrPageLoop
+			return nil, "", false, "", 0, ErrPageLoop
 		}
 		nextPath = next
-	}
-
-	// Throttled for the whole budget: nothing was read, so this is a failed
-	// attempt with a backoff, not a chunk to continue from.
-	if !progressed {
-		return nil, "", false, "", ErrRateLimited
 	}
 
 	// nextPath is non-empty here only if the loop ran out of page budget
 	// while the provider still had a next page to offer — both "natural"
 	// exit paths (exhaustion, incremental stop) explicitly clear it above.
-	return items, maxSeen, nextPath != "", nextPath, nil
+	return items, maxSeen, nextPath != "", nextPath, 0, nil
 }
 
 // paginatedResponse is the common wire shape for every Trading 212 history
@@ -335,10 +335,10 @@ type rawDividendItem struct {
 	Type       string        `json:"type"`
 }
 
-func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path string) ([]Movement, string, time.Duration, bool, error) {
-	raw, next, retryAfter, shouldRetry, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path, historyPath)
-	if err != nil || shouldRetry {
-		return nil, next, retryAfter, shouldRetry, err
+func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path string) ([]Movement, string, error) {
+	raw, next, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path, historyPath)
+	if err != nil {
+		return nil, "", err
 	}
 	out := make([]Movement, 0, len(raw))
 	for _, item := range raw {
@@ -355,13 +355,13 @@ func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path
 			Notes:     item.Notes,
 		})
 	}
-	return out, next, retryAfter, shouldRetry, nil
+	return out, next, nil
 }
 
-func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path string) ([]OrderFill, string, time.Duration, bool, error) {
-	raw, next, retryAfter, shouldRetry, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path, ordersPath)
-	if err != nil || shouldRetry {
-		return nil, next, retryAfter, shouldRetry, err
+func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path string) ([]OrderFill, string, error) {
+	raw, next, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path, ordersPath)
+	if err != nil {
+		return nil, "", err
 	}
 	out := make([]OrderFill, 0, len(raw))
 	for _, item := range raw {
@@ -371,11 +371,11 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 		}
 		fxRate, err := sentJSONText(item.Fill.WalletImpact.FXRate)
 		if err != nil {
-			return nil, "", 0, false, fmt.Errorf("trading212: read fill exchange rate: %w", err)
+			return nil, "", fmt.Errorf("trading212: read fill exchange rate: %w", err)
 		}
 		taxes, err := sentJSONText(item.Fill.WalletImpact.Taxes)
 		if err != nil {
-			return nil, "", 0, false, fmt.Errorf("trading212: read fill taxes: %w", err)
+			return nil, "", fmt.Errorf("trading212: read fill taxes: %w", err)
 		}
 		out = append(out, OrderFill{
 			FillID:           item.Fill.ID.String(),
@@ -395,13 +395,13 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 			Taxes:            taxes,
 		})
 	}
-	return out, next, retryAfter, shouldRetry, nil
+	return out, next, nil
 }
 
-func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path string) ([]Dividend, string, time.Duration, bool, error) {
-	raw, next, retryAfter, shouldRetry, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path, dividendsPath)
-	if err != nil || shouldRetry {
-		return nil, next, retryAfter, shouldRetry, err
+func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path string) ([]Dividend, string, error) {
+	raw, next, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path, dividendsPath)
+	if err != nil {
+		return nil, "", err
 	}
 	out := make([]Dividend, 0, len(raw))
 	for _, item := range raw {
@@ -420,16 +420,14 @@ func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path st
 			Type:      item.Type,
 		})
 	}
-	return out, next, retryAfter, shouldRetry, nil
+	return out, next, nil
 }
 
 // fetchRawPage performs one HTTP GET against path (defaulting to
 // defaultPath when empty) and decodes the response as
 // paginatedResponse[T] — the HTTP/auth/status/size-limit mechanics shared by
-// every history endpoint. shouldRetry=true with a delay means the caller
-// should back off and retry this same page (429 within-call throttling; the
-// durable queue's own retry/backoff handles cross-restart retries).
-func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string, defaultPath string) (items []T, nextPagePath string, retryAfter time.Duration, shouldRetry bool, err error) {
+// every history endpoint. A 429 is a RateLimitError.
+func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string, defaultPath string) (items []T, nextPagePath string, err error) {
 	if path == "" {
 		path = defaultPath
 	}
@@ -439,61 +437,65 @@ func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path st
 	// (or MITM'd/compromised response) can't redirect the Authorization
 	// header carrying the user's real Trading 212 API key to an arbitrary host.
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return nil, "", 0, false, fmt.Errorf("trading212: refusing to follow absolute nextPagePath %q; only paths relative to the configured base URL are trusted with the API key", path)
+		return nil, "", fmt.Errorf("trading212: refusing to follow absolute nextPagePath %q; only paths relative to the configured base URL are trusted with the API key", path)
 	}
 	url := f.baseURL + path
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, "", 0, false, fmt.Errorf("trading212: build request: %w", err)
+		return nil, "", fmt.Errorf("trading212: build request: %w", err)
 	}
 	request.Header.Set("Authorization", apiKey)
 	request.Header.Set("Accept", "application/json")
 
 	response, err := f.client.Do(request)
 	if err != nil {
-		return nil, "", 0, false, fmt.Errorf("trading212: request failed: %w", err)
+		return nil, "", fmt.Errorf("trading212: request failed: %w", err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-		return nil, "", 0, false, ErrUnauthorized
+		return nil, "", ErrUnauthorized
 	}
 	if response.StatusCode == http.StatusTooManyRequests {
-		delay, ok := parseRetryAfter(response.Header.Get("Retry-After"))
-		if !ok {
-			return nil, "", 0, false, ErrRateLimited
-		}
-		return nil, "", delay, true, nil
+		return nil, "", RateLimitError{RetryAfter: retryDelay(response.Header, time.Now())}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", 0, false, fmt.Errorf("trading212: unexpected status %s", response.Status)
+		return nil, "", fmt.Errorf("trading212: unexpected status %s", response.Status)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, 10<<20))
 	if err != nil {
-		return nil, "", 0, false, fmt.Errorf("trading212: read response: %w", err)
+		return nil, "", fmt.Errorf("trading212: read response: %w", err)
 	}
 
 	var parsed paginatedResponse[T]
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, "", 0, false, fmt.Errorf("trading212: parse response: %w", err)
+		return nil, "", fmt.Errorf("trading212: parse response: %w", err)
 	}
 
-	return parsed.Items, parsed.NextPagePath, 0, false, nil
+	return parsed.Items, parsed.NextPagePath, nil
 }
 
-// parseRetryAfter reads the Retry-After header (seconds, per RFC 9110).
-// ok is false if the header is absent or malformed, so the caller can tell
-// "no header" apart from a valid zero-second value.
-func parseRetryAfter(value string) (delay time.Duration, ok bool) {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return 0, false
+// retryDelay reads from a 429 how long to wait, between zero and
+// maxRetryAfter. Trading 212 documents only x-ratelimit-reset, a Unix time; the
+// standard Retry-After, in seconds, is read first in case it is sent. The reset
+// is compared with the provider's own Date, so a wrong clock on this machine
+// does not change the wait; now is used only when there is no Date.
+func retryDelay(header http.Header, now time.Time) time.Duration {
+	delay := defaultRetryAfter
+	if seconds, ok := parseSeconds(header.Get("Retry-After")); ok {
+		delay = time.Duration(min(seconds, int64(maxRetryAfter/time.Second))) * time.Second
+	} else if reset, ok := parseSeconds(header.Get("x-ratelimit-reset")); ok {
+		if date, err := http.ParseTime(header.Get("Date")); err == nil {
+			now = date
+		}
+		delay = time.Unix(reset, 0).Sub(now)
 	}
-	seconds, err := strconv.Atoi(value)
-	if err != nil || seconds < 0 {
-		return 0, false
-	}
-	return time.Duration(seconds) * time.Second, true
+	return min(max(delay, 0), maxRetryAfter)
+}
+
+func parseSeconds(value string) (seconds int64, ok bool) {
+	seconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	return seconds, err == nil && seconds >= 0
 }
