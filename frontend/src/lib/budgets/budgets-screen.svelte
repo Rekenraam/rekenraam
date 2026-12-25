@@ -5,6 +5,7 @@
   import { accountLabelFromParts } from '#lib/accounts/account-labels.ts';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { budgetMonthQueryOptions, budgetQueryKey, setBudgetTarget, setBudgetTreatment, type BudgetTreatment } from '#lib/api/budgets.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import APIFormError from '#lib/components/api-form-error.svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import Panel from '#lib/components/panel.svelte';
@@ -62,9 +63,13 @@
     const parsed = parseDecimalAmount(drafts[categoryID] || '0', { maxScale: currency.scale });
     if (!parsed || parsed.value.startsWith('-')) { mutationError = new Error(m.budgets_invalid_amount()); return; }
     savingID = categoryID; mutationError = undefined;
+    // The owner can open another month before the answer arrives.
+    const savedMonth = requestedPeriodStart;
     try {
       const data = await setBudgetTarget({ categoryID, commodityID: currency.id, periodStart, quantityValue: parsed.value, quantityScale: parsed.scale, csrfToken: session.data.csrf_token });
-      client.setQueryData([...budgetQueryKey, requestedPeriodStart], data);
+      client.setQueryData([...budgetQueryKey, savedMonth], data);
+      void refreshReads(client, budgetQueryKey);
+      if (requestedPeriodStart !== savedMonth) return;
       const nextDrafts = { ...drafts };
       delete nextDrafts[categoryID];
       drafts = nextDrafts;
@@ -75,7 +80,8 @@
     savingID = -accountID; mutationError = undefined;
     try {
       await setBudgetTreatment({ accountID, treatment, effectiveFrom: periodStart, csrfToken: session.data.csrf_token });
-      await query.refetch();
+      // It applies from this month on, so later months already read change too.
+      await refreshReads(client, budgetQueryKey);
     } catch (error) { mutationError = error; } finally { savingID = null; }
   }
 </script>

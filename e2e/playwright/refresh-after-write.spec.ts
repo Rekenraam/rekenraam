@@ -111,3 +111,43 @@ test('a reconciliation started while the list was being refreshed is listed on r
   await expect(listed.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
   await expect(listed).toContainText('10.00');
 });
+
+test('a budget target saved while another month opens stays in its own month', async ({ page }) => {
+  const { csrfToken } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Held budget', category_type: 'expense' });
+  await page.goto('/app/planning/budgets?month=2020-01');
+  const target = page.getByLabel('Target for Held budget', { exact: true });
+  const save = page.locator('form').filter({ has: target }).getByRole('button', { name: 'Save', exact: true });
+  await target.fill('24');
+  const { commodities } = await apiJSON<{ commodities: { id: number }[] }>(page, 'GET', '/api/v1/budgets/month?period_start=2020-01-01');
+  const saved = await holdNext(page, 'PUT', `/api/v1/budgets/targets/${category.id}/${commodities[0].id}`);
+  await save.click();
+  await saved.answered;
+  await page.getByLabel('Month', { exact: true }).fill('2020-02');
+  await expect(target).toHaveValue('');
+  // What is typed for the new month is not part of the earlier save.
+  await target.fill('7');
+  await saved.release();
+  await expect(save).toBeEnabled();
+  await expect(target).toHaveValue('7');
+  await page.getByLabel('Month', { exact: true }).fill('2020-01');
+  await expect(target).toHaveValue('24');
+  await page.getByLabel('Month', { exact: true }).fill('2020-02');
+  await expect(target).toHaveValue('');
+});
+
+test('a budget account choice reaches a later month that was already open', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  await createCashAccount(page, csrfToken, 'Budget cash', currencyID);
+  await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Budget food', category_type: 'expense' });
+  const month = page.getByLabel('Month', { exact: true });
+  const choice = page.locator('label').filter({ hasText: 'Budget cash' }).getByRole('combobox');
+  await page.goto(`/app/planning/budgets?month=${daysFromTodayISO(40).slice(0, 7)}`);
+  await expect(choice).toHaveValue('on_budget');
+  await month.fill(todayISO().slice(0, 7));
+  await expect(choice).toHaveValue('on_budget');
+  await choice.selectOption('excluded');
+  await expect(choice).toBeEnabled();
+  await month.fill(daysFromTodayISO(40).slice(0, 7));
+  await expect(choice).toHaveValue('excluded');
+});
