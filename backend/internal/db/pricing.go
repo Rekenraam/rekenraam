@@ -25,6 +25,11 @@ var ErrPriceVoidCascadeTooDeep = errors.New("price void cascade exceeds the maxi
 // could not be indexed, so a void of the real source would never reach it.
 var ErrPriceDerivationSourceNotFound = errors.New("price derivation names an observation that does not exist")
 
+// ErrPriceDerivationSourceVoided is returned when a derived observation's legs
+// name a voided observation. The void has already retired what was derived from
+// it, so it would never reach this one.
+var ErrPriceDerivationSourceVoided = errors.New("price derivation names a voided observation")
+
 type PricingRepository struct {
 	database *sql.DB
 	*BackgroundWorkRepository
@@ -663,20 +668,24 @@ const derivationLegSourcesSQL = `
 // insertPriceDependenciesTx indexes which observations a derived observation
 // was computed from, in the transaction that inserts it (#104). Every named
 // source must already exist in the book; otherwise the link cannot be indexed
-// and the insert is refused rather than leaving an unfollowable dependency.
+// and the insert is refused rather than leaving an unfollowable dependency. A
+// voided source is refused too: checking here, under the writer lock, leaves no
+// moment in which a void can miss the observation being inserted.
 func insertPriceDependenciesTx(ctx context.Context, tx *sql.Tx, bookID, observationID int64, derivationJSON string) error {
-	var missing int64
+	var missing, voided int64
 	if err := tx.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM (`+derivationLegSourcesSQL+`) legs
-		WHERE NOT EXISTS (
-			SELECT 1 FROM price_observations src
-			WHERE src.id = legs.source_id AND src.book_id = ?2 AND src.id < ?3
-		)
-	`, derivationJSON, bookID, observationID).Scan(&missing); err != nil {
+		SELECT COUNT(*) - COUNT(src.id), COUNT(src.voided_at)
+		FROM (`+derivationLegSourcesSQL+`) legs
+		LEFT JOIN price_observations src
+			ON src.id = legs.source_id AND src.book_id = ?2 AND src.id < ?3
+	`, derivationJSON, bookID, observationID).Scan(&missing, &voided); err != nil {
 		return fmt.Errorf("check price derivation sources: %w", err)
 	}
 	if missing > 0 {
 		return ErrPriceDerivationSourceNotFound
+	}
+	if voided > 0 {
+		return ErrPriceDerivationSourceVoided
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO price_observation_dependencies (book_id, observation_id, source_observation_id)
@@ -843,6 +852,9 @@ func (r *PricingRepository) PriceObservationByID(ctx context.Context, bookID int
 	`), bookID, observationID))
 }
 
+// PriceObservationByProviderID returns the stored row for a provider's
+// observation, voided or not: the identity stays taken after a void. A caller
+// that wants a usable price checks VoidedAt.
 func (r *PricingRepository) PriceObservationByProviderID(ctx context.Context, sourceID int64, providerObservationID string) (PriceObservationRecord, error) {
 	providerObservationID = strings.TrimSpace(providerObservationID)
 	if sourceID <= 0 || providerObservationID == "" {
@@ -851,6 +863,17 @@ func (r *PricingRepository) PriceObservationByProviderID(ctx context.Context, so
 	return scanPriceObservationRow(r.database.QueryRowContext(ctx, priceObservationSelect(`
 		WHERE source_id = ? AND provider_observation_id = ?
 	`), sourceID, providerObservationID))
+}
+
+// ManualPriceOnDate returns the owner's own live price for a pair and date,
+// the one a valuation prefers when there are several.
+func (r *PricingRepository) ManualPriceOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) (PriceObservationRecord, error) {
+	return scanPriceObservationRow(r.database.QueryRowContext(ctx, priceObservationSelect(`
+		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
+			AND is_manual = 1 AND voided_at IS NULL
+		ORDER BY is_approximate, recorded_at DESC, id DESC
+		LIMIT 1
+	`), bookID, baseCommodityID, quoteCommodityID, valuationDate))
 }
 
 func (r *PricingRepository) ListPriceObservations(ctx context.Context, bookID int64, baseCommodityID int64, quoteCommodityID int64, limit int, includeVoided bool) ([]PriceObservationRecord, error) {

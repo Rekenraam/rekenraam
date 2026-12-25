@@ -140,6 +140,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 88 — A one-step lifecycle version that refuses its own last day
 - 92 — A flag flip that skips the trigger guarding the rows it brings back
 - 105 — A finished state relabelled by a second command
+- 109 — A dedupe lookup that hands back a voided record
 
 **Investments** — `bug-classes/investments.md`
 

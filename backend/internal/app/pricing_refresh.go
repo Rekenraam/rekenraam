@@ -292,9 +292,15 @@ const (
 	fxNotServed                             // it cannot serve this pair or setup
 	fxNoRate                                // it answered, but has no rate for the pair or date
 	fxDateRejected                          // its rate is dated after the owner's day
+	fxRateVoided                            // the owner voided the rate it returned
 	fxFetchFailed                           // the request or its response failed
 	fxSaveFailed                            // a usable rate arrived but could not be saved
 )
+
+// errFXRateVoided is returned instead of a stored rate the owner has voided. A
+// provider returns the same rate again on every refresh, and the stored row
+// keeps its identity, so a refresh finds the voided row again.
+var errFXRateVoided = errors.New("the stored rate was voided")
 
 type fxFailure struct {
 	kind fxFailureKind
@@ -389,6 +395,10 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 				continue
 			}
 			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
+			if errors.Is(err, errFXRateVoided) {
+				note(fxRateVoided, "the %s/%s rate from %s for %s was voided, so the date has no usable rate", target.Base.Code, target.Quote.Code, code, observation.ValuationDate)
+				continue
+			}
 			if err != nil {
 				note(fxSaveFailed, "save %s/%s rate from %s: %w", target.Base.Code, target.Quote.Code, code, err)
 				continue
@@ -421,6 +431,9 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 	// derivation metadata.
 	sourceID := legs[0].SourceID
 	price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
+	if errors.Is(err, errFXRateVoided) {
+		return fxRefreshOutcome{}, fmt.Errorf("the calculated %s/%s rate for %s was voided, so the date has no usable rate", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
+	}
 	if err != nil {
 		return fxRefreshOutcome{}, fmt.Errorf("save derived %s/%s rate: %w", target.Base.Code, target.Quote.Code, err)
 	}
@@ -607,15 +620,34 @@ func (s *PricingService) sourcesForFXPair(ctx context.Context, target fxRefreshT
 	return sources, nil
 }
 
+// storedFXObservation finds the rate already stored for a provider's
+// observation. When the owner voided it, their own rate for that pair and date
+// (a correction or an entry by hand) takes its place; without one the result
+// is errFXRateVoided, never the voided row.
+func (s *PricingService) storedFXObservation(ctx context.Context, sourceID int64, providerObservationID string) (PriceObservation, bool, error) {
+	existing, err := s.repository.PriceObservationByProviderID(ctx, sourceID, providerObservationID)
+	if err == nil && existing.VoidedAt.Valid {
+		existing, err = s.repository.ManualPriceOnDate(ctx, BookID, existing.BaseCommodityID, existing.QuoteCommodityID, existing.ValuationDate)
+		if errors.Is(err, db.ErrNotFound) {
+			return PriceObservation{}, false, errFXRateVoided
+		}
+	}
+	if errors.Is(err, db.ErrNotFound) {
+		return PriceObservation{}, false, nil
+	}
+	if err != nil {
+		return PriceObservation{}, false, err
+	}
+	return toPriceObservation(existing), true, nil
+}
+
 func (s *PricingService) storeProviderFXObservation(ctx context.Context, ownerUserID int64, sourceID int64, target fxRefreshTarget, observation marketdata.FXRateObservation, now time.Time) (PriceObservation, bool, error) {
 	providerObservationID := strings.TrimSpace(observation.ProviderObservationID)
 	if providerObservationID == "" {
 		providerObservationID = fmt.Sprintf("%s:%s:%s:%s", observation.SourceCode, observation.ValuationDate, target.Base.Code, target.Quote.Code)
 	}
-	if existing, err := s.repository.PriceObservationByProviderID(ctx, sourceID, providerObservationID); err == nil {
-		return toPriceObservation(existing), true, nil
-	} else if !errors.Is(err, db.ErrNotFound) {
-		return PriceObservation{}, false, err
+	if existing, found, err := s.storedFXObservation(ctx, sourceID, providerObservationID); err != nil || found {
+		return existing, found, err
 	}
 
 	metadataJSON := strings.TrimSpace(observation.MetadataJSON)
@@ -670,10 +702,8 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 	}
 	valuationDate := oldestFXDate(observations)
 	providerObservationID := fxDerivedProviderObservationID(target, legs, valuationDate)
-	if existing, err := s.repository.PriceObservationByProviderID(ctx, sourceID, providerObservationID); err == nil {
-		return toPriceObservation(existing), true, nil
-	} else if !errors.Is(err, db.ErrNotFound) {
-		return PriceObservation{}, false, err
+	if existing, found, err := s.storedFXObservation(ctx, sourceID, providerObservationID); err != nil || found {
+		return existing, found, err
 	}
 
 	derivationJSON, err := fxDerivationJSON(legs, sourceID, target)
@@ -859,7 +889,13 @@ func fxDerivedProviderObservationID(target fxRefreshTarget, legs []fxPathLeg, va
 	}
 	observationIDs := make([]string, 0, len(legs))
 	for _, leg := range legs {
-		observationIDs = append(observationIDs, leg.Observation.ProviderObservationID)
+		id := leg.Observation.ProviderObservationID
+		if id == "" {
+			// The owner's own rate has no provider ID. Its row ID keeps a chain
+			// apart from the one calculated before a later correction.
+			id = fmt.Sprintf("observation-%d", leg.Observation.ID)
+		}
+		observationIDs = append(observationIDs, id)
 	}
 	return fmt.Sprintf("DERIVED:%s:%d:%d:via:%s:%s", valuationDate, target.Base.ID, target.Quote.ID,
 		strings.Join(viaIDs, "-"), strings.Join(observationIDs, ":"))
