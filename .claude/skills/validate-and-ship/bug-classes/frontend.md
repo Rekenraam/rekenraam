@@ -39,7 +39,8 @@ default currency buttons in first-time setup had the same fade
 chosen view has its final colours at once* (`accessibility.spec.ts`),
 `selected-colours.spec.ts`, and *never hovers or fades a selected control
 through unreadable colours* (`theme-tokens.test.ts`), which reads every `class`
-attribute but not class names built in a script constant.
+attribute but not class names built in a script constant, nor selected colours
+set through a variant such as `aria-pressed:`.
 
 ## 28. Contrast measured in one palette only
 

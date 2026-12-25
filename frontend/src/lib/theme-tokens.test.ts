@@ -180,7 +180,7 @@ function classLists(text: string): { line: number; parts: ClassPart[] }[] {
 // Text that is only readable on its own fill, such as the accent or selected one.
 const pairedText = /(?<![\w:-])text-(?:[a-z-]+-foreground|background)(?![\w-])/;
 const hoverFill = /(?<![\w-])hover:bg-/;
-const colourFade = /(?<![\w:-])transition(?:-all|-colors)?(?![\w-])/;
+const colourFade = /(?<![\w-])transition(?:-all|-colors|-\[[^\]]*(?:color|all)[^\]]*\])?(?![\w-])/;
 
 /**
  * Controls that select by swapping to text paired with a fill, and either let
@@ -277,7 +277,11 @@ describe('theme tokens', () => {
       "<a class={on && !disabled ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
       "<a class={on || active ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
       "<a class={{ 'bg-selected text-selected-foreground': on && active, 'hover:bg-control-hover': !(on && active) }}></a>",
-      "<a class={{ 'bg-selected text-selected-foreground': on || active, 'hover:bg-control-hover': !on && !active }}></a>"
+      "<a class={{ 'bg-selected text-selected-foreground': on || active, 'hover:bg-control-hover': !on && !active }}></a>",
+      // A colour fade as a property list or behind a variant, then transitions that leave colour alone.
+      "<a class={['transition-[color,background-color]', { 'bg-selected text-selected-foreground': on }]}></a>",
+      "<a class={['motion-safe:transition-colors', { 'bg-selected text-selected-foreground': on }]}></a>",
+      "<a class={['transition-opacity transition-[width] motion-reduce:transition-none', { 'bg-selected text-selected-foreground': on }]}></a>"
     ].join('\n');
     expect(unreadableSelections('fixture.svelte', component)).toEqual([
       'fixture.svelte:1 hover fill over selected text',
@@ -289,7 +293,9 @@ describe('theme tokens', () => {
       'fixture.svelte:10 hover fill over selected text',
       'fixture.svelte:11 hover fill over selected text',
       'fixture.svelte:16 hover fill over selected text',
-      'fixture.svelte:17 hover fill over selected text'
+      'fixture.svelte:17 hover fill over selected text',
+      'fixture.svelte:22 fades to selected text',
+      'fixture.svelte:23 fades to selected text'
     ]);
   });
 
