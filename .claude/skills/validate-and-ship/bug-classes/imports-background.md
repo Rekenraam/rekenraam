@@ -132,3 +132,17 @@ shape changes, change every stub that imitates that provider. An adapter that
 could not be checked against the live provider says so in its pull request.
 Named checks: `TestFrankfurterProviderParsesLiveResponses` and
 `TestFrankfurterProviderClassifiesRefusals`.
+
+## 108. A woken worker that stops before its queue is empty
+
+The Trading 212 fetch worker claimed at most four items per run
+([#309](https://github.com/Rekenraam/rekenraam/issues/309)). One fetch is three
+items and the wake channel holds one signal, so a few scheduled refreshes left
+a backlog, the owner's *Import* spent its wake on that backlog, and the
+download waited up to a minute with nothing logged. It showed only as a flaky
+browser test, because it needs other due work in the same book. A wake says
+that something is due, not how much: claim until nothing is due, or signal
+again when stopping early. Test with more due items than one run used to
+claim, through the running worker, not by calling the run function twice.
+Named check:
+`TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes`.

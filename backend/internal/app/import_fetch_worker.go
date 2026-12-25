@@ -274,8 +274,12 @@ func (s *ImportService) StartBackgroundWorker(ctx context.Context, logger *slog.
 	return done
 }
 
+// runDueTrading212Fetches claims until nothing is due. One wake can cover many
+// items (a fetch is at least three, and scheduled refreshes queue together), so
+// a cap here leaves the rest, an owner's import included, to the next tick
+// (#309). It ends because a retry is due later and a failed write keeps its lease.
 func (s *ImportService) runDueTrading212Fetches(ctx context.Context, logger *slog.Logger, workerID string) {
-	for range 4 {
+	for ctx.Err() == nil {
 		now := s.now().UTC()
 		item, err := s.backgroundWork.ClaimBackgroundWork(ctx, trading212FetchWorkKind, workerID, now.Format(time.RFC3339), now.Add(15*time.Minute).Format(time.RFC3339))
 		if errors.Is(err, db.ErrNotFound) || ctx.Err() != nil {

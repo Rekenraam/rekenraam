@@ -97,6 +97,9 @@ Pattern: a once-a-minute ticker service started from `command.go`
    signals the worker's non-blocking, one-slot wake channel
    (`ImportService.wakeFetchWorker`); the ticker stays the fallback for
    retries and scheduled work.
+   A woken run claims until nothing is due: a cap per run leaves the owner's
+   work behind an older backlog until the next tick (#309). Keep a cap only as
+   a stated provider or load quota, as FX coverage and quotes do.
 
 ## Provider adapters
 

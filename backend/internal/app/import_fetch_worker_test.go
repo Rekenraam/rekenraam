@@ -276,6 +276,49 @@ func TestStartOnlineImport_WakesRunningWorker(t *testing.T) {
 	}
 }
 
+// One fetch is three work items, so a few scheduled refreshes queue more work
+// than one wake used to claim. The owner's import then sat behind them until
+// the next one-minute tick (#309).
+func TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeFakeT212JSON(w, nil)
+	}))
+	defer server.Close()
+
+	svc, connService, importRepo, database := newImportFetchTestService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	svc.trading212BaseURL = server.URL
+	connect := func(name string) ImportConnection {
+		conn, err := connService.CreateImportConnection(ctx, CreateImportConnectionInput{
+			OwnerUserID: 1, SourceKind: "trading212", DisplayName: name, APIKey: "test-api-key", ConfigJSON: "{}",
+		})
+		require.NoError(t, err)
+		return conn
+	}
+	const scheduled = 4
+	for i := range scheduled {
+		enableAutoRefresh(t, connService, connect(fmt.Sprintf("Scheduled %d", i)))
+	}
+	conn := connect("Owner started")
+	svc.runDueTrading212AutoRefreshes(ctx, testWorkerLogger())
+	require.Equal(t, scheduled, countBackgroundWork(t, database, trading212FetchWorkKind))
+
+	result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+	require.NoError(t, err)
+	done := svc.StartBackgroundWorker(ctx, testWorkerLogger())
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	require.Eventually(t, func() bool {
+		return sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus == "ready"
+	}, 10*time.Second, 10*time.Millisecond, "the owner's import must not wait for the one-minute tick")
+}
+
 func TestStartOnlineImport_LeavesOneWakeWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	svc, connService, _, _ := newImportFetchTestService(t)
@@ -664,12 +707,10 @@ func TestStartOnlineImport_ContinuesPastPageBudgetWithoutTruncatingOrDuplicating
 	require.NoError(t, err)
 
 	// Each chunk's completion immediately enqueues (and makes due) the next
-	// continuation/stage, and runDueTrading212Fetches claims up to 4 items
-	// per call. This chain needs 5 work items: 3 transactions chunks (7
-	// movements / maxPages=3 per chunk) plus one orders-stage and one
+	// continuation/stage. This chain needs 5 work items: 3 transactions chunks
+	// (7 movements / maxPages=3 per chunk) plus one orders-stage and one
 	// dividends-stage item (both empty against this fake server, but still
-	// real hops in the stage machinery) — two ticks comfortably cover it.
-	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+	// real hops in the stage machinery). One run drains them all (#309).
 	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
 
 	meta := sourceMetaOf(t, importRepo, result.Batch.ID)
