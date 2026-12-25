@@ -248,6 +248,31 @@ test('a budget save that fails after the month changed names what was not saved'
   await expect(page.getByRole('alert')).toContainText('Failed budget for 2020-01 USD');
 });
 
+test('a budget save that fails while the next month is still loading says so', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const category = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Early failure', category_type: 'expense' });
+  await page.goto(`/app/planning/budgets?month=2020-01&currency_id=${currencyID}`);
+  const target = page.getByLabel('Target for Early failure', { exact: true });
+  const save = page.locator('form').filter({ has: target }).getByRole('button', { name: 'Save', exact: true });
+  let fail!: () => void;
+  const failed = new Promise<void>((resolve) => { fail = resolve; });
+  await page.route(`**/api/v1/budgets/targets/${category.id}/${currencyID}`, async (route) => { await failed; await route.abort('failed'); });
+  await target.fill('24');
+  await save.click();
+  const next = await holdNext(page, 'GET', '/api/v1/budgets/month');
+  await page.getByLabel('Month', { exact: true }).fill('2020-02');
+  await next.answered;
+  fail();
+  const message = page.getByRole('alert').filter({ hasText: 'Early failure for 2020-01 USD' });
+  await expect(message).toBeVisible();
+  await next.release();
+  await expect(target).toHaveValue('');
+  await expect(message).toBeVisible();
+  // It goes when the owner opens another month.
+  await page.getByLabel('Month', { exact: true }).fill('2020-03');
+  await expect(message).toHaveCount(0);
+});
+
 test('a budget target stays when Save is pressed without a change and goes when it is emptied', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Kept budget', category_type: 'expense' });
@@ -273,6 +298,18 @@ test('a budget target stays when Save is pressed without a change and goes when 
   await expect(row).not.toContainText('$24');
   await page.reload();
   await expect(target).toHaveValue('');
+});
+
+test('a budget account choice that was not saved goes back to the stored one', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const account = await createCashAccount(page, csrfToken, 'Unsaved choice', currencyID);
+  await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Choice food', category_type: 'expense' });
+  await page.goto('/app/planning/budgets');
+  const choice = page.locator('label').filter({ hasText: 'Unsaved choice' }).getByRole('combobox');
+  await page.route(`**/api/v1/budgets/accounts/${account.id}`, (route) => route.abort('failed'));
+  await choice.selectOption('excluded');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(choice).toHaveValue('on_budget');
 });
 
 test('a budget target saved while the Planning overview was loading shows there', async ({ page }) => {

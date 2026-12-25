@@ -38,7 +38,10 @@
   const rows = $derived(query.data?.categories.filter((item) => item.allows_postings) ?? []);
   const selectedTotals = $derived(query.data?.totals.filter((item) => item.amount.commodity_id === currency?.id) ?? []);
 
-  $effect(() => { month; currencyID; drafts = {}; mutationError = undefined; });
+  $effect(() => { month; currencyID; drafts = {}; });
+  // Follows the filters, not the loaded currency: a save can fail while the
+  // month the owner went to is still loading, and its message must stay.
+  $effect(() => { linkedFilters.month; linkedFilters.currencyID; mutationError = undefined; });
 
   function setFilters(nextMonth: string, nextCurrencyID: number) {
     const url = new URL(filterURL.href);
@@ -99,7 +102,8 @@
       drafts = nextDrafts;
     } catch (error) { mutationError = saveError(error, savedView, name, period); } finally { savingID = null; }
   }
-  async function treatmentChanged(account: BudgetAccount, treatment: BudgetTreatment) {
+  async function treatmentChanged(account: BudgetAccount, select: HTMLSelectElement) {
+    const treatment = select.value as BudgetTreatment;
     const accountID = account.id;
     if (!periodStart || !session.data?.csrf_token) return;
     savingID = -accountID; mutationError = undefined;
@@ -110,7 +114,12 @@
       await setBudgetTreatment({ accountID, treatment, effectiveFrom: periodStart, csrfToken: session.data.csrf_token });
       // It applies from this month on, so later months already read change too.
       await refreshBudgets();
-    } catch (error) { mutationError = saveError(error, savedView, name, period); } finally { savingID = null; }
+    } catch (error) { mutationError = saveError(error, savedView, name, period); } finally {
+      savingID = null;
+      // After a failure the choice on screen is not the stored one.
+      const stored = query.data?.accounts.find((item) => item.id === accountID)?.treatment;
+      if (stored) select.value = stored;
+    }
   }
 </script>
 
@@ -123,12 +132,12 @@
     </div>
   </Panel>
 
+  <APIFormError error={mutationError} />
   {#if query.isPending}<StatePanel title={m.budgets_loading()} copy="" />
   {:else if query.isError}<StatePanel title={m.budgets_error()} copy=""><APIFormError error={query.error} /></StatePanel>
   {:else if !query.data?.commodities.length}<StatePanel title={m.budgets_no_currency()} copy="" />
   {:else if !rows.length}<StatePanel title={m.budgets_empty()} copy="" />
   {:else}
-    <APIFormError error={mutationError} />
     <div class="grid gap-4 sm:grid-cols-2">
       {#each selectedTotals as total (total.category_type)}
         <Panel>
@@ -168,7 +177,7 @@
       <div class="mt-4 grid gap-3 md:grid-cols-2">
         {#each query.data.accounts as account (account.id)}
           <label class="rounded-(--radius-control) border border-border p-3 text-sm"><span class="font-semibold">{accountLabel(account)}</span>
-            <select class="mt-2 w-full rounded-(--radius-control) border border-border bg-surface px-3 py-2" value={account.treatment} disabled={savingID===-account.id} onchange={(event)=>void treatmentChanged(account,(event.currentTarget as HTMLSelectElement).value as BudgetTreatment)}>
+            <select class="mt-2 w-full rounded-(--radius-control) border border-border bg-surface px-3 py-2" value={account.treatment} disabled={savingID===-account.id} onchange={(event)=>void treatmentChanged(account, event.currentTarget)}>
               <option value="on_budget">{m.budgets_on_budget()}</option><option value="off_budget">{m.budgets_off_budget()}</option><option value="excluded">{m.budgets_excluded()}</option>
             </select>
           </label>
