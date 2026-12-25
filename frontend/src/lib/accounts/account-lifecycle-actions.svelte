@@ -6,16 +6,16 @@
   import {
     accountsQueryKey,
     accountsQueryOptions,
-    archiveAccount,
-    closeAccount,
+    changeAccountLifecycle,
     deleteAccount,
-    reopenAccount,
-    restoreAccount,
+    getAccount,
     type AccountResponse
   } from '#lib/api/accounts.ts';
   import { ledgerQueryKey } from '#lib/api/ledger.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { accountDisplayName, accountLabelWithStatus, accountStatusLabel } from './account-labels.ts';
+  import { accountLifecycleCommands, isAccountVersionStale, type AccountLifecycleAction } from './account-version.ts';
   import { childDependents, noDependents } from './dependents.ts';
 
   // Lifecycle actions on an account's own register (#567 review). Every
@@ -56,10 +56,17 @@
   let effectiveDate = $state('');
   const session = createQuery(() => ({ ...authSessionQueryOptions(), enabled: open }));
   const ownerToday = $derived(session.data?.authenticated ? session.data.owner_today : undefined);
-  const dated = $derived(effectiveDate ? { effective_from: effectiveDate } : undefined);
-  const closeDated = $derived(effectiveDate ? { closed_on: effectiveDate } : undefined);
   const name = $derived(accountDisplayName(account));
   const button = 'inline-flex min-h-11 items-center rounded-(--radius-control) border border-border bg-control px-3 text-sm font-semibold text-foreground transition hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60';
+
+  const sendLifecycle = accountLifecycleCommands({ send: changeAccountLifecycle, read: getAccount });
+
+  async function refresh() {
+    await Promise.all([
+      refreshReads(queryClient, accountsQueryKey),
+      refreshReads(queryClient, ledgerQueryKey)
+    ]);
+  }
 
   async function run(key: string, action: (token: string) => Promise<unknown>, deleted = false) {
     if (!csrfToken || pending) return;
@@ -67,16 +74,20 @@
     error = undefined;
     try {
       await action(csrfToken);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
-        queryClient.invalidateQueries({ queryKey: ledgerQueryKey })
-      ]);
+      await refresh();
       if (deleted) await goto(afterDelete);
     } catch (err) {
       error = err;
+      // Show the account as it is now before it can be acted on again.
+      if (isAccountVersionStale(err)) await refresh();
     } finally {
       pending = '';
     }
+  }
+
+  /** Sends the command for the account as shown here, on the chosen date. */
+  function change(action: AccountLifecycleAction) {
+    void run(action, (token) => sendLifecycle(account, action, token, effectiveDate || undefined));
   }
 
   function remove() {
@@ -102,12 +113,12 @@
   </label>
   <div class="flex flex-wrap gap-2">
     {#if account.status === 'active'}
-      <button type="button" class={button} disabled={!!pending || !csrfToken || blocked.close} onclick={() => run('close', token => closeAccount(account.id, token, closeDated))}>{m.accounts_action_close({ name })}</button>
+      <button type="button" class={button} disabled={!!pending || !csrfToken || blocked.close} onclick={() => change('close')}>{m.accounts_action_close({ name })}</button>
     {:else if account.status === 'closed'}
-      <button type="button" class={button} disabled={!!pending || !csrfToken} onclick={() => run('reopen', token => reopenAccount(account.id, token, dated))}>{m.ledger_account_reopen({ name })}</button>
-      <button type="button" class={button} disabled={!!pending || !csrfToken || blocked.archive} onclick={() => run('archive', token => archiveAccount(account.id, token, dated))}>{m.accounts_action_archive({ name })}</button>
+      <button type="button" class={button} disabled={!!pending || !csrfToken} onclick={() => change('reopen')}>{m.ledger_account_reopen({ name })}</button>
+      <button type="button" class={button} disabled={!!pending || !csrfToken || blocked.archive} onclick={() => change('archive')}>{m.accounts_action_archive({ name })}</button>
     {:else}
-      <button type="button" class={button} disabled={!!pending || !csrfToken} onclick={() => run('restore', token => restoreAccount(account.id, token, dated))}>{m.ledger_account_restore({ name })}</button>
+      <button type="button" class={button} disabled={!!pending || !csrfToken} onclick={() => change('restore')}>{m.ledger_account_restore({ name })}</button>
     {/if}
     <button type="button" class="inline-flex min-h-11 items-center rounded-(--radius-control) border border-danger/30 bg-danger-soft px-3 text-sm font-semibold text-danger transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60" disabled={!!pending || !csrfToken || blocked.delete} onclick={remove}>{m.accounts_action_delete({ name })}</button>
   </div>

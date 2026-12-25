@@ -170,6 +170,11 @@ type UpdateAccountParams struct {
 	// them whenever the corresponding part of the spec actually changes.
 	RequireNoPostingsForStructure bool
 	RequireNoPostingsForCommodity bool
+	// BaseVersionID is the version in effect today that the service built
+	// Spec from. The write is refused with ErrReferenceVersionChanged when
+	// another one is in effect by the time it runs
+	// (https://github.com/Rekenraam/rekenraam/issues/55).
+	BaseVersionID int64
 }
 
 type DeleteAccountParams struct {
@@ -532,6 +537,12 @@ func (r *AccountRepository) UpdateAccount(ctx context.Context, params UpdateAcco
 
 	current, err := currentAccountByID(ctx, tx, params.BookID, params.AccountID)
 	if err != nil {
+		return AccountRecord{}, err
+	}
+	// Compared with today's version even for an earlier-dated correction: the
+	// spec restates today's account, and accountStructureDiffers below holds it
+	// to the version in effect on its own date.
+	if err := requireBaseVersionTx(params.BaseVersionID, current.VersionID); err != nil {
 		return AccountRecord{}, err
 	}
 	if params.RequireNoPostingsForStructure || params.RequireNoPostingsForCommodity {

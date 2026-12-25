@@ -167,3 +167,90 @@ func TestAccountWritesUseThePinnedOwnerDay(t *testing.T) {
 	assert.Equal(t, "2026-10-15", created.OpenedOn)
 	assert.Equal(t, "2026-10-15", created.EffectiveFrom)
 }
+
+// https://github.com/Rekenraam/rekenraam/issues/55. An update and a lifecycle
+// command fill fields from a read taken before their write transaction. A
+// change committed in between used to be overwritten: a rename came back as
+// the old name, and an update racing a close wrote a closed account with no
+// close date. The clock is read once more between that read and the write, so
+// the concurrent change is made there.
+func TestAccountWriteRefusesAChangeCommittedAfterItsRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	lifecycle := func(f referenceBackdatingFixture, run func(context.Context, AccountLifecycleInput) (Account, error), expected *int64) error {
+		_, err := run(ctx, AccountLifecycleInput{OwnerUserID: f.ownerUserID, OriginType: "browser_api", AccountID: f.id, ExpectedVersionID: expected})
+		return err
+	}
+	rename := func(t *testing.T, f referenceBackdatingFixture) {
+		updateAccountVersion(t, f.referenceVersionFixture, f.id, "Concurrent", "")
+	}
+	for _, race := range []struct {
+		name string
+		// clockReads is how often the write reads the clock up to and
+		// including the reading after it read the account.
+		clockReads int
+		prepare    []string
+		concurrent func(*testing.T, referenceBackdatingFixture)
+		write      func(*testing.T, referenceBackdatingFixture, *int64) error
+	}{
+		{"close overtaken by a rename", 3, nil, rename, func(_ *testing.T, f referenceBackdatingFixture, expected *int64) error {
+			return lifecycle(f, f.accountService.CloseAccount, expected)
+		}},
+		{"archive overtaken by a rename", 3, []string{"close"}, rename, func(_ *testing.T, f referenceBackdatingFixture, expected *int64) error {
+			return lifecycle(f, f.accountService.ArchiveAccount, expected)
+		}},
+		{"update overtaken by a close", 5, nil, func(t *testing.T, f referenceBackdatingFixture) {
+			require.NoError(t, lifecycle(f, f.accountService.CloseAccount, nil))
+		}, func(t *testing.T, f referenceBackdatingFixture, expected *int64) error {
+			_, err := f.accountService.UpdateAccount(ctx, UpdateAccountInput{
+				OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "account.update", AccountID: f.id,
+				Name: "Stale", AccountClass: "asset", AccountKind: "checking", DefaultCommodityID: &f.eurCommodityID,
+				ExpectedVersionID: expected,
+			})
+			return err
+		}},
+	} {
+		for _, bound := range []bool{false, true} {
+			name := race.name
+			if bound {
+				name += ", version sent"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				f := newReferenceBackdatingFixture(t, "account")
+				for range race.prepare {
+					require.NoError(t, lifecycle(f, f.accountService.CloseAccount, nil))
+				}
+				shown, err := f.accountService.Account(ctx, f.id)
+				require.NoError(t, err)
+				var expected *int64
+				want := ErrReferenceVersionChanged
+				if bound {
+					expected, want = &shown.VersionID, ErrAccountVersionStale
+				}
+
+				clock := f.accountService.now
+				reads := 0
+				var concurrent Account
+				var before [2]int
+				f.accountService.now = func() time.Time {
+					if reads++; reads == race.clockReads {
+						f.accountService.now = clock
+						race.concurrent(t, f)
+						concurrent, err = f.accountService.Account(ctx, f.id)
+						require.NoError(t, err)
+						before = f.counts(t)
+					}
+					return clock()
+				}
+				require.ErrorIs(t, race.write(t, f, expected), want)
+				require.NotZero(t, concurrent.VersionID, "the concurrent change was made")
+				require.NotEqual(t, shown.VersionID, concurrent.VersionID)
+				assert.Equal(t, before, f.counts(t), "no version or audit event is written")
+				current, err := f.accountService.Account(ctx, f.id)
+				require.NoError(t, err)
+				assert.Equal(t, concurrent, current)
+			})
+		}
+	}
+}

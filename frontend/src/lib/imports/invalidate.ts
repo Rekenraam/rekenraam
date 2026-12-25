@@ -5,6 +5,7 @@ import { homeQueryKey } from '#lib/api/home.ts';
 import { importHistoryQueryKey, importDividendReviewsQueryKey } from '#lib/api/imports.ts';
 import { ledgerQueryKey } from '#lib/api/ledger.ts';
 import { payeeDirectoryQueryKey } from '#lib/api/payees.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 // Import writes go through raw fetch (multipart uploads and the import
 // helpers), so the shell's apiClient write middleware never sees them. Every
@@ -24,14 +25,8 @@ export const importMutationQueryKeys = [
 ] as const;
 
 /**
- * Refreshes every import read. A read still in flight saw the book before the
- * write; left alone it would answer afterwards and count as fresh, so it is
- * discarded (validate-and-ship bug class 95).
- *
- * `invalidateQueries` itself replaces a running read of a list on screen, and
- * whoever waits for that read then gets the newer one. Cancelling it would
- * hand them the old list instead, so only the reads that `invalidateQueries`
- * leaves running are cancelled: first loads, and lists not on screen.
+ * Refreshes every import read, discarding the ones that began before the
+ * write (`refreshReads`).
  *
  * Resolves when the reads under `waitFor` have settled, by default all. A page
  * that needs only its own list names it: the shared counts can take longer.
@@ -40,14 +35,6 @@ export async function invalidateImportReads(
   queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
   waitFor: readonly (typeof importMutationQueryKeys)[number][] = importMutationQueryKeys
 ): Promise<void> {
-  const reads = new Map(importMutationQueryKeys.map((queryKey) => [queryKey, refreshRead(queryClient, queryKey)]));
+  const reads = new Map(importMutationQueryKeys.map((queryKey) => [queryKey, refreshReads(queryClient, queryKey)]));
   await Promise.all(waitFor.map((queryKey) => reads.get(queryKey)));
-}
-
-async function refreshRead(
-  queryClient: Pick<QueryClient, 'cancelQueries' | 'invalidateQueries'>,
-  queryKey: (typeof importMutationQueryKeys)[number]
-): Promise<void> {
-  await queryClient.cancelQueries({ queryKey, predicate: (query) => query.state.data === undefined || !query.isActive() });
-  await queryClient.invalidateQueries({ queryKey });
 }

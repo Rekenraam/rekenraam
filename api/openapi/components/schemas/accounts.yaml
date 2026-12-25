@@ -55,6 +55,7 @@ AccountResponse:
   type: object
   required:
     - id
+    - version_id
     - book_id
     - is_system
     - status
@@ -73,6 +74,13 @@ AccountResponse:
     id:
       type: integer
       format: int64
+    version_id:
+      type: integer
+      format: int64
+      description: >-
+        The account version these values come from. Send it back as
+        `expected_version_id` with an update or lifecycle command prepared
+        from this read.
     book_id:
       type: integer
       format: int64
@@ -244,6 +252,16 @@ AccountRequest:
       type: string
       maxLength: 500
       description: Omit to use the default reason for the operation.
+    expected_version_id:
+      type: integer
+      format: int64
+      minimum: 1
+      description: >-
+        Update only; create refuses it with 400. The `version_id` this update
+        was prepared from. When another version is in effect, the update is
+        refused with 409 ACCOUNT_VERSION_STALE and writes nothing. It is the
+        version in effect today even when `effective_from` is earlier.
+        Omitted, no such check is made; the web app always sends it.
   additionalProperties: false
 AccountLifecycleRequest:
   type: object
@@ -260,6 +278,15 @@ AccountLifecycleRequest:
       type: string
       maxLength: 500
       description: Omit to use the default reason for the lifecycle transition.
+    expected_version_id:
+      type: integer
+      format: int64
+      minimum: 1
+      description: >-
+        The `version_id` the command was decided on. When another version is
+        in effect, the command is refused with 409 ACCOUNT_VERSION_STALE and
+        writes nothing. Omitted, no such check is made; the web app always
+        sends it.
   additionalProperties: false
 CompleteSystemAccountsSetupResponse:
   type: object
