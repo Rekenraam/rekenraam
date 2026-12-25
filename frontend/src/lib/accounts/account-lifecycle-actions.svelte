@@ -12,6 +12,7 @@
     type AccountResponse
   } from '#lib/api/accounts.ts';
   import { ledgerQueryKey } from '#lib/api/ledger.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { accountDisplayName, accountLabelWithStatus, accountStatusLabel } from './account-labels.ts';
   import { accountLifecycleCommands, isAccountVersionStale, type AccountLifecycleAction } from './account-version.ts';
@@ -62,8 +63,8 @@
 
   async function refresh() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ledgerQueryKey })
+      refreshReads(queryClient, accountsQueryKey),
+      refreshReads(queryClient, ledgerQueryKey)
     ]);
   }
 
