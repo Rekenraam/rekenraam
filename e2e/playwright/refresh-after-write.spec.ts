@@ -151,3 +151,15 @@ test('a budget account choice reaches a later month that was already open', asyn
   await month.fill(daysFromTodayISO(40).slice(0, 7));
   await expect(choice).toHaveValue('excluded');
 });
+
+test('the time zone cannot be saved before the stored one is shown', async ({ page }) => {
+  await readyForLedger(page);
+  const stored = await holdNext(page, 'GET', '/api/v1/settings/preferences');
+  await page.goto('/app/settings');
+  await stored.answered;
+  const save = page.getByRole('button', { name: 'Save preferences', exact: true });
+  await expect(page.getByRole('combobox', { name: 'Time zone', exact: true })).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await stored.release();
+  await expect(save).toBeEnabled();
+});
