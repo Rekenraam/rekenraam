@@ -317,3 +317,22 @@ one it asked about (PR 310 review). Named checks:
 `TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint`,
 `TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
 statement invalidated meanwhile …* in `reconciliation-void-checkpoint.spec.ts`.
+
+## 109. A dedupe lookup that hands back a voided record
+
+An FX refresh looks up the provider's observation ID to avoid storing a rate
+twice. The ID stays taken after a void, so the lookup found the row the owner
+had voided and returned it as the current rate: the refresh reported success
+for a date with no usable rate, and a later one calculated a live rate from the
+rejected value ([#324](https://github.com/Rekenraam/rekenraam/issues/324)).
+A void retires what was derived before it, not what is derived after. A lookup
+by identity answers "have I seen this", never "may I use this": check the
+lifecycle before returning the row, and refuse a voided source again in the
+insert's own transaction. When the owner has put their own record in its place,
+that record is the answer; refusing it would report a failure for a date they
+had already corrected, or let another source's rate in beside it. Named checks:
+`TestFXRefreshNeverUsesAVoidedRate`,
+`TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
+`TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
+`TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and
+`TestFXCalculationRefusesASourceVoidedMeanwhile`.

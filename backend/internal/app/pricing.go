@@ -311,6 +311,9 @@ func (s *PricingService) CreatePrice(ctx context.Context, input PriceObservation
 	if errors.Is(err, db.ErrPriceDerivationSourceNotFound) {
 		return PriceObservation{}, ValidationError{Message: "derivation legs must name existing price observations"}
 	}
+	if errors.Is(err, db.ErrPriceDerivationSourceVoided) {
+		return PriceObservation{}, ValidationError{Message: "derivation legs must not name voided price observations"}
+	}
 	if err != nil {
 		return PriceObservation{}, fmt.Errorf("persist price observation: %w", err)
 	}

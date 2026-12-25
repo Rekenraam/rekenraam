@@ -299,6 +299,15 @@ Voiding/correction changes market valuations only; journal postings, operational
 basis and reconciliation checkpoints are untouched. Late failure rolls back
 retirements, replacement, series and audit together.
 
+A provider returns the same rate again after a void or correction. The FX
+refresh never uses the voided row
+([#324](https://github.com/Rekenraam/rekenraam/issues/324)). The owner's own
+rate for that pair and date takes its place, for the pair itself and for rates
+calculated from it by that later refresh. Without one the refresh tries the next
+source, and otherwise reports that the date has no usable rate. Background
+coverage retries such a date up to the usual eight attempts and stops once a
+rate is entered. A voided provider rate is not stored again.
+
 ## Browser behavior
 
 A six-locale mobile/keyboard workspace provides loading, empty, error, success,
