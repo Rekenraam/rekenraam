@@ -196,36 +196,14 @@ export async function updateAccount(
   }
 }
 
-export async function closeAccount(
+/** Close, reopen, archive or restore. The request names the version shown. */
+export async function changeAccountLifecycle(
+  action: 'close' | 'reopen' | 'archive' | 'restore',
   accountID: number,
   csrfToken: string,
-  input?: AccountLifecycleRequest
+  input: AccountLifecycleRequest
 ): Promise<AccountResponse> {
-  return accountLifecycleMutation('/api/v1/accounts/{account_id}/close', accountID, csrfToken, input);
-}
-
-export async function reopenAccount(
-  accountID: number,
-  csrfToken: string,
-  input?: AccountLifecycleRequest
-): Promise<AccountResponse> {
-  return accountLifecycleMutation('/api/v1/accounts/{account_id}/reopen', accountID, csrfToken, input);
-}
-
-export async function archiveAccount(
-  accountID: number,
-  csrfToken: string,
-  input?: AccountLifecycleRequest
-): Promise<AccountResponse> {
-  return accountLifecycleMutation('/api/v1/accounts/{account_id}/archive', accountID, csrfToken, input);
-}
-
-export async function restoreAccount(
-  accountID: number,
-  csrfToken: string,
-  input?: AccountLifecycleRequest
-): Promise<AccountResponse> {
-  return accountLifecycleMutation('/api/v1/accounts/{account_id}/restore', accountID, csrfToken, input);
+  return accountLifecycleMutation(`/api/v1/accounts/{account_id}/${action}`, accountID, csrfToken, input);
 }
 
 export async function deleteAccount(accountID: number, csrfToken: string): Promise<void> {
@@ -263,7 +241,7 @@ async function accountLifecycleMutation(
     | '/api/v1/accounts/{account_id}/restore',
   accountID: number,
   csrfToken: string,
-  input?: AccountLifecycleRequest
+  input: AccountLifecycleRequest
 ): Promise<AccountResponse> {
   try {
     const request = {
@@ -275,7 +253,7 @@ async function accountLifecycleMutation(
           'X-CSRF-Token': csrfToken
         }
       },
-      ...(input ? { body: input } : {})
+      body: input
     };
 
     const { data, error, response } = await apiClient.POST(path, request);

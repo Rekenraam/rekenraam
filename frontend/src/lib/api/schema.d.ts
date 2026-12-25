@@ -5765,7 +5765,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -5850,7 +5850,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -5929,7 +5929,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -6008,7 +6008,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), a child account is not archived yet, or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), a child account is not archived yet, or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -6087,7 +6087,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED when dated before the account's latest version; CONFLICT when the lifecycle transition is invalid, the account is a system account or a category (managed through the category API), or the new version would leave an existing posting outside the account's open dates (for example a closed_on before the last posting; the message names the earliest such date). CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -30018,6 +30018,11 @@ export interface components {
             id: number;
             /**
              * Format: int64
+             * @description The account version these values come from. Send it back as `expected_version_id` with an update or lifecycle command prepared from this read.
+             */
+            version_id: number;
+            /**
+             * Format: int64
              * @description Current runtime always uses book id 1.
              */
             book_id: number;
@@ -30286,6 +30291,11 @@ export interface components {
             effective_from?: string;
             /** @description Omit to use the default reason for the operation. */
             change_reason?: string;
+            /**
+             * Format: int64
+             * @description Update only; create refuses it with 400. The `version_id` this update was prepared from. When another version is in effect, the update is refused with 409 ACCOUNT_VERSION_STALE and writes nothing. It is the version in effect today even when `effective_from` is earlier. Omitted, no such check is made; the web app always sends it.
+             */
+            expected_version_id?: number;
         };
         AccountLifecycleRequest: {
             /**
@@ -30300,6 +30310,11 @@ export interface components {
             closed_on?: string;
             /** @description Omit to use the default reason for the lifecycle transition. */
             change_reason?: string;
+            /**
+             * Format: int64
+             * @description The `version_id` the command was decided on. When another version is in effect, the command is refused with 409 ACCOUNT_VERSION_STALE and writes nothing. Omitted, no such check is made; the web app always sends it.
+             */
+            expected_version_id?: number;
         };
         CompleteSystemAccountsSetupResponse: {
             /** @description Required system accounts plus setup-created starter cash account for the default setup currency. */
@@ -37198,7 +37213,7 @@ export interface components {
         };
         ErrorBody: {
             /** @enum {string} */
-            code: "VALIDATION_FAILED" | "DECODE_ERROR" | "REQUEST_TOO_LARGE" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "PRICE_IMPACT_STALE" | "CONFLICT" | "REFERENCE_VERSION_BACKDATED" | "REFERENCE_VERSION_BEFORE_FIRST" | "REFERENCE_DATED_CONFLICT" | "CSRF_INVALID" | "RATE_LIMITED" | "MFA_AUTHENTICATOR_UNAVAILABLE" | "RESOURCE_BUSY" | "LEDGER_OVERFLOW" | "FORECAST_TOO_LARGE" | "FORECAST_BASIS_CHANGED" | "INVESTMENT_WORKFLOW_REQUIRED" | "INVESTMENT_INSTRUMENT_VERSION_BACKDATED" | "INVESTMENT_EVENT_OUT_OF_ORDER" | "INVESTMENT_POSITION_SIDE_CONFLICT" | "INVESTMENT_SHORT_DEPENDENCY" | "INVESTMENT_TRANSFER_POOL_REQUIRED" | "INVESTMENT_TRANSFER_POOL_UNAVAILABLE" | "INVESTMENT_SALE_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_SALE" | "INVESTMENT_SALE_CHANGED" | "INVESTMENT_SALE_DEPENDENCY" | "INVESTMENT_BUY_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_BUY" | "INVESTMENT_BUY_CHANGED" | "INVESTMENT_BUY_DEPENDENCY" | "INVESTMENT_DIVIDEND_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_DIVIDEND" | "INVESTMENT_DIVIDEND_CHANGED" | "INVESTMENT_PAYMENT_IN_LIEU_ALREADY_CORRECTED" | "INVESTMENT_PAYMENT_IN_LIEU_CHANGED" | "INVESTMENT_WRITE_OFF_ALREADY_CORRECTED" | "INVESTMENT_TRANSFER_ALREADY_CORRECTED" | "INVESTMENT_TRANSFER_CHANGED" | "INVESTMENT_TRANSFER_DEPENDENCY" | "INVESTMENT_IMPORTED_TRANSFER" | "INVESTMENT_TRANSFER_BASIS_RESOLVED" | "INVESTMENT_TRANSFER_BASIS_NOT_UNKNOWN" | "INVESTMENT_TRANSFER_BASIS_NOT_RESOLVED" | "INVESTMENT_BASIS_RESOLUTION_ALREADY_CORRECTED" | "INVESTMENT_BASIS_RESOLUTION_CHANGED" | "INVESTMENT_WRITE_OFF_CHANGED" | "INVESTMENT_REINVESTMENT_ALREADY_CORRECTED" | "INVESTMENT_REINVESTMENT_CHANGED" | "INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_REQUIRED" | "INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_STALE" | "INVESTMENT_SPLIT_NO_HOLDINGS" | "INVESTMENT_CAPITAL_RETURN_DEPENDENCY" | "INVESTMENT_CAPITAL_RETURN_NO_HOLDINGS" | "INVESTMENT_CASH_IN_LIEU_SPLIT_UNAVAILABLE" | "INVESTMENT_SPLIT_FRACTION_UNREPRESENTABLE" | "INVESTMENT_SPLIT_CHANGED" | "INVESTMENT_SPLIT_DEPENDENCY" | "INVESTMENT_SPLIT_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_SPLIT" | "INVESTMENT_EXCHANGE_NO_HOLDINGS" | "INVESTMENT_EXCHANGE_FRACTION_UNREPRESENTABLE" | "INVESTMENT_EXCHANGE_CHANGED" | "INVESTMENT_EXCHANGE_ALREADY_CORRECTED" | "INVESTMENT_SPIN_OFF_NO_HOLDINGS" | "INVESTMENT_SPIN_OFF_FRACTION_UNREPRESENTABLE" | "INVESTMENT_SPIN_OFF_CHANGED" | "INVESTMENT_SPIN_OFF_ALREADY_CORRECTED" | "INVESTMENT_MERGER_ALREADY_CORRECTED" | "IMPORT_SPLIT_LINK_UNAVAILABLE" | "IMPORT_SHORT_LINK_UNAVAILABLE" | "IMPORT_SHORT_LINK_CHANGED" | "IMPORT_SHORT_LINK_MISMATCH" | "IMPORT_LINK_STALE" | "IMPORT_UPLOAD_TOO_LARGE" | "IMPORT_COMMIT_IN_PROGRESS" | "TRANSACTION_DRAFT_NOT_USER_CREATABLE" | "TRANSACTION_VERSION_STALE" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_RESULT_UNAVAILABLE" | "RECONCILIATION_IMPACT_STALE" | "POSTING_ACCOUNT_VERSION_STALE" | "RECURRING_TEMPLATE_UNBALANCED" | "RECONCILIATION_START_STALE" | "RECURRING_SCHEDULE_INVALID" | "RECURRING_TEMPLATE_ARCHIVED" | "RECURRING_OCCURRENCE_ALREADY_MATERIALIZED" | "SETUP_REQUIRED" | "SETUP_ALREADY_COMPLETE" | "CONFIG_REQUIRED" | "PROVIDER_ERROR" | "PROVIDER_UNAVAILABLE" | "EXPORT_SCOPE_UNSUPPORTED" | "QIF_ACCOUNT_UNSUPPORTED" | "DIVIDEND_DEFAULT_CHANGED" | "POSTING_REENTRY_INELIGIBLE" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "DECODE_ERROR" | "REQUEST_TOO_LARGE" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "PRICE_IMPACT_STALE" | "CONFLICT" | "REFERENCE_VERSION_BACKDATED" | "REFERENCE_VERSION_BEFORE_FIRST" | "REFERENCE_DATED_CONFLICT" | "CSRF_INVALID" | "RATE_LIMITED" | "MFA_AUTHENTICATOR_UNAVAILABLE" | "RESOURCE_BUSY" | "LEDGER_OVERFLOW" | "FORECAST_TOO_LARGE" | "FORECAST_BASIS_CHANGED" | "INVESTMENT_WORKFLOW_REQUIRED" | "INVESTMENT_INSTRUMENT_VERSION_BACKDATED" | "INVESTMENT_EVENT_OUT_OF_ORDER" | "INVESTMENT_POSITION_SIDE_CONFLICT" | "INVESTMENT_SHORT_DEPENDENCY" | "INVESTMENT_TRANSFER_POOL_REQUIRED" | "INVESTMENT_TRANSFER_POOL_UNAVAILABLE" | "INVESTMENT_SALE_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_SALE" | "INVESTMENT_SALE_CHANGED" | "INVESTMENT_SALE_DEPENDENCY" | "INVESTMENT_BUY_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_BUY" | "INVESTMENT_BUY_CHANGED" | "INVESTMENT_BUY_DEPENDENCY" | "INVESTMENT_DIVIDEND_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_DIVIDEND" | "INVESTMENT_DIVIDEND_CHANGED" | "INVESTMENT_PAYMENT_IN_LIEU_ALREADY_CORRECTED" | "INVESTMENT_PAYMENT_IN_LIEU_CHANGED" | "INVESTMENT_WRITE_OFF_ALREADY_CORRECTED" | "INVESTMENT_TRANSFER_ALREADY_CORRECTED" | "INVESTMENT_TRANSFER_CHANGED" | "INVESTMENT_TRANSFER_DEPENDENCY" | "INVESTMENT_IMPORTED_TRANSFER" | "INVESTMENT_TRANSFER_BASIS_RESOLVED" | "INVESTMENT_TRANSFER_BASIS_NOT_UNKNOWN" | "INVESTMENT_TRANSFER_BASIS_NOT_RESOLVED" | "INVESTMENT_BASIS_RESOLUTION_ALREADY_CORRECTED" | "INVESTMENT_BASIS_RESOLUTION_CHANGED" | "INVESTMENT_WRITE_OFF_CHANGED" | "INVESTMENT_REINVESTMENT_ALREADY_CORRECTED" | "INVESTMENT_REINVESTMENT_CHANGED" | "INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_REQUIRED" | "INVESTMENT_GAIN_IMPACT_ACKNOWLEDGEMENT_STALE" | "INVESTMENT_SPLIT_NO_HOLDINGS" | "INVESTMENT_CAPITAL_RETURN_DEPENDENCY" | "INVESTMENT_CAPITAL_RETURN_NO_HOLDINGS" | "INVESTMENT_CASH_IN_LIEU_SPLIT_UNAVAILABLE" | "INVESTMENT_SPLIT_FRACTION_UNREPRESENTABLE" | "INVESTMENT_SPLIT_CHANGED" | "INVESTMENT_SPLIT_DEPENDENCY" | "INVESTMENT_SPLIT_ALREADY_CORRECTED" | "INVESTMENT_IMPORTED_SPLIT" | "INVESTMENT_EXCHANGE_NO_HOLDINGS" | "INVESTMENT_EXCHANGE_FRACTION_UNREPRESENTABLE" | "INVESTMENT_EXCHANGE_CHANGED" | "INVESTMENT_EXCHANGE_ALREADY_CORRECTED" | "INVESTMENT_SPIN_OFF_NO_HOLDINGS" | "INVESTMENT_SPIN_OFF_FRACTION_UNREPRESENTABLE" | "INVESTMENT_SPIN_OFF_CHANGED" | "INVESTMENT_SPIN_OFF_ALREADY_CORRECTED" | "INVESTMENT_MERGER_ALREADY_CORRECTED" | "IMPORT_SPLIT_LINK_UNAVAILABLE" | "IMPORT_SHORT_LINK_UNAVAILABLE" | "IMPORT_SHORT_LINK_CHANGED" | "IMPORT_SHORT_LINK_MISMATCH" | "IMPORT_LINK_STALE" | "IMPORT_UPLOAD_TOO_LARGE" | "IMPORT_COMMIT_IN_PROGRESS" | "TRANSACTION_DRAFT_NOT_USER_CREATABLE" | "TRANSACTION_VERSION_STALE" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_RESULT_UNAVAILABLE" | "RECONCILIATION_IMPACT_STALE" | "POSTING_ACCOUNT_VERSION_STALE" | "ACCOUNT_VERSION_STALE" | "RECURRING_TEMPLATE_UNBALANCED" | "RECONCILIATION_START_STALE" | "RECURRING_SCHEDULE_INVALID" | "RECURRING_TEMPLATE_ARCHIVED" | "RECURRING_OCCURRENCE_ALREADY_MATERIALIZED" | "SETUP_REQUIRED" | "SETUP_ALREADY_COMPLETE" | "CONFIG_REQUIRED" | "PROVIDER_ERROR" | "PROVIDER_UNAVAILABLE" | "EXPORT_SCOPE_UNSUPPORTED" | "QIF_ACCOUNT_UNSUPPORTED" | "DIVIDEND_DEFAULT_CHANGED" | "POSTING_REENTRY_INELIGIBLE" | "INTERNAL_ERROR";
             message: string;
             /** @description On a reconciliation guard refusal of a generic ledger write (CONFLICT "reconciliation override is required", or RECONCILIATION_IMPACT_STALE): the checkpoints the write would invalidate right now. A reorder, which has no preview, binds its override to this set (#296). */
             checkpoint_ids?: number[];
@@ -37280,7 +37295,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description A dated account, category, payee or institution write was refused (#552, #566). REFERENCE_DATED_CONFLICT — a rule involving another record fails on a date the new version governs; conflict_rule, conflict_date and conflict_name (or conflict_builtin_key) say which rule, the first failing date and the other record. REFERENCE_VERSION_BACKDATED — a lifecycle or structural change dated before the latest version; conflict_date is that version's date. REFERENCE_VERSION_BEFORE_FIRST — dated before the record's first version; conflict_date is the first version's date. CONFLICT — a version was added while the edit was prepared; reload and retry. Which of these an operation can return is in its own description. No audit event or version is written. */
+        /** @description A dated account, category, payee or institution write was refused (#552, #566). REFERENCE_DATED_CONFLICT — a rule involving another record fails on a date the new version governs; conflict_rule, conflict_date and conflict_name (or conflict_builtin_key) say which rule, the first failing date and the other record. REFERENCE_VERSION_BACKDATED — a lifecycle or structural change dated before the latest version; conflict_date is that version's date. REFERENCE_VERSION_BEFORE_FIRST — dated before the record's first version; conflict_date is the first version's date. CONFLICT — a version was added while the edit was prepared; reload and retry. ACCOUNT_VERSION_STALE — the account is no longer the version the request named. Which of these an operation can return is in its own description. No audit event or version is written. */
         ReferenceVersionConflict: {
             headers: {
                 "X-Request-ID": components["headers"]["XRequestID"];

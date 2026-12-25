@@ -8,7 +8,7 @@ const timestamp = `${day}T00:00:00Z`;
 
 function account(id: number, name: string, fields: Partial<AccountResponse> = {}): AccountResponse {
   return {
-    id, name, book_id: 1, status: 'active', is_system: false, account_class: 'asset',
+    id, version_id: id, name, book_id: 1, status: 'active', is_system: false, account_class: 'asset',
     account_kind: 'checking', allows_postings: true, has_activity: false, comment_markdown: '', metadata: {},
     opened_on: day, effective_from: day, change_reason: '', created_at: timestamp, updated_at: timestamp,
     ...fields
