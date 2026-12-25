@@ -11,6 +11,7 @@
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import {
     createCurrency,
+    currenciesQueryKey,
     currencyCatalogQueryOptions,
     type CurrencyResponse
   } from '#lib/api/currencies.ts';
@@ -34,6 +35,7 @@
   import StatusBadge from '#lib/components/status-badge.svelte';
   import { localizedCurrencyCatalog, type LocalizedCurrencyCatalogEntry } from '#lib/install-gate/currency-options.ts';
   import { priceManagementQueryKey } from '#lib/api/price-management.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { formatRatio } from '#lib/money/format.ts';
@@ -191,8 +193,8 @@
   async function refreshAfterMutation() {
     await Promise.all([
       pageQuery.refetch(),
-      queryClient.invalidateQueries({ queryKey: forecastQueryKey }),
-      queryClient.invalidateQueries({ queryKey: priceManagementQueryKey })
+      refreshReads(queryClient, forecastQueryKey),
+      refreshReads(queryClient, priceManagementQueryKey)
     ]);
   }
 
@@ -210,6 +212,8 @@
       addCurrencyDialogOpen = false;
       addCurrencySearch = '';
       actionMessage = m.currencies_add_success({ code: entry.code });
+      // Every currency picker elsewhere reads this list.
+      void refreshReads(queryClient, currenciesQueryKey);
       await refreshAfterMutation();
     } catch (error) {
       addCurrencyError = error;

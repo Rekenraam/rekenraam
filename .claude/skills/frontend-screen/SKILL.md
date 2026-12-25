@@ -84,8 +84,9 @@ description: SvelteKit frontend rules for Rekenraam - static adapter constraints
   (#482, `reconciliationAgeView` in `#lib/reconcile/reconciliation-age.ts`);
   a link to a filtered destination must list what Home named (`?status=unusable|stale`).
 - After a write, refresh cached reads with `refreshReads`
-  (`#lib/api/refresh-reads.ts`), not a bare `invalidateQueries`, which joins a
-  first load that began before the write (bug class 95).
+  (`#lib/api/refresh-reads.ts`), not a bare `invalidateQueries` or `refetch()`,
+  which joins a first load that began before the write (bug class 95).
+  `refresh-reads-owner.test.ts` fails on a bare `invalidateQueries`.
 - Global search is `#lib/search/search-field.svelte` (#457). Mount one shortcut
   owner; `variant="home"` is Home's bar, the default is the header's *Search
   Ctrl K* button opening a centred dialog (#490). Other UI ([#19](https://github.com/Rekenraam/rekenraam/issues/19)'s switcher)

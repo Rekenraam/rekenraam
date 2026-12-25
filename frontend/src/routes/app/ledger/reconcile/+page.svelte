@@ -10,6 +10,7 @@
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import { accountsQueryOptions } from '#lib/api/accounts.ts';
   import { accountReconciliationQueryOptions, getReconciliationSession, reconciliationSessionQueryOptions, type ReconciliationSessionResponse } from '#lib/api/reconciliation.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { invalidateClosedSessionReads } from '#lib/reconcile/invalidate.ts';
   import { readSessionToOpen } from '#lib/reconcile/open-session.ts';
   import { runSessionWork } from '#lib/reconcile/session-queue.ts';
@@ -155,7 +156,7 @@
       // The open session keeps its selection, reason and error and can retry.
       if (isStartFor(sessionID) && !startIsCurrent) {
         closeOutcome = { state: 'stale', session: saved, reason: failure.reason, focus: returning?.formUntouched() };
-        await queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(saved.account_id).queryKey, exact: true });
+        await refreshReads(queryClient, accountReconciliationQueryOptions(saved.account_id).queryKey);
       } else if (isStartFor(sessionID)) {
         closeOutcome = { ...failure, session: saved, state: 'open' };
         if (returning?.isLatest()) resumeSession(saved);

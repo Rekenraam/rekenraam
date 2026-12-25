@@ -13,6 +13,7 @@
     statementLinksQueryKey,
     type ImportStatementLink
   } from '#lib/api/imports.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { matchCandidateLabel, matchReasonText, type ImportMatchCandidate } from '#lib/imports/match-review.ts';
   import { formatQuantity, joinCommodityAmount } from '#lib/money/format.ts';
   import { m } from '#lib/paraglide/messages.js';
@@ -96,7 +97,7 @@
           : {})
       }, csrfToken);
       dialog = null;
-      await queryClient.invalidateQueries({ queryKey: statementLinksQueryKey });
+      await refreshReads(queryClient, statementLinksQueryKey);
     } catch (error) {
       actionError = error;
       if (error instanceof APIClientError && error.code === 'IMPORT_LINK_STALE' && dialog) {
@@ -116,7 +117,7 @@
         } catch (refreshError) {
           actionError = refreshError;
         }
-        await queryClient.invalidateQueries({ queryKey: statementLinksQueryKey, exact: false, refetchType: 'active' });
+        await refreshReads(queryClient, statementLinksQueryKey);
       }
     } finally {
       pending = false;

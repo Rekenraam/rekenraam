@@ -68,6 +68,7 @@
   import { entryAccountGroups } from './entry-account-options.ts';
   import { categoriesQueryOptions } from '#lib/api/categories.ts';
   import { createPayee, payeesQueryKey, payeeSuggestionsQueryOptions, recentPayeesQueryOptions, type PayeeSuggestion } from '#lib/api/payees.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { payeeLookupRequest, payeeRequestFields, resolvePayeeSave, trimPayeeName, type PayeeInteraction } from './payee-matching.ts';
   import { currenciesQueryOptions, type CurrencyResponse } from '#lib/api/currencies.ts';
   import {
@@ -1008,7 +1009,7 @@
     try {
       const created = await createPayee({ name }, csrfToken);
       choosePayee(created);
-      await queryClient.invalidateQueries({ queryKey: payeesQueryKey });
+      await refreshReads(queryClient, payeesQueryKey);
     } catch (error) {
       formError = error;
       return;

@@ -19,6 +19,7 @@
     selfCheckQueryOptions,
     type SelfCheckRun
   } from '#lib/api/maintenance.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { getAPIClientErrorMessage } from '#lib/api-error-messages.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -170,7 +171,7 @@
         csrfToken
       );
       policySaved = m.settings_data_backups_saved();
-      await queryClient.invalidateQueries({ queryKey: backupStatusQueryKey });
+      await refreshReads(queryClient, backupStatusQueryKey);
     } catch (error) {
       policyError = error;
     } finally {
@@ -185,7 +186,7 @@
     try {
       await requestBackup(csrfToken);
       backupQueued = m.settings_data_backups_queued();
-      await queryClient.invalidateQueries({ queryKey: backupStatusQueryKey });
+      await refreshReads(queryClient, backupStatusQueryKey);
     } catch (error) {
       policyError = error;
     } finally {
@@ -197,7 +198,7 @@
     policyError = undefined;
     try {
       await retryBackupRun(runID, csrfToken);
-      await queryClient.invalidateQueries({ queryKey: backupStatusQueryKey });
+      await refreshReads(queryClient, backupStatusQueryKey);
     } catch (error) {
       policyError = error;
     }
@@ -209,12 +210,12 @@
     selfCheckJustRun = undefined;
     try {
       selfCheckJustRun = await runSelfCheck(csrfToken);
-      await queryClient.invalidateQueries({ queryKey: selfCheckQueryKey });
+      await refreshReads(queryClient, selfCheckQueryKey);
     } catch (error) {
       selfCheckError = error;
       // A failed request can still have durably recorded an `errored` run.
       // Refetch so the new attempt replaces any older verdict on screen.
-      await queryClient.invalidateQueries({ queryKey: selfCheckQueryKey });
+      await refreshReads(queryClient, selfCheckQueryKey);
     } finally {
       selfCheckPending = false;
     }

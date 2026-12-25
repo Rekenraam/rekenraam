@@ -13,6 +13,7 @@
     queueProviderEventFetch,
     type InvestmentEventSuggestionResponse
   } from '#lib/api/investments.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { formatCalendarDate } from '#lib/dates/calendar-date.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -71,7 +72,7 @@
 
   async function refreshAfterPosting() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: investmentEventSuggestionsQueryKey }),
+      refreshReads(queryClient, investmentEventSuggestionsQueryKey),
       invalidateInvestmentReads(queryClient)
     ]);
   }
@@ -84,7 +85,7 @@
       if (posts) {
         await refreshAfterPosting();
       } else {
-        await queryClient.invalidateQueries({ queryKey: investmentEventSuggestionsQueryKey });
+        await refreshReads(queryClient, investmentEventSuggestionsQueryKey);
       }
     } catch {
       setError(s.id, failure);
@@ -103,7 +104,7 @@
       } else {
         fetchMessage = { tone: 'info', text: family === 'split' ? m.investments_suggestions_split_fetch_queued({ count: result.queued_count, n: new Intl.NumberFormat(getLocale()).format(result.queued_count) }) : m.investments_suggestions_fetch_queued({ count: result.queued_count }) };
         pollUntil = Date.now() + 60_000;
-        await queryClient.invalidateQueries({ queryKey: investmentEventSuggestionsQueryKey });
+        await refreshReads(queryClient, investmentEventSuggestionsQueryKey);
       }
     } catch {
       fetchMessage = { tone: 'error', text: m.investments_suggestions_fetch_error() };
