@@ -799,6 +799,8 @@ actually shipped, and where it differs from the original plan above:
    `docs/backlog.md` T-14 for why the resume mechanism had to be a page token
    separate from the incremental cursor (an early draft of the fix conflated the
    two and didn't actually work — pagination always restarts at page 1).
+   A download whose pages repeat fails at once instead of continuing
+   ([#326](https://github.com/Rekenraam/rekenraam/issues/326)).
 6. **Re-staging on partial-success retry — closed (T-15), as a side effect of T-14.**
    `stageParseResult` now seeds its within-batch dedupe set from rows already
    staged by an earlier call on the same batch, so a retry that re-stages already-
