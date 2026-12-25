@@ -176,6 +176,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 106 — A fallback loop that reports its last failure
 - 107 — A provider fixture written from the adapter
 - 108 — A woken worker that stops before its queue is empty
+- 110 — A download that is larger than the provider's rate limit
 
 **Frontend** — `bug-classes/frontend.md`
 

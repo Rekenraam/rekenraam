@@ -429,6 +429,218 @@ func TestTrading212FetchThrottledForAWholeChunkBacksOff(t *testing.T) {
 	assert.Equal(t, "failed", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
 }
 
+// limitedTrading212 answers as the published API describes, read 2026-12-25:
+// 20 requests a minute for each history endpoint, then 429 with the end of the
+// minute in x-ratelimit-reset. It never sends Retry-After. The clock is the
+// test's own.
+type limitedTrading212 struct {
+	mu       sync.Mutex
+	now      time.Time
+	pages    int
+	windows  map[string]time.Time
+	used     map[string]int
+	requests int
+}
+
+func (p *limitedTrading212) clock() time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.now
+}
+
+func (p *limitedTrading212) advance(d time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.now = p.now.Add(d)
+}
+
+func (p *limitedTrading212) requestCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.requests
+}
+
+func (p *limitedTrading212) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.requests++
+	w.Header().Set("Date", p.now.Format(http.TimeFormat))
+	key := r.Header.Get("Authorization") + r.URL.Path
+	if !p.now.Before(p.windows[key]) {
+		p.windows[key] = p.now.Add(time.Minute)
+		p.used[key] = 0
+	}
+	if p.used[key] == 20 {
+		w.Header().Set("x-ratelimit-reset", strconv.FormatInt(p.windows[key].Unix(), 10))
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	p.used[key]++
+	if r.URL.Path != "/equity/history/transactions" {
+		writeFakeT212JSON(w, nil)
+		return
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("p"))
+	next := ""
+	if page+1 < p.pages {
+		next = fmt.Sprintf("/equity/history/transactions?p=%d", page+1)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"items": []map[string]any{{
+			"id": page, "type": "DEPOSIT", "amount": "10.00", "currency": "EUR", "reference": fmt.Sprintf("ref-%d", page),
+			"dateTime": time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -page).Format(time.RFC3339),
+		}},
+		"nextPagePath": next,
+	})
+}
+
+func newLimitedTrading212(t *testing.T, pages int) (*limitedTrading212, string) {
+	t.Helper()
+	provider := &limitedTrading212{
+		now: time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC), pages: pages,
+		windows: map[string]time.Time{}, used: map[string]int{},
+	}
+	server := httptest.NewServer(provider)
+	t.Cleanup(server.Close)
+	return provider, server.URL
+}
+
+// 45 pages need three of the provider's minutes. Each attempt used to drop the
+// 20 pages it had read and start again, so the import could only fail
+// (https://github.com/Rekenraam/rekenraam/issues/333).
+func TestTrading212FetchFinishesAHistoryLongerThanTheRateLimit(t *testing.T) {
+	t.Parallel()
+	const pages = 45
+	provider, url := newLimitedTrading212(t, pages)
+	svc, connService, importRepo, _ := newImportFetchTestService(t)
+	conn := createTestTrading212Connection(t, svc, connService, url)
+	svc.SetNowForTest(provider.clock)
+	ctx := context.Background()
+	result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+	require.NoError(t, err)
+
+	for range 2 {
+		svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+		require.Equal(t, "fetching", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
+		before := provider.requestCount()
+		provider.advance(59 * time.Second)
+		svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+		require.Equal(t, before, provider.requestCount(), "nothing is asked before the provider's reset time")
+		provider.advance(time.Second)
+	}
+	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+
+	assert.Equal(t, "ready", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
+	assert.Equal(t, pages+4, provider.requestCount(), "each page once, two refusals, one page each of orders and dividends")
+	rows, err := importRepo.ListAllImportStagedRows(ctx, result.Batch.ID)
+	require.NoError(t, err)
+	seen := map[string]bool{}
+	for _, row := range rows {
+		seen[row.DedupeFingerprint] = true
+		assert.Equal(t, "new", row.DedupeStatus)
+	}
+	assert.Len(t, rows, pages)
+	assert.Len(t, seen, pages)
+	updated, err := connService.GetImportConnection(ctx, conn.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "2025-06-01T00:00:00Z", updated.TransactionsCursor)
+}
+
+// The worker runs one item at a time, so a download that waited for the
+// provider inside its item held up the imports of every other connection.
+func TestTrading212FetchThrottledDoesNotHoldUpAnotherImport(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "test-api-key" {
+			w.Header().Set("Retry-After", "3")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		writeFakeT212JSON(w, nil)
+	}))
+	defer server.Close()
+
+	svc, connService, importRepo, _ := newImportFetchTestService(t)
+	ctx := context.Background()
+	slow := createTestTrading212Connection(t, svc, connService, server.URL)
+	slowResult, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: slow.ID})
+	require.NoError(t, err)
+	other, err := connService.CreateImportConnection(ctx, CreateImportConnectionInput{
+		OwnerUserID: 1, SourceKind: "trading212", DisplayName: "Other T212", APIKey: "other-api-key", ConfigJSON: "{}",
+	})
+	require.NoError(t, err)
+	otherResult, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: other.ID})
+	require.NoError(t, err)
+
+	started := time.Now()
+	runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	svc.runDueTrading212Fetches(runCtx, testWorkerLogger(), "worker-1")
+
+	assert.Less(t, time.Since(started), 2*time.Second)
+	assert.Equal(t, "ready", sourceMetaOf(t, importRepo, otherResult.Batch.ID).FetchStatus)
+	assert.Equal(t, "fetching", sourceMetaOf(t, importRepo, slowResult.Batch.ID).FetchStatus)
+}
+
+func TestTrading212FetchCancelledWhileThrottledStopsAsking(t *testing.T) {
+	t.Parallel()
+	provider, url := newLimitedTrading212(t, 45)
+	svc, connService, _, database := newImportFetchTestService(t)
+	conn := createTestTrading212Connection(t, svc, connService, url)
+	svc.SetNowForTest(provider.clock)
+	ctx := context.Background()
+	result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+	require.NoError(t, err)
+	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+	before := provider.requestCount()
+	require.Equal(t, 21, before)
+
+	require.NoError(t, svc.DiscardImportBatch(ctx, DiscardImportBatchInput{OwnerUserID: 1, BatchID: result.Batch.ID}))
+	provider.advance(time.Hour)
+	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+
+	assert.Equal(t, before, provider.requestCount())
+	status, _ := lastBackgroundWorkStatus(t, database, trading212FetchWorkKind)
+	assert.Equal(t, "completed", status)
+}
+
+// The rest of a throttled download is due when the provider allows it, and a
+// running worker takes it up then, not at the next one-minute tick.
+func TestTrading212FetchResumesWhenTheProviderAllowsIt(t *testing.T) {
+	t.Parallel()
+	var refused atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("p") == "1" && refused.CompareAndSwap(false, true) {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		next := ""
+		if r.URL.Path == "/equity/history/transactions" && r.URL.Query().Get("p") == "" {
+			next = "/equity/history/transactions?p=1"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{}, "nextPagePath": next})
+	}))
+	defer server.Close()
+
+	svc, connService, importRepo, database := newImportFetchTestService(t)
+	conn := createTestTrading212Connection(t, svc, connService, server.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := svc.StartBackgroundWorker(ctx, testWorkerLogger())
+	defer func() {
+		cancel()
+		<-done
+	}()
+	result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+	require.NoError(t, err)
+
+	require.Eventually(t, func() bool {
+		return sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus == "ready"
+	}, 15*time.Second, 20*time.Millisecond)
+	assert.True(t, refused.Load())
+	assert.Equal(t, 4, countBackgroundWork(t, database, trading212FetchWorkKind), "the refusal ended one item instead of waiting inside it")
+}
+
 // A provider that invents a new next page every time never repeats one, so
 // only the length of the download can end it.
 //

@@ -158,3 +158,23 @@ that each one is bounded. Named checks:
 `TestTrading212FetchThrottledForAWholeChunkBacksOff`,
 `TestTrading212FetchFailsWhenHistoryNeverEnds` and
 `TestTrading212FetchChunkAndItsFollowUpAreRecordedTogether`.
+
+## 110. A download that is larger than the provider's rate limit
+
+The Trading 212 fetcher read up to 50 pages in one call, while the provider
+allows 20 requests a minute
+([#333](https://github.com/Rekenraam/rekenraam/issues/333)). It looked only for
+`Retry-After`, which the provider does not document. A 429 without it failed the
+call and dropped the pages already read, so every attempt met the same limit at
+the same page and an account with more than about 400 rows of one kind could not
+be imported. With the header it waited inside the work item and held up every
+other import. The tests missed it because their provider refused one request and
+then had no limit. Compare the size of one call with the published limit, keep
+what was read, and queue the rest for the time the provider gives. Test with a
+fake that counts requests against the real limit and sends only the documented
+headers. Named checks:
+`TestTrading212FetchFinishesAHistoryLongerThanTheRateLimit`,
+`TestTrading212FetchThrottledDoesNotHoldUpAnotherImport`,
+`TestTrading212FetchCancelledWhileThrottledStopsAsking`,
+`TestTrading212FetchResumesWhenTheProviderAllowsIt`,
+`TestFetchRateLimitedPartwayKeepsThePagesRead` and `TestRetryDelay`.

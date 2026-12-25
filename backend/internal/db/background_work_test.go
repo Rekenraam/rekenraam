@@ -147,7 +147,7 @@ func TestBackgroundWorkContinuationIsAtomicAndLeaseFenced(t *testing.T) {
 				_, err = database.Exec(`CREATE TRIGGER refuse_continuation BEFORE INSERT ON background_work_items BEGIN SELECT RAISE(ABORT, 'injected enqueue failure'); END`)
 				require.NoError(t, err)
 			}
-			err = repository.CompleteBackgroundWorkAndEnqueue(ctx, item.ID, owner, now, successorPayload)
+			err = repository.CompleteBackgroundWorkAndEnqueue(ctx, item.ID, owner, now, successorPayload, now)
 			current, readErr := repository.BackgroundWorkByID(ctx, item.ID)
 			require.NoError(t, readErr)
 			if scenario == "stale owner" || scenario == "enqueue failure" {
