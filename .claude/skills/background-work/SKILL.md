@@ -97,6 +97,13 @@ Pattern: a once-a-minute ticker service started from `command.go`
    signals the worker's non-blocking, one-slot wake channel
    (`ImportService.wakeFetchWorker`); the ticker stays the fallback for
    retries and scheduled work.
+   A woken run claims until nothing is due: a cap per run leaves the owner's
+   work behind an older backlog until the next tick ([#309](https://github.com/Rekenraam/rekenraam/issues/309)). Keep a cap only when
+   a document states it, as `docs/plans/quote-providers-crypto-plan.md` does for
+   quotes; the event queues' cap is open in [#331](https://github.com/Rekenraam/rekenraam/issues/331). Without a cap, work that
+   queues more work at once must have its own end: a Trading 212 download fails
+   when the provider repeats a page or never ends, and a chunk that read nothing
+   is a failed attempt, not progress ([#326](https://github.com/Rekenraam/rekenraam/issues/326)).
 
 ## Provider adapters
 
