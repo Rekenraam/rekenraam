@@ -132,3 +132,29 @@ shape changes, change every stub that imitates that provider. An adapter that
 could not be checked against the live provider says so in its pull request.
 Named checks: `TestFrankfurterProviderParsesLiveResponses` and
 `TestFrankfurterProviderClassifiesRefusals`.
+
+## 108. A woken worker that stops before its queue is empty
+
+The Trading 212 fetch worker claimed at most four items per run
+([#309](https://github.com/Rekenraam/rekenraam/issues/309)). One fetch is three
+items and the wake channel holds one signal, so a few scheduled refreshes left
+a backlog, the owner's *Import* spent its wake on that backlog, and the
+download waited up to a minute with nothing logged. It showed only as a flaky
+browser test, because it needs other due work in the same book. A wake says
+that something is due, not how much: claim until nothing is due, or signal
+again when stopping early. Test with more due items than one run used to
+claim, through a worker that is already running and idle, so the wake is what
+starts the work.
+
+Before removing a cap, look for what it was hiding. A continuation is due at
+once, so without the cap a provider whose pages repeat was downloaded and
+staged without pause ([#326](https://github.com/Rekenraam/rekenraam/issues/326));
+the download now fails with `ErrPageLoop`. The first fix still counted a chunk
+that was throttled throughout as progress, and each continuation started with a
+fresh attempt count. List every way an item can queue its successor, and check
+that each one is bounded. Named checks:
+`TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes`,
+`TestTrading212FetchFailsWhenProviderPagesRepeat`,
+`TestTrading212FetchThrottledForAWholeChunkBacksOff`,
+`TestTrading212FetchFailsWhenHistoryNeverEnds` and
+`TestTrading212FetchChunkAndItsFollowUpAreRecordedTogether`.

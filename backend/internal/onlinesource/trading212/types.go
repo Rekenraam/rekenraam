@@ -12,6 +12,10 @@ var (
 	// ErrRateLimited means the provider returned 429 after the fetcher's own
 	// in-call backoff was exhausted. The caller (durable queue) should retry later.
 	ErrRateLimited = errors.New("trading212: rate limited by provider")
+	// ErrPageLoop means the provider's next page is one this download already
+	// read, so following it would never end
+	// (https://github.com/Rekenraam/rekenraam/issues/326).
+	ErrPageLoop = errors.New("trading212: provider repeated a history page")
 )
 
 // Movement is the stable internal shape produced by Fetch, independent of
