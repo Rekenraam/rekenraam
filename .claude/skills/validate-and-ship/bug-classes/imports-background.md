@@ -143,6 +143,13 @@ download waited up to a minute with nothing logged. It showed only as a flaky
 browser test, because it needs other due work in the same book. A wake says
 that something is due, not how much: claim until nothing is due, or signal
 again when stopping early. Test with more due items than one run used to
-claim, through the running worker, not by calling the run function twice.
-Named check:
-`TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes`.
+claim, through a worker that is already running and idle, so the wake is what
+starts the work.
+
+Before removing a cap, look for what it was hiding. A continuation is due at
+once, so without the cap a provider whose pages repeat was downloaded and
+staged without pause ([#326](https://github.com/Rekenraam/rekenraam/issues/326));
+the download now fails with `ErrPageLoop`. Named checks:
+`TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes`,
+`TestTrading212FetchFailsWhenProviderPagesRepeat` and
+`TestTrading212FetchChunkAndItsFollowUpAreRecordedTogether`.

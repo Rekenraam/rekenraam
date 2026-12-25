@@ -49,6 +49,17 @@ var maxPages = 50
 type Fetcher struct {
 	client  *http.Client
 	baseURL string
+	// readPage is a page an earlier call of the same download already read.
+	readPage string
+}
+
+// AfterPage tells the fetcher about one page an earlier call of the same
+// download already read. A provider that offers it again is repeating itself,
+// and the fetch ends with ErrPageLoop. Empty means there is none.
+func (f *Fetcher) AfterPage(path string) *Fetcher {
+	next := *f
+	next.readPage = path
+	return &next
 }
 
 // SetMaxPagesForTest overrides maxPages for the duration of a test and
@@ -104,7 +115,7 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 // (maxPages) cut it off, without re-scanning everything already seen.
 func (f *Fetcher) Fetch(ctx context.Context, apiKey string, cursor string, resumeFrom string) (FetchResult, error) {
 	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
-		ctx, apiKey, historyPath, resumeFrom, cursor,
+		ctx, apiKey, historyPath, resumeFrom, f.readPage, cursor,
 		func(m Movement) string { return m.Timestamp },
 		f.fetchTransactionsPage,
 	)
@@ -120,7 +131,7 @@ func (f *Fetcher) Fetch(ctx context.Context, apiKey string, cursor string, resum
 // same maxPages/continuation machinery (T-14) rather than duplicating it.
 func (f *Fetcher) FetchOrders(ctx context.Context, apiKey string, cursor string, resumeFrom string) (OrdersFetchResult, error) {
 	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
-		ctx, apiKey, ordersPath, resumeFrom, cursor,
+		ctx, apiKey, ordersPath, resumeFrom, f.readPage, cursor,
 		func(o OrderFill) string { return o.FilledAt },
 		f.fetchOrdersPage,
 	)
@@ -134,7 +145,7 @@ func (f *Fetcher) FetchOrders(ctx context.Context, apiKey string, cursor string,
 // against /equity/history/dividends and returning []Dividend.
 func (f *Fetcher) FetchDividends(ctx context.Context, apiKey string, cursor string, resumeFrom string) (DividendsFetchResult, error) {
 	items, maxSeen, hasMore, nextToken, err := fetchPaginated(
-		ctx, apiKey, dividendsPath, resumeFrom, cursor,
+		ctx, apiKey, dividendsPath, resumeFrom, f.readPage, cursor,
 		func(d Dividend) string { return d.PaidOn },
 		f.fetchDividendsPage,
 	)
@@ -163,6 +174,7 @@ func fetchPaginated[T any](
 	apiKey string,
 	startPath string,
 	resumeFrom string,
+	readPage string,
 	cursor string,
 	timestampOf func(T) string,
 	fetchPage fetchOnePage[T],
@@ -172,6 +184,7 @@ func fetchPaginated[T any](
 		nextPath = resumeFrom
 	}
 	maxSeen = cursor
+	read := map[string]bool{readPage: readPage != ""}
 
 	for page := 0; page < maxPages; page++ {
 		if nextPath == "" {
@@ -208,6 +221,10 @@ func fetchPaginated[T any](
 		if stop {
 			nextPath = ""
 			break
+		}
+		read[nextPath] = true
+		if read[next] {
+			return nil, "", false, "", ErrPageLoop
 		}
 		nextPath = next
 	}

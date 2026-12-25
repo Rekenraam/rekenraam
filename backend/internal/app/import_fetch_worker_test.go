@@ -278,19 +278,38 @@ func TestStartOnlineImport_WakesRunningWorker(t *testing.T) {
 
 // One fetch is three work items, so a few scheduled refreshes queue more work
 // than one wake used to claim. The owner's import then sat behind them until
-// the next one-minute tick (#309).
+// the next one-minute tick (https://github.com/Rekenraam/rekenraam/issues/309).
+// The provider holds its first answer until everything is queued, so at most
+// one more wake is waiting.
 func TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes(t *testing.T) {
 	t.Parallel()
+	var holding atomic.Bool
+	asked := make(chan struct{}, 1)
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if holding.Load() {
+			select {
+			case asked <- struct{}{}:
+			default:
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		writeFakeT212JSON(w, nil)
 	}))
 	defer server.Close()
 
-	svc, connService, importRepo, database := newImportFetchTestService(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
+	svc, connService, importRepo, _ := newImportFetchTestService(t)
 	svc.trading212BaseURL = server.URL
+	ctx, cancel := context.WithCancel(context.Background())
+	done := svc.StartBackgroundWorker(ctx, testWorkerLogger())
+	defer func() {
+		cancel()
+		<-done
+	}()
 	connect := func(name string) ImportConnection {
 		conn, err := connService.CreateImportConnection(ctx, CreateImportConnectionInput{
 			OwnerUserID: 1, SourceKind: "trading212", DisplayName: name, APIKey: "test-api-key", ConfigJSON: "{}",
@@ -298,25 +317,115 @@ func TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes(t *testin
 		require.NoError(t, err)
 		return conn
 	}
-	const scheduled = 4
-	for i := range scheduled {
+	importIsReady := func(connectionID int64) func() bool {
+		result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: connectionID})
+		require.NoError(t, err)
+		return func() bool { return sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus == "ready" }
+	}
+
+	// The worker is past its startup run once it has finished a first import.
+	conn := connect("Owner started")
+	require.Eventually(t, importIsReady(conn.ID), 10*time.Second, 10*time.Millisecond)
+
+	holding.Store(true)
+	for i := range 4 {
 		enableAutoRefresh(t, connService, connect(fmt.Sprintf("Scheduled %d", i)))
 	}
-	conn := connect("Owner started")
 	svc.runDueTrading212AutoRefreshes(ctx, testWorkerLogger())
-	require.Equal(t, scheduled, countBackgroundWork(t, database, trading212FetchWorkKind))
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "the scheduled refreshes did not wake the worker")
+	}
+	ready := importIsReady(conn.ID)
+	close(release)
 
+	require.Eventually(t, ready, 10*time.Second, 10*time.Millisecond, "the owner's import must not wait for the one-minute tick")
+}
+
+// A provider whose pages repeat never reaches an end, and a run claims every
+// continuation at once, so the download must fail instead of reading on
+// (https://github.com/Rekenraam/rekenraam/issues/326).
+// serial: mutates Trading 212's process-wide page-budget override.
+func TestTrading212FetchFailsWhenProviderPagesRepeat(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		cycle        int
+		wantRequests int64
+	}{
+		{"page naming itself", 1, 2},
+		{"cycle inside one chunk", 3, 4},
+		{"cycle longer than a chunk", 7, 17},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restore := trading212.SetMaxPagesForTest(5)
+			defer restore()
+			var requests atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				page, _ := strconv.Atoi(r.URL.Query().Get("p"))
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"items": []map[string]any{
+						{"id": page, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "10.00", "currency": "EUR", "reference": fmt.Sprintf("ref-%d", page)},
+					},
+					"nextPagePath": fmt.Sprintf("/equity/history/transactions?p=%d", page%tc.cycle+1),
+				})
+			}))
+			defer server.Close()
+
+			svc, connService, importRepo, _ := newImportFetchTestService(t)
+			conn := createTestTrading212Connection(t, svc, connService, server.URL)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+			require.NoError(t, err)
+
+			svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+
+			require.NoError(t, ctx.Err(), "the run must end by itself")
+			assert.Equal(t, tc.wantRequests, requests.Load())
+			assert.Equal(t, "failed", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
+			batch, err := importRepo.ImportBatchByID(ctx, BookID, result.Batch.ID)
+			require.NoError(t, err)
+			assert.Equal(t, "failed", batch.Status)
+			_, err = svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+			require.NoError(t, err, "the connection must accept a new import")
+		})
+	}
+}
+
+// A chunk and the work that follows it are recorded together. Queued on its
+// own, the follow-up ran while the unfinished chunk waited to run again, and
+// the chunk then reopened a batch that was already ready
+// (https://github.com/Rekenraam/rekenraam/issues/326).
+func TestTrading212FetchChunkAndItsFollowUpAreRecordedTogether(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeFakeT212JSON(w, nil)
+	}))
+	defer server.Close()
+
+	svc, connService, importRepo, database := newImportFetchTestService(t)
+	conn := createTestTrading212Connection(t, svc, connService, server.URL)
+	ctx := context.Background()
+	current := time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
+	svc.SetNowForTest(func() time.Time { return current })
 	result, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
 	require.NoError(t, err)
-	done := svc.StartBackgroundWorker(ctx, testWorkerLogger())
-	defer func() {
-		cancel()
-		<-done
-	}()
+	_, err = database.Exec(`CREATE TRIGGER refuse_completion BEFORE UPDATE OF status ON background_work_items
+		WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
 
-	require.Eventually(t, func() bool {
-		return sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus == "ready"
-	}, 10*time.Second, 10*time.Millisecond, "the owner's import must not wait for the one-minute tick")
+	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+
+	assert.Equal(t, 1, countBackgroundWork(t, database, trading212FetchWorkKind), "no follow-up without its finished chunk")
+	assert.Equal(t, "fetching", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
+
+	_, err = database.Exec(`DROP TRIGGER refuse_completion`)
+	require.NoError(t, err)
+	current = current.Add(20 * time.Minute)
+	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-2")
+	assert.Equal(t, "ready", sourceMetaOf(t, importRepo, result.Batch.ID).FetchStatus)
 }
 
 func TestStartOnlineImport_LeavesOneWakeWithoutBlocking(t *testing.T) {
@@ -710,7 +819,7 @@ func TestStartOnlineImport_ContinuesPastPageBudgetWithoutTruncatingOrDuplicating
 	// continuation/stage. This chain needs 5 work items: 3 transactions chunks
 	// (7 movements / maxPages=3 per chunk) plus one orders-stage and one
 	// dividends-stage item (both empty against this fake server, but still
-	// real hops in the stage machinery). One run drains them all (#309).
+	// real hops in the stage machinery). One run drains them all.
 	svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
 
 	meta := sourceMetaOf(t, importRepo, result.Batch.ID)
