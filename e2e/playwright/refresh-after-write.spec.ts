@@ -163,3 +163,23 @@ test('the time zone cannot be saved before the stored one is shown', async ({ pa
   await stored.release();
   await expect(save).toBeEnabled();
 });
+
+test('a currency added in Settings is offered by the report currency picker at once', async ({ page }) => {
+  await readyForLedger(page);
+  const older = await holdNext(page, 'GET', '/api/v1/currencies');
+  await page.goto('/app/settings');
+  await older.answered;
+  await page.getByRole('navigation', { name: 'Settings sections', exact: true }).getByRole('link', { name: 'Currencies and FX rates', exact: true }).click();
+  await page.getByRole('button', { name: 'Add currency', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add currency', exact: true });
+  await dialog.getByLabel('Search', { exact: true }).fill('JPY');
+  await dialog.getByRole('button', { name: /^JPY/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await older.release();
+
+  await page.getByRole('link', { name: 'Reports', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Net worth', exact: true }).first().click();
+  const offered = page.getByRole('combobox', { name: 'Reporting currency' }).locator('option');
+  await expect(offered.filter({ hasText: 'USD' })).toHaveCount(1);
+  await expect(offered.filter({ hasText: 'JPY' })).toHaveCount(1);
+});

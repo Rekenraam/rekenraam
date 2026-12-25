@@ -11,6 +11,7 @@
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import {
     createCurrency,
+    currenciesQueryKey,
     currencyCatalogQueryOptions,
     type CurrencyResponse
   } from '#lib/api/currencies.ts';
@@ -211,6 +212,8 @@
       addCurrencyDialogOpen = false;
       addCurrencySearch = '';
       actionMessage = m.currencies_add_success({ code: entry.code });
+      // Every currency picker elsewhere reads this list.
+      void refreshReads(queryClient, currenciesQueryKey);
       await refreshAfterMutation();
     } catch (error) {
       addCurrencyError = error;
