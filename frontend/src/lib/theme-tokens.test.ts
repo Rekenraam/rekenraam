@@ -87,25 +87,44 @@ function unknownUtilities(file: string, text: string): string[] {
   return unknown;
 }
 
-type Condition = { test: string; holds: boolean };
-type ClassPart = { text: string; when: Condition[] };
 type Expression = { type: string; start: number; end: number; operator?: string; argument?: Expression; left?: Expression; right?: Expression };
+type Truth = Map<string, boolean>;
+type Condition = { atoms: string[]; holds: (truth: Truth) => boolean };
+type ClassPart = { text: string; when: Condition[] };
 
-/**
- * The conditions that must all be as given for `node` to be `holds`: `!on` and
- * `a !== b` are the opposites of `on` and `a === b`, and a true `&&` (or a false
- * `||`) settles both its sides.
- */
-function conditions(node: Expression, text: string, holds: boolean): Condition[] {
-  if (node.type === 'UnaryExpression' && node.operator === '!') return conditions(node.argument!, text, !holds);
-  if (node.type === 'LogicalExpression' && node.operator === (holds ? '&&' : '||')) {
-    return [...conditions(node.left!, text, holds), ...conditions(node.right!, text, holds)];
+/** A class condition as a function of its smallest parts, with `a !== b` read as the opposite of `a === b`. */
+function condition(node: Expression, text: string): Condition {
+  if (node.type === 'UnaryExpression' && node.operator === '!') return opposite(condition(node.argument!, text));
+  if (node.type === 'LogicalExpression' && (node.operator === '&&' || node.operator === '||')) {
+    const [left, right] = [condition(node.left!, text), condition(node.right!, text)];
+    return {
+      atoms: [...left.atoms, ...right.atoms],
+      holds: node.operator === '&&' ? (truth) => left.holds(truth) && right.holds(truth) : (truth) => left.holds(truth) || right.holds(truth)
+    };
   }
   const source = (part: Expression) => text.slice(part.start, part.end);
   if (node.type === 'BinaryExpression' && /^[!=]==?$/.test(node.operator!)) {
-    return [{ test: `${source(node.left!)} === ${source(node.right!)}`, holds: node.operator!.startsWith('!') ? !holds : holds }];
+    const equal = atom(`${source(node.left!)} === ${source(node.right!)}`);
+    return node.operator!.startsWith('!') ? opposite(equal) : equal;
   }
-  return [{ test: source(node), holds }];
+  return atom(source(node));
+}
+
+function atom(name: string): Condition {
+  return { atoms: [name], holds: (truth) => truth.get(name)! };
+}
+
+function opposite({ atoms, holds }: Condition): Condition {
+  return { atoms, holds: (truth) => !holds(truth) };
+}
+
+/** Whether some combination of true and false parts makes every condition hold. */
+function canHoldTogether(when: Condition[]): boolean {
+  const atoms = [...new Set(when.flatMap((each) => each.atoms))];
+  return Array.from({ length: 2 ** atoms.length }).some((_, row) => {
+    const truth: Truth = new Map(atoms.map((name, index) => [name, Math.floor(row / 2 ** index) % 2 === 1]));
+    return when.every((each) => each.holds(truth));
+  });
 }
 
 /**
@@ -126,18 +145,18 @@ function classLists(text: string): { line: number; parts: ClassPart[] }[] {
     // A condition's own strings are not classes, so only what it guards is read.
     if (type === 'ConditionalExpression') {
       const { test, consequent, alternate } = node as unknown as Record<'test' | 'consequent' | 'alternate', Expression>;
-      collect(consequent, parts, [...when, ...conditions(test, text, true)]);
-      collect(alternate, parts, [...when, ...conditions(test, text, false)]);
+      collect(consequent, parts, [...when, condition(test, text)]);
+      collect(alternate, parts, [...when, opposite(condition(test, text))]);
       return;
     }
     if (type === 'LogicalExpression' && (node as unknown as Expression).operator === '&&') {
       const { left, right } = node as unknown as Record<'left' | 'right', Expression>;
-      collect(right, parts, [...when, ...conditions(left, text, true)]);
+      collect(right, parts, [...when, condition(left, text)]);
       return;
     }
     if (type === 'Property') {
       const { key, value: test } = node as unknown as { key: Expression; value: Expression };
-      collect(key, parts, [...when, ...conditions(test, text, true)]);
+      collect(key, parts, [...when, condition(test, text)]);
       return;
     }
     for (const [key, child] of Object.entries(node)) if (!skippedKeys.has(key)) collect(child, parts, when);
@@ -172,9 +191,7 @@ function unreadableSelections(file: string, text: string): string[] {
   return classLists(text).flatMap(({ line, parts }) => {
     const found = new Set<string>();
     for (const selected of parts.filter((part) => pairedText.test(part.text) && part.when.length > 0)) {
-      // Every part that can apply with the selected colours: all but those that need the opposite of one of their conditions.
-      const together = parts.filter((part) =>
-        !part.when.some((need) => selected.when.some(({ test, holds }) => test === need.test && holds !== need.holds)));
+      const together = parts.filter((part) => canHoldTogether([...selected.when, ...part.when]));
       if (together.some((part) => hoverFill.test(part.text))) found.add(`${file}:${line} hover fill over selected text`);
       if (parts.some((part) => colourFade.test(part.text))) found.add(`${file}:${line} fades to selected text`);
     }
@@ -255,7 +272,12 @@ describe('theme tokens', () => {
       "<a class={{ 'bg-selected text-selected-foreground': on && !disabled, 'hover:bg-control-hover': !on }}></a>",
       "<a class={[on && 'bg-selected text-selected-foreground', !on && !disabled && 'hover:bg-control-hover']}></a>",
       "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !on || active }}></a>",
-      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !(on && active) }}></a>"
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !(on && active) }}></a>",
+      // Opposites of a combined condition, whole or side by side.
+      "<a class={on && !disabled ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
+      "<a class={on || active ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on && active, 'hover:bg-control-hover': !(on && active) }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on || active, 'hover:bg-control-hover': !on && !active }}></a>"
     ].join('\n');
     expect(unreadableSelections('fixture.svelte', component)).toEqual([
       'fixture.svelte:1 hover fill over selected text',
