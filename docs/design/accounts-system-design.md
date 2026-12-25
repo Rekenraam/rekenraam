@@ -436,6 +436,27 @@ therefore enforces this contract inside its transaction:
   `TestBackdatedRenameKeepsTheStructureAndLifecycleOfItsDate`,
   `TestBackdatedLifecycleAndStructureVersionsAreRefused` and
   `TestAccountCorrectionBeforeFirstVersionReturnsCodedConflict`.
+- **A write is refused when the account changed since it was read**
+  ([#55](https://github.com/Rekenraam/rekenraam/issues/55), [#155](https://github.com/Rekenraam/rekenraam/issues/155)). Updates and
+  lifecycle commands copy fields from a read taken before the write
+  transaction, so the write names that version and refuses inside its
+  transaction, before any version or audit event, when another one is in
+  effect (`requireBaseVersionTx`, retryable `409 CONFLICT`). The alternative,
+  taking the copied fields from the read inside the transaction, would apply a
+  close or an edit to an account the owner had not seen. A client binds its
+  own, earlier read the same way: account reads return `version_id`, and an
+  update or lifecycle command may send it as `expected_version_id`. A
+  different version in effect answers `409 ACCOUNT_VERSION_STALE`, before any
+  other rule is checked. The code is separate from `CONFLICT`, which accounts
+  also use for locked structure and invalid transitions. The field is optional
+  on the API, where a request without it behaves as before; the web app always
+  sends it. It is compared with the version in effect today even for an
+  earlier-dated correction, because the editor restates today's account and
+  the structural comparison above covers the past date. Named regressions:
+  `TestAccountWriteRefusesAChangeCommittedAfterItsRead`,
+  `TestAccountUpdateFromAnOlderVersionIsRefused`,
+  `TestAccountLifecycleCommandsRefuseAnOvertakenVersion` and
+  `account-stale-version.spec.ts`.
 - Parent rules hold on every date a version governs, not only today: the write
   re-checks the parent's class, system role, category status and archived
   status, and walks the ancestry as of the version's date and every later date

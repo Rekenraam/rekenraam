@@ -1,11 +1,20 @@
 {
   "counts": {
-    "es": 323,
-    "fr": 323,
-    "de": 323
+    "es": 333,
+    "fr": 333,
+    "de": 333
   },
   "keys": {
     "es": [
+      "accounts_form_changed",
+      "accounts_form_deleted_elsewhere",
+      "accounts_form_load_current",
+      "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_invalid",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",
@@ -73,6 +82,7 @@
       "allocation_unavailable",
       "allocation_valuation_window",
       "allocation_value",
+      "api_error_account_version_stale",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
       "api_error_import_commit_in_progress",
@@ -331,6 +341,15 @@
       "transactions_tags_archived_template_help"
     ],
     "fr": [
+      "accounts_form_changed",
+      "accounts_form_deleted_elsewhere",
+      "accounts_form_load_current",
+      "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_invalid",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",
@@ -398,6 +417,7 @@
       "allocation_unavailable",
       "allocation_valuation_window",
       "allocation_value",
+      "api_error_account_version_stale",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
       "api_error_import_commit_in_progress",
@@ -656,6 +676,15 @@
       "transactions_tags_archived_template_help"
     ],
     "de": [
+      "accounts_form_changed",
+      "accounts_form_deleted_elsewhere",
+      "accounts_form_load_current",
+      "accounts_form_loading_current",
+      "accounts_left_save_dismiss",
+      "accounts_left_save_dismiss_named",
+      "accounts_left_save_failed",
+      "accounts_left_save_invalid",
+      "accounts_left_save_unknown",
       "allocation_actual",
       "allocation_add",
       "allocation_add_instrument",
@@ -723,6 +752,7 @@
       "allocation_unavailable",
       "allocation_valuation_window",
       "allocation_value",
+      "api_error_account_version_stale",
       "api_error_idempotency_key_result_unavailable",
       "api_error_idempotency_key_reused",
       "api_error_import_commit_in_progress",

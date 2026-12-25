@@ -12,6 +12,7 @@ import (
 
 type accountResponse struct {
 	ID                    int64           `json:"id"`
+	VersionID             int64           `json:"version_id"`
 	BookID                int64           `json:"book_id"`
 	IsSystem              bool            `json:"is_system"`
 	SystemRole            string          `json:"system_role,omitempty"`
@@ -72,12 +73,16 @@ type accountRequest struct {
 	EffectiveFrom         string          `json:"effective_from"`
 	ChangeReason          string          `json:"change_reason"`
 	CostBasisMethod       string          `json:"cost_basis_method"`
+	// ExpectedVersionID belongs to an update; create refuses it.
+	ExpectedVersionID *int64 `json:"expected_version_id"`
 }
 
 type accountLifecycleRequest struct {
 	EffectiveFrom string `json:"effective_from"`
 	ClosedOn      string `json:"closed_on"`
 	ChangeReason  string `json:"change_reason"`
+	// ExpectedVersionID, when sent, is the version the owner decided on.
+	ExpectedVersionID *int64 `json:"expected_version_id"`
 }
 
 type completeSystemAccountsSetupResponse struct {
@@ -188,6 +193,10 @@ func createAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 			writeDecodeError(w, err)
 			return
 		}
+		if request.ExpectedVersionID != nil {
+			writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", "expected_version_id applies to updates only")
+			return
+		}
 
 		account, err := accountService.CreateAccount(r.Context(), app.CreateAccountInput{
 			OwnerUserID:           owner.ID,
@@ -268,6 +277,7 @@ func updateAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 			EffectiveFrom:         request.EffectiveFrom,
 			ChangeReason:          request.ChangeReason,
 			CostBasisMethod:       request.CostBasisMethod,
+			ExpectedVersionID:     request.ExpectedVersionID,
 		})
 		if err != nil {
 			writeAccountServiceError(w, r, logger, "update account", err)
@@ -281,14 +291,15 @@ func updateAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 func closeAccount(logger *slog.Logger, authService *app.AuthService, accountService *app.AccountService, options HandlerOptions) http.HandlerFunc {
 	return accountLifecycleMutation(logger, authService, accountService, options, "close account", func(owner app.Owner, accountID int64, request accountLifecycleRequest, r *http.Request) (app.Account, error) {
 		return accountService.CloseAccount(r.Context(), app.AccountLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			AccountID:     accountID,
-			EffectiveFrom: request.EffectiveFrom,
-			ClosedOn:      request.ClosedOn,
-			ChangeReason:  request.ChangeReason,
+			OwnerUserID:       owner.ID,
+			AuthSessionID:     authenticatedSessionID(r),
+			RequestID:         RequestIDFromContext(r.Context()),
+			OriginType:        "browser_api",
+			AccountID:         accountID,
+			EffectiveFrom:     request.EffectiveFrom,
+			ClosedOn:          request.ClosedOn,
+			ChangeReason:      request.ChangeReason,
+			ExpectedVersionID: request.ExpectedVersionID,
 		})
 	})
 }
@@ -296,14 +307,15 @@ func closeAccount(logger *slog.Logger, authService *app.AuthService, accountServ
 func reopenAccount(logger *slog.Logger, authService *app.AuthService, accountService *app.AccountService, options HandlerOptions) http.HandlerFunc {
 	return accountLifecycleMutation(logger, authService, accountService, options, "reopen account", func(owner app.Owner, accountID int64, request accountLifecycleRequest, r *http.Request) (app.Account, error) {
 		return accountService.ReopenAccount(r.Context(), app.AccountLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			AccountID:     accountID,
-			EffectiveFrom: request.EffectiveFrom,
-			ClosedOn:      request.ClosedOn,
-			ChangeReason:  request.ChangeReason,
+			OwnerUserID:       owner.ID,
+			AuthSessionID:     authenticatedSessionID(r),
+			RequestID:         RequestIDFromContext(r.Context()),
+			OriginType:        "browser_api",
+			AccountID:         accountID,
+			EffectiveFrom:     request.EffectiveFrom,
+			ClosedOn:          request.ClosedOn,
+			ChangeReason:      request.ChangeReason,
+			ExpectedVersionID: request.ExpectedVersionID,
 		})
 	})
 }
@@ -311,14 +323,15 @@ func reopenAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 func archiveAccount(logger *slog.Logger, authService *app.AuthService, accountService *app.AccountService, options HandlerOptions) http.HandlerFunc {
 	return accountLifecycleMutation(logger, authService, accountService, options, "archive account", func(owner app.Owner, accountID int64, request accountLifecycleRequest, r *http.Request) (app.Account, error) {
 		return accountService.ArchiveAccount(r.Context(), app.AccountLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			AccountID:     accountID,
-			EffectiveFrom: request.EffectiveFrom,
-			ClosedOn:      request.ClosedOn,
-			ChangeReason:  request.ChangeReason,
+			OwnerUserID:       owner.ID,
+			AuthSessionID:     authenticatedSessionID(r),
+			RequestID:         RequestIDFromContext(r.Context()),
+			OriginType:        "browser_api",
+			AccountID:         accountID,
+			EffectiveFrom:     request.EffectiveFrom,
+			ClosedOn:          request.ClosedOn,
+			ChangeReason:      request.ChangeReason,
+			ExpectedVersionID: request.ExpectedVersionID,
 		})
 	})
 }
@@ -326,14 +339,15 @@ func archiveAccount(logger *slog.Logger, authService *app.AuthService, accountSe
 func restoreAccount(logger *slog.Logger, authService *app.AuthService, accountService *app.AccountService, options HandlerOptions) http.HandlerFunc {
 	return accountLifecycleMutation(logger, authService, accountService, options, "restore account", func(owner app.Owner, accountID int64, request accountLifecycleRequest, r *http.Request) (app.Account, error) {
 		return accountService.RestoreAccount(r.Context(), app.AccountLifecycleInput{
-			OwnerUserID:   owner.ID,
-			AuthSessionID: authenticatedSessionID(r),
-			RequestID:     RequestIDFromContext(r.Context()),
-			OriginType:    "browser_api",
-			AccountID:     accountID,
-			EffectiveFrom: request.EffectiveFrom,
-			ClosedOn:      request.ClosedOn,
-			ChangeReason:  request.ChangeReason,
+			OwnerUserID:       owner.ID,
+			AuthSessionID:     authenticatedSessionID(r),
+			RequestID:         RequestIDFromContext(r.Context()),
+			OriginType:        "browser_api",
+			AccountID:         accountID,
+			EffectiveFrom:     request.EffectiveFrom,
+			ClosedOn:          request.ClosedOn,
+			ChangeReason:      request.ChangeReason,
+			ExpectedVersionID: request.ExpectedVersionID,
 		})
 	})
 }
@@ -436,6 +450,8 @@ func writeAccountServiceError(w http.ResponseWriter, r *http.Request, logger *sl
 		writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", validationError.Error())
 	case errors.Is(err, app.ErrAccountNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "account not found")
+	case errors.Is(err, app.ErrAccountVersionStale):
+		writeAPIError(w, http.StatusConflict, "ACCOUNT_VERSION_STALE", "account changed after this request was prepared; reload it and try again")
 	case errors.Is(err, app.ErrAccountParentInvalid):
 		writeAPIError(w, http.StatusBadRequest, "VALIDATION_FAILED", "account parent is invalid")
 	case errors.Is(err, app.ErrAccountReferenceInvalid):
@@ -466,6 +482,7 @@ func writeAccountServiceError(w http.ResponseWriter, r *http.Request, logger *sl
 func toAccountResponse(account app.Account) accountResponse {
 	return accountResponse{
 		ID:                    account.ID,
+		VersionID:             account.VersionID,
 		BookID:                account.BookID,
 		IsSystem:              account.IsSystem,
 		SystemRole:            account.SystemRole,
