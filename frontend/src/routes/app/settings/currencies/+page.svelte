@@ -557,7 +557,7 @@
               <button
                 type="button"
                 aria-pressed={rateDirection === option.value}
-                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground': rateDirection !== option.value }]}
+                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground hover:bg-control-hover': rateDirection !== option.value }]}
                 onclick={() => (rateDirection = option.value)}
               >
                 {option.label}
@@ -610,7 +610,8 @@
     {/if}
 
     <Panel padding="none">
-      <div class="overflow-x-auto">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="overflow-x-auto" role="region" tabindex="0" aria-label={m.currencies_title()}>
         <table class="w-full min-w-272 text-left text-sm">
           <thead class="border-b border-border bg-toolbar text-xs font-semibold uppercase tracking-[0.12em] text-muted">
             <tr>

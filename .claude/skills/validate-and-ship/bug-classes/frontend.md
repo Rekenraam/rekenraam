@@ -33,8 +33,14 @@ as it is enabled* (`accessibility.spec.ts`).
 light-on-dark: `SegmentedControl` faded between them and failed the dividend
 review check in CI
 ([PR 304](https://github.com/Rekenraam/rekenraam/pull/304)). Such a control
-gets no transition. Named check: *a chosen view has its final colours at once*
-(`accessibility.spec.ts`).
+gets no transition. The settings links, the rate direction buttons and the
+default currency buttons in first-time setup had the same fade
+([#320](https://github.com/Rekenraam/rekenraam/issues/320)). Named checks: *a
+chosen view has its final colours at once* (`accessibility.spec.ts`),
+`selected-colours.spec.ts`, and *never hovers or fades a selected control
+through unreadable colours* (`theme-tokens.test.ts`), which reads every `class`
+attribute but not class names built in a script constant, nor selected colours
+set through a variant such as `aria-pressed:`.
 
 ## 28. Contrast measured in one palette only
 
@@ -108,7 +114,14 @@ Categories scrolled 118px sideways at 1280px once its `xl:` toolbar row
 applied, because the route sweep only measured 390/640px (#340).
 `hover:opacity-90` on a warning fill read 4.2:1 (#341): contrast tests covered
 the resting state only. Measure overflow at desktop too, and pin hovered
-pairs. Interactive sub-views (dialogs, forms, panels, import review) are swept
+pairs. A hover fill on every item of a group replaces the selected one's fill
+under its light text, right where the pointer has just clicked: Recurring's
+views read 1.16:1, then the settings links and rate direction buttons 1.19:1
+([#320](https://github.com/Rekenraam/rekenraam/issues/320)). Only unselected
+items take it. A soft selected fill under ordinary text may be replaced;
+`theme-contrast.test.ts` pins that pair. Named checks:
+`recurring-view-toggle.spec.ts`, `selected-colours.spec.ts`, and the
+`theme-tokens.test.ts` check named in 16. Interactive sub-views (dialogs, forms, panels, import review) are swept
 by `subview-sweep.spec.ts`; add new ones to its list.
 
 ## 63. Date-shaped URL values mistaken for calendar dates
