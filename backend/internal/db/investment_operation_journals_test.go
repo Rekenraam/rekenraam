@@ -26,7 +26,7 @@ var (
 	operationLinkAlias  = regexp.MustCompile(`\b` + operationLinkTable + `\s+(?:AS\s+)?(\w+)`)
 	currentVersionAlias = regexp.MustCompile(`\b` + currentVersionTable + `\s+(?:AS\s+)?(\w+)`)
 	plainVersionAlias   = regexp.MustCompile(`\btransaction_versions\s+(?:AS\s+)?(\w+)`)
-	versionIDMatch      = regexp.MustCompile(`(?i)` + versionIDColumn + `\s*(?:=|\bIS\b|\bIN\b)\s*(\(\s*SELECT\s+(?:DISTINCT\s+)?)?` + versionIDColumn)
+	versionIDMatch      = regexp.MustCompile(`(?i)` + versionIDColumn + `\s*(?:=|\bIS\b|(?:\bNOT\s+)?\bIN\b)\s*(\(\s*SELECT\s+(?:DISTINCT\s+)?)?` + versionIDColumn)
 )
 
 // operationLinkVersionJoins returns the version ids a query makes equal to an
@@ -109,6 +109,8 @@ func TestOperationLinksAreNeverJoinedToACurrentVersion(t *testing.T) {
 		"no alias, sides swapped":                {`EXISTS (SELECT 1 FROM investment_operation_journal_links WHERE tv.id = transaction_version_id)`, 1},
 		"IN": {`FROM current_transaction_versions tv
 			WHERE tv.id IN (SELECT l.transaction_version_id FROM investment_operation_journal_links l)`, 1},
+		"NOT IN": {`FROM current_transaction_versions tv
+			WHERE tv.id NOT IN (SELECT l.transaction_version_id FROM investment_operation_journal_links l)`, 1},
 		"IN, no alias anywhere": {`FROM current_transaction_versions
 			WHERE id IN (SELECT DISTINCT transaction_version_id FROM investment_operation_journal_links)`, 1},
 		"IN, from the link": {`FROM investment_operation_journal_links
