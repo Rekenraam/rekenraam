@@ -1,9 +1,7 @@
 package app
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,9 +113,7 @@ func (f *returnsFixture) reported(t *testing.T, days ...string) reportedFigures 
 	t.Helper()
 	figures := reportedFigures{Returns: f.read(t, "2026-02-01", "2026-02-25")}
 	for _, day := range days {
-		worth := f.netWorthAt(t, day)
-		slices.SortFunc(worth.Totals, func(a, b BalanceQuantity) int { return cmp.Compare(a.CommodityID, b.CommodityID) })
-		figures.NetWorth = append(figures.NetWorth, worth)
+		figures.NetWorth = append(figures.NetWorth, f.netWorthAt(t, day))
 	}
 	return figures
 }
