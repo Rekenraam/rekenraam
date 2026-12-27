@@ -5765,7 +5765,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers an account changed while the request was handled: any change without `expected_version_id`, and with it a change of an earlier `effective_from` that leaves today's version as it was. Nothing is written; retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -30272,7 +30272,7 @@ export interface components {
             default_commodity_id?: number;
             /** @description Embedded catalog currency code to create or reuse as the default commodity during account save. Use instead of default_commodity_id. */
             default_commodity_code?: string;
-            /** @description On update, omit to keep the stored value and send null to clear it. An update to a commodity that cannot take the kept value, or to none, clears it; a value sent is refused instead. */
+            /** @description On update, omit to keep the stored value and send null to clear it. An update that changes the default commodity clears an omitted value; a value sent must fit the new commodity. */
             quantity_scale_override?: number | null;
             /** @description Defaults to true when omitted. */
             allows_postings?: boolean;

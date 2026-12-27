@@ -483,8 +483,9 @@ Same-date changes remain allowed, ordered by `MAX(version_seq) + 1`.
   (`quantity_scale_override`, `external_ref_hint`, `metadata` and
   `cost_basis_method`) keep their as-of values instead, and null clears one
   ([#314](https://github.com/Rekenraam/rekenraam/issues/314), owner decision
-  2026-12-27). A kept scale is dropped when the update moves the account to a
-  commodity that cannot take it.
+  2026-12-27). An update that changes the default commodity clears an omitted
+  scale: it was chosen for the old one, and a whole-share limit of 0 would
+  refuse cents.
 - Categories: name, code and icon are descriptive. Class/type, kind, parent,
   posting eligibility and opened date are structural and must equal their
   as-of values for an earlier correction. Category type remains immutable at

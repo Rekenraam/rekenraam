@@ -509,10 +509,6 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		return Account{}, err
 	}
 
-	scaleOverride := input.QuantityScaleOverride.Value
-	if !input.QuantityScaleOverride.Set {
-		scaleOverride = kept.QuantityScaleOverride
-	}
 	spec, err := s.accountSpec(ctx, accountSpecInput{
 		AccountID:             input.AccountID,
 		Code:                  input.Code,
@@ -524,8 +520,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		CountryCode:           input.CountryCode,
 		DefaultCommodityID:    input.DefaultCommodityID,
 		DefaultCommodityCode:  input.DefaultCommodityCode,
-		QuantityScaleOverride: scaleOverride,
-		ScaleOverrideIsKept:   !input.QuantityScaleOverride.Set,
+		QuantityScaleOverride: input.QuantityScaleOverride.Value,
 		AllowsPostings:        input.AllowsPostings,
 		NumberLast4:           input.NumberLast4,
 		ExternalRefHint:       input.ExternalRefHint.OrKept(kept.ExternalRefHint),
@@ -536,13 +531,20 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	if err != nil {
 		return Account{}, err
 	}
-	commodityChanged, err := s.defaultCommodityChanged(ctx, current, spec, input.DefaultCommodityCode)
+	commodityID, err := s.requestedCommodityID(ctx, spec, input.DefaultCommodityCode)
 	if err != nil {
 		return Account{}, err
 	}
+	commodityChanged := !nullableInt64PtrEqual(current.DefaultCommodityID, commodityID)
 	proposed := spec
-	if !input.QuantityScaleOverride.Set && nullableIntPtrEqual(kept.QuantityScaleOverride, spec.QuantityScaleOverride) {
-		// Left as it was on EffectiveFrom, which can differ from today.
+	if !input.QuantityScaleOverride.Set {
+		// The stored scale was chosen for the commodity it was stored with, and
+		// no screen shows it, so another commodity starts without one.
+		if nullableInt64PtrEqual(kept.DefaultCommodityID, commodityID) {
+			spec.QuantityScaleOverride = nullableInt(kept.QuantityScaleOverride)
+		}
+		// A scale left out is not a change of the locked structure, whatever it
+		// was on EffectiveFrom.
 		proposed.QuantityScaleOverride = nullableInt(current.QuantityScaleOverride)
 	}
 	structureChanged := accountStructureChanged(current, proposed, input.OpenedOn)
@@ -866,6 +868,9 @@ func hasCategoryMetadata(metadataJSON string) bool {
 // when the caller named a version, since the version it named was that read's.
 func accountWriteRefusal(err error, versionExpected bool) (error, bool) {
 	switch {
+	case errors.Is(err, db.ErrAsOfVersionChanged):
+		// The version the caller named still is today's, so it is not stale.
+		return ErrReferenceVersionChanged, true
 	case versionExpected && errors.Is(err, db.ErrReferenceVersionChanged):
 		return ErrAccountVersionStale, true
 	case errors.Is(err, db.ErrAccountHasUnarchivedChildren):
@@ -908,10 +913,6 @@ type accountSpecInput struct {
 	CommentMarkdown       string
 	MetadataJSON          string
 	CostBasisMethod       string
-	// ScaleOverrideIsKept: the override is the stored one, which the caller did
-	// not send. A commodity that cannot take it drops it; refusing would name a
-	// value the caller never saw.
-	ScaleOverrideIsKept bool
 }
 
 func (s *AccountService) accountSpec(ctx context.Context, input accountSpecInput) (db.AccountSpec, error) {
@@ -1068,9 +1069,6 @@ func (s *AccountService) accountSpec(ctx context.Context, input accountSpecInput
 	}
 
 	quantityScaleOverride := nullableInt(input.QuantityScaleOverride)
-	if input.ScaleOverrideIsKept && (!defaultCommodityID.Valid || quantityScaleOverride.Int64 > int64(commodityMaxScale)) {
-		quantityScaleOverride = sql.NullInt64{}
-	}
 	if quantityScaleOverride.Valid {
 		if !defaultCommodityID.Valid {
 			return db.AccountSpec{}, ValidationError{Message: "quantity scale override requires a default commodity"}
@@ -1157,32 +1155,25 @@ func accountKindRequiresDefaultCommodity(accountClass string, accountKind string
 	return accountKind != "receivable" && accountKind != "payable"
 }
 
-func (s *AccountService) defaultCommodityChanged(ctx context.Context, current Account, spec db.AccountSpec, defaultCommodityCode string) (bool, error) {
+// requestedCommodityID is the default commodity an update asks for: none, or -1
+// for a currency the save itself would create.
+func (s *AccountService) requestedCommodityID(ctx context.Context, spec db.AccountSpec, defaultCommodityCode string) (sql.NullInt64, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
-		return false, referenceErr
+		return sql.NullInt64{}, referenceErr
 	}
 
-	if strings.TrimSpace(defaultCommodityCode) != "" {
-		record, err := s.repository.CurrentCurrencyByCode(ctx, BookID, normalizeCurrencyCode(defaultCommodityCode))
-		if err != nil {
-			if errors.Is(err, db.ErrNotFound) {
-				return true, nil
-			}
-			return false, fmt.Errorf("read requested account currency: %w", err)
-		}
-
-		return current.DefaultCommodityID == nil || *current.DefaultCommodityID != record.ID, nil
+	if strings.TrimSpace(defaultCommodityCode) == "" {
+		return spec.DefaultCommodityID, nil
 	}
-
-	if !spec.DefaultCommodityID.Valid {
-		return current.DefaultCommodityID != nil, nil
+	record, err := s.repository.CurrentCurrencyByCode(ctx, BookID, normalizeCurrencyCode(defaultCommodityCode))
+	if errors.Is(err, db.ErrNotFound) {
+		return sql.NullInt64{Int64: -1, Valid: true}, nil
 	}
-	if current.DefaultCommodityID == nil {
-		return true, nil
+	if err != nil {
+		return sql.NullInt64{}, fmt.Errorf("read requested account currency: %w", err)
 	}
-
-	return *current.DefaultCommodityID != spec.DefaultCommodityID.Int64, nil
+	return sql.NullInt64{Int64: record.ID, Valid: true}, nil
 }
 
 func accountSpecFromStored(account Account) db.AccountSpec {

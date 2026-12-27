@@ -232,8 +232,8 @@ AccountRequest:
       maximum: 24
       description: >-
         On update, omit to keep the stored value and send null to clear it.
-        An update to a commodity that cannot take the kept value, or to none,
-        clears it; a value sent is refused instead.
+        An update that changes the default commodity clears an omitted value;
+        a value sent must fit the new commodity.
     allows_postings:
       type: boolean
       description: Defaults to true when omitted.

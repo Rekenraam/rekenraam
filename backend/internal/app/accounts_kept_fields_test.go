@@ -116,6 +116,7 @@ func TestAccountBackdatedUpdateRefusesFieldsFilledFromAReplacedVersion(t *testin
 	today, err := f.accountService.Account(ctx, f.id)
 	require.NoError(t, err)
 	stale := keepingUpdate(f.investmentsTestFixture, today, "Stale", "2026-03-01")
+	stale.ExpectedVersionID = &today.VersionID // still today's version, so not stale
 
 	clock, reads := f.accountService.now, 0
 	f.accountService.now = func() time.Time { reads++; return clock() }
@@ -141,9 +142,15 @@ func TestAccountBackdatedUpdateRefusesFieldsFilledFromAReplacedVersion(t *testin
 	_, err = f.accountService.UpdateAccount(ctx, stale)
 	require.ErrorIs(t, err, ErrReferenceVersionChanged)
 	assert.Equal(t, before, f.counts(t), "no version or audit event is written")
+
+	// Sending the same save again works.
+	_, err = f.accountService.UpdateAccount(ctx, stale)
+	require.NoError(t, err)
 }
 
-func TestAccountUpdateClearsAKeptScaleTheNewCurrencyCannotTake(t *testing.T) {
+// A limit chosen for one commodity would refuse amounts in another: the scale 0
+// of a whole-share holding refuses cents.
+func TestAccountUpdateClearsAnOmittedScaleWithItsCommodity(t *testing.T) {
 	t.Parallel()
 	f := newInvestmentsTestFixture(t)
 	ctx := context.Background()
@@ -167,7 +174,8 @@ func TestAccountUpdateClearsAKeptScaleTheNewCurrencyCannotTake(t *testing.T) {
 		commodity *int64
 		want      *int
 	}{
-		{"fits", 6, &f.eurCommodityID, new(6)},
+		{"same commodity", 0, &f.stockCommodityID, new(0)},
+		{"smaller than the new currency takes", 0, &f.eurCommodityID, nil},
 		{"too fine", 8, &f.eurCommodityID, nil},
 		{"no currency", 6, nil, nil},
 	} {
@@ -177,7 +185,7 @@ func TestAccountUpdateClearsAKeptScaleTheNewCurrencyCannotTake(t *testing.T) {
 		require.NoError(t, err, change.name)
 		assert.Equal(t, change.want, updated.QuantityScaleOverride, change.name)
 
-		if change.want == nil {
+		if change.want == nil && change.scale > 0 {
 			input = keepingUpdate(f, create(change.scale), "Unused", "")
 			input.DefaultCommodityID, input.QuantityScaleOverride = change.commodity, NullableValue(change.scale)
 			_, err = f.accountService.UpdateAccount(ctx, input)
