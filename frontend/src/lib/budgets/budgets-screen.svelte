@@ -43,6 +43,10 @@
   // month the owner went to is still loading, and its message must stay.
   $effect(() => { linkedFilters.month; linkedFilters.currencyID; mutationError = undefined; });
 
+  // No currency is loaded while a month loads or after it failed: the chosen
+  // one stays, or the next month would open in the first currency instead.
+  function setMonth(nextMonth: string) { setFilters(nextMonth, currencyID || linkedFilters.currencyID); }
+
   function setFilters(nextMonth: string, nextCurrencyID: number) {
     const url = new URL(filterURL.href);
     if (nextMonth) url.searchParams.set('month', nextMonth);
@@ -127,7 +131,7 @@
 <div class="mt-6 space-y-6">
   <Panel>
     <div class="grid gap-4 sm:grid-cols-2">
-      <label class="text-sm font-semibold">{m.budgets_month()}<input class="mt-2 w-full rounded-(--radius-control) border border-border bg-surface px-3 py-2" type="month" bind:value={() => month, (value) => setFilters(value, currencyID)} /></label>
+      <label class="text-sm font-semibold">{m.budgets_month()}<input class="mt-2 w-full rounded-(--radius-control) border border-border bg-surface px-3 py-2" type="month" bind:value={() => month, setMonth} /></label>
       <label class="text-sm font-semibold">{m.budgets_currency()}<select class="mt-2 w-full rounded-(--radius-control) border border-border bg-surface px-3 py-2" bind:value={() => currencyID, (value) => setFilters(month, value)}>{#each query.data?.commodities ?? [] as item}<option value={item.id}>{item.code}</option>{/each}</select></label>
     </div>
   </Panel>

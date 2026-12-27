@@ -300,6 +300,26 @@ test('a budget target stays when Save is pressed without a change and goes when 
   await expect(target).toHaveValue('');
 });
 
+test('changing the month twice before it loads keeps the chosen currency', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  // Listed before USD, so it is what the page falls back to.
+  await ensureCurrency(page, csrfToken, 'EUR', 'Euro');
+  await apiJSON(page, 'POST', '/api/v1/categories', csrfToken, { name: 'Steady currency', category_type: 'expense' });
+  await page.goto(`/app/planning/budgets?month=2020-01&currency_id=${currencyID}`);
+  const currency = page.getByRole('combobox', { name: 'Currency' });
+  await expect(currency.locator('option').first()).toHaveText('EUR');
+  await expect(currency).toHaveValue(String(currencyID));
+  const month = page.getByLabel('Month', { exact: true });
+  const february = await holdNext(page, 'GET', '/api/v1/budgets/month');
+  await month.fill('2020-02');
+  await february.answered;
+  await month.fill('2020-03');
+  await february.release();
+  await expect(page.getByLabel('Target for Steady currency', { exact: true })).toBeVisible();
+  await expect(currency).toHaveValue(String(currencyID));
+  await expect(page).toHaveURL(new RegExp(`month=2020-03&currency_id=${currencyID}$`));
+});
+
 test('a budget account choice that was not saved goes back to the stored one', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const account = await createCashAccount(page, csrfToken, 'Unsaved choice', currencyID);
