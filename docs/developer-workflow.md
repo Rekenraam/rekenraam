@@ -502,6 +502,14 @@ balances — stay per-account rather than per-posting. Ceilings: 60 s and
 256 MiB each, in `backend/internal/app/large_book_test.go`. Raise them only
 with a new measurement here.
 
+The script also reads the open postings of an account with 10,000 reconciled
+ones (`TestReconciledBookCandidatesStayBounded`, `backend/internal/db`), which
+opening or changing a reconciliation does inside a write transaction. Reading
+them, and selecting all of them, must each take under 250 ms. On 2026-12-27 in
+the development container they took 154 ms and 86 ms, and 93 s and 14.5 s
+while the reconciled postings were read again for every posting checked
+([#349](https://github.com/Rekenraam/rekenraam/issues/349)).
+
 An account register page
 ([#171](https://github.com/Rekenraam/rekenraam/issues/171)) reads its rows,
 statements, running balances and correction chains in one snapshot, within a
