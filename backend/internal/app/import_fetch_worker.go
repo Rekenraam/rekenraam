@@ -26,9 +26,10 @@ const trading212FetchWorkKind = "import.fetch.trading212"
 // than leave it "fetching" indefinitely.
 const maxTrading212FetchAttempts = 8
 
-// maxTrading212FetchChunks bounds one endpoint of a download. At 50 pages a
-// chunk it is far beyond any real account; it ends a download whose provider
-// keeps offering new pages, which the page-loop check cannot see.
+// maxTrading212FetchChunks bounds one endpoint of a download. A chunk is 50
+// pages, or the 20 the provider allows in a minute, so this is far beyond any
+// real account; it ends a download whose provider keeps offering new pages,
+// which the page-loop check cannot see.
 const maxTrading212FetchChunks = 1000
 
 var errTrading212HistoryTooLong = errors.New("trading212 history did not end within the page limit")
@@ -293,7 +294,9 @@ func (s *ImportService) StartBackgroundWorker(ctx context.Context, logger *slog.
 // items (a fetch is at least three, and scheduled refreshes queue together), so
 // a cap here leaves the rest, an owner's import included, to the next tick
 // (https://github.com/Rekenraam/rekenraam/issues/309). A continuation is due
-// at once, so a history is read to its end here. The run ends because every
+// at once, so a history is read to its end here, unless the provider asks for a
+// pause: the rest is then due after it, and other imports run meanwhile
+// (https://github.com/Rekenraam/rekenraam/issues/333). The run ends because every
 // continuation has read new pages, up to maxTrading212FetchChunks; a repeated
 // page fails the download, a retry (throttling included) is due later and a
 // failed write keeps its lease.
@@ -321,14 +324,23 @@ func (s *ImportService) processTrading212FetchWork(ctx context.Context, logger *
 		return
 	}
 
-	next, err := s.runTrading212Fetch(ctx, payload)
+	next, wait, err := s.runTrading212Fetch(ctx, payload)
 	if err == nil {
-		now := s.now().UTC().Format(time.RFC3339)
+		finished := s.now().UTC()
+		now := finished.Format(time.RFC3339)
 		var completeErr error
 		if next == "" {
 			completeErr = s.backgroundWork.CompleteBackgroundWork(ctx, item.ID, workerID, now)
 		} else {
-			completeErr = s.backgroundWork.CompleteBackgroundWorkAndEnqueue(ctx, item.ID, workerID, now, next)
+			due := finished
+			if wait > 0 {
+				// Whole seconds are stored, so round up: never ask too early.
+				due = finished.Add(wait + time.Second - time.Nanosecond).Truncate(time.Second)
+			}
+			completeErr = s.backgroundWork.CompleteBackgroundWorkAndEnqueue(ctx, item.ID, workerID, now, next, due.Format(time.RFC3339))
+			if completeErr == nil && wait > 0 {
+				time.AfterFunc(due.Sub(finished), s.wakeFetchWorker)
+			}
 		}
 		if completeErr != nil {
 			logger.WarnContext(ctx, "complete import fetch work", slog.Int64("work_id", item.ID), slog.Any("err", completeErr))
@@ -343,6 +355,10 @@ func (s *ImportService) processTrading212FetchWork(ctx context.Context, logger *
 	if !terminal {
 		now := s.now().UTC()
 		delay := retryDelay(item.Attempts, item.ID)
+		var limited trading212.RateLimitError
+		if errors.As(err, &limited) {
+			delay = max(delay, limited.RetryAfter+time.Second) // stored in whole seconds
+		}
 		if retryErr := s.backgroundWork.RetryBackgroundWork(ctx, item.ID, workerID, now.Add(delay).Format(time.RFC3339), now.Format(time.RFC3339), err.Error()); retryErr != nil {
 			logger.WarnContext(ctx, "schedule import fetch retry", slog.Int64("work_id", item.ID), slog.Any("err", retryErr))
 			return
@@ -367,23 +383,24 @@ func (s *ImportService) processTrading212FetchWork(ctx context.Context, logger *
 // shared stageParseResult pipeline, and persist progress. next is the payload
 // of the work that follows: the rest of this stage when more pages remain, or
 // the next stage. The caller queues it as it completes this item. It is empty
-// when the whole fetch is done or the user closed the batch mid-fetch.
-func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading212FetchWorkPayload) (next string, err error) {
+// when the whole fetch is done or the user closed the batch mid-fetch. wait is
+// how long the provider asked to be left alone before that work.
+func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading212FetchWorkPayload) (next string, wait time.Duration, err error) {
 	batch, err := s.repository.ImportBatchByID(ctx, BookID, payload.BatchID)
 	if err != nil {
-		return "", fmt.Errorf("load import batch: %w", err)
+		return "", 0, fmt.Errorf("load import batch: %w", err)
 	}
 	if batch.Status != "previewing" {
-		return "", nil // discarded or committed already; nothing to do.
+		return "", 0, nil // discarded or committed already; nothing to do.
 	}
 
 	conn, err := s.connectionService.GetImportConnection(ctx, payload.ConnectionID)
 	if err != nil {
-		return "", fmt.Errorf("load import connection: %w", err)
+		return "", 0, fmt.Errorf("load import connection: %w", err)
 	}
 	apiKey, err := s.connectionService.OpenSecret(ctx, payload.ConnectionID)
 	if err != nil {
-		return "", fmt.Errorf("open import connection secret: %w", err)
+		return "", 0, fmt.Errorf("open import connection secret: %w", err)
 	}
 
 	fetcher := trading212.NewFetcher(s.httpClient, s.trading212BaseURL).AfterPage(payload.LoopCheckPath)
@@ -402,38 +419,38 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 	case trading212StageTransactions:
 		result, ferr := fetcher.Fetch(ctx, apiKey, payload.TransactionsCursor, payload.ResumePath)
 		if ferr != nil {
-			return "", ferr
+			return "", 0, ferr
 		}
-		hasMore, nextPageToken, chunkCursor = result.HasMore, result.NextPageToken, result.Cursor
+		hasMore, nextPageToken, chunkCursor, wait = result.HasMore, result.NextPageToken, result.Cursor, result.RetryAfter
 		rawBytes, err = json.Marshal(trading212FetchPayload{ConnectionID: payload.ConnectionID, Movements: toAdapterMovements(result.Movements)})
 	case trading212StageOrders:
 		result, ferr := fetcher.FetchOrders(ctx, apiKey, payload.OrdersCursor, payload.ResumePath)
 		if ferr != nil {
-			return "", ferr
+			return "", 0, ferr
 		}
-		hasMore, nextPageToken, chunkCursor = result.HasMore, result.NextPageToken, result.Cursor
+		hasMore, nextPageToken, chunkCursor, wait = result.HasMore, result.NextPageToken, result.Cursor, result.RetryAfter
 		rawBytes, err = json.Marshal(trading212FetchPayload{ConnectionID: payload.ConnectionID, OrderFills: toAdapterOrderFills(result.Fills)})
 	case trading212StageDividends:
 		result, ferr := fetcher.FetchDividends(ctx, apiKey, payload.DividendsCursor, payload.ResumePath)
 		if ferr != nil {
-			return "", ferr
+			return "", 0, ferr
 		}
-		hasMore, nextPageToken, chunkCursor = result.HasMore, result.NextPageToken, result.Cursor
+		hasMore, nextPageToken, chunkCursor, wait = result.HasMore, result.NextPageToken, result.Cursor, result.RetryAfter
 		rawBytes, err = json.Marshal(trading212FetchPayload{ConnectionID: payload.ConnectionID, Dividends: toAdapterDividends(result.Dividends)})
 	default:
-		return "", fmt.Errorf("unknown trading212 fetch stage %q", stage)
+		return "", 0, fmt.Errorf("unknown trading212 fetch stage %q", stage)
 	}
 	if err != nil {
-		return "", fmt.Errorf("marshal trading212 fetch payload: %w", err)
+		return "", 0, fmt.Errorf("marshal trading212 fetch payload: %w", err)
 	}
 
 	adapter, ok := s.registry.byKindName("trading212")
 	if !ok {
-		return "", fmt.Errorf("trading212 adapter not registered")
+		return "", 0, fmt.Errorf("trading212 adapter not registered")
 	}
 	parseResult, err := adapter.Parse(ctx, RawInput{Bytes: rawBytes}, nil)
 	if err != nil {
-		return "", fmt.Errorf("parse trading212 fetch: %w", err)
+		return "", 0, fmt.Errorf("parse trading212 fetch: %w", err)
 	}
 
 	// Instrument/holding-account resolution for order-fill/dividend rows
@@ -450,10 +467,10 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 	// committed the batch while it was in flight.
 	batch, err = s.repository.ImportBatchByID(ctx, BookID, payload.BatchID)
 	if err != nil {
-		return "", fmt.Errorf("reload import batch: %w", err)
+		return "", 0, fmt.Errorf("reload import batch: %w", err)
 	}
 	if batch.Status != "previewing" {
-		return "", nil
+		return "", 0, nil
 	}
 
 	var existingMeta trading212BatchMeta
@@ -463,7 +480,7 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 	if len(parseResult.Rows) > 0 {
 		_, baseIndex, err = s.stageParseResult(ctx, payload.BatchID, parseResult)
 		if err != nil {
-			return "", fmt.Errorf("stage trading212 rows: %w", err)
+			return "", 0, fmt.Errorf("stage trading212 rows: %w", err)
 		}
 	}
 
@@ -478,12 +495,13 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 
 	if hasMore {
 		// More pages remain in this stage than a single Fetch-family call
-		// will follow. Persist progress and enqueue a continuation work item
-		// for the SAME stage instead of marking the batch ready.
+		// will follow, or the provider asked for a pause. Persist progress and
+		// enqueue a continuation work item for the SAME stage instead of
+		// marking the batch ready.
 		merged.FetchStatus = "fetching"
 		metaJSON, _ := json.Marshal(merged)
 		if err := s.repository.UpdateImportBatchSourceMeta(ctx, payload.BatchID, string(metaJSON)); err != nil {
-			return "", fmt.Errorf("update batch source meta: %w", err)
+			return "", 0, fmt.Errorf("update batch source meta: %w", err)
 		}
 
 		continuation := payload
@@ -492,16 +510,16 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 		continuation.MaxCursorSoFar = runningMax
 		continuation.Chunk++
 		if continuation.Chunk >= maxTrading212FetchChunks {
-			return "", errTrading212HistoryTooLong
+			return "", 0, errTrading212HistoryTooLong
 		}
 		if continuation.Chunk&(continuation.Chunk-1) == 0 {
 			continuation.LoopCheckPath = nextPageToken
 		}
 		continuationJSON, err := json.Marshal(continuation)
 		if err != nil {
-			return "", fmt.Errorf("marshal continuation fetch payload: %w", err)
+			return "", 0, fmt.Errorf("marshal continuation fetch payload: %w", err)
 		}
-		return string(continuationJSON), nil
+		return string(continuationJSON), wait, nil
 	}
 
 	// This stage naturally exhausted. finalCursor is what to persist for
@@ -527,7 +545,7 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 		merged.FetchStatus = "fetching"
 		metaJSON, _ := json.Marshal(merged)
 		if err := s.repository.UpdateImportBatchSourceMeta(ctx, payload.BatchID, string(metaJSON)); err != nil {
-			return "", fmt.Errorf("update batch source meta: %w", err)
+			return "", 0, fmt.Errorf("update batch source meta: %w", err)
 		}
 
 		following := payload
@@ -545,16 +563,16 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 		}
 		nextJSON, err := json.Marshal(following)
 		if err != nil {
-			return "", fmt.Errorf("marshal next-stage fetch payload: %w", err)
+			return "", 0, fmt.Errorf("marshal next-stage fetch payload: %w", err)
 		}
-		return string(nextJSON), nil
+		return string(nextJSON), 0, nil
 	}
 
 	// All three stages (transactions -> orders -> dividends) are done.
 	merged.FetchStatus = "ready"
 	metaJSON, _ := json.Marshal(merged)
 	if err := s.repository.UpdateImportBatchSourceMeta(ctx, payload.BatchID, string(metaJSON)); err != nil {
-		return "", fmt.Errorf("update batch source meta: %w", err)
+		return "", 0, fmt.Errorf("update batch source meta: %w", err)
 	}
 
 	// stage here is always trading212StageDividends when allDone is true
@@ -562,10 +580,10 @@ func (s *ImportService) runTrading212Fetch(ctx context.Context, payload trading2
 	// transactions/orders were already folded into payload during their own
 	// stage transitions above.
 	if err := s.connectionService.UpdateFetchCursor(ctx, payload.ConnectionID, payload.TransactionsCursor, payload.OrdersCursor, finalCursor, "ready", now); err != nil {
-		return "", fmt.Errorf("update connection cursor: %w", err)
+		return "", 0, fmt.Errorf("update connection cursor: %w", err)
 	}
 
-	return "", nil
+	return "", 0, nil
 }
 
 // mergeTrading212BatchMeta folds a fetch chunk's ParseResult into the batch's

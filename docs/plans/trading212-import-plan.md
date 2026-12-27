@@ -65,7 +65,7 @@ OpenAPI coverage, generated TS types, `$lib/api/connections.ts` client, connecti
 on the import page (masked list, add form, delete with confirm).
 
 Slice 2 delivered: `internal/onlinesource/trading212` (`Fetcher`: cursor/`nextPagePath`
-pagination, 401/403 → `ErrUnauthorized`, 429 + `Retry-After` in-call backoff, base URL
+pagination, 401/403 → `ErrUnauthorized`, 429 handling, base URL
 override); `Trading212Adapter` (`internal/app/import_trading212.go`) implementing
 `SourceAdapter`, registered in `NewImportService`; connection-scoped provider-id
 fingerprints (`trading212|<connection_id>|<providerID>`); cash movement types map to
@@ -404,12 +404,19 @@ Responsibilities:
 - **Auth:** set the `Authorization` header from the sealed key (opened in-memory
   for the duration of the fetch only).
 - **Pagination:** Trading 212 history endpoints are cursor/`nextPagePath`-paged.
+  `nextPagePath` is a path from the host and repeats the `/api/v0` of the base URL
+  (published guide, read 2026-12-27).
   Loop pages until exhausted or until a movement older than `cursor` is reached
   (incremental). Concatenate normalized movements.
-- **Rate limits:** Trading 212 enforces per-endpoint limits (HTTP 429). Respect
-  `Retry-After`; on 429 without it, back off. The **durable queue's** retry/backoff
-  (`retryDelay` in `pricing_worker.go`) handles cross-restart retries; in-fetch
-  paging backoff handles within-call throttling.
+- **Rate limits:** Trading 212 enforces per-endpoint limits (HTTP 429): 20 requests
+  a minute for each history endpoint, with the end of the period in
+  `x-ratelimit-reset` (published OpenAPI spec, read 2026-12-25; it does not mention
+  `Retry-After`, which is still read first in case it is sent). The fetcher never
+  waits. It returns the pages it has read with the time to wait, at most 15
+  minutes, and the worker queues the rest for then, so other imports run meanwhile
+  ([#333](https://github.com/Rekenraam/rekenraam/issues/333)). A 429 before any
+  page is a failed attempt, with the durable queue's backoff (`retryDelay` in
+  `pricing_worker.go`).
 - **Output:** marshal a stable internal shape (`[]movement`) to JSON bytes for
   `RawInput.Bytes`, plus the new cursor (max movement timestamp/id seen).
 - **No ledger access. No DB access.** Pure HTTP + transform, like a `marketdata`
@@ -788,8 +795,8 @@ actually shipped, and where it differs from the original plan above:
 2. **Whether settled-order cash legs appear in cash history** or must be derived
    from order history. If the former, cash import is complete; if the latter,
    keep order rows `needs_attention` (B-T212-INVST) and revisit.
-3. **Rate-limit headers** — confirm `Retry-After` presence; otherwise rely on
-   queue backoff.
+3. **Rate-limit headers** — the published spec documents `x-ratelimit-reset` and no
+   `Retry-After` (read 2026-12-25); both are handled. Not yet seen on a live 429.
 4. **T-06 interaction:** the fetch path reuses the same commit; it inherits T-06's
    crash-consistency gap but does not worsen it. Do not attempt to fix T-06 inside
    this plan; it is a transaction-service refactor tracked separately.

@@ -3,6 +3,7 @@ package trading212
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestFetchHitsRealHistoryPath locks in the corrected endpoint path — the
@@ -17,14 +21,14 @@ import (
 // against the real Trading 212 API; this guards against that regressing.
 func TestFetchHitsRealHistoryPath(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
-			t.Fatalf("expected /equity/history/transactions, got %s", r.URL.Path)
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
+			t.Fatalf("expected /api/v0/equity/history/transactions, got %s", r.URL.Path)
 		}
 		writeJSON(w, map[string]any{"items": []map[string]any{}, "nextPagePath": ""})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	if _, err := fetcher.Fetch(context.Background(), "test-key", "", ""); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -45,7 +49,7 @@ func TestFetchSinglePage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -74,12 +78,12 @@ func TestFetchPaginatesAcrossPages(t *testing.T) {
 			})
 			return
 		}
-		if r.URL.Path == "/equity/history/transactions" {
+		if r.URL.Path == "/api/v0/equity/history/transactions" {
 			writeJSON(w, map[string]any{
 				"items": []map[string]any{
 					{"id": 1, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "100.00", "currency": "EUR", "reference": "ref-1"},
 				},
-				"nextPagePath": "/equity/history/transactions?cursor=page2",
+				"nextPagePath": "/api/v0/equity/history/transactions?cursor=page2",
 			})
 			return
 		}
@@ -87,7 +91,7 @@ func TestFetchPaginatesAcrossPages(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -117,12 +121,12 @@ func TestFetchReportsHasMoreWhenPageBudgetExhausted(t *testing.T) {
 			},
 			// Always another page: this provider never naturally exhausts,
 			// so hitting maxPages is the only thing that can stop Fetch.
-			"nextPagePath": fmt.Sprintf("/history/transactions?p=%d", n+1),
+			"nextPagePath": fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", n+1),
 		})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -148,7 +152,7 @@ func TestFetchHasMoreFalseWhenProviderExhaustsNaturally(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -171,18 +175,82 @@ func TestFetchHasMoreFalseWhenIncrementalCursorStops(t *testing.T) {
 				{"id": 1, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "1.00", "currency": "EUR", "reference": "ref-1"},
 			},
 			// Would keep paging forever if not for the incremental stop.
-			"nextPagePath": "/history/transactions?p=1",
+			"nextPagePath": "/api/v0/equity/history/transactions?p=1",
 		})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "2024-01-01T00:00:01Z", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if result.HasMore {
 		t.Fatal("expected HasMore=false when the incremental cursor stopped pagination, not the page budget")
+	}
+}
+
+// The published guide gives nextPagePath as a path from the host, so it repeats
+// the /api/v0 of the base URL (docs.trading212.com, read 2026-12-27). Added to
+// the base URL unchanged, page 2 was asked for at /api/v0/api/v0/... and every
+// history longer than one page failed with 404.
+func TestFetchFollowsTheDocumentedNextPagePath(t *testing.T) {
+	for endpoint, fetch := range map[string]func(*Fetcher) (hasMore bool, err error){
+		"transactions": func(f *Fetcher) (bool, error) {
+			result, err := f.Fetch(context.Background(), "test-key", "", "")
+			return result.HasMore, err
+		},
+		"orders": func(f *Fetcher) (bool, error) {
+			result, err := f.FetchOrders(context.Background(), "test-key", "", "")
+			return result.HasMore, err
+		},
+		"dividends": func(f *Fetcher) (bool, error) {
+			result, err := f.FetchDividends(context.Background(), "test-key", "", "")
+			return result.HasMore, err
+		},
+	} {
+		t.Run(endpoint, func(t *testing.T) {
+			first := "/api/v0/equity/history/" + endpoint
+			second := first + "?limit=20&cursor=1760346100000"
+			var asked []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.String())
+				switch r.URL.String() {
+				case first:
+					writeJSON(w, map[string]any{"items": []any{}, "nextPagePath": second})
+				case second:
+					writeJSON(w, map[string]any{"items": []any{}, "nextPagePath": nil})
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+
+			hasMore, err := fetch(NewFetcher(server.Client(), server.URL+"/api/v0"))
+			require.NoError(t, err)
+			assert.False(t, hasMore)
+			assert.Equal(t, []string{first, second}, asked)
+		})
+	}
+}
+
+func TestPageURLStaysOnTheConfiguredHost(t *testing.T) {
+	const base = "https://live.example/api/v0"
+	for path, want := range map[string]string{
+		"/equity/history/orders":                  base + "/equity/history/orders",
+		"/api/v0/equity/history/orders?cursor=1":  base + "/equity/history/orders?cursor=1",
+		"/api/v01/equity/history/orders?cursor=1": base + "/api/v01/equity/history/orders?cursor=1",
+		"//evil.example/steal":                    base + "//evil.example/steal",
+	} {
+		got, err := NewFetcher(nil, base).pageURL(path)
+		require.NoError(t, err, path)
+		assert.Equal(t, want, got)
+	}
+	for _, configured := range []string{base, "https://live.example"} {
+		for _, path := range []string{"https://evil.example/", "HTTPS://evil.example/", "@evil.example/", ".evil.example/", ":1/", "?cursor=1", "limit=20&cursor=1"} {
+			_, err := NewFetcher(nil, configured).pageURL(path)
+			assert.Error(t, err, "%s with %s", path, configured)
+		}
 	}
 }
 
@@ -208,7 +276,7 @@ func TestFetchRefusesAbsoluteNextPagePath(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	_, err := fetcher.Fetch(context.Background(), "test-key", "", "")
 	if err == nil {
 		t.Fatal("expected Fetch to reject the absolute nextPagePath, got nil error")
@@ -231,7 +299,7 @@ func TestFetchIncrementalStopsAtCursor(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "2024-01-02T00:00:00Z", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -265,7 +333,7 @@ func TestFetchIncludesMovementsAtExactCursorTimestamp(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.Fetch(context.Background(), "test-key", "2024-01-02T00:00:00Z", "")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -275,45 +343,81 @@ func TestFetchIncludesMovementsAtExactCursorTimestamp(t *testing.T) {
 	}
 }
 
-func TestFetchHonorsRetryAfter(t *testing.T) {
+// A 429 after at least one page keeps what was read. Dropping it made every
+// attempt start again, so a history longer than the provider's 20 requests a
+// minute never finished (https://github.com/Rekenraam/rekenraam/issues/333).
+func TestFetchRateLimitedPartwayKeepsThePagesRead(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if calls == 1 {
-			w.Header().Set("Retry-After", "0")
+		if calls == 3 {
+			w.Header().Set("Retry-After", "40")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		writeJSON(w, map[string]any{
-			"items":        []map[string]any{{"id": 1, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "1.00", "currency": "EUR", "reference": "ref-1"}},
-			"nextPagePath": "",
+			"items":        []map[string]any{{"id": calls, "type": "DEPOSIT", "dateTime": fmt.Sprintf("2024-01-%02dT00:00:00Z", 10-calls), "amount": "1.00", "currency": "EUR", "reference": fmt.Sprintf("ref-%d", calls)}},
+			"nextPagePath": fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", calls),
 		})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
-	result, err := fetcher.Fetch(context.Background(), "test-key", "", "")
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	if calls != 2 {
-		t.Fatalf("expected a retry after 429, got %d calls", calls)
-	}
-	if len(result.Movements) != 1 {
-		t.Fatalf("expected fetch to succeed after retry, got %+v", result)
-	}
+	started := time.Now()
+	result, err := NewFetcher(server.Client(), server.URL+"/api/v0").Fetch(context.Background(), "test-key", "", "")
+	require.NoError(t, err)
+	assert.Less(t, time.Since(started), 20*time.Second, "the fetcher must not wait itself")
+	assert.Equal(t, 3, calls)
+	assert.Len(t, result.Movements, 2)
+	assert.Equal(t, "2024-01-09T00:00:00Z", result.Cursor)
+	assert.True(t, result.HasMore)
+	assert.Equal(t, "/api/v0/equity/history/transactions?p=2", result.NextPageToken, "the refused page is asked for again")
+	assert.Equal(t, 40*time.Second, result.RetryAfter)
 }
 
-func TestFetchRateLimitedWithoutRetryAfterReturnsError(t *testing.T) {
+func TestFetchRateLimitedOnTheFirstPageIsAFailedAttempt(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "40")
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
-	_, err := fetcher.Fetch(context.Background(), "test-key", "", "")
-	if err != ErrRateLimited {
-		t.Fatalf("expected ErrRateLimited, got %v", err)
+	_, err := NewFetcher(server.Client(), server.URL+"/api/v0").Fetch(context.Background(), "test-key", "", "")
+	require.ErrorIs(t, err, ErrRateLimited)
+	var limited RateLimitError
+	require.ErrorAs(t, err, &limited)
+	assert.Equal(t, 40*time.Second, limited.RetryAfter)
+}
+
+func TestRetryDelay(t *testing.T) {
+	// The provider's clock is an hour ahead of this machine's.
+	now := time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
+	provider := now.Add(time.Hour)
+	reset := func(at time.Time) string { return strconv.FormatInt(at.Unix(), 10) }
+	for name, tc := range map[string]struct {
+		header map[string]string
+		want   time.Duration
+	}{
+		"nothing sent":               {nil, defaultRetryAfter},
+		"retry-after":                {map[string]string{"Retry-After": "7"}, 7 * time.Second},
+		"retry-after zero":           {map[string]string{"Retry-After": "0"}, 0},
+		"retry-after too long":       {map[string]string{"Retry-After": "86400"}, maxRetryAfter},
+		"retry-after overflows":      {map[string]string{"Retry-After": "9223372036854775807"}, maxRetryAfter},
+		"retry-after unreadable":     {map[string]string{"Retry-After": "soon"}, defaultRetryAfter},
+		"retry-after negative":       {map[string]string{"Retry-After": "-5"}, defaultRetryAfter},
+		"reset by provider's clock":  {map[string]string{"x-ratelimit-reset": reset(provider.Add(42 * time.Second)), "Date": provider.Format(http.TimeFormat)}, 42 * time.Second},
+		"reset without a date":       {map[string]string{"x-ratelimit-reset": reset(now.Add(42 * time.Second))}, 42 * time.Second},
+		"reset already passed":       {map[string]string{"x-ratelimit-reset": reset(now.Add(-time.Minute))}, 0},
+		"reset too far away":         {map[string]string{"x-ratelimit-reset": reset(now.Add(48 * time.Hour))}, maxRetryAfter},
+		"reset in milliseconds":      {map[string]string{"x-ratelimit-reset": "1782820842000"}, maxRetryAfter},
+		"retry-after goes before it": {map[string]string{"Retry-After": "7", "x-ratelimit-reset": reset(now.Add(42 * time.Second))}, 7 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			header := http.Header{}
+			for key, value := range tc.header {
+				header.Set(key, value)
+			}
+			assert.Equal(t, tc.want, retryDelay(header, now))
+		})
 	}
 }
 
@@ -323,7 +427,7 @@ func TestFetchUnauthorized(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	_, err := fetcher.Fetch(context.Background(), "bad-key", "", "")
 	if err != ErrUnauthorized {
 		t.Fatalf("expected ErrUnauthorized, got %v", err)
@@ -332,14 +436,14 @@ func TestFetchUnauthorized(t *testing.T) {
 
 func TestProbeUsesAccountSummaryEndpointAndSucceeds(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/account/summary" {
+		if r.URL.Path != "/api/v0/equity/account/summary" {
 			t.Fatalf("expected probe to hit the account summary endpoint, got %s", r.URL.Path)
 		}
 		writeJSON(w, map[string]any{})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	if err := fetcher.Probe(context.Background(), "test-key"); err != nil {
 		t.Fatalf("Probe: %v", err)
 	}
@@ -351,7 +455,7 @@ func TestProbeUnauthorized(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	if err := fetcher.Probe(context.Background(), "bad-key"); err != ErrUnauthorized {
 		t.Fatalf("expected ErrUnauthorized, got %v", err)
 	}
@@ -364,27 +468,23 @@ func TestProbeRateLimitedDoesNotAcceptTheKey(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
-	if err := fetcher.Probe(context.Background(), "unchecked-key"); err != ErrRateLimited {
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
+	if err := fetcher.Probe(context.Background(), "unchecked-key"); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("expected ErrRateLimited, got %v", err)
 	}
 }
 
 func TestFetchRespectsContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "5")
-		w.WriteHeader(http.StatusTooManyRequests)
+		cancel()
+		<-r.Context().Done()
 	}))
 	defer server.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-
-	fetcher := NewFetcher(server.Client(), server.URL)
-	_, err := fetcher.Fetch(ctx, "test-key", "", "")
-	if err == nil {
-		t.Fatal("expected context deadline error")
-	}
+	_, err := NewFetcher(server.Client(), server.URL+"/api/v0").Fetch(ctx, "test-key", "", "")
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -396,14 +496,14 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func TestFetchOrdersHitsRealPath(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/orders" {
-			t.Fatalf("expected /equity/history/orders, got %s", r.URL.Path)
+		if r.URL.Path != "/api/v0/equity/history/orders" {
+			t.Fatalf("expected /api/v0/equity/history/orders, got %s", r.URL.Path)
 		}
 		writeJSON(w, map[string]any{"items": []map[string]any{}, "nextPagePath": ""})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	if _, err := fetcher.FetchOrders(context.Background(), "test-key", "", ""); err != nil {
 		t.Fatalf("FetchOrders: %v", err)
 	}
@@ -418,7 +518,7 @@ func TestFetchOrdersPreservesUnsupportedFillType(t *testing.T) {
 		}}})
 	}))
 	defer server.Close()
-	result, err := NewFetcher(server.Client(), server.URL).FetchOrders(context.Background(), "test-key", "", "")
+	result, err := NewFetcher(server.Client(), server.URL+"/api/v0").FetchOrders(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,14 +529,14 @@ func TestFetchOrdersPreservesUnsupportedFillType(t *testing.T) {
 
 func TestFetchDividendsHitsRealPath(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/dividends" {
-			t.Fatalf("expected /equity/history/dividends, got %s", r.URL.Path)
+		if r.URL.Path != "/api/v0/equity/history/dividends" {
+			t.Fatalf("expected /api/v0/equity/history/dividends, got %s", r.URL.Path)
 		}
 		writeJSON(w, map[string]any{"items": []map[string]any{}, "nextPagePath": ""})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	if _, err := fetcher.FetchDividends(context.Background(), "test-key", "", ""); err != nil {
 		t.Fatalf("FetchDividends: %v", err)
 	}
@@ -474,7 +574,7 @@ func TestFetchOrdersParsesRealShape(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.FetchOrders(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("FetchOrders: %v", err)
@@ -518,12 +618,12 @@ func TestFetchOrdersIncrementalCursorStopsOnFilledAt(t *testing.T) {
 					"fill":  map[string]any{"type": "TRADE", "id": 1, "filledAt": "2024-01-01T00:00:00Z", "price": "1", "quantity": "1", "walletImpact": map[string]any{"netValue": "-1"}},
 				},
 			},
-			"nextPagePath": "/equity/history/orders?p=1",
+			"nextPagePath": "/api/v0/equity/history/orders?p=1",
 		})
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.FetchOrders(context.Background(), "test-key", "2024-01-01T00:00:01Z", "")
 	if err != nil {
 		t.Fatalf("FetchOrders: %v", err)
@@ -556,7 +656,7 @@ func TestFetchDividendsParsesRealShape(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.FetchDividends(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("FetchDividends: %v", err)
@@ -592,11 +692,11 @@ func TestFetchDividendsPaginatesAcrossPages(t *testing.T) {
 			})
 			return
 		}
-		writeGoldenDividendJSON(w, "/equity/history/dividends?cursor=page2")
+		writeGoldenDividendJSON(w, "/api/v0/equity/history/dividends?cursor=page2")
 	}))
 	defer server.Close()
 
-	fetcher := NewFetcher(server.Client(), server.URL)
+	fetcher := NewFetcher(server.Client(), server.URL+"/api/v0")
 	result, err := fetcher.FetchDividends(context.Background(), "test-key", "", "")
 	if err != nil {
 		t.Fatalf("FetchDividends: %v", err)
@@ -629,7 +729,7 @@ func TestFetchOrdersKeepsFillTaxesExactlyAsSent(t *testing.T) {
 					`"walletImpact":{"currency":"GBP","netValue":-100.10,` + test.impact + `}}}],"nextPagePath":null}`))
 			}))
 			defer server.Close()
-			result, err := NewFetcher(server.Client(), server.URL).FetchOrders(context.Background(), "test-key", "", "")
+			result, err := NewFetcher(server.Client(), server.URL+"/api/v0").FetchOrders(context.Background(), "test-key", "", "")
 			if err != nil {
 				t.Fatalf("FetchOrders: %v", err)
 			}
