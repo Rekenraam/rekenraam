@@ -87,6 +87,118 @@ function unknownUtilities(file: string, text: string): string[] {
   return unknown;
 }
 
+type Expression = { type: string; start: number; end: number; operator?: string; argument?: Expression; left?: Expression; right?: Expression };
+type Truth = Map<string, boolean>;
+type Condition = { atoms: string[]; holds: (truth: Truth) => boolean };
+type ClassPart = { text: string; when: Condition[] };
+
+/** A class condition as a function of its smallest parts, with `a !== b` read as the opposite of `a === b`. */
+function condition(node: Expression, text: string): Condition {
+  if (node.type === 'UnaryExpression' && node.operator === '!') return opposite(condition(node.argument!, text));
+  if (node.type === 'LogicalExpression' && (node.operator === '&&' || node.operator === '||')) {
+    const [left, right] = [condition(node.left!, text), condition(node.right!, text)];
+    return {
+      atoms: [...left.atoms, ...right.atoms],
+      holds: node.operator === '&&' ? (truth) => left.holds(truth) && right.holds(truth) : (truth) => left.holds(truth) || right.holds(truth)
+    };
+  }
+  const source = (part: Expression) => text.slice(part.start, part.end);
+  if (node.type === 'BinaryExpression' && /^[!=]==?$/.test(node.operator!)) {
+    const equal = atom(`${source(node.left!)} === ${source(node.right!)}`);
+    return node.operator!.startsWith('!') ? opposite(equal) : equal;
+  }
+  return atom(source(node));
+}
+
+function atom(name: string): Condition {
+  return { atoms: [name], holds: (truth) => truth.get(name)! };
+}
+
+function opposite({ atoms, holds }: Condition): Condition {
+  return { atoms, holds: (truth) => !holds(truth) };
+}
+
+/** Whether some combination of true and false parts makes every condition hold. */
+function canHoldTogether(when: Condition[]): boolean {
+  const atoms = [...new Set(when.flatMap((each) => each.atoms))];
+  return Array.from({ length: 2 ** atoms.length }).some((_, row) => {
+    const truth: Truth = new Map(atoms.map((name, index) => [name, Math.floor(row / 2 ** index) % 2 === 1]));
+    return when.every((each) => each.holds(truth));
+  });
+}
+
+/**
+ * The parts of each `class` attribute, each with the conditions it needs:
+ * ternary arms, the right side of `&&`, and object keys. Only text written in
+ * the attribute is read; a class name built in a script constant is not.
+ */
+function classLists(text: string): { line: number; parts: ClassPart[] }[] {
+  const lists: { line: number; parts: ClassPart[] }[] = [];
+  const collect = (node: unknown, parts: ClassPart[], when: Condition[]): void => {
+    if (Array.isArray(node)) return node.forEach((child) => collect(child, parts, when));
+    if (!node || typeof node !== 'object') return;
+    const { type, start, end, value } = node as { type?: string; start: number; end: number; value?: unknown };
+    if (type === 'Text' || type === 'TemplateElement' || (type === 'Literal' && typeof value === 'string')) {
+      parts.push({ text: text.slice(start, end), when });
+      return;
+    }
+    // A condition's own strings are not classes, so only what it guards is read.
+    if (type === 'ConditionalExpression') {
+      const { test, consequent, alternate } = node as unknown as Record<'test' | 'consequent' | 'alternate', Expression>;
+      collect(consequent, parts, [...when, condition(test, text)]);
+      collect(alternate, parts, [...when, opposite(condition(test, text))]);
+      return;
+    }
+    if (type === 'LogicalExpression' && (node as unknown as Expression).operator === '&&') {
+      const { left, right } = node as unknown as Record<'left' | 'right', Expression>;
+      collect(right, parts, [...when, condition(left, text)]);
+      return;
+    }
+    if (type === 'Property') {
+      const { key, value: test } = node as unknown as { key: Expression; value: Expression };
+      collect(key, parts, [...when, condition(test, text)]);
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) if (!skippedKeys.has(key)) collect(child, parts, when);
+  };
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    const { type, start, name, value } = node as { type?: string; start: number; name?: string; value?: unknown };
+    if (type === 'Attribute' && name === 'class') {
+      const parts: ClassPart[] = [];
+      collect(value, parts, []);
+      lists.push({ line: text.slice(0, start).split('\n').length, parts });
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) if (!skippedKeys.has(key)) visit(child);
+  };
+  visit(parse(text, { modern: true }).fragment);
+  return lists;
+}
+
+// Text that is only readable on its own fill, such as the accent or selected one.
+const pairedText = /(?<![\w:-])text-(?:[a-z-]+-foreground|background)(?![\w-])/;
+const hoverFill = /(?<![\w-])hover:bg-/;
+const colourFade = /(?<![\w-])transition(?:-all|-colors|-\[[^\]]*(?:color|all)[^\]]*\])?(?![\w-])/;
+
+/**
+ * Controls that select by swapping to text paired with a fill, and either let
+ * a hover fill replace that fill or fade between the two text colours (bug
+ * classes 16 and 55, https://github.com/Rekenraam/rekenraam/issues/320).
+ */
+function unreadableSelections(file: string, text: string): string[] {
+  return classLists(text).flatMap(({ line, parts }) => {
+    const found = new Set<string>();
+    for (const selected of parts.filter((part) => pairedText.test(part.text) && part.when.length > 0)) {
+      const together = parts.filter((part) => canHoldTogether([...selected.when, ...part.when]));
+      if (together.some((part) => hoverFill.test(part.text))) found.add(`${file}:${line} hover fill over selected text`);
+      if (parts.some((part) => colourFade.test(part.text))) found.add(`${file}:${line} fades to selected text`);
+    }
+    return [...found];
+  });
+}
+
 function sources(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
     const file = path.join(directory, name);
@@ -138,6 +250,60 @@ describe('theme tokens', () => {
   it('uses only colour utilities that name a semantic token', { timeout: 20_000 }, () => {
     const unknown = sources(src).flatMap((file) => unknownUtilities(path.relative(src, file), readFileSync(file, 'utf8')));
     expect(unknown).toEqual([]);
+  });
+
+  it('tells a selected state that hover or a fade makes unreadable from one it does not', () => {
+    const component = [
+      "<a class={['px-3 transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': on, 'text-foreground': !on }]}></a>",
+      '<a class="hover:bg-control-hover {on ? \'bg-accent text-accent-foreground\' : \'bg-control\'}"></a>',
+      "<a class={`transition-colors ${on ? 'bg-accent text-accent-foreground' : 'bg-control'}`}></a>",
+      "<a class={['px-3', on && 'bg-selected text-selected-foreground hover:bg-control-hover']}></a>",
+      "<a class={['px-3', { 'bg-selected text-selected-foreground': on, 'text-foreground hover:bg-control-hover': !on }]}></a>",
+      "<a class={`px-3 ${on ? 'bg-accent text-accent-foreground' : 'bg-control hover:bg-control-hover'}`}></a>",
+      "<a class={['transition hover:bg-control-hover text-foreground', { 'bg-control-hover': on }]}></a>",
+      '<a class="bg-accent text-accent-foreground transition hover:opacity-95"></a>',
+      // Two conditions that can both hold, then the same choice written as opposites.
+      "<a class={['px-3', { 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !disabled }]}></a>",
+      `<a class="px-3 {on ? 'bg-selected text-selected-foreground' : 'bg-control'} {disabled ? '' : 'hover:bg-control-hover'}"></a>`,
+      "<a class={[on && 'bg-selected text-selected-foreground', !disabled && 'hover:bg-control-hover']}></a>",
+      "<a class={[tab === 'due' && 'bg-selected text-selected-foreground', { 'hover:bg-control-hover': tab !== 'due' }]}></a>",
+      // The opposite can be one side of an `&&`; one side of an `||` proves nothing.
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !on && !disabled }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on && !disabled, 'hover:bg-control-hover': !on }}></a>",
+      "<a class={[on && 'bg-selected text-selected-foreground', !on && !disabled && 'hover:bg-control-hover']}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !on || active }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on, 'hover:bg-control-hover': !(on && active) }}></a>",
+      // Opposites of a combined condition, whole or side by side.
+      "<a class={on && !disabled ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
+      "<a class={on || active ? 'bg-selected text-selected-foreground' : 'hover:bg-control-hover'}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on && active, 'hover:bg-control-hover': !(on && active) }}></a>",
+      "<a class={{ 'bg-selected text-selected-foreground': on || active, 'hover:bg-control-hover': !on && !active }}></a>",
+      // A colour fade as a property list or behind a variant, then transitions that leave colour alone.
+      "<a class={['transition-[color,background-color]', { 'bg-selected text-selected-foreground': on }]}></a>",
+      "<a class={['motion-safe:transition-colors', { 'bg-selected text-selected-foreground': on }]}></a>",
+      "<a class={['transition-opacity transition-[width] motion-reduce:transition-none', { 'bg-selected text-selected-foreground': on }]}></a>"
+    ].join('\n');
+    expect(unreadableSelections('fixture.svelte', component)).toEqual([
+      'fixture.svelte:1 hover fill over selected text',
+      'fixture.svelte:1 fades to selected text',
+      'fixture.svelte:2 hover fill over selected text',
+      'fixture.svelte:3 fades to selected text',
+      'fixture.svelte:4 hover fill over selected text',
+      'fixture.svelte:9 hover fill over selected text',
+      'fixture.svelte:10 hover fill over selected text',
+      'fixture.svelte:11 hover fill over selected text',
+      'fixture.svelte:16 hover fill over selected text',
+      'fixture.svelte:17 hover fill over selected text',
+      'fixture.svelte:22 fades to selected text',
+      'fixture.svelte:23 fades to selected text'
+    ]);
+  });
+
+  it('never hovers or fades a selected control through unreadable colours', { timeout: 20_000 }, () => {
+    const unreadable = sources(src)
+      .filter((file) => file.endsWith('.svelte'))
+      .flatMap((file) => unreadableSelections(path.relative(src, file), readFileSync(file, 'utf8')));
+    expect(unreadable).toEqual([]);
   });
 
   // Fading a warning fill to 90% opacity over the surface reads 4.2:1 in the

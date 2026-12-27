@@ -33,8 +33,14 @@ as it is enabled* (`accessibility.spec.ts`).
 light-on-dark: `SegmentedControl` faded between them and failed the dividend
 review check in CI
 ([PR 304](https://github.com/Rekenraam/rekenraam/pull/304)). Such a control
-gets no transition. Named check: *a chosen view has its final colours at once*
-(`accessibility.spec.ts`).
+gets no transition. The settings links, the rate direction buttons and the
+default currency buttons in first-time setup had the same fade
+([#320](https://github.com/Rekenraam/rekenraam/issues/320)). Named checks: *a
+chosen view has its final colours at once* (`accessibility.spec.ts`),
+`selected-colours.spec.ts`, and *never hovers or fades a selected control
+through unreadable colours* (`theme-tokens.test.ts`), which reads every `class`
+attribute but not class names built in a script constant, nor selected colours
+set through a variant such as `aria-pressed:`.
 
 ## 28. Contrast measured in one palette only
 
@@ -108,7 +114,14 @@ Categories scrolled 118px sideways at 1280px once its `xl:` toolbar row
 applied, because the route sweep only measured 390/640px (#340).
 `hover:opacity-90` on a warning fill read 4.2:1 (#341): contrast tests covered
 the resting state only. Measure overflow at desktop too, and pin hovered
-pairs. Interactive sub-views (dialogs, forms, panels, import review) are swept
+pairs. A hover fill on every item of a group replaces the selected one's fill
+under its light text, right where the pointer has just clicked: Recurring's
+views read 1.16:1, then the settings links and rate direction buttons 1.19:1
+([#320](https://github.com/Rekenraam/rekenraam/issues/320)). Only unselected
+items take it. A soft selected fill under ordinary text may be replaced;
+`theme-contrast.test.ts` pins that pair. Named checks:
+`recurring-view-toggle.spec.ts`, `selected-colours.spec.ts`, and the
+`theme-tokens.test.ts` check named in 16. Interactive sub-views (dialogs, forms, panels, import review) are swept
 by `subview-sweep.spec.ts`; add new ones to its list.
 
 ## 63. Date-shaped URL values mistaken for calendar dates
@@ -448,7 +461,19 @@ which showed up as a flaky journey
 ([#301](https://github.com/Rekenraam/rekenraam/issues/301)). `refreshReads`
 (`#lib/api/refresh-reads.ts`) handles both for every key the shell refreshes
 ([#119](https://github.com/Rekenraam/rekenraam/issues/119)); use it for any
-refresh after a write. To tell this from a slow read in a failed browser run,
+refresh after a write. The sweep for
+[#321](https://github.com/Rekenraam/rekenraam/issues/321) found the same on
+token, restore, reconcile, budget and currency pages;
+`refresh-reads-owner.test.ts` now fails on a bare `invalidateQueries`. Look for
+its relatives too: a cache key read after an `await`, when the owner may have
+moved to another month, and a mark-stale-only refresh
+(`refetchType: 'none'`), which a read already running clears.
+The guard checks how keys are refreshed, not which: restore, recurring posts,
+reorder and import commits each kept a short list of their own and left Budgets
+stale (PR 330 review). Anything that writes a transaction calls
+`invalidateTransactionReads` (or `invalidateInvestmentReads`, which includes
+it) and adds only its own keys.
+To tell this from a slow read in a failed browser run,
 read the app log in the artifact: no request for the list follows the write.
 Recurring Due names the archived tags that blocked an occurrence and missed
 tag renames the same way (PR 121 review); it uses `changesRecurringDueTags`
@@ -456,7 +481,7 @@ and `refreshRecurringDue` in `#lib/api/recurring.ts`. Named checks:
 `refresh-reads.test.ts`, *an account saved while the list is still loading
 appears in it* in `reference-data-management.spec.ts`,
 *the entry form does not offer a tag archived while its tag list was loading*
-in `tags.spec.ts`,
+in `tags.spec.ts`, `refresh-after-write.spec.ts`,
 `import-rules.test.ts`, `recurring.test.ts`, in `import-rule-repair.spec.ts`
 *a cached Rules view shows a tag and category archived on their own pages* and
 *an older Rules response cannot undo the refresh after an archive*, and in

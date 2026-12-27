@@ -19,6 +19,7 @@
     updateImportRule,
     type ImportRule
   } from '#lib/api/import-rules.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import {
     categoryChoices,
     retiredTargets,
@@ -154,7 +155,7 @@
       data && { ...data, rules: change(data.rules).toSorted((a, b) => a.priority - b.priority || a.id - b.id) }
     );
     // Not awaited: a refresh waits for as long as the browser is offline.
-    void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+    void refreshReads(queryClient, importRulesQueryKey);
   }
 
   /**
@@ -218,7 +219,7 @@
         if (editingRule && (!failure || failure.status === 0 || failure.status >= 500)) unanswered.push(edit);
       }
       // The list beside the form shows what is stored now.
-      void queryClient.invalidateQueries({ queryKey: importRulesQueryKey });
+      void refreshReads(queryClient, importRulesQueryKey);
     } finally {
       saving = false;
     }

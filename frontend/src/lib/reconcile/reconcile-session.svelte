@@ -21,6 +21,7 @@
     voidReconciliation,
     type ReconciliationSessionResponse
   } from '#lib/api/reconciliation.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
 
   let {
     reconciliationID,
@@ -119,7 +120,7 @@
       checkbox.checked = selectedIDs.has(postingID);
       selectionPending = false;
       // The start form may already list this session again after Back.
-      void queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
+      void refreshReads(queryClient, accountQueryKey);
     }
   }
 

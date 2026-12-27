@@ -115,6 +115,7 @@
     type ImportConnection,
     type ListImportConnectionsResponse
   } from '#lib/api/connections.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { mergeResync } from './resync.ts';
@@ -557,7 +558,7 @@
     profileMutationError = undefined;
     try {
       await updateImportProfile(editingProfileId, { name: profileName.trim(), config: JSON.stringify(csvProfileConfig()) }, csrfToken);
-      await queryClient.invalidateQueries({ queryKey: importProfilesQueryKey });
+      await refreshReads(queryClient, importProfilesQueryKey);
       editingProfileId = null;
     } catch (err) {
       profileMutationError = err;
@@ -578,7 +579,7 @@
       editingProfileId = null;
       confirmDeleteProfileId = null;
       profileSelectionTouched = true;
-      await queryClient.invalidateQueries({ queryKey: importProfilesQueryKey });
+      await refreshReads(queryClient, importProfilesQueryKey);
     } catch (err) {
       profileMutationError = err;
     } finally {
@@ -597,7 +598,7 @@
         const profile = await createImportProfile({ name: profileName.trim(), adapter_kind: 'csv', config: JSON.stringify(csvProfileConfig()) }, csrfToken);
         profileId = profile.id;
         selectedProfileId = String(profile.id);
-        await queryClient.invalidateQueries({ queryKey: importProfilesQueryKey });
+        await refreshReads(queryClient, importProfilesQueryKey);
       }
       const result = await startImport(selectedFile, csrfToken, cryptoCSV ? undefined : profileId, selectedIsTextImport ? textEncoding : 'auto', cryptoCSV ? { holdingAccountId: cryptoHoldingId, cashAccountId: cryptoCashId } : undefined);
       restoreRequest++;
