@@ -4,19 +4,30 @@
 // app.Trading212Adapter then turns into canonical StagedRows.
 package trading212
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	// ErrUnauthorized means the provider rejected the API key (401/403).
 	ErrUnauthorized = errors.New("trading212: provider rejected the API key")
-	// ErrRateLimited means the provider returned 429 after the fetcher's own
-	// in-call backoff was exhausted. The caller (durable queue) should retry later.
+	// ErrRateLimited means the provider returned 429 before anything was read.
+	// It arrives as a RateLimitError, which says when to ask again.
 	ErrRateLimited = errors.New("trading212: rate limited by provider")
 	// ErrPageLoop means the provider's next page is one this download already
 	// read, so following it would never end
 	// (https://github.com/Rekenraam/rekenraam/issues/326).
 	ErrPageLoop = errors.New("trading212: provider repeated a history page")
 )
+
+// RateLimitError is ErrRateLimited with the time to wait before asking again.
+type RateLimitError struct {
+	RetryAfter time.Duration
+}
+
+func (e RateLimitError) Error() string { return ErrRateLimited.Error() }
+func (e RateLimitError) Unwrap() error { return ErrRateLimited }
 
 // Movement is the stable internal shape produced by Fetch, independent of
 // the exact provider JSON field names (isolated here per the import plan's
@@ -40,8 +51,9 @@ type Movement struct {
 type FetchResult struct {
 	Movements []Movement
 	Cursor    string // max movement timestamp seen this call; empty if no movements
-	// HasMore is true only when Fetch stopped because it exhausted maxPages
-	// while the provider still had more pages to offer — never when it
+	// HasMore is true only when Fetch stopped because it exhausted maxPages, or
+	// was rate limited after reading at least one page, while the provider
+	// still had more pages to offer — never when it
 	// stopped naturally (provider reported no next page) or hit the
 	// incremental boundary. NextPageToken is the exact page to pass as
 	// resumeFrom on a follow-up Fetch call to continue toward older history.
@@ -55,6 +67,9 @@ type FetchResult struct {
 	// pages from exactly here", independent of the boundary.
 	HasMore       bool
 	NextPageToken string
+	// RetryAfter is how long to wait before asking for NextPageToken; zero
+	// unless the provider rate limited this call.
+	RetryAfter time.Duration
 }
 
 // OrderFill is the stable internal shape produced by FetchOrders — one per
@@ -106,6 +121,7 @@ type OrdersFetchResult struct {
 	Cursor        string
 	HasMore       bool
 	NextPageToken string
+	RetryAfter    time.Duration
 }
 
 // Dividend is the stable internal shape produced by FetchDividends.
@@ -130,4 +146,5 @@ type DividendsFetchResult struct {
 	Cursor        string
 	HasMore       bool
 	NextPageToken string
+	RetryAfter    time.Duration
 }
