@@ -319,8 +319,10 @@ with a rounding difference. One calculated from the owner's own rate may, so
 voiding a wrong calculated rate and then correcting its source works in either
 order; voiding that calculation too rejects it until the owner enters another
 rate. A refused chain does not end the search: the next one is tried, shortest
-first. Voiding a calculated rate does not rule out a rate its source publishes
-for the pair itself. Other dates are not affected. A calculated rate that was
+first. A calculated rate has the date of its oldest leg, but the withdrawn rates
+on the date of every leg count, so the rejected number cannot return under an
+earlier date. Voiding a calculated rate does not rule out a rate its source
+publishes for the pair itself. Other dates are not affected. A calculated rate that was
 voided only because its source was is calculated again once the source has a
 usable rate. Background coverage retries a withdrawn date up to the usual eight
 attempts and stops once it has a rate.

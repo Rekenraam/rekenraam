@@ -301,12 +301,22 @@ const (
 
 // Voiding a rate withdraws it for its pair and date. A provider returns it again
 // on every refresh, so these say why a refresh does not store a rate for that
-// date. Only the owner's own rate or a different one published by another source
-// replaces it (https://github.com/Rekenraam/rekenraam/issues/324).
+// date. Only the owner's own rate, one calculated from it, or a different one
+// published by another source replaces it
+// (https://github.com/Rekenraam/rekenraam/issues/324).
 var (
 	errFXRateVoided        = errors.New("was voided, so the date has no usable rate")
 	errFXRateRepeatsVoided = errors.New("repeats a voided rate, so the date has no usable rate")
 )
+
+// fxVoidedRate is one of those reasons with the date the owner voided. For a
+// calculation that can be a later date than its own.
+type fxVoidedRate struct {
+	reason error
+	date   string
+}
+
+func (v *fxVoidedRate) Error() string { return v.reason.Error() }
 
 type fxFailure struct {
 	kind fxFailureKind
@@ -401,8 +411,8 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 				continue
 			}
 			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
-			if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
-				note(fxRateVoided, "the %s/%s rate from %s for %s %w", target.Base.Code, target.Quote.Code, code, observation.ValuationDate, err)
+			if voided, ok := errors.AsType[*fxVoidedRate](err); ok {
+				note(fxRateVoided, "the %s/%s rate from %s for %s %w", target.Base.Code, target.Quote.Code, code, voided.date, voided)
 				continue
 			}
 			if err != nil {
@@ -437,9 +447,9 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 		// the derivation metadata.
 		sourceID := legs[0].SourceID
 		price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
-		if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
+		if voided, ok := errors.AsType[*fxVoidedRate](err); ok {
 			if refused == nil {
-				refused = fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
+				refused = fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, voided.date)
 			}
 			return false
 		}
@@ -652,10 +662,23 @@ type fxCandidate struct {
 	calculatedFrom []PriceObservation
 }
 
+// dates are the days whose rates the candidate is made from, newest first. A
+// calculation is dated by its oldest leg, but its number is as much from the
+// days of the others.
+func (c fxCandidate) dates() []string {
+	dates := []string{c.valuationDate}
+	for _, source := range c.calculatedFrom {
+		dates = append(dates, source.ValuationDate)
+	}
+	slices.Sort(dates)
+	slices.Reverse(dates)
+	return slices.Compact(dates)
+}
+
 // storedFXObservation finds the usable rate that already answers a candidate:
 // the one stored earlier for the same provider observation or, when the owner
-// voided a rate for the pair and date, their own. It returns errFXRateVoided or
-// errFXRateRepeatsVoided when the candidate must not be stored.
+// voided a rate for the pair on one of the candidate's dates, their own. It
+// returns an fxVoidedRate when the candidate must not be stored.
 func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCandidate) (PriceObservation, bool, error) {
 	baseID, quoteID := candidate.target.Base.ID, candidate.target.Quote.ID
 	existing, err := s.repository.PriceObservationByProviderID(ctx, candidate.sourceID, candidate.providerObservationID)
@@ -663,12 +686,17 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 		return PriceObservation{}, false, err
 	}
 	known := err == nil
-	withdrawn, err := s.repository.WithdrawnPricesOnDate(ctx, BookID, baseID, quoteID, candidate.valuationDate)
-	if err != nil {
-		return PriceObservation{}, false, err
-	}
-	if len(withdrawn) > 0 {
-		manual, err := s.repository.ManualPriceOnDate(ctx, BookID, baseID, quoteID, candidate.valuationDate)
+	var withdrawn []db.PriceObservationRecord
+	for _, date := range candidate.dates() {
+		records, err := s.repository.WithdrawnPricesOnDate(ctx, BookID, baseID, quoteID, date)
+		if err != nil {
+			return PriceObservation{}, false, err
+		}
+		if len(records) == 0 {
+			continue
+		}
+		withdrawn = append(withdrawn, records...)
+		manual, err := s.repository.ManualPriceOnDate(ctx, BookID, baseID, quoteID, date)
 		if err == nil {
 			return toPriceObservation(manual), true, nil
 		}
@@ -677,7 +705,7 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 		}
 	}
 	if known && existing.VoidedAt.Valid {
-		return PriceObservation{}, false, errFXRateVoided
+		return PriceObservation{}, false, &fxVoidedRate{errFXRateVoided, existing.ValuationDate}
 	}
 	if known {
 		return toPriceObservation(existing), true, nil
@@ -688,19 +716,19 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 			return PriceObservation{}, false, err
 		}
 		if !replaces {
-			return PriceObservation{}, false, errFXRateVoided
+			return PriceObservation{}, false, &fxVoidedRate{errFXRateVoided, withdrawn[0].ValuationDate}
 		}
 	}
 	for _, record := range withdrawn {
 		// This is about a published rate: its source may publish one after a
 		// calculation was voided, and a calculation has its own rule above.
 		if len(candidate.calculatedFrom) == 0 && !record.IsDerived && record.SourceID.Int64 == candidate.sourceID {
-			return PriceObservation{}, false, errFXRateVoided
+			return PriceObservation{}, false, &fxVoidedRate{errFXRateVoided, record.ValuationDate}
 		}
 	}
 	for _, record := range withdrawn {
 		if candidate.price.Cmp(fxUnitPrice(record.PriceValue, record.PriceScale, record.BaseQuantityValue, record.BaseQuantityScale)) == 0 {
-			return PriceObservation{}, false, errFXRateRepeatsVoided
+			return PriceObservation{}, false, &fxVoidedRate{errFXRateRepeatsVoided, record.ValuationDate}
 		}
 	}
 	return PriceObservation{}, false, nil

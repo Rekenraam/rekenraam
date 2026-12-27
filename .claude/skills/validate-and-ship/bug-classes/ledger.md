@@ -336,7 +336,10 @@ and to a calculation, and both brought the rejected number back as a live rate,
 because two sources republish one ECB rate and a chain through a third currency
 rebuilds it (PR 334 review). Its tests gave each source another value and
 turned calculation off; test a rejection with the shipped defaults and a source
-that agrees. Named checks:
+that agrees. A calculated rate is dated by its oldest leg, so a check on that
+date alone let the voided day's number return under the day before: check the
+date of every input. Named checks:
+`TestFXRefreshNeverStoresAVoidedRateUnderAnOlderLegsDate`,
 `TestFXRefreshNeverUsesAVoidedRate`,
 `TestFXRefreshNeverBringsAVoidedRateBackByAnotherRoute`,
 `TestFXRefreshDoesNotAskAVoidedRatesSourceAgainForThatDate`,

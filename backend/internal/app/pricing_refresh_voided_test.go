@@ -413,6 +413,83 @@ func TestFXRefreshTriesTheNextRouteAfterARefusedOne(t *testing.T) {
 	}
 }
 
+// A calculated rate has the date of its oldest leg. One leg from the day before
+// must not carry the rejected number past the check for the voided day: it would
+// also replace the good rate of that other day (PR 334 review). BGN sorts before
+// GBP and XCD after it, so the lagging route is found first or after a refusal.
+func TestFXRefreshNeverStoresAVoidedRateUnderAnOlderLegsDate(t *testing.T) {
+	t.Parallel()
+	for _, lagging := range []string{"BGN", "XCD"} {
+		t.Run(lagging, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			rates := map[string]fakeFXRate{
+				"USD/EUR": {value: 9000, scale: 4, publishedAt: "2026-06-11T00:00:00Z"},
+			}
+			database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP", lagging},
+				marketdata.NewRegistry(fakeFXProvider{code: "frankfurter", rates: rates}))
+			service.SetNowForTest(func() time.Time { return voidedRefreshNow })
+			target := fxTargetForTest(t, database, 1, 2)
+			_, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+			require.NoError(t, err)
+
+			rates["USD/EUR"] = fakeFXRate{value: 9500, scale: 4}
+			rates["USD/GBP"] = fakeFXRate{value: 8000, scale: 4}
+			rates["GBP/EUR"] = fakeFXRate{value: 11875, scale: 4}
+			rates["USD/"+lagging] = fakeFXRate{value: 20000, scale: 4, publishedAt: "2026-06-11T00:00:00Z"}
+			rates[lagging+"/EUR"] = fakeFXRate{value: 4750, scale: 4}
+			rejected, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+			require.NoError(t, err)
+			voidRefreshedRate(t, service, rejected.Observation.ID)
+
+			for range 2 {
+				_, err = service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+				require.ErrorContains(t, err, "the USD/EUR rate for 2026-06-12 was voided, and a calculated one does not replace it")
+			}
+			live := liveRates(t, service, 1, 2)
+			require.Len(t, live, 1, "only the published rate of the day before stays")
+			assert.Equal(t, "2026-06-11", live[0].ValuationDate)
+			assert.Equal(t, int64(9000), live[0].PriceValue)
+
+			// The owner's own rate for the voided day answers the refresh, also
+			// when only the lagging route is left and the day before has one too.
+			entered, err := service.CreateManualPrice(ctx, ManualPriceInput{
+				OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: 2, ValuationDate: "2026-06-12",
+				PriceValue: "91", PriceScale: 2, BaseQuantityValue: "1", Reason: "right rate",
+			})
+			require.NoError(t, err)
+			correctRate(t, service, live[0], "89", 2)
+			delete(rates, "USD/EUR")
+			delete(rates, "GBP/EUR")
+			outcome, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+			require.NoError(t, err)
+			assert.Equal(t, entered.ID, outcome.Observation.ID)
+		})
+	}
+}
+
+// A calculation takes nothing from the voided day when no leg is from that day,
+// so a void between the dates of its legs does not refuse it.
+func TestFXRefreshCalculatesAcrossAVoidedDayItDoesNotUse(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	rates := map[string]fakeFXRate{"USD/EUR": {value: 9500, scale: 4, publishedAt: "2026-06-11T00:00:00Z"}}
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"},
+		marketdata.NewRegistry(fakeFXProvider{code: "frankfurter", rates: rates}))
+	target := fxTargetForTest(t, database, 1, 2)
+	rejected, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(0), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, rejected.Observation.ID)
+
+	delete(rates, "USD/EUR")
+	rates["USD/GBP"] = fakeFXRate{value: 8000, scale: 4, publishedAt: "2026-06-10T00:00:00Z"}
+	rates["GBP/EUR"] = fakeFXRate{value: 11000, scale: 4}
+	outcome, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-06-10", outcome.Observation.ValuationDate)
+	assert.Equal(t, int64(880_000_000_000), outcome.Observation.PriceValue)
+}
+
 // Voiding an entry of the owner's own says nothing about the provider's rate,
 // even when both are the same number.
 func TestFXRefreshStoresAProviderRateAfterTheOwnersEntryIsVoided(t *testing.T) {
