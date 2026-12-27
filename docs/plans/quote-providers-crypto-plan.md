@@ -112,8 +112,9 @@ manual requeue resets attempts.
 
 A provider can keep returning a quote the owner has voided
 ([#332](https://github.com/Rekenraam/rekenraam/issues/332)). When the owner has a
-price of their own for that date, the refresh succeeds and stores nothing; a
-total-return price does not count, because it never values a holding. Otherwise
+price of their own for that date (entered by hand or a valuation override), the
+refresh succeeds and stores nothing. Only a price that valuations can use
+counts: not a total-return, adjusted or bid price. Otherwise
 the run, its item and source health record a failure that names the pair and
 date, and the last success stays as it was. The work item completes in both
 cases: a retry gets the same answer, and the next refresh asks again. Only when

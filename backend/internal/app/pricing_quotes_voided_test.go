@@ -267,3 +267,84 @@ func TestQuoteRefreshRetriesWhenAVoidedQuotesFailureIsNotRecorded(t *testing.T) 
 		})
 	}
 }
+
+func TestQuoteRefreshAcceptsOnlyAnOwnPriceThatCanValueTheHolding(t *testing.T) {
+	t.Parallel()
+	f := newVoidedQuoteFixture(t)
+	f.void()
+	for _, tc := range []struct {
+		quoteType, basis string
+		manual, accepted bool
+	}{
+		{"manual", "raw", true, true},
+		{"valuation_override", "raw", false, true},
+		{"manual", "split_adjusted", true, false},
+		{"manual", "dividend_adjusted", true, false},
+		{"manual", "not_applicable", true, false},
+		{"bid", "raw", true, false},
+		// Usable, but another source's price rather than the owner's own.
+		{"close", "raw", false, false},
+	} {
+		name := fmt.Sprintf("%s %s manual=%t", tc.quoteType, tc.basis, tc.manual)
+		own, err := f.service.CreatePrice(context.Background(), PriceObservationInput{
+			OwnerUserID: 1, BaseCommodityID: f.baseID, QuoteCommodityID: f.quoteID, QuoteType: tc.quoteType, AdjustmentBasis: tc.basis,
+			IsManual: tc.manual, ValuationDate: voidedQuoteDate, PriceValue: 64000,
+		})
+		require.NoError(t, err, name)
+		f.refresh()
+		runStatus, _, observationID := f.lastRun()
+		if tc.accepted {
+			assert.Equal(t, "succeeded", runStatus, name)
+			assert.Equal(t, own.ID, observationID, name)
+		} else {
+			assert.Equal(t, "failed", runStatus, name)
+			assert.Equal(t, "error", f.health().Status, name)
+		}
+		_, err = f.service.VoidPrice(context.Background(), VoidPriceInput{OwnerUserID: 1, ObservationID: own.ID, VoidReason: "next case"})
+		require.NoError(t, err, name)
+	}
+}
+
+// Whether a price of the owner's own is usable has one answer. This compares
+// the lookup with the valuation's selection for every quote type and basis.
+func TestOwnerPriceOnDateFollowsTheValuationRule(t *testing.T) {
+	t.Parallel()
+	f := newVoidedQuoteFixture(t)
+	f.void()
+	ctx := context.Background()
+	result, err := f.database.Exec(`INSERT INTO commodities(book_id,code,kind,is_builtin,created_at,created_by_user_id) VALUES(1,'XTS','currency',0,'2026-01-01T00:00:00Z',1)`)
+	require.NoError(t, err)
+	currencyID, err := result.LastInsertId()
+	require.NoError(t, err)
+
+	for base, baseID := range map[string]int64{"crypto": f.baseID, "currency": currencyID} {
+		usable := 0
+		for _, quoteType := range []string{"close", "adjusted_close", "nav", "official_fixing", "spot_mid", "bid", "ask", "manual", "trade_implied", "valuation_override"} {
+			for _, basis := range []string{"raw", "split_adjusted", "dividend_adjusted", "total_return", "not_applicable"} {
+				for _, manual := range []bool{true, false} {
+					name := fmt.Sprintf("%s %s %s manual=%t", base, quoteType, basis, manual)
+					price, err := f.service.CreatePrice(ctx, PriceObservationInput{
+						OwnerUserID: 1, BaseCommodityID: baseID, QuoteCommodityID: f.quoteID, QuoteType: quoteType, AdjustmentBasis: basis,
+						IsManual: manual, ValuationDate: voidedQuoteDate, PriceValue: 64000,
+					})
+					require.NoError(t, err, name)
+					selected, err := f.service.repository.ListLatestPriceObservationsForPairs(ctx, BookID, [][2]int64{{baseID, f.quoteID}},
+						db.ObservationBoundary{AsOf: voidedQuoteDate, RecordedAt: f.now.Format(time.RFC3339)})
+					require.NoError(t, err, name)
+
+					own, err := f.service.repository.OwnerPriceOnDate(ctx, BookID, baseID, f.quoteID, voidedQuoteDate)
+					if len(selected) == 1 && (manual || quoteType == "valuation_override") {
+						usable++
+						require.NoError(t, err, name)
+						assert.Equal(t, price.ID, own.ID, name)
+					} else {
+						assert.ErrorIs(t, err, db.ErrNotFound, name)
+					}
+					_, err = f.service.VoidPrice(ctx, VoidPriceInput{OwnerUserID: 1, ObservationID: price.ID, VoidReason: "next case"})
+					require.NoError(t, err, name)
+				}
+			}
+		}
+		assert.Positive(t, usable, base)
+	}
+}

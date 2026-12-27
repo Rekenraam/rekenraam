@@ -225,7 +225,7 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 	if skipped && record.VoidedAt.Valid {
 		// The stored identity only says the quote was seen before. The answer
 		// for a rejected one is the owner's own price, or none.
-		record, err = s.repository.ManualPriceOnDate(ctx, BookID, target.BaseCommodityID, target.QuoteCommodityID, fact.ValuationDate)
+		record, err = s.repository.OwnerPriceOnDate(ctx, BookID, target.BaseCommodityID, target.QuoteCommodityID, fact.ValuationDate)
 		if errors.Is(err, db.ErrNotFound) {
 			return PriceObservation{}, false, fmt.Errorf("the %s/%s quote for %s %w", target.BaseCode, target.QuoteCode, fact.ValuationDate, errQuoteVoided)
 		}
