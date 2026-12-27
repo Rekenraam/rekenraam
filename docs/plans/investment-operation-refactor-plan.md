@@ -75,6 +75,9 @@ transaction version. The version pins the exact posted entries; its transaction
 and book are derived and validated. The retired operation transaction header
 must not return. A correction appends new links and effects rather than
 rebinding a historical link to another version.
+Reconciling or reordering appends a version without a link, so readers reach
+the current journal through the link's transaction, never by matching the link
+to a current version ([#337](https://github.com/Rekenraam/rekenraam/issues/337)).
 The normal trade links one posted transaction; a basis-only event may link
 none; a compound action may link several if distinct settlement dates or
 broker records require them. Every linked transaction must be posted and in

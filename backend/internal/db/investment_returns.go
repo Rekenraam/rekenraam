@@ -64,6 +64,16 @@ type returnsOperation struct {
 	exchange         *ReturnsExchangeFact
 }
 
+// returnsOperationLinksQuery starts from the links, like
+// investmentOperationLinksQuery.
+const returnsOperationLinksQuery = `
+		SELECT tv.transaction_id, l.operation_id, l.role
+		FROM ` + operationJournals + ` l
+		CROSS JOIN current_transaction_versions tv ON tv.transaction_id = l.transaction_id
+		JOIN transactions t ON t.id = tv.transaction_id
+		WHERE l.book_id = ? AND tv.status = 'posted' AND t.deleted_at IS NULL
+		ORDER BY tv.transaction_id`
+
 // ReturnsOperationAnchors returns one anchor per current posted transaction
 // linked to an investment operation. It reads facts only; it never replays.
 func (r *TransactionRepository) ReturnsOperationAnchors(ctx context.Context, bookID int64) ([]ReturnsOperationAnchor, error) {
@@ -153,13 +163,7 @@ func (r *TransactionRepository) ReturnsOperationAnchors(ctx context.Context, boo
 		return nil, fmt.Errorf("iterate returns exchange facts: %w", err)
 	}
 
-	rows, err = r.database.QueryContext(ctx, `
-		SELECT tv.transaction_id, l.operation_id, l.role
-		FROM investment_operation_journal_links l
-		JOIN current_transaction_versions tv ON tv.id = l.transaction_version_id
-		JOIN transactions t ON t.id = tv.transaction_id
-		WHERE l.book_id = ? AND tv.status = 'posted' AND t.deleted_at IS NULL
-		ORDER BY tv.transaction_id`, bookID)
+	rows, err = r.database.QueryContext(ctx, returnsOperationLinksQuery, bookID)
 	if err != nil {
 		return nil, fmt.Errorf("read returns operation links: %w", err)
 	}
