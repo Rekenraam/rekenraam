@@ -318,6 +318,38 @@ one it asked about (PR 310 review). Named checks:
 `TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
 statement invalidated meanwhile …* in `reconciliation-void-checkpoint.spec.ts`.
 
+## 109. A dedupe lookup that hands back a voided record
+
+An FX refresh looks up the provider's observation ID to avoid storing a rate
+twice. The ID stays taken after a void, so the lookup found the row the owner
+had voided and returned it as the current rate: the refresh reported success
+for a date with no usable rate, and a later one calculated a live rate from the
+rejected value ([#324](https://github.com/Rekenraam/rekenraam/issues/324)).
+A void retires what was derived before it, not what is derived after. A lookup
+by identity answers "have I seen this", never "may I use this": check the
+lifecycle before returning the row, and refuse a voided source again in the
+insert's own transaction. When the owner has put their own record in its place,
+that record is the answer; refusing it would report a failure for a date they
+had already corrected, or let another source's rate in beside it. Then look for
+every other route to the same value: the first fix went on to the next source
+and to a calculation, and both brought the rejected number back as a live rate,
+because two sources republish one ECB rate and a chain through a third currency
+rebuilds it (PR 334 review). Its tests gave each source another value and
+turned calculation off; test a rejection with the shipped defaults and a source
+that agrees. A calculated rate is dated by its oldest leg, so a check on that
+date alone let the voided day's number return under the day before: check the
+date of every input. Named checks:
+`TestFXRefreshNeverStoresAVoidedRateUnderAnOlderLegsDate`,
+`TestFXRefreshNeverUsesAVoidedRate`,
+`TestFXRefreshNeverBringsAVoidedRateBackByAnotherRoute`,
+`TestFXRefreshDoesNotAskAVoidedRatesSourceAgainForThatDate`,
+`TestFXRefreshRecalculatesARateVoidedWithItsSource`,
+`TestFXRefreshCalculatesFromACorrectionMadeAfterAVoid`,
+`TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
+`TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
+`TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and
+`TestFXCalculationRefusesASourceVoidedMeanwhile`.
+
 ## 111. A fact looked up on the current version of its transaction
 
 An investment operation's journal link names the transaction version it was
