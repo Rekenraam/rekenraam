@@ -299,6 +299,34 @@ Voiding/correction changes market valuations only; journal postings, operational
 basis and reconciliation checkpoints are untouched. Late failure rolls back
 retirements, replacement, series and audit together.
 
+A provider returns the same rate again after a void or correction. Voiding a
+provider or calculated rate therefore withdraws it for that pair and date, and
+other sources may replace it
+([#324](https://github.com/Rekenraam/rekenraam/issues/324), owner decision
+2026-12-27). The FX refresh then uses, in this order:
+
+1. the owner's own rate for that pair and date, also as a source for rates
+   calculated later;
+2. another source's published rate, unless it is the same number. The ECB source
+   and Frankfurter publish the same ECB rate, so voiding one rules out both;
+3. nothing: the refresh reports that the date has no usable rate.
+
+The source of a withdrawn provider rate is not used again for that date, even
+with a new value: an average can change during its day without being a
+correction. A rate calculated from provider rates alone never replaces a
+withdrawn one, because a chain through a third currency rebuilds the same number
+with a rounding difference. One calculated from the owner's own rate may, so
+voiding a wrong calculated rate and then correcting its source works in either
+order; voiding that calculation too rejects it until the owner enters another
+rate. A refused chain does not end the search: the next one is tried, shortest
+first. A calculated rate has the date of its oldest leg, but the withdrawn rates
+on the date of every leg count, so the rejected number cannot return under an
+earlier date. Voiding a calculated rate does not rule out a rate its source
+publishes for the pair itself. Other dates are not affected. A calculated rate that was
+voided only because its source was is calculated again once the source has a
+usable rate. Background coverage retries a withdrawn date up to the usual eight
+attempts and stops once it has a rate.
+
 ## Browser behavior
 
 A six-locale mobile/keyboard workspace provides loading, empty, error, success,
