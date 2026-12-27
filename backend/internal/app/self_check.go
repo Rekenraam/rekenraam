@@ -1088,6 +1088,8 @@ func (s *SelfCheckService) investmentFoundationCheck(ctx context.Context, snapsh
 		case "operation journal link is not posted in its book",
 			"split adjustment journal not recorded by a split revision on the split date":
 			kind = "journal link"
+		case "transaction linked to more than one operation journal":
+			kind = "transaction"
 		case "operation lot missing immutable source facts":
 			kind = "lot"
 		case "operation lot event missing effect link":

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -271,4 +272,5 @@ func TestSelfCheckFindsATransactionLinkedToTwoOperations(t *testing.T) {
 	check := resultFor(t, run, CheckInvestmentFoundation)
 	require.Equal(t, SelfCheckFailed, check.Status)
 	require.Contains(t, check.Summary, "transaction linked to more than one operation journal")
+	require.Contains(t, check.Summary, fmt.Sprintf("transaction #%d", trade.ID), "the sample must name the transaction, not an operation with its number")
 }
