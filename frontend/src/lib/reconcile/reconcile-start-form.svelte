@@ -26,6 +26,7 @@
     type ReconciliationSessionResponse,
     type StartReconciliationRequest
   } from '#lib/api/reconciliation.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
 
   let {
     csrfToken,
@@ -207,15 +208,15 @@
     pending = true;
     try {
       const session = await startReconciliation(selectedAccount.id, req, csrfToken);
-      // The lookup was read before this session existed. Marked stale, it is
-      // read again when the owner next sees this form, however they return.
-      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(selectedAccount.id).queryKey, exact: true, refetchType: 'none' });
+      // The lookup was read, or is still being read, before this session
+      // existed. The owner sees it listed on return, however they come back.
+      void refreshReads(queryClient, accountReconciliationQueryOptions(selectedAccount.id).queryKey);
       onStarted(session);
     } catch (error) {
       formError = error;
       // The session may have been saved before the response was lost; the
       // open-session list then offers it, so a second Start isn't needed.
-      void queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(selectedAccount.id).queryKey, exact: true });
+      void refreshReads(queryClient, accountReconciliationQueryOptions(selectedAccount.id).queryKey);
     } finally {
       pending = false;
     }

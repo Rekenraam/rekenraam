@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/svelte-query';
 import { createContext } from 'svelte';
 import { APIClientError } from '#lib/api/client.ts';
 import { homeLayoutQueryOptions, homeQueryKey, putHomeLayout, type Home, type HomeLayout, type HomeLayoutState, type HomeWidgetID } from '#lib/api/home.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 
 import { sameFigureScopes } from './layout-model.ts';
 
@@ -43,7 +44,7 @@ export function createHomePersonalization(csrfToken: () => string | undefined) {
         queryClient.setQueryData(queryKey, { ...home, personalization: result }, { updatedAt: query.dataUpdatedAt });
         return;
       }
-      return queryClient.invalidateQueries({ queryKey, exact: true });
+      return refreshReads(queryClient, queryKey);
     }));
   }
 
@@ -69,7 +70,7 @@ export function createHomePersonalization(csrfToken: () => string | undefined) {
           await queryClient.cancelQueries({ queryKey: homeLayoutQueryOptions.queryKey });
           const [state] = await Promise.all([
             queryClient.fetchQuery(homeLayoutQueryOptions),
-            queryClient.invalidateQueries({ queryKey: homeQueryKey })
+            refreshReads(queryClient, homeQueryKey)
           ]);
           return { status: 'conflict', state };
         } catch (reloadError) {

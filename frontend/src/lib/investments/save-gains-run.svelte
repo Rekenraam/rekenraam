@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
   import { saveGainsRun, gainsRunQueryKey, gainsRunsQueryKey, type GainsRunRequest } from '#lib/api/investments.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
 
   let { request, csrfToken, onSaved }: { request: GainsRunRequest; csrfToken: string; onSaved: (id: number) => void } = $props();
@@ -10,7 +11,7 @@
     onSuccess: async (run) => {
       client.setQueryData(gainsRunQueryKey(run.id), run);
       onSaved(run.id);
-      await client.invalidateQueries({ queryKey: gainsRunsQueryKey });
+      await refreshReads(client, gainsRunsQueryKey);
     }
   }));
 </script>

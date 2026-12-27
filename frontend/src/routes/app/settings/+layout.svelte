@@ -32,7 +32,7 @@
         <a
           href={section.href}
           aria-current={section.active ? 'page' : undefined}
-          class={['flex min-w-fit items-center gap-2 rounded-(--radius-control) px-3 py-2 text-sm font-semibold transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': section.active, 'bg-transparent text-foreground': !section.active }]}
+          class={['flex min-w-fit items-center gap-2 rounded-(--radius-control) px-3 py-2 text-sm font-semibold', { 'bg-selected text-selected-foreground': section.active, 'bg-transparent text-foreground hover:bg-control-hover': !section.active }]}
         >
           <Icon size={16} aria-hidden="true" />
           {section.label}

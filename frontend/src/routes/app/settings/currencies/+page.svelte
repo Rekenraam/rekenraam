@@ -11,6 +11,7 @@
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
   import {
     createCurrency,
+    currenciesQueryKey,
     currencyCatalogQueryOptions,
     type CurrencyResponse
   } from '#lib/api/currencies.ts';
@@ -34,6 +35,7 @@
   import StatusBadge from '#lib/components/status-badge.svelte';
   import { localizedCurrencyCatalog, type LocalizedCurrencyCatalogEntry } from '#lib/install-gate/currency-options.ts';
   import { priceManagementQueryKey } from '#lib/api/price-management.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
   import { formatRatio } from '#lib/money/format.ts';
@@ -191,8 +193,8 @@
   async function refreshAfterMutation() {
     await Promise.all([
       pageQuery.refetch(),
-      queryClient.invalidateQueries({ queryKey: forecastQueryKey }),
-      queryClient.invalidateQueries({ queryKey: priceManagementQueryKey })
+      refreshReads(queryClient, forecastQueryKey),
+      refreshReads(queryClient, priceManagementQueryKey)
     ]);
   }
 
@@ -210,6 +212,8 @@
       addCurrencyDialogOpen = false;
       addCurrencySearch = '';
       actionMessage = m.currencies_add_success({ code: entry.code });
+      // Every currency picker elsewhere reads this list.
+      void refreshReads(queryClient, currenciesQueryKey);
       await refreshAfterMutation();
     } catch (error) {
       addCurrencyError = error;
@@ -557,7 +561,7 @@
               <button
                 type="button"
                 aria-pressed={rateDirection === option.value}
-                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold transition hover:bg-control-hover', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground': rateDirection !== option.value }]}
+                class={['rounded-(--radius-control) border border-border px-3 py-2 text-sm font-semibold', { 'bg-selected text-selected-foreground': rateDirection === option.value, 'bg-control text-foreground hover:bg-control-hover': rateDirection !== option.value }]}
                 onclick={() => (rateDirection = option.value)}
               >
                 {option.label}
@@ -610,7 +614,8 @@
     {/if}
 
     <Panel padding="none">
-      <div class="overflow-x-auto">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="overflow-x-auto" role="region" tabindex="0" aria-label={m.currencies_title()}>
         <table class="w-full min-w-272 text-left text-sm">
           <thead class="border-b border-border bg-toolbar text-xs font-semibold uppercase tracking-[0.12em] text-muted">
             <tr>

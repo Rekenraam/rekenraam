@@ -9,6 +9,7 @@
   import ModalDialog from '#lib/components/modal-dialog.svelte';
   import { allocationQueryKey, allocationQueryOptions, saveAllocation, type AllocationResponse, type AllocationRevision } from '#lib/api/allocation.ts';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { formatEditableAmount } from '#lib/money/amount.ts';
   import { formatQuantity } from '#lib/money/format.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -111,7 +112,7 @@
     try {
       await saveAllocation({ expected_revision: editSnapshot.current.id, account_ids: accountDraft, targets: parsedTargets.map(t => ({ commodity_id: t.commodity_id, units: t.units! })) }, session.data?.csrf_token ?? '');
       editing = false; dirty = false; saved = true;
-      await client.invalidateQueries({ queryKey: allocationQueryKey });
+      await refreshReads(client, allocationQueryKey);
     } catch (error) { saveError = error; }
     finally { pending = false; }
   }
