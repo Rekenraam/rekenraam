@@ -108,6 +108,104 @@ func TestFXRefreshTriesTheNextSourceAfterAVoidedRate(t *testing.T) {
 	require.ErrorContains(t, err, "was voided, so the date has no usable rate")
 }
 
+// A withdrawn number must not come back by another route. The ECB source and
+// Frankfurter publish the same ECB rate, and a chain through a third currency
+// rebuilds it with rounding differences. These are whole runs with the shipped
+// policy, which allows a calculation (PR 334 review).
+func TestFXRefreshNeverBringsAVoidedRateBackByAnotherRoute(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name       string
+		currencies []string
+		providers  []marketdata.Provider
+	}{
+		{name: "same_publication_from_another_source", currencies: []string{"USD", "EUR"}, providers: []marketdata.Provider{
+			fakeFXProvider{code: "ecb_euro_reference_rates", rates: map[string]fakeFXRate{"USD/EUR": {value: 11000, scale: 4}}},
+			// The same number written with another scale.
+			fakeFXProvider{code: "frankfurter", rates: map[string]fakeFXRate{"USD/EUR": {value: 11, scale: 1}}},
+		}},
+		{name: "calculated_from_the_same_source", currencies: []string{"USD", "EUR", "GBP"}, providers: []marketdata.Provider{
+			fakeFXProvider{code: "frankfurter", rates: map[string]fakeFXRate{
+				"USD/EUR": {value: 86453, scale: 5}, "USD/GBP": {value: 74613, scale: 5}, "GBP/EUR": {value: 11587, scale: 4},
+			}},
+		}},
+		{name: "calculated_from_another_source", currencies: []string{"USD", "EUR", "GBP"}, providers: []marketdata.Provider{
+			fakeFXProvider{code: "ecb_euro_reference_rates", rates: map[string]fakeFXRate{"USD/EUR": {value: 86453, scale: 5}}},
+			fakeFXProvider{code: "frankfurter", rates: map[string]fakeFXRate{"USD/GBP": {value: 74613, scale: 5}, "GBP/EUR": {value: 11587, scale: 4}}},
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			database, service := newPricingRefreshTestService(t, test.currencies, marketdata.NewRegistry(test.providers...))
+			service.SetNowForTest(func() time.Time { return voidedRefreshNow })
+			_, err := service.RunRefresh(ctx, 1, 0, "manual")
+			require.NoError(t, err)
+			rates := liveRates(t, service, 1, 2)
+			require.Len(t, rates, 1)
+			voidRefreshedRate(t, service, rates[0].ID)
+
+			run, err := service.RunRefresh(ctx, 1, 0, "manual")
+			require.NoError(t, err)
+			assert.Empty(t, liveRates(t, service, 1, 2))
+			var status, itemError string
+			require.NoError(t, database.QueryRow(`SELECT status, error FROM market_data_ingest_items WHERE run_id = ?
+				AND json_extract(raw_json, '$.base_commodity_id') = 1 AND json_extract(raw_json, '$.quote_commodity_id') = 2`, run.ID).Scan(&status, &itemError))
+			assert.Equal(t, "failed", status)
+			assert.Contains(t, itemError, "was voided, so the date has no usable rate")
+
+			// A dated refresh, as background coverage makes it, does the same.
+			_, err = service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policyWithHops(1), 0, "2026-06-12", voidedRefreshNow)
+			require.Error(t, err)
+			assert.Empty(t, liveRates(t, service, 1, 2))
+		})
+	}
+}
+
+// Frankfurter has an ECB rate and an average, with separate IDs. Voiding one
+// rules out the source for that date, not only that ID; the next day is normal.
+func TestFXRefreshDoesNotAskAVoidedRatesSourceAgainForThatDate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR"}, marketdata.NewRegistry(
+		fakeFXProvider{code: "frankfurter", rates: map[string]fakeFXRate{"USD/EUR": {value: 9000, scale: 4}}},
+	))
+	sourceID := marketDataSourceIDByCode(t, database, "frankfurter")
+	average, err := service.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: 2, SourceID: &sourceID,
+		QuoteType: "spot_mid", ProviderObservationID: "FRANKFURTER:BLENDED:2026-06-12:USD:EUR", ValuationDate: "2026-06-12", PriceValue: 8999, PriceScale: 4})
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, average.ID)
+
+	target := fxTargetForTest(t, database, 1, 2)
+	_, err = service.refreshFXTarget(ctx, 1, target, policyWithHops(0), 0, "", voidedRefreshNow)
+	require.ErrorContains(t, err, "was voided, so the date has no usable rate")
+	next, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(0), 0, "2026-06-13", voidedRefreshNow.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	assert.Equal(t, "2026-06-13", next.Observation.ValuationDate)
+}
+
+// A rate voided only because its source was voided is not one the owner
+// rejected: it is calculated again once the source has a usable rate.
+func TestFXRefreshRecalculatesARateVoidedWithItsSource(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(
+		fakeFXProvider{code: "frankfurter", rates: map[string]fakeFXRate{"USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}}},
+		fakeFXProvider{code: "coingecko", rates: map[string]fakeFXRate{"USD/GBP": {value: 8100, scale: 4}}},
+	))
+	target, policy := fxTargetForTest(t, database, 1, 2), policyWithHops(1)
+	preferred := marketDataSourceIDByCode(t, database, "frankfurter")
+	policy.DefaultSourceID = &preferred
+	_, err := service.refreshFXTarget(ctx, 1, target, policy, 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, liveRates(t, service, 1, 3)[0].ID)
+	require.Empty(t, liveRates(t, service, 1, 2))
+
+	outcome, err := service.refreshFXTarget(ctx, 1, target, policy, 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1_012_500_000_000), outcome.Observation.PriceValue, "0.81 from the other source times 1.25")
+}
+
 // Voiding only a calculated rate leaves its sources in use; calculating it
 // again from the same sources must not report the voided one as current.
 func TestFXRefreshDoesNotReturnAVoidedCalculatedRate(t *testing.T) {
@@ -126,7 +224,7 @@ func TestFXRefreshDoesNotReturnAVoidedCalculatedRate(t *testing.T) {
 	voidRefreshedRate(t, service, derived.Observation.ID)
 
 	_, err = service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
-	require.ErrorContains(t, err, "through other currencies: the calculated USD/EUR rate for 2026-06-12 was voided, so the date has no usable rate")
+	require.ErrorContains(t, err, "through other currencies: the USD/EUR rate for 2026-06-12 was voided, and a calculated one does not replace it")
 	assert.Empty(t, liveRates(t, service, 1, 2))
 	assert.Equal(t, 3, countRates(t, database))
 }

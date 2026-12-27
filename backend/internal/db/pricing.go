@@ -865,6 +865,29 @@ func (r *PricingRepository) PriceObservationByProviderID(ctx context.Context, so
 	`), sourceID, providerObservationID))
 }
 
+// WithdrawnPricesOnDate returns the provider and calculated prices the owner
+// voided themselves for a pair and date. It leaves out their own entries, prices
+// a transaction implied, and a calculated price that was voided only because
+// one of its sources was: that void carries its source's audit event.
+func (r *PricingRepository) WithdrawnPricesOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) ([]PriceObservationRecord, error) {
+	rows, err := r.database.QueryContext(ctx, priceObservationSelect(`
+		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
+			AND is_manual = 0 AND source_transaction_version_id IS NULL AND voided_at IS NOT NULL
+			AND NOT EXISTS (
+				SELECT 1 FROM price_observation_dependencies dependency
+				JOIN price_observations source ON source.id = dependency.source_observation_id
+				WHERE dependency.observation_id = price_observations.id
+					AND source.voided_audit_event_id = price_observations.voided_audit_event_id
+			)
+		ORDER BY id
+	`), bookID, baseCommodityID, quoteCommodityID, valuationDate)
+	if err != nil {
+		return nil, fmt.Errorf("list withdrawn prices: %w", err)
+	}
+	defer rows.Close()
+	return scanPriceObservations(rows)
+}
+
 // ManualPriceOnDate returns the owner's own live price for a pair and date,
 // the one a valuation prefers when there are several.
 func (r *PricingRepository) ManualPriceOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) (PriceObservationRecord, error) {

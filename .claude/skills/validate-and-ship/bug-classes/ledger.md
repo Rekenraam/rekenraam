@@ -330,8 +330,17 @@ by identity answers "have I seen this", never "may I use this": check the
 lifecycle before returning the row, and refuse a voided source again in the
 insert's own transaction. When the owner has put their own record in its place,
 that record is the answer; refusing it would report a failure for a date they
-had already corrected, or let another source's rate in beside it. Named checks:
+had already corrected, or let another source's rate in beside it. Then look for
+every other route to the same value: the first fix went on to the next source
+and to a calculation, and both brought the rejected number back as a live rate,
+because two sources republish one ECB rate and a chain through a third currency
+rebuilds it (PR 334 review). Its tests gave each source another value and
+turned calculation off; test a rejection with the shipped defaults and a source
+that agrees. Named checks:
 `TestFXRefreshNeverUsesAVoidedRate`,
+`TestFXRefreshNeverBringsAVoidedRateBackByAnotherRoute`,
+`TestFXRefreshDoesNotAskAVoidedRatesSourceAgainForThatDate`,
+`TestFXRefreshRecalculatesARateVoidedWithItsSource`,
 `TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
 `TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
 `TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and

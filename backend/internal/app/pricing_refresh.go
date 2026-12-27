@@ -297,10 +297,14 @@ const (
 	fxSaveFailed                            // a usable rate arrived but could not be saved
 )
 
-// errFXRateVoided is returned instead of a stored rate the owner has voided. A
-// provider returns the same rate again on every refresh, and the stored row
-// keeps its identity, so a refresh finds the voided row again.
-var errFXRateVoided = errors.New("the stored rate was voided")
+// Voiding a rate withdraws it for its pair and date. A provider returns it again
+// on every refresh, so these say why a refresh does not store a rate for that
+// date. Only the owner's own rate or a different one published by another source
+// replaces it (https://github.com/Rekenraam/rekenraam/issues/324).
+var (
+	errFXRateVoided        = errors.New("was voided, so the date has no usable rate")
+	errFXRateRepeatsVoided = errors.New("repeats a voided rate, so the date has no usable rate")
+)
 
 type fxFailure struct {
 	kind fxFailureKind
@@ -395,8 +399,8 @@ func (s *PricingService) fetchAndStoreDirectFX(ctx context.Context, ownerUserID 
 				continue
 			}
 			price, skipped, err := s.storeProviderFXObservation(ctx, ownerUserID, source.Record.ID, target, observation, now)
-			if errors.Is(err, errFXRateVoided) {
-				note(fxRateVoided, "the %s/%s rate from %s for %s was voided, so the date has no usable rate", target.Base.Code, target.Quote.Code, code, observation.ValuationDate)
+			if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
+				note(fxRateVoided, "the %s/%s rate from %s for %s %w", target.Base.Code, target.Quote.Code, code, observation.ValuationDate, err)
 				continue
 			}
 			if err != nil {
@@ -432,7 +436,7 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 	sourceID := legs[0].SourceID
 	price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
 	if errors.Is(err, errFXRateVoided) {
-		return fxRefreshOutcome{}, fmt.Errorf("the calculated %s/%s rate for %s was voided, so the date has no usable rate", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
+		return fxRefreshOutcome{}, fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
 	}
 	if err != nil {
 		return fxRefreshOutcome{}, fmt.Errorf("save derived %s/%s rate: %w", target.Base.Code, target.Quote.Code, err)
@@ -620,25 +624,75 @@ func (s *PricingService) sourcesForFXPair(ctx context.Context, target fxRefreshT
 	return sources, nil
 }
 
-// storedFXObservation finds the rate already stored for a provider's
-// observation. When the owner voided it, their own rate for that pair and date
-// (a correction or an entry by hand) takes its place; without one the result
-// is errFXRateVoided, never the voided row.
-func (s *PricingService) storedFXObservation(ctx context.Context, sourceID int64, providerObservationID string) (PriceObservation, bool, error) {
-	existing, err := s.repository.PriceObservationByProviderID(ctx, sourceID, providerObservationID)
-	if err == nil && existing.VoidedAt.Valid {
-		existing, err = s.repository.ManualPriceOnDate(ctx, BookID, existing.BaseCommodityID, existing.QuoteCommodityID, existing.ValuationDate)
-		if errors.Is(err, db.ErrNotFound) {
-			return PriceObservation{}, false, errFXRateVoided
-		}
+// fxCandidate is a rate a refresh is about to store.
+type fxCandidate struct {
+	target                fxRefreshTarget
+	sourceID              int64
+	providerObservationID string
+	calculated            bool
+	valuationDate         string
+	price                 *big.Rat
+}
+
+// storedFXObservation finds the usable rate that already answers a candidate:
+// the one stored earlier for the same provider observation or, when the owner
+// voided a rate for the pair and date, their own. It returns errFXRateVoided or
+// errFXRateRepeatsVoided when the candidate must not be stored.
+func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCandidate) (PriceObservation, bool, error) {
+	baseID, quoteID := candidate.target.Base.ID, candidate.target.Quote.ID
+	existing, err := s.repository.PriceObservationByProviderID(ctx, candidate.sourceID, candidate.providerObservationID)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return PriceObservation{}, false, err
 	}
-	if errors.Is(err, db.ErrNotFound) {
-		return PriceObservation{}, false, nil
-	}
+	known := err == nil
+	withdrawn, err := s.repository.WithdrawnPricesOnDate(ctx, BookID, baseID, quoteID, candidate.valuationDate)
 	if err != nil {
 		return PriceObservation{}, false, err
 	}
-	return toPriceObservation(existing), true, nil
+	if len(withdrawn) > 0 || known && existing.VoidedAt.Valid {
+		manual, err := s.repository.ManualPriceOnDate(ctx, BookID, baseID, quoteID, candidate.valuationDate)
+		if err == nil {
+			return toPriceObservation(manual), true, nil
+		}
+		if !errors.Is(err, db.ErrNotFound) {
+			return PriceObservation{}, false, err
+		}
+	}
+	if known && existing.VoidedAt.Valid {
+		return PriceObservation{}, false, errFXRateVoided
+	}
+	if known {
+		return toPriceObservation(existing), true, nil
+	}
+	// A calculated rate can rebuild the withdrawn number with a rounding
+	// difference, so it never replaces one.
+	if candidate.calculated && len(withdrawn) > 0 {
+		return PriceObservation{}, false, errFXRateVoided
+	}
+	for _, record := range withdrawn {
+		if !record.IsDerived && record.SourceID.Int64 == candidate.sourceID {
+			return PriceObservation{}, false, errFXRateVoided
+		}
+	}
+	for _, record := range withdrawn {
+		if candidate.price.Cmp(fxUnitPrice(record.PriceValue, record.PriceScale, record.BaseQuantityValue, record.BaseQuantityScale)) == 0 {
+			return PriceObservation{}, false, errFXRateRepeatsVoided
+		}
+	}
+	return PriceObservation{}, false, nil
+}
+
+// fxUnitPrice is a rate for one unit of the base currency, exact, so that rates
+// written with different scales or quantities compare equal. A rate without a
+// quantity is refused when it is stored.
+func fxUnitPrice(priceValue int64, priceScale int, quantityValue int64, quantityScale int) *big.Rat {
+	if quantityValue == 0 {
+		return new(big.Rat)
+	}
+	return new(big.Rat).SetFrac(
+		new(big.Int).Mul(big.NewInt(priceValue), exact.Pow10(quantityScale)),
+		new(big.Int).Mul(big.NewInt(quantityValue), exact.Pow10(priceScale)),
+	)
 }
 
 func (s *PricingService) storeProviderFXObservation(ctx context.Context, ownerUserID int64, sourceID int64, target fxRefreshTarget, observation marketdata.FXRateObservation, now time.Time) (PriceObservation, bool, error) {
@@ -646,7 +700,10 @@ func (s *PricingService) storeProviderFXObservation(ctx context.Context, ownerUs
 	if providerObservationID == "" {
 		providerObservationID = fmt.Sprintf("%s:%s:%s:%s", observation.SourceCode, observation.ValuationDate, target.Base.Code, target.Quote.Code)
 	}
-	if existing, found, err := s.storedFXObservation(ctx, sourceID, providerObservationID); err != nil || found {
+	if existing, found, err := s.storedFXObservation(ctx, fxCandidate{
+		target: target, sourceID: sourceID, providerObservationID: providerObservationID, valuationDate: observation.ValuationDate,
+		price: fxUnitPrice(observation.PriceValue, observation.PriceScale, observation.BaseQuantityValue, observation.BaseQuantityScale),
+	}); err != nil || found {
 		return existing, found, err
 	}
 
@@ -702,7 +759,9 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 	}
 	valuationDate := oldestFXDate(observations)
 	providerObservationID := fxDerivedProviderObservationID(target, legs, valuationDate)
-	if existing, found, err := s.storedFXObservation(ctx, sourceID, providerObservationID); err != nil || found {
+	if existing, found, err := s.storedFXObservation(ctx, fxCandidate{
+		target: target, sourceID: sourceID, providerObservationID: providerObservationID, valuationDate: valuationDate, calculated: true,
+	}); err != nil || found {
 		return existing, found, err
 	}
 
