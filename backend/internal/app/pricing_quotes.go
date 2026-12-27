@@ -16,6 +16,10 @@ import (
 
 const quoteRefreshWorkKind = "pricing.quote_refresh"
 
+// errQuoteVoided is a refresh that got back only a quote the owner voided, for
+// a date they have no price of their own on.
+var errQuoteVoided = errors.New("was voided, and the source still returns it")
+
 type quoteRefreshPayload struct {
 	Reason       string `json:"reason"`
 	AssignmentID int64  `json:"assignment_id"`
@@ -91,7 +95,10 @@ func (s *PricingService) processQuoteRefresh(ctx context.Context, logger *slog.L
 	}
 	now := s.now().UTC()
 	var stateErr error
-	if workErr == nil {
+	if workErr == nil || errors.Is(workErr, errQuoteVoided) {
+		// The run and source health already report a voided quote. A retry gets
+		// the same answer, and a failed item per refresh would stay listed
+		// after the provider has published a new quote.
 		stateErr = s.repository.CompleteBackgroundWork(ctx, item.ID, workerID, now.Format(time.RFC3339))
 	} else if terminalQuoteError(workErr) || item.Attempts >= maxFXCoverageAttempts {
 		stateErr = s.repository.FailBackgroundWork(ctx, item.ID, workerID, now.Format(time.RFC3339), workErr.Error())
@@ -144,6 +151,11 @@ func (s *PricingService) refreshQuoteTarget(ctx context.Context, target db.Quote
 		persistErr = fmt.Errorf("record quote refresh state for %s/%s: %w", target.BaseCode, target.QuoteCode, err)
 	}
 	if persistErr != nil {
+		if errors.Is(fetchErr, errQuoteVoided) {
+			// Its work completes only because the failure is on record, and
+			// here it is not: leave the retryable write error alone.
+			fetchErr = nil
+		}
 		// A stored observation is durable evidence even when its item or
 		// health row cannot be written. Finish the run as failed so it never
 		// stays running, and keep the fetch error in the result so terminal
@@ -207,7 +219,21 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 		return PriceObservation{}, false, err
 	}
 	record, skipped, err := s.repository.StoreProviderQuote(ctx, db.CreatePriceObservationParams{BookID: BookID, ActorUserID: ownerID, OriginType: "internal", Operation: "pricing.quote_refresh.store", Spec: spec, CreatedAt: now.Format(time.RFC3339), ChangeReason: "refreshed instrument quote"}, fact.ProviderObservationID)
-	return toPriceObservation(record), skipped, err
+	if err != nil {
+		return PriceObservation{}, false, err
+	}
+	if skipped && record.VoidedAt.Valid {
+		// The stored identity only says the quote was seen before. The answer
+		// for a rejected one is the owner's own price, or none.
+		record, err = s.repository.ManualPriceOnDate(ctx, BookID, target.BaseCommodityID, target.QuoteCommodityID, fact.ValuationDate)
+		if errors.Is(err, db.ErrNotFound) {
+			return PriceObservation{}, false, fmt.Errorf("the %s/%s quote for %s %w", target.BaseCode, target.QuoteCode, fact.ValuationDate, errQuoteVoided)
+		}
+		if err != nil {
+			return PriceObservation{}, false, err
+		}
+	}
+	return toPriceObservation(record), skipped, nil
 }
 
 // QueueQuoteRefresh accepts durable work and never downloads synchronously.

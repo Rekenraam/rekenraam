@@ -325,7 +325,8 @@ earlier date. Voiding a calculated rate does not rule out a rate its source
 publishes for the pair itself. Other dates are not affected. A calculated rate that was
 voided only because its source was is calculated again once the source has a
 usable rate. Background coverage retries a withdrawn date up to the usual eight
-attempts and stops once it has a rate.
+attempts and stops once it has a rate. A voided security or crypto quote has its
+own rule in [the quote plan](quote-providers-crypto-plan.md#refresh-and-recovery).
 
 ## Browser behavior
 

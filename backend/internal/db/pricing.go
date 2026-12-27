@@ -915,11 +915,12 @@ func (r *PricingRepository) PriceSourceIDs(ctx context.Context, bookID, observat
 }
 
 // ManualPriceOnDate returns the owner's own live price for a pair and date,
-// the one a valuation prefers when there are several.
+// the one a valuation prefers when there are several. A total-return price
+// values only a returns benchmark, so it is not one.
 func (r *PricingRepository) ManualPriceOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) (PriceObservationRecord, error) {
 	return scanPriceObservationRow(r.database.QueryRowContext(ctx, priceObservationSelect(`
 		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
-			AND is_manual = 1 AND voided_at IS NULL
+			AND is_manual = 1 AND voided_at IS NULL AND adjustment_basis <> 'total_return'
 		ORDER BY is_approximate, recorded_at DESC, id DESC
 		LIMIT 1
 	`), bookID, baseCommodityID, quoteCommodityID, valuationDate))

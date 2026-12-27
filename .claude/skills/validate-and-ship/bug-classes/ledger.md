@@ -348,7 +348,12 @@ date of every input. Named checks:
 `TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
 `TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
 `TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and
-`TestFXCalculationRefusesASourceVoidedMeanwhile`.
+`TestFXCalculationRefusesASourceVoidedMeanwhile`. The security and crypto quote
+refresh had the same lookup
+([#332](https://github.com/Rekenraam/rekenraam/issues/332)); its checks are
+`TestQuoteRefreshReportsAVoidedQuoteAsFailed`,
+`TestQuoteRefreshAcceptsTheOwnersCorrectionOfAVoidedQuote` and
+`TestQuoteRefreshDoesNotAcceptATotalReturnPriceForAVoidedQuote`.
 
 ## 111. A fact looked up on the current version of its transaction
 
