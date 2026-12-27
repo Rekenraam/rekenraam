@@ -37,6 +37,13 @@ const accountSummaryPath = "/equity/account/summary"
 const ordersPath = "/equity/history/orders"
 const dividendsPath = "/equity/history/dividends"
 
+// firstPageQuery asks for the most rows the history endpoints give in one page;
+// the default is 20 (published OpenAPI spec, read 2026-12-25). Requests are what
+// the provider limits, so larger pages make a long history faster
+// (https://github.com/Rekenraam/rekenraam/issues/335). Later pages use the
+// provider's nextPagePath, which repeats the limit.
+const firstPageQuery = "?limit=50"
+
 // maxPages bounds a single Fetch call so a misbehaving cursor (or an
 // adversarial nextPagePath) can't loop forever; the durable queue's
 // continuation payload (Slice 3) is the mechanism for fetching more than
@@ -104,7 +111,7 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 	// works here; json.RawMessage avoids committing to a schema for a
 	// response this code never actually reads.
 	// A throttled answer says nothing about the key, so it is an error too.
-	_, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
+	_, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath)
 	return err
 }
 
@@ -192,7 +199,7 @@ func fetchPaginated[T any](
 	timestampOf func(T) string,
 	fetchPage fetchOnePage[T],
 ) (items []T, maxSeen string, hasMore bool, nextPageToken string, retryAfter time.Duration, err error) {
-	nextPath := startPath
+	nextPath := startPath + firstPageQuery
 	if resumeFrom != "" {
 		nextPath = resumeFrom
 	}
@@ -337,7 +344,7 @@ type rawDividendItem struct {
 }
 
 func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path string) ([]Movement, string, error) {
-	raw, next, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path, historyPath)
+	raw, next, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -360,7 +367,7 @@ func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path
 }
 
 func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path string) ([]OrderFill, string, error) {
-	raw, next, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path, ordersPath)
+	raw, next, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -400,7 +407,7 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 }
 
 func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path string) ([]Dividend, string, error) {
-	raw, next, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path, dividendsPath)
+	raw, next, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -447,14 +454,10 @@ func (f *Fetcher) pageURL(path string) (string, error) {
 	return f.baseURL + path, nil
 }
 
-// fetchRawPage performs one HTTP GET against path (defaulting to
-// defaultPath when empty) and decodes the response as
+// fetchRawPage performs one HTTP GET against path and decodes the response as
 // paginatedResponse[T] — the HTTP/auth/status/size-limit mechanics shared by
 // every history endpoint. A 429 is a RateLimitError.
-func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string, defaultPath string) (items []T, nextPagePath string, err error) {
-	if path == "" {
-		path = defaultPath
-	}
+func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string) (items []T, nextPagePath string, err error) {
 	pageURL, err := f.pageURL(path)
 	if err != nil {
 		return nil, "", err
