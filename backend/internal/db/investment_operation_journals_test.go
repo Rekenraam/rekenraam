@@ -14,31 +14,80 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	operationLinkAlias = regexp.MustCompile(`\binvestment_operation_journal_links\s+(?:AS\s+)?(\w+)`)
-	plainVersionAlias  = regexp.MustCompile(`(?:^|[^_\w])transaction_versions\s+(?:AS\s+)?(\w+)`)
-	versionIDEquality  = regexp.MustCompile(`\b(\w+)\.(id|transaction_version_id)\s*=\s*(\w+)\.(id|transaction_version_id)\b`)
+const (
+	operationLinkTable  = "investment_operation_journal_links"
+	currentVersionTable = "current_transaction_versions"
+	versionIDColumn     = `\b(?:(\w+)\.)?(id|\w*transaction_version_id)\b`
 )
 
-// operationLinkVersionJoins returns the comparisons in a query that match an
-// operation link's recorded version with anything but a plain
-// transaction_versions row, which reads the version whatever came after it.
+var (
+	sqlComment          = regexp.MustCompile(`--[^\n]*`)
+	fromTable           = regexp.MustCompile(`(?i)\bFROM\s+(\w+)`)
+	operationLinkAlias  = regexp.MustCompile(`\b` + operationLinkTable + `\s+(?:AS\s+)?(\w+)`)
+	currentVersionAlias = regexp.MustCompile(`\b` + currentVersionTable + `\s+(?:AS\s+)?(\w+)`)
+	plainVersionAlias   = regexp.MustCompile(`\btransaction_versions\s+(?:AS\s+)?(\w+)`)
+	versionIDMatch      = regexp.MustCompile(`(?i)` + versionIDColumn + `\s*(?:=|\bIS\b|\bIN\b)\s*(\(\s*SELECT\s+(?:DISTINCT\s+)?)?` + versionIDColumn)
+)
+
+// operationLinkVersionJoins returns the version ids a query makes equal to an
+// operation link's recorded version, directly or through other tables, other
+// than those of plain transaction_versions rows, which are the recorded version
+// whatever came after it. An alias the query does not declare counts as current.
 func operationLinkVersionJoins(query string) []string {
-	links, recorded := map[string]bool{"investment_operation_journal_links": true}, map[string]bool{"transaction_versions": true}
-	for _, match := range operationLinkAlias.FindAllStringSubmatch(query, -1) {
-		links[match[1]] = true
-	}
-	for _, match := range plainVersionAlias.FindAllStringSubmatch(query, -1) {
-		recorded[match[1]] = true
-	}
-	var joins []string
-	for _, match := range versionIDEquality.FindAllStringSubmatch(query, -1) {
-		link, linkColumn, version, versionColumn := match[1], match[2], match[3], match[4]
-		if linkColumn == "id" {
-			link, linkColumn, version, versionColumn = version, versionColumn, link, linkColumn
+	query = sqlComment.ReplaceAllString(query, "")
+	names := func(table string, alias *regexp.Regexp) map[string]bool {
+		found := map[string]bool{table: true}
+		for _, match := range alias.FindAllStringSubmatch(query, -1) {
+			found[match[1]] = true
 		}
-		if linkColumn == "transaction_version_id" && versionColumn == "id" && links[link] && !recorded[version] {
-			joins = append(joins, match[0])
+		return found
+	}
+	links := names(operationLinkTable, operationLinkAlias)
+	current := names(currentVersionTable, currentVersionAlias)
+	recorded := names("transaction_versions", plainVersionAlias)
+
+	// A column without an alias belongs to the nearest FROM: the one before it,
+	// or the one after it when it is what a subquery selects.
+	type column struct{ table, name string }
+	columnAt := func(match []int, group int, selected bool) column {
+		name := query[match[group+2]:match[group+3]]
+		if match[group] >= 0 {
+			return column{query[match[group]:match[group+1]], name}
+		}
+		if selected {
+			if from := fromTable.FindStringSubmatch(query[match[1]:]); from != nil {
+				return column{from[1], name}
+			}
+		} else if before := fromTable.FindAllStringSubmatch(query[:match[0]], -1); len(before) > 0 {
+			return column{before[len(before)-1][1], name}
+		}
+		return column{"", name}
+	}
+	equal := map[column][]column{}
+	for _, match := range versionIDMatch.FindAllStringSubmatchIndex(query, -1) {
+		left, right := columnAt(match, 2, false), columnAt(match, 8, match[6] >= 0)
+		equal[left] = append(equal[left], right)
+		equal[right] = append(equal[right], left)
+	}
+
+	var joins []string
+	reached := map[column]bool{}
+	var follow func(column)
+	follow = func(from column) {
+		if reached[from] {
+			return
+		}
+		reached[from] = true
+		if from.name == "id" && (current[from.table] || !recorded[from.table]) {
+			joins = append(joins, from.table+".id")
+		}
+		for _, next := range equal[from] {
+			follow(next)
+		}
+	}
+	for start := range equal {
+		if links[start.table] && start.name == "transaction_version_id" {
+			follow(start)
 		}
 	}
 	return joins
@@ -49,13 +98,40 @@ func operationLinkVersionJoins(query string) []string {
 // cleared or reordered. Such a reader joins operationJournals instead.
 func TestOperationLinksAreNeverJoinedToACurrentVersion(t *testing.T) {
 	t.Parallel()
-	// The forms that shipped, and the one that reads the recorded version.
-	for query, want := range map[string]int{
-		`FROM investment_operation_journal_links l JOIN current_transaction_versions tv ON tv.id = l.transaction_version_id`: 1,
-		`EXISTS (SELECT 1 FROM investment_operation_journal_links l WHERE l.transaction_version_id = tv.id)`:                 1,
-		`FROM investment_operation_journal_links l JOIN transaction_versions tv ON tv.id = l.transaction_version_id`:         0,
+	for name, form := range map[string]struct {
+		query string
+		want  int
+	}{
+		"joined to the current version (shipped)": {`FROM investment_operation_journal_links l
+			JOIN current_transaction_versions tv ON tv.id = l.transaction_version_id`, 1},
+		"compared with an outer alias (shipped)": {`EXISTS (SELECT 1 FROM investment_operation_journal_links l WHERE l.transaction_version_id = tv.id)`, 1},
+		"no alias on the column":                 {`EXISTS (SELECT 1 FROM investment_operation_journal_links WHERE transaction_version_id = tv.id)`, 1},
+		"no alias, sides swapped":                {`EXISTS (SELECT 1 FROM investment_operation_journal_links WHERE tv.id = transaction_version_id)`, 1},
+		"IN": {`FROM current_transaction_versions tv
+			WHERE tv.id IN (SELECT l.transaction_version_id FROM investment_operation_journal_links l)`, 1},
+		"IN, no alias anywhere": {`FROM current_transaction_versions
+			WHERE id IN (SELECT DISTINCT transaction_version_id FROM investment_operation_journal_links)`, 1},
+		"IN, from the link": {`FROM investment_operation_journal_links
+			WHERE transaction_version_id IN (SELECT id FROM current_transaction_versions)`, 1},
+		"through postings": {`FROM investment_operation_journal_links l
+			JOIN posting_versions pv ON pv.transaction_version_id = l.transaction_version_id
+			JOIN current_transaction_versions tv ON tv.id = pv.transaction_version_id`, 1},
+		"through the recorded version": {`FROM investment_operation_journal_links l
+			JOIN transaction_versions v ON v.id = l.transaction_version_id
+			JOIN current_transaction_versions tv ON tv.id = v.id`, 1},
+		"alias also names a recorded version": {`FROM current_transaction_versions v
+			JOIN investment_operation_journal_links l ON l.transaction_version_id = v.id
+			WHERE EXISTS (SELECT 1 FROM transaction_versions v WHERE v.version_seq = 1)`, 1},
+		"the recorded version": {`FROM investment_operation_journal_links l
+			JOIN transaction_versions tv ON tv.id = l.transaction_version_id`, 0},
+		"the recorded version, IN": {`FROM transaction_versions
+			WHERE id IN (SELECT transaction_version_id FROM investment_operation_journal_links)`, 0},
+		"through the transaction to the current postings": {`FROM investment_operation_journal_links l
+			JOIN transaction_versions v ON v.id = l.transaction_version_id
+			JOIN current_transaction_versions tv ON tv.transaction_id = v.transaction_id
+			JOIN posting_versions pv ON pv.transaction_version_id = tv.id`, 0},
 	} {
-		require.Len(t, operationLinkVersionJoins(query), want, query)
+		assert.Len(t, operationLinkVersionJoins(form.query), form.want, name)
 	}
 
 	linkReaders := 0
@@ -79,7 +155,7 @@ func TestOperationLinksAreNeverJoinedToACurrentVersion(t *testing.T) {
 					linkReaders++
 				}
 				for _, join := range operationLinkVersionJoins(query) {
-					t.Errorf("%s: %q reads an operation link on one version only; join operationJournals on transaction_id", file, join)
+					t.Errorf("%s: %s is matched with an operation link's recorded version; join operationJournals on transaction_id", file, join)
 				}
 				return true
 			})

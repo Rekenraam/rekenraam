@@ -341,5 +341,6 @@ a workflow that appends a version without changing a fact. Named regressions:
 `TestReversingAReconciledTradeRemovesItFromReportsOnce`,
 `TestSystemLabelSurvivesAVersionThatChangesNoFact`,
 `TestSelfCheckFindsATransactionLinkedToTwoOperations` and the guard
-`TestOperationLinksAreNeverJoinedToACurrentVersion`. Entry 27 is the same
-mistake inside a self-check.
+`TestOperationLinksAreNeverJoinedToACurrentVersion`, which follows equal version
+ids from a link, so a join through postings or an `IN` fails too. It reads one
+string literal at a time. Entry 27 is the same mistake inside a self-check.
