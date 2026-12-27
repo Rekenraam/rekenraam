@@ -405,7 +405,9 @@ Responsibilities:
   for the duration of the fetch only).
 - **Pagination:** Trading 212 history endpoints are cursor/`nextPagePath`-paged.
   `nextPagePath` is a path from the host and repeats the `/api/v0` of the base URL
-  (published guide, read 2026-12-27).
+  (published guide, read 2026-12-27). The first page asks for 50 rows, the most the
+  provider allows; its default is 20
+  ([#335](https://github.com/Rekenraam/rekenraam/issues/335)).
   Loop pages until exhausted or until a movement older than `cursor` is reached
   (incremental). Concatenate normalized movements.
 - **Rate limits:** Trading 212 enforces per-endpoint limits (HTTP 429): 20 requests
