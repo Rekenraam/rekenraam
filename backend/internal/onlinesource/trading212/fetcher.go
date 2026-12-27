@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -423,6 +424,29 @@ func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path st
 	return out, next, nil
 }
 
+// pageURL is the address of one page. After the first page, path is the
+// provider's own nextPagePath, documented as a path from the host that repeats
+// the base URL's: "/api/v0/equity/history/orders?limit=2&cursor=1"
+// (docs.trading212.com, read 2026-12-27). Our own paths leave the base out.
+//
+// The request carries the owner's real API key, so a hostile or broken
+// response must not choose the host. Everything that does not start with "/" is
+// refused: an absolute URL, and "@host/" or ".host/", which would change the
+// host of a base URL without a path.
+func (f *Fetcher) pageURL(path string) (string, error) {
+	if !strings.HasPrefix(path, "/") {
+		return "", fmt.Errorf("trading212: refusing to follow nextPagePath %q; only paths on the configured host are trusted with the API key", path)
+	}
+	base, err := url.Parse(f.baseURL)
+	if err != nil {
+		return "", fmt.Errorf("trading212: read base URL: %w", err)
+	}
+	if strings.HasPrefix(path, base.Path+"/") {
+		path = strings.TrimPrefix(path, base.Path)
+	}
+	return f.baseURL + path, nil
+}
+
 // fetchRawPage performs one HTTP GET against path (defaulting to
 // defaultPath when empty) and decodes the response as
 // paginatedResponse[T] — the HTTP/auth/status/size-limit mechanics shared by
@@ -431,17 +455,12 @@ func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path st
 	if path == "" {
 		path = defaultPath
 	}
-	// nextPagePath after the first page comes from the provider's own
-	// response. A relative path is the only shape the documented API
-	// returns; refuse anything else so a malicious/misconfigured provider
-	// (or MITM'd/compromised response) can't redirect the Authorization
-	// header carrying the user's real Trading 212 API key to an arbitrary host.
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return nil, "", fmt.Errorf("trading212: refusing to follow absolute nextPagePath %q; only paths relative to the configured base URL are trusted with the API key", path)
+	pageURL, err := f.pageURL(path)
+	if err != nil {
+		return nil, "", err
 	}
-	url := f.baseURL + path
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("trading212: build request: %w", err)
 	}

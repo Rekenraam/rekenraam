@@ -63,7 +63,8 @@ func newImportFetchTestService(t *testing.T) (*ImportService, *ImportConnectionS
 func createTestTrading212Connection(t *testing.T, svc *ImportService, connService *ImportConnectionService, baseURL string) ImportConnection {
 	t.Helper()
 	if svc != nil {
-		svc.trading212BaseURL = baseURL
+		// The provider's real base path. A next page path repeats it.
+		svc.trading212BaseURL = baseURL + "/api/v0"
 	}
 	conn, err := connService.CreateImportConnection(context.Background(), CreateImportConnectionInput{
 		OwnerUserID: 1,
@@ -157,7 +158,7 @@ func TestStageParseResult_ReStagingSameBatchFlagsNeedsAttentionNotDuplicateNew(t
 func TestStartOnlineImport_WorkerStagesRowsAndUpdatesCursor(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -203,7 +204,7 @@ func TestStartOnlineImport_WorkerStagesRowsAndUpdatesCursor(t *testing.T) {
 func TestStartOnlineImportFullRefetchIgnoresSavedEndpointCursors(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -303,7 +304,7 @@ func TestStartOnlineImport_WakeReachesAnImportBehindScheduledRefreshes(t *testin
 	defer server.Close()
 
 	svc, connService, importRepo, _ := newImportFetchTestService(t)
-	svc.trading212BaseURL = server.URL
+	svc.trading212BaseURL = server.URL + "/api/v0"
 	ctx, cancel := context.WithCancel(context.Background())
 	done := svc.StartBackgroundWorker(ctx, testWorkerLogger())
 	defer func() {
@@ -368,7 +369,7 @@ func TestTrading212FetchFailsWhenProviderPagesRepeat(t *testing.T) {
 					"items": []map[string]any{
 						{"id": page, "type": "DEPOSIT", "dateTime": "2024-01-01T00:00:00Z", "amount": "10.00", "currency": "EUR", "reference": fmt.Sprintf("ref-%d", page)},
 					},
-					"nextPagePath": fmt.Sprintf("/equity/history/transactions?p=%d", page%tc.cycle+1),
+					"nextPagePath": fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", page%tc.cycle+1),
 				})
 			}))
 			defer server.Close()
@@ -431,8 +432,9 @@ func TestTrading212FetchThrottledForAWholeChunkBacksOff(t *testing.T) {
 
 // limitedTrading212 answers as the published API describes, read 2026-12-25:
 // 20 requests a minute for each history endpoint, then 429 with the end of the
-// minute in x-ratelimit-reset. It never sends Retry-After. The clock is the
-// test's own.
+// minute in x-ratelimit-reset. It never sends Retry-After, and nextPagePath is
+// a full path from the host, /api/v0 included. Any other path is not found. The
+// clock is the test's own.
 type limitedTrading212 struct {
 	mu       sync.Mutex
 	now      time.Time
@@ -476,14 +478,19 @@ func (p *limitedTrading212) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.used[key]++
-	if r.URL.Path != "/equity/history/transactions" {
+	switch r.URL.Path {
+	case "/api/v0/equity/history/transactions":
+	case "/api/v0/equity/history/orders", "/api/v0/equity/history/dividends":
 		writeFakeT212JSON(w, nil)
+		return
+	default:
+		http.NotFound(w, r)
 		return
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("p"))
 	next := ""
 	if page+1 < p.pages {
-		next = fmt.Sprintf("/equity/history/transactions?p=%d", page+1)
+		next = fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", page+1)
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"items": []map[string]any{{
@@ -604,6 +611,52 @@ func TestTrading212FetchCancelledWhileThrottledStopsAsking(t *testing.T) {
 	assert.Equal(t, "completed", status)
 }
 
+// The provider decides when it is asked again. A first-page 429 waits at least
+// that long, even when the first backoff of about a minute is shorter, and a
+// stored time, in whole seconds, is never earlier than asked.
+func TestTrading212FetchIsNotDueBeforeTheProviderAllowsIt(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 6, 30, 12, 0, 0, 500_000_000, time.UTC)
+	for name, tc := range map[string]struct {
+		pagesBefore int64
+		wait        time.Duration
+	}{
+		"on the first page": {pagesBefore: 0, wait: 10 * time.Minute},
+		"after one page":    {pagesBefore: 1, wait: 30 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var requests atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) > tc.pagesBefore {
+					w.Header().Set("Retry-After", strconv.Itoa(int(tc.wait/time.Second)))
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{}, "nextPagePath": "/api/v0/equity/history/transactions?p=1"})
+			}))
+			defer server.Close()
+			svc, connService, _, database := newImportFetchTestService(t)
+			conn := createTestTrading212Connection(t, svc, connService, server.URL)
+			svc.SetNowForTest(func() time.Time { return started })
+			ctx := context.Background()
+			_, err := svc.StartOnlineImport(ctx, StartOnlineImportInput{OwnerUserID: 1, ConnectionID: conn.ID})
+			require.NoError(t, err)
+
+			svc.runDueTrading212Fetches(ctx, testWorkerLogger(), "worker-1")
+
+			require.Equal(t, tc.pagesBefore+1, requests.Load())
+			var status, availableAt string
+			require.NoError(t, database.QueryRow(`SELECT status, available_at FROM background_work_items WHERE kind = ? ORDER BY id DESC LIMIT 1`, trading212FetchWorkKind).Scan(&status, &availableAt))
+			due, err := time.Parse(time.RFC3339, availableAt)
+			require.NoError(t, err)
+			assert.Equal(t, "pending", status)
+			assert.False(t, due.Before(started.Add(tc.wait)), "due %s", availableAt)
+			assert.True(t, due.Before(started.Add(tc.wait+2*time.Second)), "due %s", availableAt)
+		})
+	}
+}
+
 // The rest of a throttled download is due when the provider allows it, and a
 // running worker takes it up then, not at the next one-minute tick.
 func TestTrading212FetchResumesWhenTheProviderAllowsIt(t *testing.T) {
@@ -616,8 +669,8 @@ func TestTrading212FetchResumesWhenTheProviderAllowsIt(t *testing.T) {
 			return
 		}
 		next := ""
-		if r.URL.Path == "/equity/history/transactions" && r.URL.Query().Get("p") == "" {
-			next = "/equity/history/transactions?p=1"
+		if r.URL.Path == "/api/v0/equity/history/transactions" && r.URL.Query().Get("p") == "" {
+			next = "/api/v0/equity/history/transactions?p=1"
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{}, "nextPagePath": next})
 	}))
@@ -651,7 +704,7 @@ func TestTrading212FetchFailsWhenHistoryNeverEnds(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("p"))
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"items": []any{}, "nextPagePath": fmt.Sprintf("/equity/history/transactions?p=%d", page+1),
+			"items": []any{}, "nextPagePath": fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", page+1),
 		})
 	}))
 	defer server.Close()
@@ -728,7 +781,7 @@ func TestRefreshImportConnection_IncrementalOnlyNewMovementsAndSkipsCommitted(t 
 		{ID: "ref-2", Type: "DIVIDEND", DateTime: "2024-01-02T00:00:00Z", Amount: "1.23", Currency: "EUR"},
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -815,7 +868,7 @@ func TestRefreshImportConnection_IncrementalOnlyNewMovementsAndSkipsCommitted(t 
 func TestStartOnlineImport_GuardsAgainstConcurrentFetch(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -848,7 +901,7 @@ func TestStartOnlineImport_GuardsAgainstConcurrentFetch(t *testing.T) {
 func TestStartOnlineImport_ConcurrentStartsRaceSafely(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -932,7 +985,7 @@ func TestStartOnlineImportBatch_PayloadFailureLeavesNoStrandedBatch(t *testing.T
 func TestProcessTrading212FetchWork_UnauthorizedIsTerminal(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -971,7 +1024,7 @@ func TestProcessTrading212FetchWork_UnauthorizedIsTerminal(t *testing.T) {
 func TestProcessTrading212FetchWork_TransientErrorRetriesWithoutFailingBatch(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -1003,7 +1056,7 @@ func TestProcessTrading212FetchWork_TransientErrorRetriesWithoutFailingBatch(t *
 func TestImportFetchWork_RestartReclaimsExpiredLease(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -1062,7 +1115,7 @@ func TestStartOnlineImport_ContinuesPastPageBudgetWithoutTruncatingOrDuplicating
 	// 2024-01-16 down to 2024-01-01.
 	const totalMovements = 16
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/equity/history/transactions" {
+		if r.URL.Path != "/api/v0/equity/history/transactions" {
 			writeFakeT212JSON(w, nil)
 			return
 		}
@@ -1074,7 +1127,7 @@ func TestStartOnlineImport_ContinuesPastPageBudgetWithoutTruncatingOrDuplicating
 		day := totalMovements - page
 		next := ""
 		if page+1 < totalMovements {
-			next = fmt.Sprintf("/equity/history/transactions?p=%d", page+1)
+			next = fmt.Sprintf("/api/v0/equity/history/transactions?p=%d", page+1)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{

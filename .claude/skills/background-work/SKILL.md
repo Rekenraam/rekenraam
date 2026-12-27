@@ -87,7 +87,9 @@ Pattern: a once-a-minute ticker service started from `command.go`
 5. **Never follow absolute URLs from a provider response** with credentials
    attached. Only paths relative to the configured base URL get the
    `Authorization` header (`trading212/fetcher.go` refuses absolute
-   `nextPagePath`). A compromised provider response must not be able to
+   `nextPagePath` and anything else that does not start with `/`; the
+   documented value repeats the base URL's own path, see `pageURL`). A
+   compromised provider response must not be able to
    exfiltrate the user's API key. The configured base URL itself is
    overridable only for the development provider stub (`TRADING212_BASE_URL`),
    which is a startup error outside `APP_ENV=development` (conventions §

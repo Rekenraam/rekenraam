@@ -404,6 +404,8 @@ Responsibilities:
 - **Auth:** set the `Authorization` header from the sealed key (opened in-memory
   for the duration of the fetch only).
 - **Pagination:** Trading 212 history endpoints are cursor/`nextPagePath`-paged.
+  `nextPagePath` is a path from the host and repeats the `/api/v0` of the base URL
+  (published guide, read 2026-12-27).
   Loop pages until exhausted or until a movement older than `cursor` is reached
   (incremental). Concatenate normalized movements.
 - **Rate limits:** Trading 212 enforces per-endpoint limits (HTTP 429): 20 requests

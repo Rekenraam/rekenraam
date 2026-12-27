@@ -130,8 +130,16 @@ captured from the live provider, with its date noted beside it, and covers its
 refusals (status and body) and its empty answer as well as a success. When the
 shape changes, change every stub that imitates that provider. An adapter that
 could not be checked against the live provider says so in its pull request.
-Named checks: `TestFrankfurterProviderParsesLiveResponses` and
-`TestFrankfurterProviderClassifiesRefusals`.
+
+The Trading 212 fakes did the same with an address
+([PR 336](https://github.com/Rekenraam/rekenraam/pull/336) review). The
+documented `nextPagePath` repeats the `/api/v0` of the base URL; every fake left
+it out and ran without that base path, so nothing showed that page 2 was asked
+for at `/api/v0/api/v0/…`. Give a fake the provider's real base path and
+documented example values, and let it answer 404 to any other address.
+Named checks: `TestFrankfurterProviderParsesLiveResponses`,
+`TestFrankfurterProviderClassifiesRefusals` and
+`TestFetchFollowsTheDocumentedNextPagePath`.
 
 ## 108. A woken worker that stops before its queue is empty
 
@@ -177,4 +185,5 @@ headers. Named checks:
 `TestTrading212FetchThrottledDoesNotHoldUpAnotherImport`,
 `TestTrading212FetchCancelledWhileThrottledStopsAsking`,
 `TestTrading212FetchResumesWhenTheProviderAllowsIt`,
+`TestTrading212FetchIsNotDueBeforeTheProviderAllowsIt`,
 `TestFetchRateLimitedPartwayKeepsThePagesRead` and `TestRetryDelay`.
