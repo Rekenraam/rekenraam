@@ -1417,13 +1417,11 @@ Deferred or product-decision candidates:
 
 Pagination rule:
 
-- Accounts and institutions are expected to be small user-managed sets, so Phase
-  1 should not add cursor pagination.
-- To avoid endless lists, list endpoints should have a hard maximum such as
-  2,000 rows and return a structured conflict or validation error if the result
-  would exceed it.
-- If real users hit that limit, promote these endpoints to cursor pagination
-  using the repo's existing list conventions.
+- Accounts are listed in keyset-cursor pages, as described above.
+- Institutions are expected to be a small user-managed set, so Phase 1 lists
+  them without a cursor. The endpoint keeps a hard server cap; if real users
+  hit it, promote it to cursor pagination using the repo's existing list
+  conventions.
 
 ## Frontend Proposal
 
