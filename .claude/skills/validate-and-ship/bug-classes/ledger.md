@@ -341,6 +341,7 @@ that agrees. Named checks:
 `TestFXRefreshNeverBringsAVoidedRateBackByAnotherRoute`,
 `TestFXRefreshDoesNotAskAVoidedRatesSourceAgainForThatDate`,
 `TestFXRefreshRecalculatesARateVoidedWithItsSource`,
+`TestFXRefreshCalculatesFromACorrectionMadeAfterAVoid`,
 `TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
 `TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
 `TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and

@@ -866,13 +866,13 @@ func (r *PricingRepository) PriceObservationByProviderID(ctx context.Context, so
 }
 
 // WithdrawnPricesOnDate returns the provider and calculated prices the owner
-// voided themselves for a pair and date. It leaves out their own entries, prices
-// a transaction implied, and a calculated price that was voided only because
-// one of its sources was: that void carries its source's audit event.
+// voided themselves for a pair and date. It leaves out their own entries and a
+// calculated price that was voided only because one of its sources was: that
+// void carries its source's audit event.
 func (r *PricingRepository) WithdrawnPricesOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) ([]PriceObservationRecord, error) {
 	rows, err := r.database.QueryContext(ctx, priceObservationSelect(`
 		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
-			AND is_manual = 0 AND source_transaction_version_id IS NULL AND voided_at IS NOT NULL
+			AND is_manual = 0 AND voided_at IS NOT NULL
 			AND NOT EXISTS (
 				SELECT 1 FROM price_observation_dependencies dependency
 				JOIN price_observations source ON source.id = dependency.source_observation_id
@@ -886,6 +886,32 @@ func (r *PricingRepository) WithdrawnPricesOnDate(ctx context.Context, bookID, b
 	}
 	defer rows.Close()
 	return scanPriceObservations(rows)
+}
+
+// PriceSourceIDs returns the prices a calculated price was made from, through
+// the dependency index.
+func (r *PricingRepository) PriceSourceIDs(ctx context.Context, bookID, observationID int64) ([]int64, error) {
+	rows, err := r.database.QueryContext(ctx, `
+		SELECT source_observation_id FROM price_observation_dependencies
+		WHERE book_id = ? AND observation_id = ?
+		ORDER BY source_observation_id
+	`, bookID, observationID)
+	if err != nil {
+		return nil, fmt.Errorf("list price sources: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan price source id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate price sources: %w", err)
+	}
+	return ids, nil
 }
 
 // ManualPriceOnDate returns the owner's own live price for a pair and date,

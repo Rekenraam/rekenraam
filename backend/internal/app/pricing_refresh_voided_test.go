@@ -34,6 +34,23 @@ func liveRates(t *testing.T, service *PricingService, baseID, quoteID int64) []P
 	return rates
 }
 
+// correctRate replaces a rate with the owner's own, as the correction form does.
+func correctRate(t *testing.T, service *PricingService, rate PriceObservation, value string, scale int) PriceObservation {
+	t.Helper()
+	ctx := context.Background()
+	impact, err := service.PreviewPriceImpact(ctx, rate.ID)
+	require.NoError(t, err)
+	corrected, err := service.CorrectPrice(ctx, CorrectPriceInput{
+		ManualPriceInput: ManualPriceInput{
+			OwnerUserID: 1, BaseCommodityID: rate.BaseCommodityID, QuoteCommodityID: rate.QuoteCommodityID, ValuationDate: rate.ValuationDate,
+			PriceValue: value, PriceScale: scale, BaseQuantityValue: "1", Reason: "corrected rate",
+		},
+		ObservationID: rate.ID, ExpectedImpact: impact.Token,
+	})
+	require.NoError(t, err)
+	return corrected.Replacement
+}
+
 func countRates(t *testing.T, database *sql.DB) int {
 	t.Helper()
 	var count int
@@ -248,17 +265,7 @@ func TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate(t *testing.T) {
 	current := outcome.Observation
 
 	for _, correction := range []struct{ entered, calculated int64 }{{5, 625_000_000_000}, {6, 750_000_000_000}} {
-		impact, err := service.PreviewPriceImpact(ctx, current.ID)
-		require.NoError(t, err)
-		corrected, err := service.CorrectPrice(ctx, CorrectPriceInput{
-			ManualPriceInput: ManualPriceInput{
-				OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: 3, ValuationDate: "2026-06-12",
-				PriceValue: fmt.Sprint(correction.entered), PriceScale: 1, BaseQuantityValue: "1", Reason: "corrected rate",
-			},
-			ObservationID: current.ID, ExpectedImpact: impact.Token,
-		})
-		require.NoError(t, err)
-		current = corrected.Replacement
+		current = correctRate(t, service, current, fmt.Sprint(correction.entered), 1)
 
 		for range 2 {
 			outcome, err = service.refreshFXTarget(ctx, 1, usdGBP, policy, 0, "", voidedRefreshNow)
@@ -273,6 +280,147 @@ func TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate(t *testing.T) {
 		assert.Len(t, liveRates(t, service, 1, 3), 1, "no other source's rate joins the correction")
 		assert.Len(t, liveRates(t, service, 1, 2), 1, "one rate calculated from the current correction")
 	}
+}
+
+// The correction holds when its original source no longer answers: another
+// source's rate is not stored beside it or used for a calculation.
+func TestFXRefreshKeepsACorrectionWhenItsSourceStopsAnswering(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	preferredRates := map[string]fakeFXRate{"USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}}
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(
+		fakeFXProvider{code: "frankfurter", rates: preferredRates},
+		fakeFXProvider{code: "coingecko", rates: map[string]fakeFXRate{"USD/GBP": {value: 8100, scale: 4}}},
+	))
+	policy, preferred := policyWithHops(1), marketDataSourceIDByCode(t, database, "frankfurter")
+	policy.DefaultSourceID = &preferred
+	usdGBP := fxTargetForTest(t, database, 1, 3)
+	stored, err := service.refreshFXTarget(ctx, 1, usdGBP, policy, 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	correction := correctRate(t, service, stored.Observation, "5", 1)
+	delete(preferredRates, "USD/GBP")
+
+	outcome, err := service.refreshFXTarget(ctx, 1, usdGBP, policy, 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, correction.ID, outcome.Observation.ID)
+	assert.Len(t, liveRates(t, service, 1, 3), 1)
+	derived, err := service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policy, 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(625_000_000_000), derived.Observation.PriceValue)
+}
+
+// The owner sees a wrong calculated rate, voids it, and only then finds and
+// corrects the source rate behind it. The new calculation is not the rejected
+// one, so it is stored. Voiding that one as well rejects what it was built on:
+// another second leg does not bring it back.
+func TestFXRefreshCalculatesFromACorrectionMadeAfterAVoid(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	preferredRates := map[string]fakeFXRate{"USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}}
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(
+		fakeFXProvider{code: "frankfurter", rates: preferredRates},
+		fakeFXProvider{code: "coingecko", rates: map[string]fakeFXRate{"GBP/EUR": {value: 12501, scale: 4}}},
+	))
+	target, policy := fxTargetForTest(t, database, 1, 2), policyWithHops(1)
+	preferred := marketDataSourceIDByCode(t, database, "frankfurter")
+	policy.DefaultSourceID = &preferred
+	refresh := func() (fxRefreshOutcome, error) {
+		return service.refreshFXTarget(ctx, 1, target, policy, 0, "", voidedRefreshNow)
+	}
+	wrong, err := refresh()
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, wrong.Observation.ID)
+	_, err = refresh()
+	require.ErrorContains(t, err, "a calculated one does not replace it")
+
+	correction := correctRate(t, service, liveRates(t, service, 1, 3)[0], "5", 1)
+	for range 2 {
+		outcome, err := refresh()
+		require.NoError(t, err)
+		assert.Equal(t, int64(625_000_000_000), outcome.Observation.PriceValue)
+	}
+	require.Len(t, liveRates(t, service, 1, 2), 1)
+
+	voidRefreshedRate(t, service, liveRates(t, service, 1, 2)[0].ID)
+	delete(preferredRates, "GBP/EUR")
+	_, err = refresh()
+	require.ErrorContains(t, err, "a calculated one does not replace it")
+	assert.Empty(t, liveRates(t, service, 1, 2))
+
+	// Correcting it to a value that gives the first rejected number again (0.8 x
+	// 1.25) stores nothing; another correction is a new start.
+	preferredRates["GBP/EUR"] = fakeFXRate{value: 12500, scale: 4}
+	correction = correctRate(t, service, correction, "8", 1)
+	_, err = refresh()
+	require.ErrorContains(t, err, "a calculated one does not replace it")
+	correctRate(t, service, correction, "6", 1)
+	outcome, err := refresh()
+	require.NoError(t, err)
+	assert.Equal(t, int64(750_000_000_000), outcome.Observation.PriceValue)
+}
+
+// The same holds after voiding a published rate: a calculation from the owner's
+// correction may replace it, though the withdrawn rate's source has a leg in it.
+func TestFXRefreshCalculatesFromACorrectionAfterAVoidedPublishedRate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(fakeFXProvider{
+		code: "frankfurter", rates: map[string]fakeFXRate{"USD/EUR": {value: 9000, scale: 4}, "USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}},
+	}))
+	usdEUR := fxTargetForTest(t, database, 1, 2)
+	for _, target := range []fxRefreshTarget{usdEUR, fxTargetForTest(t, database, 1, 3)} {
+		_, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(0), 0, "", voidedRefreshNow)
+		require.NoError(t, err)
+	}
+	voidRefreshedRate(t, service, liveRates(t, service, 1, 2)[0].ID)
+	correctRate(t, service, liveRates(t, service, 1, 3)[0], "5", 1)
+
+	outcome, err := service.refreshFXTarget(ctx, 1, usdEUR, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(625_000_000_000), outcome.Observation.PriceValue)
+}
+
+// Voiding an entry of the owner's own says nothing about the provider's rate,
+// even when both are the same number.
+func TestFXRefreshStoresAProviderRateAfterTheOwnersEntryIsVoided(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR"}, marketdata.NewRegistry(fakeFXProvider{
+		code: "frankfurter", rates: map[string]fakeFXRate{"USD/EUR": {value: 9000, scale: 4}},
+	}))
+	entered, err := service.CreateManualPrice(ctx, ManualPriceInput{
+		OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: 2, ValuationDate: "2026-06-12",
+		PriceValue: "9", PriceScale: 1, BaseQuantityValue: "1", Reason: "entered twice",
+	})
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, entered.ID)
+
+	outcome, err := service.refreshFXTarget(ctx, 1, fxTargetForTest(t, database, 1, 2), policyWithHops(0), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(9000), outcome.Observation.PriceValue)
+	assert.False(t, outcome.Skipped)
+}
+
+// Voiding a calculated rate rejects that calculation, not the source it used:
+// a rate the source publishes for the pair itself may replace it.
+func TestFXRefreshTakesAPublishedRateAfterAVoidedCalculatedOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	rates := map[string]fakeFXRate{"USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}}
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(fakeFXProvider{code: "frankfurter", rates: rates}))
+	target := fxTargetForTest(t, database, 1, 2)
+	derived, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, derived.Observation.ID)
+
+	rates["USD/EUR"] = fakeFXRate{value: 1, scale: 0}
+	_, err = service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.ErrorContains(t, err, "repeats a voided rate", "1.00 is the calculated number that was voided")
+	rates["USD/EUR"] = fakeFXRate{value: 9000, scale: 4}
+	published, err := service.refreshFXTarget(ctx, 1, target, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(9000), published.Observation.PriceValue)
+	assert.False(t, published.Observation.IsDerived)
 }
 
 // Background coverage treats a voided date like any other date without a rate:

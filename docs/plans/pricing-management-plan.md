@@ -313,11 +313,16 @@ other sources may replace it
 
 The source of a withdrawn provider rate is not used again for that date, even
 with a new value: an average can change during its day without being a
-correction. A calculated rate never replaces a withdrawn one, because a chain through a third
-currency rebuilds the same number with a rounding difference. Other dates are
-not affected. A calculated rate that was voided only because its source was is
-calculated again once the source has a usable rate. Background coverage retries
-a withdrawn date up to the usual eight attempts and stops once it has a rate.
+correction. A rate calculated from provider rates alone never replaces a
+withdrawn one, because a chain through a third currency rebuilds the same number
+with a rounding difference. One calculated from the owner's own rate may, so
+voiding a wrong calculated rate and then correcting its source works in either
+order; voiding that calculation too rejects it until the owner enters another
+rate. Voiding a calculated rate does not rule out a rate its source publishes
+for the pair itself. Other dates are not affected. A calculated rate that was
+voided only because its source was is calculated again once the source has a
+usable rate. Background coverage retries a withdrawn date up to the usual eight
+attempts and stops once it has a rate.
 
 ## Browser behavior
 

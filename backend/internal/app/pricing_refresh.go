@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -435,7 +436,7 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 	// derivation metadata.
 	sourceID := legs[0].SourceID
 	price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
-	if errors.Is(err, errFXRateVoided) {
+	if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
 		return fxRefreshOutcome{}, fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
 	}
 	if err != nil {
@@ -629,9 +630,10 @@ type fxCandidate struct {
 	target                fxRefreshTarget
 	sourceID              int64
 	providerObservationID string
-	calculated            bool
 	valuationDate         string
 	price                 *big.Rat
+	// calculatedFrom holds the rates a calculated candidate is made from.
+	calculatedFrom []PriceObservation
 }
 
 // storedFXObservation finds the usable rate that already answers a candidate:
@@ -649,7 +651,7 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 	if err != nil {
 		return PriceObservation{}, false, err
 	}
-	if len(withdrawn) > 0 || known && existing.VoidedAt.Valid {
+	if len(withdrawn) > 0 {
 		manual, err := s.repository.ManualPriceOnDate(ctx, BookID, baseID, quoteID, candidate.valuationDate)
 		if err == nil {
 			return toPriceObservation(manual), true, nil
@@ -664,13 +666,19 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 	if known {
 		return toPriceObservation(existing), true, nil
 	}
-	// A calculated rate can rebuild the withdrawn number with a rounding
-	// difference, so it never replaces one.
-	if candidate.calculated && len(withdrawn) > 0 {
-		return PriceObservation{}, false, errFXRateVoided
+	if len(candidate.calculatedFrom) > 0 && len(withdrawn) > 0 {
+		replaces, err := s.calculationReplacesWithdrawn(ctx, candidate.calculatedFrom, withdrawn)
+		if err != nil {
+			return PriceObservation{}, false, err
+		}
+		if !replaces {
+			return PriceObservation{}, false, errFXRateVoided
+		}
 	}
 	for _, record := range withdrawn {
-		if !record.IsDerived && record.SourceID.Int64 == candidate.sourceID {
+		// This is about a published rate: its source may publish one after a
+		// calculation was voided, and a calculation has its own rule above.
+		if len(candidate.calculatedFrom) == 0 && !record.IsDerived && record.SourceID.Int64 == candidate.sourceID {
 			return PriceObservation{}, false, errFXRateVoided
 		}
 	}
@@ -680,6 +688,26 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 		}
 	}
 	return PriceObservation{}, false, nil
+}
+
+// calculationReplacesWithdrawn reports whether a calculation may follow a
+// withdrawn rate. Provider rates alone can rebuild the withdrawn number with a
+// rounding difference, so it needs a rate of the owner's own, one that no
+// withdrawn calculation used: that one was rejected with the correction in it.
+func (s *PricingService) calculationReplacesWithdrawn(ctx context.Context, calculatedFrom []PriceObservation, withdrawn []db.PriceObservationRecord) (bool, error) {
+	rejected := map[int64]bool{}
+	for _, record := range withdrawn {
+		sourceIDs, err := s.repository.PriceSourceIDs(ctx, BookID, record.ID)
+		if err != nil {
+			return false, err
+		}
+		for _, id := range sourceIDs {
+			rejected[id] = true
+		}
+	}
+	return slices.ContainsFunc(calculatedFrom, func(source PriceObservation) bool {
+		return source.IsManual && !rejected[source.ID]
+	}), nil
 }
 
 // fxUnitPrice is a rate for one unit of the base currency, exact, so that rates
@@ -760,7 +788,8 @@ func (s *PricingService) storeDerivedFXObservation(ctx context.Context, ownerUse
 	valuationDate := oldestFXDate(observations)
 	providerObservationID := fxDerivedProviderObservationID(target, legs, valuationDate)
 	if existing, found, err := s.storedFXObservation(ctx, fxCandidate{
-		target: target, sourceID: sourceID, providerObservationID: providerObservationID, valuationDate: valuationDate, calculated: true,
+		target: target, sourceID: sourceID, providerObservationID: providerObservationID, valuationDate: valuationDate,
+		price: fxUnitPrice(priceValue, fxDerivedPriceScale, 1, 0), calculatedFrom: observations,
 	}); err != nil || found {
 		return existing, found, err
 	}
