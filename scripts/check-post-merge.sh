@@ -27,6 +27,10 @@ set -euo pipefail
 # found something. A finding is a prompt to look, not proof of a defect — an
 # intended test deletion is reported too, and is then simply acknowledged.
 
+# sort and comm must agree on the order: under a UTF-8 locale comm can reject
+# what sort wrote, and the lost-test check would then compare unsorted lists.
+export LC_ALL=C
+
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
