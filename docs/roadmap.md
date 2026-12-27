@@ -116,10 +116,12 @@ below continue alongside it and do not block it.
    - **Act** does not fire: in the latest matched uncached `-p 2` full gates
      (2026-11-29, threshold host pinned to six CPUs), every package in both
      `main` runs stayed below 270 s.
-   - **Investigate, method (b)** fires: on 2026-12-12 the latest six
-     successful `main` CI runs put `internal/app` at a median of 225.012 s,
-     above 210 s. [#168](https://github.com/Rekenraam/rekenraam/issues/168)
-     owns the investigation.
+   - **Investigate, method (b)** fires: on 2026-12-27 the latest six
+     successful `main` CI runs put `internal/app` at a median of 217.827 s,
+     above 210 s, as on 2026-12-12 (225.012 s). One `main` run hit the
+     five-minute deadline on 2026-12-24.
+     [#168](https://github.com/Rekenraam/rekenraam/issues/168) owns the
+     investigation.
    - **Investigate, method (a)** has not run: three interleaved uncached
      `internal/app` runs on the ten-CPU reference host. Either median above
      210 s is enough, so it is no longer needed to decide the trigger.
@@ -131,9 +133,11 @@ below continue alongside it and do not block it.
    terminology review. Assign a reviewer per drafted non-English language
    using the [review packet](reviews/localization-native-review-2026-10-13.md)
    and record sign-off before calling those catalogs complete.
-   Recheck [#2](https://github.com/Rekenraam/rekenraam/issues/2)'s upstream
-   TypeScript/OpenAPI-generator compatibility when considering the upgrade;
-   its old blocker text is not fresh compatibility evidence.
+   The TypeScript 7 upgrade
+   ([#2](https://github.com/Rekenraam/rekenraam/issues/2)) still waits for
+   `openapi-typescript`: on 2026-12-27 its latest release, 7.13.0, accepts only
+   TypeScript 5. `svelte-check` 4.8.2 now accepts 7.1. Recheck when considering
+   the upgrade.
 
 ### Current product initiative — UI overhaul
 
