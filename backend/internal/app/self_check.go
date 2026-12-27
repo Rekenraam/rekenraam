@@ -597,6 +597,11 @@ func (s *SelfCheckService) investmentFoundationCheck(ctx context.Context, snapsh
 			JOIN transactions t ON t.id = v.transaction_id
 			WHERE l.book_id = ? AND (v.book_id <> l.book_id OR v.status <> 'posted'
 				OR t.book_id <> l.book_id OR t.deleted_at IS NOT NULL)`},
+		// Reports read one operation per transaction (issue 337).
+		{"transaction linked to more than one operation journal", `
+			SELECT v.transaction_id FROM investment_operation_journal_links l
+			JOIN transaction_versions v ON v.id = l.transaction_version_id
+			WHERE l.book_id = ? GROUP BY v.transaction_id HAVING COUNT(*) > 1`},
 		{"operation lot missing immutable source facts", `
 			SELECT DISTINCT l.id FROM investment_lots l
 			JOIN transaction_versions v ON v.transaction_id = l.source_transaction_id
