@@ -591,6 +591,7 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 			idSets[set] = map[string]bool{}
 		}
 		for _, row := range csvRecords(t, files, file) {
+			require.Containsf(t, row, column, "%s has no such column", file)
 			idSets[set][row[column]] = true
 		}
 	}
@@ -602,7 +603,7 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 	collect("operation", "investment-operations.csv", "operation_id")
 	collect("decision", "disposal-decisions.csv", "decision_id")
 	collect("fee_policy", "investment-fee-policies.csv", "policy_id")
-	collect("fee_policy_version", "investment-fee-policy-versions.csv", "policy_version_id")
+	collect("fee_policy_version", "investment-fee-policy-versions.csv", "version_id")
 	targets := map[string]string{
 		"account_id": "account", "parent_account_id": "account", "holding_account_id": "account", "cash_account_id": "account",
 		"charge_account_id": "account", "source_account_id": "account", "destination_account_id": "account",
@@ -644,7 +645,7 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 					name == "investment-lot-events.csv" && column == "lot_event_id",
 					name == "investment-operations.csv" && column == "operation_id",
 					name == "disposal-decisions.csv" && column == "decision_id",
-					column == "policy_id" || column == "policy_version_id" || column == "version_id" || column == "payee_id" ||
+					column == "policy_id" || column == "version_id" || column == "payee_id" ||
 						column == "journal_entry_id" || column == "component_id":
 					continue
 				case !typed:
