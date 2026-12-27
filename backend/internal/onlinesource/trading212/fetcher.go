@@ -111,7 +111,7 @@ func (f *Fetcher) Probe(ctx context.Context, apiKey string) error {
 	// works here; json.RawMessage avoids committing to a schema for a
 	// response this code never actually reads.
 	// A throttled answer says nothing about the key, so it is an error too.
-	_, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath, accountSummaryPath)
+	_, _, err := fetchRawPage[json.RawMessage](ctx, f, apiKey, accountSummaryPath)
 	return err
 }
 
@@ -344,7 +344,7 @@ type rawDividendItem struct {
 }
 
 func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path string) ([]Movement, string, error) {
-	raw, next, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path, historyPath)
+	raw, next, err := fetchRawPage[rawTransactionItem](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -367,7 +367,7 @@ func (f *Fetcher) fetchTransactionsPage(ctx context.Context, apiKey string, path
 }
 
 func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path string) ([]OrderFill, string, error) {
-	raw, next, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path, ordersPath)
+	raw, next, err := fetchRawPage[rawHistoricalOrder](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -407,7 +407,7 @@ func (f *Fetcher) fetchOrdersPage(ctx context.Context, apiKey string, path strin
 }
 
 func (f *Fetcher) fetchDividendsPage(ctx context.Context, apiKey string, path string) ([]Dividend, string, error) {
-	raw, next, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path, dividendsPath)
+	raw, next, err := fetchRawPage[rawDividendItem](ctx, f, apiKey, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -454,14 +454,10 @@ func (f *Fetcher) pageURL(path string) (string, error) {
 	return f.baseURL + path, nil
 }
 
-// fetchRawPage performs one HTTP GET against path (defaulting to
-// defaultPath when empty) and decodes the response as
+// fetchRawPage performs one HTTP GET against path and decodes the response as
 // paginatedResponse[T] — the HTTP/auth/status/size-limit mechanics shared by
 // every history endpoint. A 429 is a RateLimitError.
-func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string, defaultPath string) (items []T, nextPagePath string, err error) {
-	if path == "" {
-		path = defaultPath
-	}
+func fetchRawPage[T any](ctx context.Context, f *Fetcher, apiKey string, path string) (items []T, nextPagePath string, err error) {
 	pageURL, err := f.pageURL(path)
 	if err != nil {
 		return nil, "", err
