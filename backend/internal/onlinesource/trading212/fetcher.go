@@ -37,6 +37,13 @@ const accountSummaryPath = "/equity/account/summary"
 const ordersPath = "/equity/history/orders"
 const dividendsPath = "/equity/history/dividends"
 
+// firstPageQuery asks for the most rows the history endpoints give in one page;
+// the default is 20 (published OpenAPI spec, read 2026-12-25). Requests are what
+// the provider limits, so larger pages make a long history faster
+// (https://github.com/Rekenraam/rekenraam/issues/335). Later pages use the
+// provider's nextPagePath, which repeats the limit.
+const firstPageQuery = "?limit=50"
+
 // maxPages bounds a single Fetch call so a misbehaving cursor (or an
 // adversarial nextPagePath) can't loop forever; the durable queue's
 // continuation payload (Slice 3) is the mechanism for fetching more than
@@ -192,7 +199,7 @@ func fetchPaginated[T any](
 	timestampOf func(T) string,
 	fetchPage fetchOnePage[T],
 ) (items []T, maxSeen string, hasMore bool, nextPageToken string, retryAfter time.Duration, err error) {
-	nextPath := startPath
+	nextPath := startPath + firstPageQuery
 	if resumeFrom != "" {
 		nextPath = resumeFrom
 	}
