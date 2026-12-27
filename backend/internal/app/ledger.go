@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1017,6 +1019,8 @@ func balanceMapToQuantities(balances map[int64]*exact.ScaledInt, normalClass str
 			NormalQuantityValue: normalBalanceValue(value, normalClass),
 		})
 	}
+	// Map order would reorder the currencies on every read.
+	slices.SortFunc(quantities, func(a, b BalanceQuantity) int { return cmp.Compare(a.CommodityID, b.CommodityID) })
 	return quantities, nil
 }
 

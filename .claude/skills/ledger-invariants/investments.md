@@ -155,6 +155,11 @@ area, with their named regressions, are in
 
 ## Effective reads and replay
 
+- An operation's journal link names the version it was recorded on and is never
+  rebound. A reader that needs the current journal, or a transaction's
+  operation, joins `operationJournals` on `transaction_id`; joining the link to
+  a current version loses the operation once its transaction is reconciled,
+  cleared or reordered (validate-and-ship item 111).
 - Effective reads use the views `effective_investment_operations`,
   `latest_investment_disposal_revisions`, `latest_investment_split_revisions`,
   `effective_investment_lot_events` and `effective_investment_transfer_links`;

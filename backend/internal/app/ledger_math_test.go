@@ -254,3 +254,19 @@ func TestAggregatePostingsMixedScalesSameCommodity(t *testing.T) {
 	assert.Equal(t, "20", got.String()) // 1 + 1 = 2, at scale 1 = coefficient 20
 	assert.Equal(t, 1, amount.Scale())
 }
+
+// Balances reach a page as one list per account or total. Built from a map,
+// the currencies changed places from one read to the next.
+func TestBalanceQuantitiesAreOrderedByCommodity(t *testing.T) {
+	t.Parallel()
+	balances := map[int64]*exact.ScaledInt{}
+	for commodityID := int64(1); commodityID <= 12; commodityID++ {
+		balances[commodityID] = exact.ScaledIntFromInt64(commodityID, 2)
+	}
+	quantities, err := balanceMapToQuantities(balances, "asset")
+	require.NoError(t, err)
+	require.Len(t, quantities, 12)
+	for i, quantity := range quantities {
+		require.EqualValues(t, i+1, quantity.CommodityID)
+	}
+}
