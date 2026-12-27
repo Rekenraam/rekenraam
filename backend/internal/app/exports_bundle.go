@@ -23,7 +23,7 @@ import (
 // BundleSchemaVersion is the archive's own version, carried in manifest.json.
 // Columns are appended within a version; a change that cannot be made by
 // appending increments this and needs an ADR (ADR 0011).
-const BundleSchemaVersion = 20
+const BundleSchemaVersion = 21
 
 // bundleFile is one entry of the archive, recorded in the manifest with the
 // checksum computed while it was written.
@@ -196,13 +196,13 @@ func (s *ExportService) WriteBundle(ctx context.Context, out io.Writer, filter E
 		}},
 		{"investment-operations.csv", func(w io.Writer) (int64, error) { return s.writeInvestmentOperationsCSV(ctx, w, snapshot) }},
 		{"investment-operation-journal-links.csv", func(w io.Writer) (int64, error) {
-			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "journal-links", []string{"operation_id", "link_seq", "transaction_version_id", "role"})
+			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "journal-links", []string{"operation_id", "link_seq", "transaction_id", "transaction_version_id", "role"})
 		}},
 		{"investment-operation-dates.csv", func(w io.Writer) (int64, error) {
 			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "dates", []string{"operation_id", "date_role", "event_date", "date_seq"})
 		}},
 		{"investment-operation-components.csv", func(w io.Writer) (int64, error) {
-			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "components", []string{"component_id", "operation_id", "component_seq", "component_kind", "commodity_id", "amount_value", "amount_scale", "amount_date", "gross_unknown", "charge_treatment", "charge_account_id", "resolution_tier", "fee_policy_version_id", "source_evidence_json", "audit_event_id", "charge_kind", "cash_account_id", "separately_paid", "posting_version_id"})
+			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "components", []string{"component_id", "operation_id", "component_seq", "component_kind", "commodity_id", "amount_value", "amount_scale", "amount_date", "gross_unknown", "charge_treatment", "charge_account_id", "resolution_tier", "fee_policy_version_id", "source_evidence_json", "audit_event_id", "charge_kind", "cash_account_id", "separately_paid", "transaction_id", "posting_line_key", "posting_version_id"})
 		}},
 		{"investment-lot-state.csv", func(w io.Writer) (int64, error) {
 			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "lot-state", []string{"lot_id", "status", "remaining_quantity_value", "remaining_quantity_scale", "remaining_cost_basis_value", "remaining_cost_basis_scale", "updated_at", "updated_by_user_id", "audit_event_id", "basis_knowledge"})
@@ -238,7 +238,7 @@ func (s *ExportService) WriteBundle(ctx context.Context, out io.Writer, filter E
 			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "split-facts", []string{"operation_id", "account_id", "commodity_id", "effective_on", "ratio_numerator", "ratio_denominator", "source_evidence_json", "audit_event_id"})
 		}},
 		{"investment-split-revisions.csv", func(w io.Writer) (int64, error) {
-			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "split-revisions", []string{"revision_id", "operation_id", "cost_commodity_id", "revision_seq", "caused_by_operation_id", "supersedes_revision_id", "created_at", "audit_event_id", "adjustment_transaction_version_id"})
+			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "split-revisions", []string{"revision_id", "operation_id", "cost_commodity_id", "revision_seq", "caused_by_operation_id", "supersedes_revision_id", "created_at", "audit_event_id", "adjustment_transaction_id", "adjustment_transaction_version_id"})
 		}},
 		{"investment-split-revision-effects.csv", func(w io.Writer) (int64, error) {
 			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "split-revision-effects", []string{"revision_id", "effect_seq", "lot_id", "quantity_delta_value", "quantity_delta_scale"})
@@ -279,7 +279,7 @@ func (s *ExportService) WriteBundle(ctx context.Context, out io.Writer, filter E
 		{"disposal-decisions.csv", func(w io.Writer) (int64, error) { return s.writeDisposalDecisionsCSV(ctx, w, snapshot) }},
 		{"disposal-allocations.csv", func(w io.Writer) (int64, error) { return s.writeDisposalAllocationsCSV(ctx, w, snapshot) }},
 		{"disposal-clearing-allocations.csv", func(w io.Writer) (int64, error) {
-			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "disposal-clearing-allocations", []string{"decision_id", "posting_version_id", "proceeds_value", "proceeds_scale"})
+			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "disposal-clearing-allocations", []string{"decision_id", "transaction_id", "posting_line_key", "posting_version_id", "proceeds_value", "proceeds_scale"})
 		}},
 		{"disposal-revisions.csv", func(w io.Writer) (int64, error) {
 			return s.writeInvestmentFoundationCSV(ctx, w, snapshot, "disposal-revisions", []string{"revision_id", "decision_id", "revision_seq", "caused_by_operation_id", "supersedes_revision_id", "disposed_basis_value", "disposed_basis_scale", "created_at", "audit_event_id", "basis_knowledge"})
@@ -720,7 +720,7 @@ func (s *ExportService) writePricesCSV(ctx context.Context, out io.Writer, snaps
 	writer, err := newBundleCSV(out, []string{
 		"base_commodity_id", "quote_commodity_id", "valuation_date", "price",
 		"base_quantity", "quote_type", "adjustment_basis", "is_manual", "is_derived", "source",
-		"is_approximate", "source_transaction_version_id", "audit_event_id",
+		"is_approximate", "source_transaction_id", "source_transaction_version_id", "audit_event_id",
 	})
 	if err != nil {
 		return 0, err
@@ -740,6 +740,7 @@ func (s *ExportService) writePricesCSV(ctx context.Context, out io.Writer, snaps
 			boolToken(price.IsDerived),
 			price.SourceCode.String,
 			boolToken(price.IsApproximate),
+			nullableID(price.SourceTransactionID),
 			nullableID(price.SourceTransactionVersionID),
 			nullableID(price.AuditEventID),
 		}
@@ -1021,6 +1022,33 @@ actual_closing_balance are stated from the book, not justified by this archive.`
 A category is an account here: an account whose class is income or expense.
 accounts.csv is the complete set; categories.csv restates that subset with the
 metadata only categories carry. Do not add the two together.`,
+		`JOINING THE OTHER FILES TO ledger.csv
+Join on transaction_id, and on posting_line_key as well where a row names one
+posting. A line key is unique only within its transaction, so use the pair.
+  investment-operations.csv               transaction_id
+  investment-operation-journal-links.csv  transaction_id
+  investment-operation-components.csv     transaction_id, posting_line_key
+  investment-lot-events.csv               transaction_id
+  investment-split-revisions.csv          adjustment_transaction_id
+  import-identity-effects.csv             transaction_id
+  import-posting-links.csv                transaction_id, posting_line_key
+  disposal-decisions.csv                  transaction_id
+  disposal-clearing-allocations.csv       transaction_id, posting_line_key
+  lots.csv                                source_transaction_id
+  prices.csv                              source_transaction_id
+Do not join on transaction_version_id or posting_version_id, under any prefix.
+In ledger.csv they name the transaction's current version; in the other files,
+the version a fact was recorded on. Reconciling, clearing or reordering a
+transaction gives it a new version and changes no fact, so the two then differ.
+They are evidence, and the SQLite backup holds the versions they name.
+A key is empty where the row has no transaction or posting of its own. A key
+that is present can have no row in ledger.csv in two cases only: this export is
+filtered and the transaction is outside it, because the investment and import
+files always cover the whole book; or an ordinary transaction named by an
+import file, or by correction_of_transaction_id, was voided or deleted since.
+An investment transaction is corrected, never voided or deleted.
+Every other id resolves to a row in this archive, except audit event, user and
+request ids (audit events and users are not exported).`,
 		`WHAT THIS ARCHIVE DOES NOT CONTAIN
 Credentials and secrets, authentication sessions and multi-factor enrolment,
 audit and authentication events, import profiles and batches, connection
@@ -1046,6 +1074,12 @@ Both lots.csv and investment-lot-state.csv carry basis_knowledge for remaining
 projected basis. Unknown basis has empty amount/scale fields, never numeric
 zero; known zero remains explicit. Quantity and immutable opening facts remain
 separate from that current knowledge state.
+Bundle schema 21 adds the keys above to the files that named only a version:
+transaction_id to investment-operation-journal-links.csv, transaction_id and
+posting_line_key to investment-operation-components.csv and
+disposal-clearing-allocations.csv, adjustment_transaction_id to
+investment-split-revisions.csv, and source_transaction_id to prices.csv. Each
+sits before the version id it replaces as a join key.
 Bundle schema 20 drops the status column of payees.csv: a payee has no
 archive, so every payee is listed and usable.
 Bundle schema 19 adds import-posting-links.csv (#485): every link from a
@@ -1075,13 +1109,9 @@ reversal keeps a facts row; immutable originals and correction ancestry remain
 exported. Source event decisions remain attached to their recorded payment;
 correction ancestry identifies its later owner attribution.
 Bundle schema 15 adds posting_version_id to ledger.csv, beside
-posting_line_key, so the posting_version_id columns of
-investment-operation-components.csv and disposal-clearing-allocations.csv join
-to their ledger rows. It drops account-version and cost-basis-profile ids from
+posting_line_key. It drops account-version and cost-basis-profile ids from
 disposal-decisions.csv and investment-transfer-facts.csv: those records are not
 in this archive, and each row already states its method and resolution tier.
-Every id column in this archive now resolves to a row in it, except audit event
-and user ids (audit events and users are not exported).
 Bundle schema 14 adds investment-payment-in-lieu-facts.csv: the short holding,
 instrument and ex-date each payment in lieu of a dividend was owed for, repeated
 by its reversal. The charge, its expense account and any recovery are in the

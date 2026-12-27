@@ -231,10 +231,14 @@ account_class, account_kind, quantity, commodity_id, commodity, commodity_kind,
 posting_memo, reconciliation_status, cleared_on, posting_tags
 ```
 
-- `posting_version_id` arrived with bundle schema 15 (#322) so the investment
-  files that name a posting version join to their ledger row. It sits beside
+- `posting_version_id` arrived with bundle schema 15 (#322). It sits beside
   `posting_line_key` under ADR 0011's pre-release exception; from the first
   release on, columns are append-only.
+- Other bundle files join on `transaction_id`, with `posting_line_key` where a
+  row names one posting. Version ids are evidence: a reconciled or reordered
+  transaction has a newer version here than the one a fact was recorded on
+  (bundle schema 21, [#347](https://github.com/Rekenraam/rekenraam/issues/347);
+  ADR 0011 → *Join keys and version ids*).
 
 - Three identifier columns were added when slice 1 shipped, so every dimension
   the export names can be joined rather than matched on text: `payee_id`,
@@ -1088,7 +1092,9 @@ Full-suite discipline per `validate-and-ship`: `scripts/test-backend.sh`,
     `product-requirements.md`). The native backup and `restore` are the only
     full-installation round trip, and the #277 drill proves it exact. The
     bundle is a portable ledger export: every ledger and investment figure
-    rebuilds from it, every id resolves inside it (since bundle schema 15, #322),
+    rebuilds from it, every id resolves inside it except the version ids and
+    cases ADR 0011 names (bundle schema 15, #322; schema 21,
+    [#347](https://github.com/Rekenraam/rekenraam/issues/347)),
     and the manifest names what it omits (#321). No bundle importer, no
     structured settings/metadata interchange, and no installation-complete
     bundle. Moving between Rekenraam instances is backup and restore.

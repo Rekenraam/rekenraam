@@ -9,15 +9,23 @@ import (
 // ExportInvestmentFoundation returns exact stored coefficients and provenance.
 // These rows supplement the human-readable lot, price, and import bundle views.
 func (r *ExportRepository) ExportInvestmentFoundation(ctx context.Context, tx *sql.Tx, bookID int64, kind string) ([][]string, error) {
+	// A row that names a transaction or posting version also carries the
+	// transaction's id, and the posting's line key: ledger.csv lists current
+	// versions only, and reconciling or reordering appends one (#347).
 	queries := map[string]string{
 		"dividend-facts":        `SELECT operation_id, commodity_id, created_audit_event_id, withholding_only FROM investment_dividend_facts WHERE book_id = ? ORDER BY operation_id`,
 		"payment-in-lieu-facts": `SELECT operation_id, holding_account_id, commodity_id, ex_date, created_audit_event_id FROM investment_payment_in_lieu_facts WHERE book_id = ? ORDER BY operation_id`,
 		"gains-runs":            `SELECT id, schema_version, report_type, captured_at, created_at, created_by_user_id, audit_event_id, snapshot_sha256, inputs_sha256, output_sha256, inputs_json, output_json FROM investment_gains_runs WHERE book_id = ? ORDER BY id`,
 		"returns-runs":          `SELECT id, schema_version, captured_at, created_at, created_by_user_id, audit_event_id, snapshot_sha256, inputs_sha256, output_sha256, inputs_json, output_json FROM investment_returns_runs WHERE book_id = ? ORDER BY id`,
-		"disposal-clearing-allocations": `SELECT decision_id, posting_version_id, proceeds_value, proceeds_scale
-			FROM investment_disposal_clearing_allocations WHERE book_id = ? ORDER BY decision_id, posting_version_id`,
-		"journal-links": `SELECT l.operation_id, l.link_seq, l.transaction_version_id, l.role
-			FROM investment_operation_journal_links l WHERE l.book_id = ? ORDER BY l.operation_id, l.link_seq`,
+		"disposal-clearing-allocations": `SELECT a.decision_id, line.transaction_id, line.line_key, a.posting_version_id, a.proceeds_value, a.proceeds_scale
+			FROM investment_disposal_clearing_allocations a
+			JOIN posting_versions recorded ON recorded.id = a.posting_version_id
+			JOIN posting_lines line ON line.id = recorded.posting_line_id
+			WHERE a.book_id = ? ORDER BY a.decision_id, a.posting_version_id`,
+		"journal-links": `SELECT l.operation_id, l.link_seq, recorded.transaction_id, l.transaction_version_id, l.role
+			FROM investment_operation_journal_links l
+			JOIN transaction_versions recorded ON recorded.id = l.transaction_version_id
+			WHERE l.book_id = ? ORDER BY l.operation_id, l.link_seq`,
 		"dates": `SELECT d.operation_id, d.date_role, d.event_date, d.date_seq
 			FROM investment_operation_dates d JOIN investment_operations o ON o.id = d.operation_id
 			WHERE o.book_id = ? ORDER BY d.operation_id, d.date_role, d.date_seq`,
@@ -25,8 +33,11 @@ func (r *ExportRepository) ExportInvestmentFoundation(ctx context.Context, tx *s
 			c.commodity_id, c.amount_value, c.amount_scale, c.amount_date, c.gross_unknown,
 			c.charge_treatment, c.charge_account_id, c.resolution_tier,
 			c.fee_policy_version_id, c.source_evidence_json, c.created_audit_event_id, c.charge_kind, c.cash_account_id,
-			c.separately_paid, c.posting_version_id
-			FROM investment_operation_components c WHERE c.book_id = ? ORDER BY c.operation_id, c.component_seq`,
+			c.separately_paid, line.transaction_id, line.line_key, c.posting_version_id
+			FROM investment_operation_components c
+			LEFT JOIN posting_versions recorded ON recorded.id = c.posting_version_id
+			LEFT JOIN posting_lines line ON line.id = recorded.posting_line_id
+			WHERE c.book_id = ? ORDER BY c.operation_id, c.component_seq`,
 		"lot-state": `SELECT lot_id, status, remaining_quantity_value, remaining_quantity_scale,
 		remaining_cost_basis_value, remaining_cost_basis_scale, updated_at, updated_by_user_id, updated_audit_event_id, basis_knowledge
 		FROM investment_lot_state WHERE book_id = ? ORDER BY lot_id`,
@@ -78,8 +89,10 @@ func (r *ExportRepository) ExportInvestmentFoundation(ctx context.Context, tx *s
 			FROM investment_split_facts f WHERE f.book_id = ? ORDER BY f.operation_id`,
 		"split-revisions": `SELECT r.id, r.operation_id, r.cost_commodity_id, r.revision_seq,
 			r.caused_by_operation_id, r.supersedes_revision_id, r.created_at, r.created_audit_event_id,
-			r.adjustment_transaction_version_id
-			FROM investment_split_revisions r WHERE r.book_id = ?
+			recorded.transaction_id, r.adjustment_transaction_version_id
+			FROM investment_split_revisions r
+			LEFT JOIN transaction_versions recorded ON recorded.id = r.adjustment_transaction_version_id
+			WHERE r.book_id = ?
 			ORDER BY r.operation_id, r.cost_commodity_id, r.revision_seq`,
 		"split-revision-effects": `SELECT e.revision_id, e.effect_seq, e.lot_id,
 			e.quantity_delta_value, e.quantity_delta_scale
