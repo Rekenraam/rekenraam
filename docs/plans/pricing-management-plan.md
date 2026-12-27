@@ -318,7 +318,8 @@ withdrawn one, because a chain through a third currency rebuilds the same number
 with a rounding difference. One calculated from the owner's own rate may, so
 voiding a wrong calculated rate and then correcting its source works in either
 order; voiding that calculation too rejects it until the owner enters another
-rate. Voiding a calculated rate does not rule out a rate its source publishes
+rate. A refused chain does not end the search: the next one is tried, shortest
+first. Voiding a calculated rate does not rule out a rate its source publishes
 for the pair itself. Other dates are not affected. A calculated rate that was
 voided only because its source was is calculated again once the source has a
 usable rate. Background coverage retries a withdrawn date up to the usual eight

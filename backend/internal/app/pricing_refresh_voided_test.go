@@ -380,6 +380,39 @@ func TestFXRefreshCalculatesFromACorrectionAfterAVoidedPublishedRate(t *testing.
 	assert.Equal(t, int64(625_000_000_000), outcome.Observation.PriceValue)
 }
 
+// The other currencies in the book do not decide whether a correction is used.
+// CHF sorts before GBP, so the refresh first finds the route through CHF, which
+// uses provider rates alone and is refused (PR 334 review).
+func TestFXRefreshTriesTheNextRouteAfterARefusedOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP", "CHF"}, marketdata.NewRegistry(fakeFXProvider{
+		code: "frankfurter", rates: map[string]fakeFXRate{
+			"USD/EUR": {value: 9000, scale: 4}, "USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4},
+			"USD/CHF": {value: 9000, scale: 4}, "CHF/EUR": {value: 10001, scale: 4},
+		},
+	}))
+	service.SetNowForTest(func() time.Time { return voidedRefreshNow })
+	_, err := service.RunRefresh(ctx, 1, 0, "manual")
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, liveRates(t, service, 1, 2)[0].ID)
+	target := fxTargetForTest(t, database, 1, 2)
+	for _, hops := range []int{1, 3} {
+		_, err = service.refreshFXTarget(ctx, 1, target, policyWithHops(hops), 0, "", voidedRefreshNow)
+		require.ErrorContains(t, err, "a calculated one does not replace it", "every route uses provider rates alone")
+		assert.Empty(t, liveRates(t, service, 1, 2))
+	}
+
+	correctRate(t, service, liveRates(t, service, 1, 3)[0], "5", 1)
+	for range 2 {
+		_, err = service.RunRefresh(ctx, 1, 0, "manual")
+		require.NoError(t, err)
+		rates := liveRates(t, service, 1, 2)
+		require.Len(t, rates, 1)
+		assert.Equal(t, int64(625_000_000_000), rates[0].PriceValue)
+	}
+}
+
 // Voiding an entry of the owner's own says nothing about the provider's rate,
 // even when both are the same number.
 func TestFXRefreshStoresAProviderRateAfterTheOwnersEntryIsVoided(t *testing.T) {

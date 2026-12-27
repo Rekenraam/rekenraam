@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -426,23 +427,34 @@ func (s *PricingService) fetchAndStoreDerivedFX(ctx context.Context, ownerUserID
 		return fxRefreshOutcome{}, err
 	}
 
-	legs, err := s.findFXPath(ctx, ownerUserID, target, candidates, policy, overrideSourceID, valuationDate, now)
-	if err != nil {
-		return fxRefreshOutcome{}, err
+	// A withdrawn rate can refuse one route and accept another, so the search
+	// goes on after a refusal. Any other outcome ends it.
+	var outcome fxRefreshOutcome
+	var refused, storeErr error
+	store := func(legs []fxPathLeg) bool {
+		// The chain is attributed to its first leg's source, as the single-hop
+		// derivation always was; every leg's own source is recorded per-leg in
+		// the derivation metadata.
+		sourceID := legs[0].SourceID
+		price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
+		if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
+			if refused == nil {
+				refused = fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
+			}
+			return false
+		}
+		if err != nil {
+			storeErr = fmt.Errorf("save derived %s/%s rate: %w", target.Base.Code, target.Quote.Code, err)
+			return true
+		}
+		outcome = fxRefreshOutcome{Observation: price, SourceID: sourceID, Skipped: skipped}
+		return true
 	}
-
-	// The chain is attributed to its first leg's source, as the single-hop
-	// derivation always was; every leg's own source is recorded per-leg in the
-	// derivation metadata.
-	sourceID := legs[0].SourceID
-	price, skipped, err := s.storeDerivedFXObservation(ctx, ownerUserID, target, legs, sourceID, now)
-	if errors.Is(err, errFXRateVoided) || errors.Is(err, errFXRateRepeatsVoided) {
-		return fxRefreshOutcome{}, fmt.Errorf("the %s/%s rate for %s was voided, and a calculated one does not replace it", target.Base.Code, target.Quote.Code, oldestFXDate(fxPathObservations(legs)))
+	searchErr := s.findFXPath(ctx, ownerUserID, target, candidates, policy, overrideSourceID, valuationDate, now, store)
+	if searchErr != nil && refused != nil {
+		return fxRefreshOutcome{}, refused
 	}
-	if err != nil {
-		return fxRefreshOutcome{}, fmt.Errorf("save derived %s/%s rate: %w", target.Base.Code, target.Quote.Code, err)
-	}
-	return fxRefreshOutcome{Observation: price, SourceID: sourceID, Skipped: skipped}, nil
+	return outcome, cmp.Or(searchErr, storeErr)
 }
 
 // triangulationCandidates is the set of currencies a derived chain may route
@@ -490,7 +502,10 @@ func (s *PricingService) triangulationCandidates(ctx context.Context, target fxR
 // at a time and returns the first chain it can complete. Re-walking the
 // shallower depths costs nothing because every leg fetch is memoized — legs are
 // shared across candidate paths and each miss is a provider call.
-func (s *PricingService) findFXPath(ctx context.Context, ownerUserID int64, target fxRefreshTarget, candidates []db.PricingCurrencyRecord, policy PricingPolicy, overrideSourceID int64, valuationDate string, now time.Time) ([]fxPathLeg, error) {
+//
+// accept receives each complete chain and ends the search by returning true.
+// An error means that no chain was accepted.
+func (s *PricingService) findFXPath(ctx context.Context, ownerUserID int64, target fxRefreshTarget, candidates []db.PricingCurrencyRecord, policy PricingPolicy, overrideSourceID int64, valuationDate string, now time.Time, accept func([]fxPathLeg) bool) error {
 	type legResult struct {
 		leg fxPathLeg
 		err error
@@ -511,23 +526,23 @@ func (s *PricingService) findFXPath(ctx context.Context, ownerUserID int64, targ
 	var reason error
 	used := map[int64]bool{}
 	for hops := 1; hops <= policy.TriangulationMaxHops; hops++ {
-		if legs := searchFXPath(target.Base, target.Quote, candidates, hops, used, fetchLeg, &reason); legs != nil {
-			return legs, nil
+		if searchFXPath(target.Base, target.Quote, candidates, hops, used, fetchLeg, &reason, accept) {
+			return nil
 		}
 	}
 	if reason == nil {
 		reason = fmt.Errorf("no triangulation currency is available for %s/%s", target.Base.Code, target.Quote.Code)
 	}
-	return nil, reason
+	return reason
 }
 
 // searchFXPath walks candidate chains from `from` to `quote` using at most
-// remainingHops intermediate currencies, returning nil when none completes.
-// Callers deepen remainingHops one at a time (see findFXPath), which is what
-// makes the first chain returned a shortest one.
-func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord, candidates []db.PricingCurrencyRecord, remainingHops int, used map[int64]bool, fetchLeg func(db.PricingCurrencyRecord, db.PricingCurrencyRecord) (fxPathLeg, error), reason *error) []fxPathLeg {
+// remainingHops intermediate currencies, until accept takes one; it reports
+// whether that happened. Callers deepen remainingHops one at a time (see
+// findFXPath), which is what offers the shortest chains first.
+func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord, candidates []db.PricingCurrencyRecord, remainingHops int, used map[int64]bool, fetchLeg func(db.PricingCurrencyRecord, db.PricingCurrencyRecord) (fxPathLeg, error), reason *error, accept func([]fxPathLeg) bool) bool {
 	if remainingHops <= 0 {
-		return nil
+		return false
 	}
 	for _, via := range candidates {
 		if used[via.ID] {
@@ -538,22 +553,23 @@ func searchFXPath(from db.PricingCurrencyRecord, quote db.PricingCurrencyRecord,
 			*reason = clearerFXFailure(*reason, err)
 			continue
 		}
-		if last, err := fetchLeg(via, quote); err == nil {
-			return []fxPathLeg{first, last}
-		} else {
+		if last, err := fetchLeg(via, quote); err != nil {
 			*reason = clearerFXFailure(*reason, err)
+		} else if accept([]fxPathLeg{first, last}) {
+			return true
 		}
 
 		used[via.ID] = true
-		rest := searchFXPath(via, quote, candidates, remainingHops-1, used, fetchLeg, reason)
-		used[via.ID] = false
-		if rest != nil {
+		accepted := searchFXPath(via, quote, candidates, remainingHops-1, used, fetchLeg, reason, func(rest []fxPathLeg) bool {
 			// Fresh slice: siblings in the search must not share a backing array.
-			legs := make([]fxPathLeg, 0, len(rest)+1)
-			return append(append(legs, first), rest...)
+			return accept(append([]fxPathLeg{first}, rest...))
+		})
+		used[via.ID] = false
+		if accepted {
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 func (s *PricingService) sourcesForFXPair(ctx context.Context, target fxRefreshTarget, policy PricingPolicy, overrideSourceID int64, valuationDate string) ([]fxRefreshSource, error) {
