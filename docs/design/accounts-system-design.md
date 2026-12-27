@@ -478,6 +478,13 @@ filled from today's version, so a stale hint cannot turn it into a
 `400 VALIDATION_FAILED`. Neither refusal appends a version or an audit row.
 Same-date changes remain allowed, ordered by `MAX(version_seq) + 1`.
 
+- Accounts: an update restates the account, so an omitted field is cleared or
+  takes its default. The four fields no account screen shows
+  (`quantity_scale_override`, `external_ref_hint`, `metadata` and
+  `cost_basis_method`) keep their as-of values instead, and null clears one
+  ([#314](https://github.com/Rekenraam/rekenraam/issues/314), owner decision
+  2026-12-27). A kept scale is dropped when the update moves the account to a
+  commodity that cannot take it.
 - Categories: name, code and icon are descriptive. Class/type, kind, parent,
   posting eligibility and opened date are structural and must equal their
   as-of values for an earlier correction. Category type remains immutable at

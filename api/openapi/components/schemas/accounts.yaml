@@ -140,6 +140,11 @@ AccountResponse:
     metadata:
       type: object
       additionalProperties: true
+    cost_basis_method:
+      $ref: "../../openapi.yaml#/components/schemas/CostBasisMethod"
+      description: >-
+        The method for sales from this account that name none. Omitted when
+        the account sets none; the book default then applies.
     opened_on:
       type: string
       format: date
@@ -222,9 +227,13 @@ AccountRequest:
       maxLength: 3
       description: Embedded catalog currency code to create or reuse as the default commodity during account save. Use instead of default_commodity_id.
     quantity_scale_override:
-      type: integer
+      type: [integer, "null"]
       minimum: 0
       maximum: 24
+      description: >-
+        On update, omit to keep the stored value and send null to clear it.
+        An update to a commodity that cannot take the kept value, or to none,
+        clears it; a value sent is refused instead.
     allows_postings:
       type: boolean
       description: Defaults to true when omitted.
@@ -232,14 +241,24 @@ AccountRequest:
       type: string
       maxLength: 8
     external_ref_hint:
-      type: string
+      type: [string, "null"]
       maxLength: 200
+      description: On update, omit to keep the stored value and send null to clear it.
     comment_markdown:
       type: string
       maxLength: 5000
     metadata:
-      type: object
+      type: [object, "null"]
       additionalProperties: true
+      description: On update, omit to keep the stored value and send null to clear it.
+    cost_basis_method:
+      anyOf:
+        - $ref: "../../openapi.yaml#/components/schemas/CostBasisMethod"
+        - type: "null"
+      description: >-
+        The method for sales from this account that name none; the book default
+        applies when the account sets none.
+        On update, omit to keep the stored value and send null to clear it.
     opened_on:
       type: string
       format: date

@@ -158,6 +158,10 @@ type CreateAccountInput struct {
 	CostBasisMethod       string
 }
 
+// UpdateAccountInput restates the account: a field left out is cleared or takes
+// its default. The NullablePatch fields are on no account screen, so they
+// differ: left out, one keeps the value in effect on EffectiveFrom, and null
+// clears it (https://github.com/Rekenraam/rekenraam/issues/314).
 type UpdateAccountInput struct {
 	OwnerUserID           int64
 	AuthSessionID         int64
@@ -174,16 +178,16 @@ type UpdateAccountInput struct {
 	CountryCode           string
 	DefaultCommodityID    *int64
 	DefaultCommodityCode  string
-	QuantityScaleOverride *int
+	QuantityScaleOverride NullablePatch[int]
 	AllowsPostings        *bool
 	NumberLast4           string
-	ExternalRefHint       string
+	ExternalRefHint       NullablePatch[string]
 	CommentMarkdown       string
-	MetadataJSON          string
+	MetadataJSON          NullablePatch[string]
 	OpenedOn              string
 	EffectiveFrom         string
 	ChangeReason          string
-	CostBasisMethod       string
+	CostBasisMethod       NullablePatch[string]
 	// ExpectedVersionID, when set, is the version in effect today that the
 	// caller prepared this update from. It is not the version in effect on
 	// EffectiveFrom: an editor restates today's account whatever date it is
@@ -492,6 +496,23 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		return Account{}, ErrAccountVersionStale
 	}
 
+	today, err := pinnedOwnerDay(ctx)
+	if err != nil {
+		return Account{}, err
+	}
+	effectiveFrom, err := cleanEffectiveFrom(input.EffectiveFrom, today)
+	if err != nil {
+		return Account{}, err
+	}
+	kept, err := s.accountAsOf(ctx, current, effectiveFrom)
+	if err != nil {
+		return Account{}, err
+	}
+
+	scaleOverride := input.QuantityScaleOverride.Value
+	if !input.QuantityScaleOverride.Set {
+		scaleOverride = kept.QuantityScaleOverride
+	}
 	spec, err := s.accountSpec(ctx, accountSpecInput{
 		AccountID:             input.AccountID,
 		Code:                  input.Code,
@@ -503,13 +524,14 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		CountryCode:           input.CountryCode,
 		DefaultCommodityID:    input.DefaultCommodityID,
 		DefaultCommodityCode:  input.DefaultCommodityCode,
-		QuantityScaleOverride: input.QuantityScaleOverride,
+		QuantityScaleOverride: scaleOverride,
+		ScaleOverrideIsKept:   !input.QuantityScaleOverride.Set,
 		AllowsPostings:        input.AllowsPostings,
 		NumberLast4:           input.NumberLast4,
-		ExternalRefHint:       input.ExternalRefHint,
+		ExternalRefHint:       input.ExternalRefHint.OrKept(kept.ExternalRefHint),
 		CommentMarkdown:       input.CommentMarkdown,
-		MetadataJSON:          input.MetadataJSON,
-		CostBasisMethod:       input.CostBasisMethod,
+		MetadataJSON:          input.MetadataJSON.OrKept(kept.MetadataJSON),
+		CostBasisMethod:       input.CostBasisMethod.OrKept(kept.CostBasisMethod),
 	})
 	if err != nil {
 		return Account{}, err
@@ -518,7 +540,12 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	if err != nil {
 		return Account{}, err
 	}
-	structureChanged := accountStructureChanged(current, spec, input.OpenedOn)
+	proposed := spec
+	if !input.QuantityScaleOverride.Set && nullableIntPtrEqual(kept.QuantityScaleOverride, spec.QuantityScaleOverride) {
+		// Left as it was on EffectiveFrom, which can differ from today.
+		proposed.QuantityScaleOverride = nullableInt(current.QuantityScaleOverride)
+	}
+	structureChanged := accountStructureChanged(current, proposed, input.OpenedOn)
 	// Asking here gives the caller the specific message and costs nothing when
 	// the answer is no. It is not the guard: a posting prepared against this
 	// account's current structure can still commit before this update does, so
@@ -537,14 +564,6 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	}
 
 	now := s.now().UTC()
-	today, err := pinnedOwnerDay(ctx)
-	if err != nil {
-		return Account{}, err
-	}
-	effectiveFrom, err := cleanEffectiveFrom(input.EffectiveFrom, today)
-	if err != nil {
-		return Account{}, err
-	}
 	openedOn, err := cleanAccountOpenedOn(input.OpenedOn, current.OpenedOn, today)
 	if err != nil {
 		return Account{}, err
@@ -578,6 +597,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		RequireNoPostingsForStructure: structureChanged,
 		RequireNoPostingsForCommodity: commodityChanged,
 		BaseVersionID:                 current.VersionID,
+		AsOfVersionID:                 kept.VersionID,
 	})
 	if err != nil {
 		switch {
@@ -594,6 +614,19 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		return Account{}, fmt.Errorf("persist account update: %w", err)
 	}
 
+	return toAccount(record), nil
+}
+
+// accountAsOf returns the account as it stood on a date. For a date before the
+// first version it returns current: the write then refuses that date by name.
+func (s *AccountService) accountAsOf(ctx context.Context, current Account, date string) (Account, error) {
+	record, err := s.repository.CurrentAccountByID(db.WithReferenceDate(ctx, date), BookID, current.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		return current, nil
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("read account on %s: %w", date, err)
+	}
 	return toAccount(record), nil
 }
 
@@ -875,6 +908,10 @@ type accountSpecInput struct {
 	CommentMarkdown       string
 	MetadataJSON          string
 	CostBasisMethod       string
+	// ScaleOverrideIsKept: the override is the stored one, which the caller did
+	// not send. A commodity that cannot take it drops it; refusing would name a
+	// value the caller never saw.
+	ScaleOverrideIsKept bool
 }
 
 func (s *AccountService) accountSpec(ctx context.Context, input accountSpecInput) (db.AccountSpec, error) {
@@ -1031,6 +1068,9 @@ func (s *AccountService) accountSpec(ctx context.Context, input accountSpecInput
 	}
 
 	quantityScaleOverride := nullableInt(input.QuantityScaleOverride)
+	if input.ScaleOverrideIsKept && (!defaultCommodityID.Valid || quantityScaleOverride.Int64 > int64(commodityMaxScale)) {
+		quantityScaleOverride = sql.NullInt64{}
+	}
 	if quantityScaleOverride.Valid {
 		if !defaultCommodityID.Valid {
 			return db.AccountSpec{}, ValidationError{Message: "quantity scale override requires a default commodity"}
@@ -1163,6 +1203,7 @@ func accountSpecFromStored(account Account) db.AccountSpec {
 		MetadataJSON:          account.MetadataJSON,
 		OpenedOn:              account.OpenedOn,
 		ClosedOn:              nullableSQLString(account.ClosedOn),
+		CostBasisMethod:       account.CostBasisMethod,
 	}
 }
 

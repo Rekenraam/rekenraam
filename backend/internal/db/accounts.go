@@ -175,6 +175,12 @@ type UpdateAccountParams struct {
 	// another one is in effect by the time it runs
 	// (https://github.com/Rekenraam/rekenraam/issues/55).
 	BaseVersionID int64
+	// AsOfVersionID is the version in effect on EffectiveFrom that fields the
+	// caller left out were filled from; zero when nothing was. An
+	// earlier-dated correction is refused in the same way when another version
+	// governs its date by then
+	// (https://github.com/Rekenraam/rekenraam/issues/314).
+	AsOfVersionID int64
 }
 
 type DeleteAccountParams struct {
@@ -583,6 +589,9 @@ func (r *AccountRepository) UpdateAccount(ctx context.Context, params UpdateAcco
 			return AccountRecord{}, referenceVersionBeforeFirst(ctx, tx, accountVersionTable, params.AccountID)
 		}
 		if err != nil {
+			return AccountRecord{}, err
+		}
+		if err := requireBaseVersionTx(params.AsOfVersionID, asOf.VersionID); err != nil {
 			return AccountRecord{}, err
 		}
 		if accountStructureDiffers(asOf, next) {
