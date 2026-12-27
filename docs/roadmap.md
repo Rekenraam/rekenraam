@@ -51,12 +51,40 @@ Do not start a new roadmap initiative until the current one has met its
 acceptance criteria. Priority labels on issues express urgency; the order
 below is execution order, not a chain of hard dependencies.
 
+### Order of work
+
+Owner decision, 2026-12-27. Take the first step with work that can start now.
+Steps 1 to 4 can overlap; step 5 starts when step 3 is done. Work inside a step
+follows the *Dependencies* section of each issue.
+
+1. **Slow pages and fixes already in review:** [#338](https://github.com/Rekenraam/rekenraam/issues/338) and [#349](https://github.com/Rekenraam/rekenraam/issues/349) first, then
+   [#314](https://github.com/Rekenraam/rekenraam/issues/314), [#347](https://github.com/Rekenraam/rekenraam/issues/347) and [#332](https://github.com/Rekenraam/rekenraam/issues/332).
+2. **Backend race time** ([#168](https://github.com/Rekenraam/rekenraam/issues/168)), before it stops merges.
+3. **Schema work that gets harder after the re-freeze:**
+   - Decide first: [#340](https://github.com/Rekenraam/rekenraam/issues/340) and [#345](https://github.com/Rekenraam/rekenraam/issues/345).
+   - Removals: [#227](https://github.com/Rekenraam/rekenraam/issues/227), [#228](https://github.com/Rekenraam/rekenraam/issues/228), [#232](https://github.com/Rekenraam/rekenraam/issues/232), [#233](https://github.com/Rekenraam/rekenraam/issues/233), [#234](https://github.com/Rekenraam/rekenraam/issues/234), [#235](https://github.com/Rekenraam/rekenraam/issues/235),
+     [#236](https://github.com/Rekenraam/rekenraam/issues/236), and the unused columns in [#226](https://github.com/Rekenraam/rekenraam/issues/226).
+   - Payee merge: [#184](https://github.com/Rekenraam/rekenraam/issues/184).
+   - Guards and shape: [#339](https://github.com/Rekenraam/rekenraam/issues/339), [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#343](https://github.com/Rekenraam/rekenraam/issues/343), [#344](https://github.com/Rekenraam/rekenraam/issues/344), [#357](https://github.com/Rekenraam/rekenraam/issues/357), and any
+     CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
+4. **Wrong values and lost changes:** [#355](https://github.com/Rekenraam/rekenraam/issues/355), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#219](https://github.com/Rekenraam/rekenraam/issues/219),
+   [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+5. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
+   ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
+   ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
+6. **Rest of the UI overhaul**, starting with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
+   [its own section](#current-product-initiative--ui-overhaul). It now follows
+   the household run, which shows which of the remaining slices matter. This
+   changes the 2026-11-20 decision to finish the overhaul first.
+7. **Refactors, other bugs and small enhancements.** A refactor lands earlier
+   when a step above changes the same code.
+
 ### Current focus
 
 The [UI overhaul](#current-product-initiative--ui-overhaul) is the current
 product initiative (owner decision 2026-10-29); its shell #436 closed on
-2026-11-09. The items
-below continue alongside it and do not block it.
+2026-11-09. Its remaining slices are step 6 of the [order of work](#order-of-work).
+The items below give the detail behind the release and maintenance steps.
 
 1. **Resolve the remaining owner/release gates in parallel with maintenance.**
    The accepted gate issues are collected in the
@@ -130,7 +158,8 @@ below continue alongside it and do not block it.
 
 3. **Continue independent readiness work.**
    [#1](https://github.com/Rekenraam/rekenraam/issues/1) needs native
-   terminology review. Assign a reviewer per drafted non-English language
+   terminology review, which happens after `v0.1.0` and does not gate it (owner,
+   2026-12-27). Assign a reviewer per drafted non-English language
    using the [review packet](reviews/localization-native-review-2026-10-13.md)
    and record sign-off before calling those catalogs complete.
    The TypeScript 7 upgrade
@@ -315,8 +344,9 @@ These are valuable, but they are not allowed to displace the current plan:
 
 ### Reference history after household testing
 
-Finish the UI overhaul and prepare the v0.1 testing candidate on the shipped
-schema and dated-edit contracts (owner decision, 2026-11-20). Record examples
+Prepare the v0.1 testing candidate on the shipped dated-edit contracts (owner
+decision, 2026-11-20). The household run comes before the rest of the UI
+overhaul (owner, 2026-12-27; see [Order of work](#order-of-work)). Record examples
 encountered during the household dry run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). After testing, resume on
 [#58](https://github.com/Rekenraam/rekenraam/issues/58) with the candidate
 revision, any changed behavior, and what the household actually needed.
@@ -377,8 +407,8 @@ candidate needs fresh evidence for its actual baseline.
 - Install a signed candidate built at or after the re-freeze commit. The
   household database must upgrade in place through `v0.1.0`.
 - Verify the backup and restore workflow on the intended deployment before
-  entering real data. During the dry run, review the languages you use and
-  record the findings under [#1](https://github.com/Rekenraam/rekenraam/issues/1).
+  entering real data. Note any wording problems you meet under [#1](https://github.com/Rekenraam/rekenraam/issues/1);
+  the native review itself comes after `v0.1.0`.
 
 ### Before the v0.1.0 tag
 
@@ -407,7 +437,7 @@ runtime-image disposition remains [#11](https://github.com/Rekenraam/rekenraam/i
 
 ### Before public announcement or marketplace listings
 
-1. Complete native terminology sign-off ([#1](https://github.com/Rekenraam/rekenraam/issues/1)); see Current focus and the
+1. Complete native terminology sign-off ([#1](https://github.com/Rekenraam/rekenraam/issues/1)), after the `v0.1.0` tag; see Current focus and the
    [review packet](reviews/localization-native-review-2026-10-13.md).
 2. Produce signed release artifacts with checksums and reproducibility notes
    [#8](https://github.com/Rekenraam/rekenraam/issues/8). The owner accepted
