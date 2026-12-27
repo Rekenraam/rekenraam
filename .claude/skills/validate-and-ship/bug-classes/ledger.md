@@ -317,3 +317,30 @@ one it asked about (PR 310 review). Named checks:
 `TestVoidReconciliationCheckpointRefusesInvalidatedCheckpoint`,
 `TestVoidReconciliationCheckpointIdempotencyReturnsRecord` and *voiding a
 statement invalidated meanwhile …* in `reconciliation-void-checkpoint.spec.ts`.
+
+## 111. A fact looked up on the current version of its transaction
+
+An investment operation's journal link names the transaction version it was
+recorded on, and is immutable. Net worth, returns, allocation and the system
+label looked for that link on the transaction's *current* version. Finishing a
+reconciliation, clearing a posting by hand or reordering within a day appends a
+version that changes no fact, so the link was no longer found and the
+transaction counted as an ordinary one: cash of an unsettled trade came back
+into net worth, and a dividend paid outside the portfolio stopped being a
+withdrawal ([#337](https://github.com/Rekenraam/rekenraam/issues/337)). The
+self-check passed, because every stored row was right.
+
+A version id says which row a fact was recorded on. It is evidence, never an
+address for the transaction as it is now. Go from the link to its version, to
+the transaction, to the current version; `operationJournals` in
+`internal/db/investment_operation_journals.go` is that step for operation
+links. Test a new reader of version-keyed facts by reading it before and after
+a workflow that appends a version without changing a fact. Named regressions:
+`TestReportsKeepASettlingTradeAfterAVersionThatChangesNoFact`,
+`TestReportsKeepADividendReceivableAfterAVersionThatChangesNoFact`,
+`TestReversingAReconciledTradeRemovesItFromReportsOnce`,
+`TestSystemLabelSurvivesAVersionThatChangesNoFact`,
+`TestSelfCheckFindsATransactionLinkedToTwoOperations` and the guard
+`TestOperationLinksAreNeverJoinedToACurrentVersion`, which follows equal version
+ids from a link, so a join through postings or an `IN` fails too. It reads one
+string literal at a time. Entry 27 is the same mistake inside a self-check.

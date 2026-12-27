@@ -210,8 +210,10 @@ func TestFetchFollowsTheDocumentedNextPagePath(t *testing.T) {
 		},
 	} {
 		t.Run(endpoint, func(t *testing.T) {
-			first := "/api/v0/equity/history/" + endpoint
-			second := first + "?limit=20&cursor=1760346100000"
+			path := "/api/v0/equity/history/" + endpoint
+			first := path + "?limit=50"
+			// Its parameters are the provider's to choose, limit included.
+			second := path + "?limit=20&cursor=1760346100000&time=2026-01-01T00%3A00%3A00Z"
 			var asked []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				asked = append(asked, r.URL.String())

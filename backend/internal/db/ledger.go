@@ -309,23 +309,27 @@ func (s *LedgerSnapshotReader) InvestmentOperationPostings(ctx context.Context, 
 	return investmentOperationPostings(ctx, s.transaction, bookID)
 }
 
-func investmentOperationPostings(ctx context.Context, source queryer, bookID int64) ([]LedgerPostingRecord, map[int64]InvestmentOperationLink, error) {
-	postings, err := queryLedgerPostings(ctx, source, ledgerPostingQuery{BookID: bookID, Status: "posted", OperationLinked: true})
-	if err != nil {
-		return nil, nil, err
-	}
-	rows, err := source.QueryContext(ctx, `
+// investmentOperationLinksQuery starts from the links, so it costs what the
+// book's operations cost and not what all its transactions cost.
+const investmentOperationLinksQuery = `
 		SELECT tv.transaction_id, l.operation_id,
 			COALESCE((SELECT d.event_date FROM investment_operation_dates d
 				WHERE d.operation_id = CASE WHEN l.role = 'reversal' AND o.correction_of_operation_id IS NOT NULL
 					THEN o.correction_of_operation_id ELSE l.operation_id END
 				AND d.date_role = 'ex' ORDER BY d.date_seq LIMIT 1), '')
-		FROM investment_operation_journal_links l
-		JOIN investment_operations o ON o.id = l.operation_id
-		JOIN current_transaction_versions tv ON tv.id = l.transaction_version_id
+		FROM ` + operationJournals + ` l
+		CROSS JOIN investment_operations o ON o.id = l.operation_id
+		CROSS JOIN current_transaction_versions tv ON tv.transaction_id = l.transaction_id
 		JOIN transactions t ON t.id = tv.transaction_id
 		WHERE l.book_id = ? AND tv.status = 'posted' AND t.deleted_at IS NULL
-		ORDER BY tv.transaction_id`, bookID)
+		ORDER BY tv.transaction_id`
+
+func investmentOperationPostings(ctx context.Context, source queryer, bookID int64) ([]LedgerPostingRecord, map[int64]InvestmentOperationLink, error) {
+	postings, err := queryLedgerPostings(ctx, source, ledgerPostingQuery{BookID: bookID, Status: "posted", OperationLinked: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := source.QueryContext(ctx, investmentOperationLinksQuery, bookID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read investment operation links: %w", err)
 	}
@@ -433,7 +437,7 @@ func queryLedgerPostings(ctx context.Context, source queryer, query ledgerPostin
 
 	if query.OperationLinked {
 		where = append(where, `EXISTS (
-			SELECT 1 FROM investment_operation_journal_links l WHERE l.transaction_version_id = tv.id
+			SELECT 1 FROM `+operationJournals+` journal WHERE journal.transaction_id = tv.transaction_id
 		)`)
 	}
 
