@@ -511,6 +511,15 @@ development container) once each step looked members up by
 `transactions_correction_idx`
 ([#174](https://github.com/Rekenraam/rekenraam/issues/174)).
 
+The large book spreads its postings over 3,020 accounts, so a read that walks
+one account's whole posting history is cheap there. The script therefore also
+runs `TestFewAccountBookFiltersStayBounded` (`backend/internal/db`): 10,000
+transactions on two asset accounts and twenty categories, one 50-row page of
+the transaction list for each account, category and category-type filter, 250 ms
+each ([#338](https://github.com/Rekenraam/rekenraam/issues/338)). On 2026-12-27
+in the development container the pages took 26–69 ms. Before, an account page
+took 2.2 s and a category-type page 45 s.
+
 #### Payment-in-lieu density measurement
 
 #389's read-only diagnostic has a separate bounded measurement using the

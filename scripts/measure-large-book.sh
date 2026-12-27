@@ -19,6 +19,9 @@ source "$ROOT/scripts/native-sqlite-env.sh"
 export REKENRAAM_LARGE_BOOK=1
 # No -race: the figures are the point, and race instrumentation distorts them.
 go test -count=1 -timeout=15m -v -run '^TestLargeBookExportAndSelfCheckStayBounded$' ./internal/app/
+# The same history on few accounts, which the large book's 3,020 hide:
+# https://github.com/Rekenraam/rekenraam/issues/338
+go test -count=1 -timeout=5m -v -run '^TestFewAccountBookFiltersStayBounded$' ./internal/db/
 if [ "${BENCH:-0}" = "1" ]; then
   go test -count=1 -timeout=15m -run '^$' -bench '^BenchmarkLargeBook' -benchtime=1x ./internal/app/
 fi

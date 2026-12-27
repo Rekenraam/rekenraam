@@ -315,7 +315,9 @@ func entrySelectionClause(entryAlias string, selection LedgerExportSelection) (s
 		clauses = append(clauses, dateColumn+" <= ?")
 		args = append(args, selection.To)
 	}
-	if clause, clauseArgs := inClause("scope_account_pv.account_id", selection.AccountIDs); clause != "" {
+	// The unary + keeps the lookup inside the entry: see
+	// transactionPostsToAccountClause.
+	if clause, clauseArgs := inClause("+scope_account_pv.account_id", selection.AccountIDs); clause != "" {
 		clauses = append(clauses, `EXISTS (
 			SELECT 1 FROM posting_versions scope_account_pv
 			WHERE scope_account_pv.journal_entry_id = `+entryAlias+`.id AND `+clause+`
