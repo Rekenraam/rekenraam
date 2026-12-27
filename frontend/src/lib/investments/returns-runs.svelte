@@ -6,6 +6,7 @@
   import {
     getReturnsRun, getReturnsRuns, returnsRunQueryKey, returnsRunsQueryKey, saveReturnsRun, type ReturnsRunRequest
   } from '#lib/api/investments.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { m } from '#lib/paraglide/messages.js';
   import ReturnsResult from './returns-result.svelte';
 
@@ -51,7 +52,7 @@
     onSuccess: async (run) => {
       client.setQueryData(returnsRunQueryKey(run.id), run);
       selectedID = run.id;
-      await client.invalidateQueries({ queryKey: returnsRunsQueryKey });
+      await refreshReads(client, returnsRunsQueryKey);
     }
   }));
   const list = createInfiniteQuery(() => ({

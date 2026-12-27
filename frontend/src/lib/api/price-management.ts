@@ -2,6 +2,7 @@ import type { components } from '#lib/api/schema.js';
 import { APIClientError, apiClient, toAPIClientError, toNetworkError } from '#lib/api/client.ts';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { currencySettingsPageQueryKey } from '#lib/api/settings.ts';
+import { refreshReads } from '#lib/api/refresh-reads.ts';
 import { reportsQueryKey } from '#lib/api/reports.ts';
 import { forecastQueryKey } from '#lib/api/forecast.ts';
 import { investmentPositionsQueryKey, investmentGainsQueryKey, investmentReturnsQueryKey } from '#lib/api/investments.ts';
@@ -63,5 +64,5 @@ export function withdrawPrice(id: number, reason: string, expectedImpact: string
 }
 export async function invalidatePriceReads(client: QueryClient) {
   await Promise.all([priceManagementQueryKey, currencySettingsPageQueryKey, reportsQueryKey, forecastQueryKey,
-    investmentPositionsQueryKey, investmentGainsQueryKey, investmentReturnsQueryKey].map(queryKey => client.invalidateQueries({ queryKey })));
+    investmentPositionsQueryKey, investmentGainsQueryKey, investmentReturnsQueryKey].map(queryKey => refreshReads(client, queryKey)));
 }

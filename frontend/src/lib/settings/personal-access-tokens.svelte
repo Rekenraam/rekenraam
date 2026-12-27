@@ -9,6 +9,7 @@
     createPersonalAccessToken, personalAccessTokensQueryKey, personalAccessTokensQueryOptions,
     revokePersonalAccessToken, type PersonalAccessToken, type TokenScope
   } from '#lib/api/auth-tokens.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -61,8 +62,8 @@
 
   async function refresh() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: personalAccessTokensQueryKey }),
-      queryClient.invalidateQueries({ queryKey: authenticationEventsQueryKey })
+      refreshReads(queryClient, personalAccessTokensQueryKey),
+      refreshReads(queryClient, authenticationEventsQueryKey)
     ]);
   }
 

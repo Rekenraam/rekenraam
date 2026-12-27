@@ -386,6 +386,9 @@ test('closing an account that changed elsewhere asks again with the account as i
   let shown = `Registered ${suffix}`;
   for (const [command, status] of [['Close', 'closed'], ['Archive', 'archived'], ['Restore', 'closed'], ['Reopen', 'active']] as const) {
     const renamed = `${command} race ${suffix}`;
+    // The page has read the account since the last command. The server records
+    // a command first, so a rename made sooner could already be in that read.
+    await expect(actions.getByRole('button', { name: `${command} ${shown}`, exact: true })).toBeEnabled();
     await changeElsewhere(page, csrfToken, registered.id, currencyID, { name: renamed });
     const before = await readAccount(page, registered.id);
     await actions.getByRole('button', { name: `${command} ${shown}`, exact: true }).click();

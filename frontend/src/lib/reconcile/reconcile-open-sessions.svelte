@@ -29,6 +29,7 @@
     voidReconciliation,
     type ReconciliationSessionResponse
   } from '#lib/api/reconciliation.ts';
+  import { refreshReads } from '#lib/api/refresh-reads.ts';
 
   /**
    * The account's unfinished sessions in one commodity, to resume or discard
@@ -66,7 +67,7 @@
   onDestroy(() => { mounted = false; });
 
   function refreshList() {
-    return queryClient.invalidateQueries({ queryKey: accountReconciliationQueryOptions(accountID).queryKey, exact: true });
+    return refreshReads(queryClient, accountReconciliationQueryOptions(accountID).queryKey);
   }
 
   async function closed(session: ReconciliationSessionResponse, action: StartAction) {
