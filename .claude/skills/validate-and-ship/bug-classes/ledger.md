@@ -348,7 +348,17 @@ date of every input. Named checks:
 `TestFXRefreshUsesTheOwnersCorrectionOfAVoidedRate`,
 `TestFXRefreshTriesTheNextSourceAfterAVoidedRate`,
 `TestFXRefreshDoesNotReturnAVoidedCalculatedRate` and
-`TestFXCalculationRefusesASourceVoidedMeanwhile`.
+`TestFXCalculationRefusesASourceVoidedMeanwhile`. The security and crypto quote
+refresh had the same lookup
+([#332](https://github.com/Rekenraam/rekenraam/issues/332)); its checks are
+`TestQuoteRefreshReportsAVoidedQuoteAsFailed`,
+`TestQuoteRefreshAcceptsTheOwnersCorrectionOfAVoidedQuote` and
+`TestQuoteRefreshAcceptsOnlyAnOwnPriceThatCanValueTheHolding`. Its first version
+had a shorter copy of the rule for which prices can value a holding, so a manual
+bid price passed for a usable one (PR 356 review). Ask that question with
+`compatibleObservationSQL` and `ownerPriceSQL`;
+`TestOwnerPriceOnDateFollowsTheValuationRule` compares the lookup with the
+selection itself.
 
 ## 111. A fact looked up on the current version of its transaction
 
