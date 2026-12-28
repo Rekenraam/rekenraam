@@ -1,11 +1,8 @@
 package app
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
-	"encoding/csv"
-	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -197,27 +194,8 @@ func TestBundleExportsImportPostingLinksWithTheirHistory(t *testing.T) {
 	input.TransactionID, input.LineKey, input.PostedOn = right.ID, lineKeyOn(t, right, f.savingsAccountID), "2026-06-11"
 	require.NoError(t, f.importService.ReassignStatementRow(ctx, input))
 
-	var out bytes.Buffer
-	require.NoError(t, NewExportService(db.NewExportRepository(f.database)).WriteBundle(ctx, &out, ExportFilter{}))
-	archive, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	require.NoError(t, err)
-	table := func(name string) [][]string {
-		for _, entry := range archive.File {
-			if entry.Name != name {
-				continue
-			}
-			reader, err := entry.Open()
-			require.NoError(t, err)
-			raw, err := io.ReadAll(reader)
-			require.NoError(t, err)
-			rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(raw), "\xef\xbb\xbf"))).ReadAll()
-			require.NoError(t, err)
-			return rows
-		}
-		t.Fatalf("%s is missing from the bundle", name)
-		return nil
-	}
-	rows := table("import-posting-links.csv")
+	tables := exportedBundleTables(t, f.database)
+	rows := tables["import-posting-links.csv"]
 	require.Len(t, rows, 3, "header, the retired link and its successor")
 	assert.Equal(t, []string{"link_id", "identity_id", "transaction_id", "posting_line_key", "replaces_link_id", "linked_at", "audit_event_id",
 		"retired_at", "retired_audit_event_id", "retire_reason", "target_status", "target_deleted", "linked_transaction_version_id",
@@ -239,21 +217,56 @@ func TestBundleExportsImportPostingLinksWithTheirHistory(t *testing.T) {
 	assert.Equal(t, []string{"posted", "0"}, successor[10:12])
 	assert.Equal(t, []string{savings, eur, "10000", "2", "2026-06-11", "recorded"}, successor[13:19])
 
-	ledger := table("ledger.csv")
-	column := map[string]int{}
-	for i, name := range ledger[0] {
-		column[name] = i
+	assert.False(t, ledgerHasLine(tables["ledger.csv"], first[2], first[3]), "a voided target is outside ledger.csv")
+	assert.True(t, ledgerHasLine(tables["ledger.csv"], successor[2], successor[3]), "a posted target joins its ledger.csv row")
+}
+
+// ledgerHasLine reports whether ledger.csv has the row of a transaction's line.
+func ledgerHasLine(ledger [][]string, transactionID, lineKey string) bool {
+	transaction, line := slices.Index(ledger[0], "transaction_id"), slices.Index(ledger[0], "posting_line_key")
+	return slices.ContainsFunc(ledger[1:], func(row []string) bool {
+		return row[transaction] == transactionID && row[line] == lineKey
+	})
+}
+
+// PR #359 review: an edit may replace the linked line. The target stays
+// posted, so its status does not say that the key finds no ledger row; the
+// bundle's README must.
+func TestBundleKeepsALinkWhoseLineAnEditReplaced(t *testing.T) {
+	t.Parallel()
+	f := newImportMatchFixture(t)
+	transfer := f.transfer(t, "2026-06-08", "2026-06-10")
+	_, link := f.linkedRow(t, transfer, statementRow{"2026-06-10", "100.00", "Top up"}, "2026-06-10")
+	exported := func() (row []string, joins bool) {
+		tables := exportedBundleTables(t, f.database)
+		links := tables["import-posting-links.csv"]
+		require.Len(t, links, 2, "header and the link")
+		return links[1], ledgerHasLine(tables["ledger.csv"], links[1][2], links[1][3])
 	}
-	inLedger := func(transactionID, lineKey string) bool {
-		for _, row := range ledger[1:] {
-			if row[column["transaction_id"]] == transactionID && row[column["posting_line_key"]] == lineKey {
-				return true
-			}
-		}
-		return false
+	before, joins := exported()
+	require.True(t, joins)
+
+	posting := func(lineKey string, accountID, cents int64) PostingInput {
+		return PostingInput{LineKey: lineKey, AccountID: accountID, PostedOn: "2026-06-10",
+			CommodityID: f.eurCommodityID, QuantityValue: exact.New(cents), QuantityScale: 2}
 	}
-	assert.False(t, inLedger(first[2], first[3]), "a voided target is outside ledger.csv")
-	assert.True(t, inLedger(successor[2], successor[3]), "a posted target joins its ledger.csv row")
+	_, err := f.transactionService.UpdateTransaction(context.Background(), UpdateTransactionInput{
+		OwnerUserID: f.ownerUserID, OriginType: "browser_api", TransactionID: transfer.ID, ChangeReason: "entered the savings side again",
+		Spec: TransactionInput{TransactionKind: "transfer", TransactionDate: "2026-06-10", Description: "To savings",
+			JournalEntries: []JournalEntryInput{{Postings: []PostingInput{
+				posting(lineKeyOn(t, transfer, f.cashAccountID), f.cashAccountID, -10000), posting("", f.savingsAccountID, 10000)}}}},
+	})
+	require.NoError(t, err)
+
+	after, joins := exported()
+	assert.False(t, joins, "the transaction no longer has the linked line")
+	assert.Equal(t, before, after, "the target is still posted and the linked_* columns still state the line")
+	assert.Equal(t, []string{"posted", "0", strconv.FormatInt(transfer.VersionID, 10)}, after[10:13])
+	assert.Equal(t, strconv.FormatInt(link.LinkID, 10), after[0])
+
+	var readme strings.Builder
+	require.NoError(t, writeBundleReadme(&readme, ResolvedExportFilter{}))
+	assert.Contains(t, readme.String(), "edited since and no longer has that line")
 }
 
 // Second review: unlinking keeps the link ID, so a reassignment reviewed

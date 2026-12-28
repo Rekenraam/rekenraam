@@ -372,13 +372,13 @@ and the posting version the owner linked: `linked_transaction_version_id`,
 `linked_account_id`, `linked_commodity_id`, `linked_quantity_value`,
 `linked_quantity_scale` and `linked_posted_on`. `transaction_id` with
 `posting_line_key` joins a `ledger.csv` row only while the target is posted,
-undeleted and in scope; a link to a target voided or deleted since stays in the
-file, and its `linked_*` columns state the evidence that `ledger.csv` no longer
-carries. The target's state is explicit in each row. A final `linked_evidence`
-column is `recorded` when the `linked_*` columns are the version the owner
-linked, or `unrecorded` (those columns empty) for a link written before
-evidence was kept whose version could not be established from audit order; it is
-never estimated.
+undeleted, in scope and still has that line; a link to a target voided or
+deleted since, or edited so that the line is gone, stays in the file, and its
+`linked_*` columns state the evidence that `ledger.csv` no longer carries. The
+target's state is explicit in each row. A final `linked_evidence` column is
+`recorded` when the `linked_*` columns are the version the owner linked, or
+`unrecorded` (those columns empty) for a link written before evidence was kept
+whose version could not be established from audit order; it is never estimated.
 
 ### No payee status (2026-12-22, [#185](https://github.com/Rekenraam/rekenraam/issues/185))
 
@@ -407,10 +407,17 @@ columns are placed under the pre-release exception above, and the version ids
 stay. A new file that names a version must carry its key too.
 
 A key is empty where the row has no transaction or posting of its own. A key
-that is present has no `ledger.csv` row in two cases: the archive is filtered
-and the transaction is outside it, since investment and import files cover the
-whole book; or an ordinary transaction, named by an import file or by
-`correction_of_transaction_id`, was voided or deleted since.
+that is present has no `ledger.csv` row in these cases:
+
+- the archive is filtered and the transaction is outside it, since investment
+  and import files cover the whole book;
+- an ordinary transaction, named by an import file or by
+  `correction_of_transaction_id`, was voided or deleted since;
+- an ordinary transaction named by `import-posting-links.csv` was edited since
+  and no longer has that line. The row's `linked_*` columns still state it.
+
+An investment transaction is corrected, never edited, voided or deleted, so its
+keys always resolve in an unfiltered archive.
 
 ### Resolvable ids (2026-10-18, #322)
 

@@ -40,7 +40,7 @@ func namesAVersion(column string) bool {
 
 func TestEveryBundleFileThatNamesAVersionHasAStableKey(t *testing.T) {
 	t.Parallel()
-	tables := exportedBundleTables(t, newInvestmentsTestFixture(t))
+	tables := exportedBundleTables(t, newInvestmentsTestFixture(t).database)
 	for name, rows := range tables {
 		header := rows[0]
 		key, known := bundleVersionKeys[name]
@@ -77,6 +77,12 @@ func TestEveryBundleFileThatNamesAVersionHasAStableKey(t *testing.T) {
 
 // ledgerFact is what a joined ledger row must still say.
 type ledgerFact struct{ account, commodity, quantity string }
+
+// ledgerJoin is one investment row's stable key and the ledger rows it finds.
+type ledgerJoin struct {
+	key   string
+	facts []ledgerFact
+}
 
 func TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact(t *testing.T) {
 	t.Parallel()
@@ -151,24 +157,26 @@ func (f *returnsFixture) linkedTransactions(t *testing.T) map[int64]int64 {
 }
 
 // joinBundleToLedger joins every investment row that names a version to
-// ledger.csv by its stable key, and returns what each one found: the posting's
-// facts, or those of every posting of the transaction. onVersion is told
-// whether the row's version id is in ledger.csv.
-func joinBundleToLedger(t *testing.T, f *returnsFixture, onVersion func(file string, resolves bool)) map[string][][]ledgerFact {
+// ledger.csv by its stable key, and returns the key and what it found: the
+// posting's facts, or those of every posting of the transaction. While a row's
+// version id is in ledger.csv too, both must name the same ledger row; a key
+// that only finds some row could be another posting's. onVersion is told
+// whether the version id is there.
+func joinBundleToLedger(t *testing.T, f *returnsFixture, onVersion func(file string, resolves bool)) map[string][]ledgerJoin {
 	t.Helper()
 	files := exportedBundle(t, f.investmentsTestFixture)
-	versions := map[string]bool{}
+	keyOfVersion := map[string]string{}
 	byLine := map[string][]ledgerFact{}
 	byTransaction := map[string][]ledgerFact{}
 	for _, row := range files["ledger.csv"] {
-		versions["transaction "+row["transaction_version_id"]] = true
-		versions["posting "+row["posting_version_id"]] = true
 		fact := ledgerFact{row["account_id"], row["commodity_id"], row["quantity"]}
 		line := row["transaction_id"] + " " + row["posting_line_key"]
+		keyOfVersion["transaction "+row["transaction_version_id"]] = row["transaction_id"]
+		keyOfVersion["posting "+row["posting_version_id"]] = line
 		byLine[line] = append(byLine[line], fact)
 		byTransaction[row["transaction_id"]] = append(byTransaction[row["transaction_id"]], fact)
 	}
-	joined := map[string][][]ledgerFact{}
+	joined := map[string][]ledgerJoin{}
 	for name, key := range bundleVersionKeys {
 		if name == "ledger.csv" || name == "import-posting-links.csv" {
 			continue
@@ -179,14 +187,20 @@ func joinBundleToLedger(t *testing.T, f *returnsFixture, onVersion func(file str
 				require.Emptyf(t, row[key.transaction]+row[key.line], "%s: a row without a version names no transaction", name)
 				continue
 			}
-			kind, facts := "transaction ", byTransaction[row[key.transaction]]
+			kind, exported := "transaction ", row[key.transaction]
+			facts := byTransaction[exported]
 			if key.line != "" {
-				kind, facts = "posting ", byLine[row[key.transaction]+" "+row[key.line]]
+				kind, exported = "posting ", exported+" "+row[key.line]
+				facts = byLine[exported]
 				require.Lenf(t, facts, 1, "%s: %v", name, row)
 			}
 			require.NotEmptyf(t, facts, "%s does not join to ledger.csv: %v", name, row)
-			onVersion(name, versions[kind+row[key.version]])
-			joined[name] = append(joined[name], facts)
+			recorded, resolves := keyOfVersion[kind+row[key.version]]
+			onVersion(name, resolves)
+			if resolves {
+				require.Equalf(t, recorded, exported, "%s: the key names another ledger row than the version: %v", name, row)
+			}
+			joined[name] = append(joined[name], ledgerJoin{exported, facts})
 		}
 	}
 	return joined

@@ -1042,11 +1042,15 @@ the version a fact was recorded on. Reconciling, clearing or reordering a
 transaction gives it a new version and changes no fact, so the two then differ.
 They are evidence, and the SQLite backup holds the versions they name.
 A key is empty where the row has no transaction or posting of its own. A key
-that is present can have no row in ledger.csv in two cases only: this export is
-filtered and the transaction is outside it, because the investment and import
-files always cover the whole book; or an ordinary transaction named by an
-import file, or by correction_of_transaction_id, was voided or deleted since.
-An investment transaction is corrected, never voided or deleted.
+that is present can have no row in ledger.csv:
+  - this export is filtered and the transaction is outside it, because the
+    investment and import files always cover the whole book;
+  - an ordinary transaction named by an import file, or by
+    correction_of_transaction_id, was voided or deleted since;
+  - an ordinary transaction named by import-posting-links.csv was
+    edited since and no longer has that line. The linked_* columns
+    still state it.
+An investment transaction is corrected, never edited, voided or deleted.
 Every other id resolves to a row in this archive, except audit event, user and
 request ids (audit events and users are not exported).`,
 		`WHAT THIS ARCHIVE DOES NOT CONTAIN
@@ -1088,14 +1092,14 @@ transaction_id and posting_line_key, including links later retired by an
 unlink or a reassignment (retired_at, retired_audit_event_id, retire_reason,
 and the successor's replaces_link_id). A row whose identity has links and no
 effects wrote no journal of its own. transaction_id and posting_line_key join
-a ledger.csv row only while target_status is posted and target_deleted is 0
-(and the transaction is in scope); a link to a transaction voided or deleted
-since is still exported, and its linked_* columns state the line as it stood
-when linked: the transaction version, account, commodity, exact quantity and
-posting day. linked_evidence is recorded when those columns are the version
-the owner linked, or unrecorded (columns empty) for a link written before
-evidence was kept whose version could not be established; it is never
-estimated.
+a ledger.csv row only while target_status is posted, target_deleted is 0, the
+transaction is in scope and it still has that line; a link whose transaction
+was voided or deleted since, or edited so that the line is gone, is still
+exported, and its linked_* columns state the line as it stood when linked: the
+transaction version, account, commodity, exact quantity and posting day.
+linked_evidence is recorded when those columns are the version the owner
+linked, or unrecorded (columns empty) for a link written before evidence was
+kept whose version could not be established; it is never estimated.
 Bundle schema 18 adds investment-returns-runs.csv with every immutable saved
 returns_v1 document (R13), its resolved request and descriptor, timestamps,
 actor and audit IDs, and SHA-256 fingerprints. All runs are included even in

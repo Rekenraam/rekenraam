@@ -132,9 +132,9 @@ func (r *ExportRepository) ExportInvestmentFoundation(ctx context.Context, tx *s
 			FROM import_commit_identity_effects e JOIN import_commit_identities i ON i.id = e.identity_id
 			WHERE i.book_id = ? ORDER BY e.identity_id, e.effect_seq`,
 		// Every link, retired ones included, with its target's current status and
-		// the posting version the owner linked: a target
-		// voided or deleted since is not in ledger.csv, and these columns keep
-		// the link's evidence resolvable without it (#485 review).
+		// the posting version the owner linked: a target voided or deleted since,
+		// or edited so that the line is gone, is not in ledger.csv, and these
+		// columns keep the link's evidence resolvable without it (#485 review).
 		"import-posting-links": `SELECT link.id, link.identity_id, link.transaction_id, line.line_key,
 			link.replaces_link_id, link.created_at, link.created_audit_event_id,
 			retirement.retired_at, retirement.retired_audit_event_id, retirement.reason,

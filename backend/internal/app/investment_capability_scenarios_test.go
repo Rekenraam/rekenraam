@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/csv"
 	"reflect"
 	"strconv"
@@ -132,7 +133,7 @@ var capabilityScenarios = []struct {
 func exportedBundle(t *testing.T, f *investmentsTestFixture) map[string][]map[string]string {
 	t.Helper()
 	files := make(map[string][]map[string]string)
-	for name, rows := range exportedBundleTables(t, f) {
+	for name, rows := range exportedBundleTables(t, f.database) {
 		records := make([]map[string]string, 0, len(rows))
 		for _, row := range rows[1:] {
 			record := make(map[string]string, len(row))
@@ -148,10 +149,10 @@ func exportedBundle(t *testing.T, f *investmentsTestFixture) map[string][]map[st
 
 // exportedBundleTables is every CSV of the export bundle, its header first, so
 // a file without rows still shows its columns.
-func exportedBundleTables(t *testing.T, f *investmentsTestFixture) map[string][][]string {
+func exportedBundleTables(t *testing.T, database *sql.DB) map[string][][]string {
 	t.Helper()
 	var out bytes.Buffer
-	require.NoError(t, NewExportService(db.NewExportRepository(f.database)).WriteBundle(context.Background(), &out, ExportFilter{}))
+	require.NoError(t, NewExportService(db.NewExportRepository(database)).WriteBundle(context.Background(), &out, ExportFilter{}))
 	archive, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
 	require.NoError(t, err)
 	tables := make(map[string][][]string)
