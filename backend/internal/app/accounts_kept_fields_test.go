@@ -195,6 +195,46 @@ func TestAccountUpdateClearsAnOmittedScaleWithItsCommodity(t *testing.T) {
 	}
 }
 
+// A currency named by code reaches the comparison by another route than an ID.
+// The lock on an account with postings does not see a scale that was dropped,
+// so only this comparison keeps it.
+func TestAccountUpdateNamingItsOwnCurrencyByCodeKeepsAnOmittedScale(t *testing.T) {
+	t.Parallel()
+	f := newInvestmentsTestFixture(t)
+	ctx := context.Background()
+	create := func() Account {
+		t.Helper()
+		account, err := f.accountService.CreateAccount(ctx, CreateAccountInput{
+			OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "account.create", Name: "Euro",
+			AccountClass: "asset", AccountKind: "checking", DefaultCommodityID: &f.eurCommodityID, QuantityScaleOverride: new(2),
+			OpenedOn: "2026-01-01", EffectiveFrom: "2026-01-01",
+		})
+		require.NoError(t, err)
+		return account
+	}
+	byCode := func(account Account, code string) Account {
+		t.Helper()
+		input := keepingUpdate(f, account, "Renamed", "")
+		input.DefaultCommodityID, input.DefaultCommodityCode = nil, code
+		updated, err := f.accountService.UpdateAccount(ctx, input)
+		require.NoError(t, err)
+		return updated
+	}
+
+	posted := create()
+	_, err := f.transactionService.CreateTransaction(ctx, CreateTransactionInput{
+		OwnerUserID: f.ownerUserID, OriginType: "browser_api", Spec: ordinaryEntry(posted.ID, f.incomeAccountID, f.eurCommodityID, 10),
+	})
+	require.NoError(t, err)
+	same := byCode(posted, "EUR")
+	assert.Equal(t, &f.eurCommodityID, same.DefaultCommodityID)
+	assert.Equal(t, new(2), same.QuantityScaleOverride)
+
+	other := byCode(create(), "GBP")
+	assert.NotEqual(t, &f.eurCommodityID, other.DefaultCommodityID)
+	assert.Nil(t, other.QuantityScaleOverride)
+}
+
 func TestSaleAfterCloseAndReopenUsesTheAccountsMethod(t *testing.T) {
 	t.Parallel()
 	f := newInvestmentsTestFixture(t)
