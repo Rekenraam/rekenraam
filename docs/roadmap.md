@@ -53,12 +53,13 @@ below is execution order, not a chain of hard dependencies.
 
 ### Order of work
 
-Owner decision, 2026-12-27. Take the first step with work that can start now.
+Owner decision, 2026-12-27; shared fixes for recurring bugs added 2026-12-28.
+Take the first step with work that can start now.
 Steps 1 to 4 can overlap; step 5 starts when step 3 is done. Work inside a step
 follows the *Dependencies* section of each issue.
 
 1. **Slow pages and fixes already in review:** [#338](https://github.com/Rekenraam/rekenraam/issues/338) and [#349](https://github.com/Rekenraam/rekenraam/issues/349) first, then
-   [#314](https://github.com/Rekenraam/rekenraam/issues/314), [#347](https://github.com/Rekenraam/rekenraam/issues/347) and [#332](https://github.com/Rekenraam/rekenraam/issues/332).
+   [#314](https://github.com/Rekenraam/rekenraam/issues/314) and [#347](https://github.com/Rekenraam/rekenraam/issues/347).
 2. **Backend race time** ([#168](https://github.com/Rekenraam/rekenraam/issues/168)), before it stops merges.
 3. **Schema work that gets harder after the re-freeze:**
    - Decide first: [#340](https://github.com/Rekenraam/rekenraam/issues/340) and [#345](https://github.com/Rekenraam/rekenraam/issues/345).
@@ -67,8 +68,16 @@ follows the *Dependencies* section of each issue.
    - Payee merge: [#184](https://github.com/Rekenraam/rekenraam/issues/184).
    - Guards and shape: [#339](https://github.com/Rekenraam/rekenraam/issues/339), [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#343](https://github.com/Rekenraam/rekenraam/issues/343), [#344](https://github.com/Rekenraam/rekenraam/issues/344), [#357](https://github.com/Rekenraam/rekenraam/issues/357), and any
      CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-4. **Wrong values and lost changes:** [#355](https://github.com/Rekenraam/rekenraam/issues/355), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#219](https://github.com/Rekenraam/rekenraam/issues/219),
-   [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+4. **Wrong values and lost changes.** Where several issues have one cause, the
+   shared fix comes first and the single issues follow from it:
+   - Forms that overwrite a newer change: [#363](https://github.com/Rekenraam/rekenraam/issues/363), starting with recurring
+     templates, then [#219](https://github.com/Rekenraam/rekenraam/issues/219).
+   - Quotes: [#355](https://github.com/Rekenraam/rekenraam/issues/355), then [#103](https://github.com/Rekenraam/rekenraam/issues/103).
+   - The owner's day: [#63](https://github.com/Rekenraam/rekenraam/issues/63), then [#365](https://github.com/Rekenraam/rekenraam/issues/365), which covers [#56](https://github.com/Rekenraam/rekenraam/issues/56) and most
+     of [#57](https://github.com/Rekenraam/rekenraam/issues/57).
+   - Links to archived records: [#364](https://github.com/Rekenraam/rekenraam/issues/364), which includes [#54](https://github.com/Rekenraam/rekenraam/issues/54). It is
+     smaller after [#232](https://github.com/Rekenraam/rekenraam/issues/232) and [#233](https://github.com/Rekenraam/rekenraam/issues/233) in step 3.
+   - Then [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 5. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
    ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
@@ -77,7 +86,12 @@ follows the *Dependencies* section of each issue.
    the household run, which shows which of the remaining slices matter. This
    changes the 2026-11-20 decision to finish the overhaul first.
 7. **Refactors, other bugs and small enhancements.** A refactor lands earlier
-   when a step above changes the same code.
+   when a step above changes the same code. Shared fixes come first here too:
+   - The guard for pages that read on the write connection, slice 1 of [#341](https://github.com/Rekenraam/rekenraam/issues/341).
+   - Refresh after a lost answer: [#250](https://github.com/Rekenraam/rekenraam/issues/250), [#251](https://github.com/Rekenraam/rekenraam/issues/251), [#366](https://github.com/Rekenraam/rekenraam/issues/366), then what
+     remains of [#77](https://github.com/Rekenraam/rekenraam/issues/77) and [#306](https://github.com/Rekenraam/rekenraam/issues/306).
+   - Shared buttons that keep keyboard focus ([#255](https://github.com/Rekenraam/rekenraam/issues/255)) and shared date
+     formatting ([#265](https://github.com/Rekenraam/rekenraam/issues/265), with [#67](https://github.com/Rekenraam/rekenraam/issues/67)).
 
 ### Current focus
 
