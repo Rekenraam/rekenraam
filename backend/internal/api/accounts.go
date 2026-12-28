@@ -53,26 +53,29 @@ type accountListResponse struct {
 	NextCursor *string           `json:"next_cursor"`
 }
 
+// accountRequest serves create and update. An update keeps the stored value of a
+// nullableField that is omitted and clears it on null; create reads both as
+// "not set".
 type accountRequest struct {
-	Code                  string          `json:"code"`
-	Name                  string          `json:"name"`
-	AccountClass          string          `json:"account_class"`
-	AccountKind           string          `json:"account_kind"`
-	ParentAccountID       *int64          `json:"parent_account_id"`
-	InstitutionID         *int64          `json:"institution_id"`
-	CountryCode           string          `json:"country_code"`
-	DefaultCommodityID    *int64          `json:"default_commodity_id"`
-	DefaultCommodityCode  string          `json:"default_commodity_code"`
-	QuantityScaleOverride *int            `json:"quantity_scale_override"`
-	AllowsPostings        *bool           `json:"allows_postings"`
-	NumberLast4           string          `json:"number_last4"`
-	ExternalRefHint       string          `json:"external_ref_hint"`
-	CommentMarkdown       string          `json:"comment_markdown"`
-	Metadata              json.RawMessage `json:"metadata"`
-	OpenedOn              string          `json:"opened_on"`
-	EffectiveFrom         string          `json:"effective_from"`
-	ChangeReason          string          `json:"change_reason"`
-	CostBasisMethod       string          `json:"cost_basis_method"`
+	Code                  string                         `json:"code"`
+	Name                  string                         `json:"name"`
+	AccountClass          string                         `json:"account_class"`
+	AccountKind           string                         `json:"account_kind"`
+	ParentAccountID       *int64                         `json:"parent_account_id"`
+	InstitutionID         *int64                         `json:"institution_id"`
+	CountryCode           string                         `json:"country_code"`
+	DefaultCommodityID    *int64                         `json:"default_commodity_id"`
+	DefaultCommodityCode  string                         `json:"default_commodity_code"`
+	QuantityScaleOverride nullableField[int]             `json:"quantity_scale_override,omitzero"`
+	AllowsPostings        *bool                          `json:"allows_postings"`
+	NumberLast4           string                         `json:"number_last4"`
+	ExternalRefHint       nullableField[string]          `json:"external_ref_hint,omitzero"`
+	CommentMarkdown       string                         `json:"comment_markdown"`
+	Metadata              nullableField[json.RawMessage] `json:"metadata,omitzero"`
+	OpenedOn              string                         `json:"opened_on"`
+	EffectiveFrom         string                         `json:"effective_from"`
+	ChangeReason          string                         `json:"change_reason"`
+	CostBasisMethod       nullableField[string]          `json:"cost_basis_method,omitzero"`
 	// ExpectedVersionID belongs to an update; create refuses it.
 	ExpectedVersionID *int64 `json:"expected_version_id"`
 }
@@ -213,16 +216,16 @@ func createAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 			CountryCode:           request.CountryCode,
 			DefaultCommodityID:    request.DefaultCommodityID,
 			DefaultCommodityCode:  request.DefaultCommodityCode,
-			QuantityScaleOverride: request.QuantityScaleOverride,
+			QuantityScaleOverride: request.QuantityScaleOverride.Value,
 			AllowsPostings:        request.AllowsPostings,
 			NumberLast4:           request.NumberLast4,
-			ExternalRefHint:       request.ExternalRefHint,
+			ExternalRefHint:       request.ExternalRefHint.OrZero(),
 			CommentMarkdown:       request.CommentMarkdown,
-			MetadataJSON:          rawJSONText(request.Metadata),
+			MetadataJSON:          rawJSONText(request.Metadata.OrZero()),
 			OpenedOn:              request.OpenedOn,
 			EffectiveFrom:         request.EffectiveFrom,
 			ChangeReason:          request.ChangeReason,
-			CostBasisMethod:       request.CostBasisMethod,
+			CostBasisMethod:       request.CostBasisMethod.OrZero(),
 		})
 		if err != nil {
 			writeAccountServiceError(w, r, logger, "create account", err)
@@ -267,16 +270,16 @@ func updateAccount(logger *slog.Logger, authService *app.AuthService, accountSer
 			CountryCode:           request.CountryCode,
 			DefaultCommodityID:    request.DefaultCommodityID,
 			DefaultCommodityCode:  request.DefaultCommodityCode,
-			QuantityScaleOverride: request.QuantityScaleOverride,
+			QuantityScaleOverride: request.QuantityScaleOverride.NullablePatch,
 			AllowsPostings:        request.AllowsPostings,
 			NumberLast4:           request.NumberLast4,
-			ExternalRefHint:       request.ExternalRefHint,
+			ExternalRefHint:       request.ExternalRefHint.NullablePatch,
 			CommentMarkdown:       request.CommentMarkdown,
-			MetadataJSON:          rawJSONText(request.Metadata),
+			MetadataJSON:          app.NullablePatch[string]{Set: request.Metadata.Set, Value: rawJSONPointer(request.Metadata.OrZero())},
 			OpenedOn:              request.OpenedOn,
 			EffectiveFrom:         request.EffectiveFrom,
 			ChangeReason:          request.ChangeReason,
-			CostBasisMethod:       request.CostBasisMethod,
+			CostBasisMethod:       request.CostBasisMethod.NullablePatch,
 			ExpectedVersionID:     request.ExpectedVersionID,
 		})
 		if err != nil {
