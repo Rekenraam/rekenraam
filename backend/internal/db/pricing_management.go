@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 type PricingCommodityRecord struct {
@@ -233,9 +234,18 @@ func priceImpactTx(ctx context.Context, tx *sql.Tx, bookID, rootID int64) (Price
 	if root.VoidedAt.Valid {
 		return PriceImpactRecord{}, ErrPriceObservationAlreadyVoided
 	}
-	voidedIDs := []int64{rootID}
-	frontier := []int64{rootID}
-	seen := map[int64]bool{rootID: true}
+	// A provider quote stored again for the same value is the same quote.
+	// Leaving another row of it live would put the rejected number back in use.
+	repeated, err := activeRepeatedQuoteIDsTx(ctx, tx, root)
+	if err != nil {
+		return PriceImpactRecord{}, err
+	}
+	voidedIDs := append([]int64{rootID}, repeated...)
+	frontier := slices.Clone(voidedIDs)
+	seen := map[int64]bool{}
+	for _, id := range voidedIDs {
+		seen[id] = true
+	}
 	// depth is the derivation level of the observations `next` collects: the
 	// target is level 0 and observations derived directly from it are level 1.
 	// The walk runs until the frontier empties, so a cycle terminates on `seen`

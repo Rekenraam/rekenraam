@@ -282,7 +282,10 @@ supersedes ID: correction has its own reviewed command.
 
 An impact preview reads the exact bounded dependency closure used by voiding,
 under one database transaction, and never writes audit, prices or work. Its
-acknowledgement fingerprints the root and every active derived observation.
+acknowledgement fingerprints the root, every other active row that stores the
+same value of the same provider quote
+([#355](https://github.com/Rekenraam/rekenraam/issues/355)), and every active
+derived observation.
 The command rechecks that closure and fingerprint inside its writer transaction;
 a changed/retired root or newly derived observation requires a fresh review.
 Legacy callers may void without an acknowledgement; the new UI always supplies

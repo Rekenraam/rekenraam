@@ -1301,14 +1301,17 @@ const coveringCheckpointsSQL = `
 // reconciliation_status is not the lock: it records that a statement once
 // verified the posting, and stays 'reconciled' after that checkpoint is
 // invalidated or voided. Checkpoint links are kept on the version reconciled,
-// so the line, not the version, is what matches a later edit. Arguments:
-// book_id, account_id.
-const notCoveredByCheckpointSQL = `NOT EXISTS (
-		SELECT 1
+// so the line, not the version, is what matches a later edit.
+//
+// The subquery must not mention pv, so SQLite reads the covered lines once per
+// statement. As a correlated NOT EXISTS it read them again for every posting
+// (https://github.com/Rekenraam/rekenraam/issues/349). posting_line_id is
+// NOT NULL, so NOT IN cannot turn unknown. Arguments: book_id, account_id.
+const notCoveredByCheckpointSQL = `pv.posting_line_id NOT IN (
+		SELECT linked.posting_line_id
 		FROM reconciliation_checkpoint_postings rcp
 		JOIN posting_versions linked ON linked.id = rcp.posting_version_id
-		WHERE linked.posting_line_id = pv.posting_line_id
-			AND rcp.checkpoint_id IN (` + coveringCheckpointsSQL + `)
+		WHERE rcp.checkpoint_id IN (` + coveringCheckpointsSQL + `)
 	)`
 
 // checkpointCoveredPostingCount counts the given posting versions whose lines a
