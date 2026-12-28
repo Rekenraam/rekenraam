@@ -1009,6 +1009,7 @@ func accountSpecFromRecord(record AccountRecord) AccountSpec {
 		MetadataJSON:          record.MetadataJSON,
 		OpenedOn:              record.OpenedOn,
 		ClosedOn:              record.ClosedOn,
+		CostBasisMethod:       nullStringText(record.CostBasisMethod),
 	}
 }
 
