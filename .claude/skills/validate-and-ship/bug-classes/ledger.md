@@ -358,7 +358,23 @@ had a shorter copy of the rule for which prices can value a holding, so a manual
 bid price passed for a usable one (PR 356 review). Ask that question with
 `compatibleObservationSQL` and `ownerPriceSQL`;
 `TestOwnerPriceOnDateFollowsTheValuationRule` compares the lookup with the
-selection itself.
+selection itself. Nor does a lookup by identity answer "is this the current
+one": a provider that revised a quote and went back to its first value found
+that row and stored nothing, so the revision it had taken back stayed in
+valuations ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). Compare
+with the row valuations use, read with the selection's own order
+(`observationRecencySQL`). The first fix took the highest id for one provider
+timestamp instead, which is another row when the clock was set back or the date
+has quotes of several moments (PR 368 review):
+`TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`,
+`TestQuoteRefreshFollowsTheProviderAfterTheClockMovedBack` and
+`TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`. Storing a value twice
+also means a void has two rows to retire: with one left live, the rejected
+number came back into valuations
+(`TestVoidingAQuoteWithdrawsEveryRowOfItsValue`). Observation times compare only
+within one provider ID: after an ID is corrected, the wrong instrument's later
+time must not hold back the right one's quote
+(`TestQuoteRefreshFollowsACorrectedProviderID`).
 
 ## 111. A fact looked up on the current version of its transaction
 

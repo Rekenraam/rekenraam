@@ -14844,7 +14844,7 @@ export interface paths {
         put?: never;
         /**
          * Void a price observation
-         * @description Retires a price observation so it stops being used for valuations, without deleting or overwriting it. A price is corrected by superseding or voiding, never edited in place. The void cascades to every still-active observation triangulated from this one, because a derived rate carries the same poisoned number under a different id. If the cascade cannot reach the end of the derivation graph within the traversal bound, the whole void is refused with 409 and nothing is voided: a partial cascade would leave derived valuations active after their source was retired. Voiding is not idempotent: a second void would overwrite the first reason and returns 409.
+         * @description Retires a price observation so it stops being used for valuations, without deleting or overwriting it. A price is corrected by superseding or voiding, never edited in place. The void cascades to every still-active observation triangulated from this one, because a derived rate carries the same poisoned number under a different id, and to every other active row in which a quote refresh stored the same value of the same provider quote again. If the cascade cannot reach the end of the derivation graph within the traversal bound, the whole void is refused with 409 and nothing is voided: a partial cascade would leave derived valuations active after their source was retired. Voiding is not idempotent: a second void would overwrite the first reason and returns 409.
          */
         post: {
             parameters: {
@@ -31902,7 +31902,7 @@ export interface components {
             change_reason?: string;
         };
         PriceObservationVoidResponse: {
-            /** @description The voided observation first, followed by every observation triangulated from it that the void also retired. */
+            /** @description The voided observation first, followed by every other row of the same provider quote and value, and every observation triangulated from them, that the void also retired. */
             prices: components["schemas"]["PriceObservationResponse"][];
         };
         MarketDataSourceResponse: {

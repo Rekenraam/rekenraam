@@ -19,7 +19,11 @@ import (
 	"rekenraam/backend/internal/marketdata"
 )
 
-const voidedQuoteDate = "2026-06-12"
+const (
+	voidedQuoteDate = "2026-06-12"
+	// voidedQuoteStamp is noon UTC on that date.
+	voidedQuoteStamp = 1781265600
+)
 
 // voidedQuoteFixture is a crypto holding whose provider keeps returning the
 // quote the owner has just voided, with the same timestamp and value.
@@ -27,10 +31,13 @@ type voidedQuoteFixture struct {
 	t         *testing.T
 	database  *sql.DB
 	service   *PricingService
+	invest    *investTestFixture
+	holding   InvestmentInstrument
 	baseID    int64
 	quoteID   int64
 	now       time.Time
 	value     atomic.Int64
+	stamp     atomic.Int64
 	voided    db.PriceObservationRecord
 	succeeded PricingSourceHealth
 	succeedAt string
@@ -41,10 +48,11 @@ func newVoidedQuoteFixture(t *testing.T) *voidedQuoteFixture {
 	ctx := context.Background()
 	invest := newInvestTestFixture(t)
 	instrument, _ := cryptoTestHolding(t, invest)
-	f := &voidedQuoteFixture{t: t, database: invest.database, baseID: instrument.CommodityID, quoteID: invest.eurCommodityID, now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC)}
+	f := &voidedQuoteFixture{t: t, database: invest.database, invest: invest, holding: instrument, baseID: instrument.CommodityID, quoteID: invest.eurCommodityID, now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC)}
 	f.value.Store(65000)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"bitcoin":{"eur":%d,"last_updated_at":1781265600}}`, f.value.Load())
+	f.stamp.Store(voidedQuoteStamp)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{%q:{"eur":%d,"last_updated_at":%d}}`, r.URL.Query().Get("ids"), f.value.Load(), f.stamp.Load())
 	}))
 	t.Cleanup(server.Close)
 	f.service = NewPricingService(db.NewPricingRepository(invest.database), marketdata.NewRegistry(marketdata.NewCoinGeckoProvider(server.Client(), server.URL, "secret")))
