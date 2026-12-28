@@ -358,7 +358,12 @@ had a shorter copy of the rule for which prices can value a holding, so a manual
 bid price passed for a usable one (PR 356 review). Ask that question with
 `compatibleObservationSQL` and `ownerPriceSQL`;
 `TestOwnerPriceOnDateFollowsTheValuationRule` compares the lookup with the
-selection itself.
+selection itself. Nor does a lookup by identity answer "is this the current
+one": a provider that revised a quote and went back to its first value found
+that row and stored nothing, so the revision it had taken back stayed in
+valuations ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). Compare
+with the newest live row:
+`TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`.
 
 ## 111. A fact looked up on the current version of its transaction
 

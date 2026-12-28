@@ -3,8 +3,9 @@ package db
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 type QuoteRefreshTarget struct {
@@ -42,30 +43,96 @@ func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int6
 	return targets, rows.Err()
 }
 
+// providerQuoteRow is one stored value of a provider fact: the quote a source
+// returns for a pair under one observation ID of its own.
+type providerQuoteRow struct {
+	id       int64
+	identity string
+	voided   bool
+}
+
+// holds reports whether the row stores the value with this identity, first or
+// repeated.
+func (row providerQuoteRow) holds(identity string) bool {
+	return row.identity == identity || strings.HasPrefix(row.identity, identity+":")
+}
+
+// providerQuoteRows lists the values stored for the fact, newest first.
+func providerQuoteRows(ctx context.Context, tx *sql.Tx, params CreatePriceObservationParams, originalProviderID string) ([]providerQuoteRow, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(provider_observation_id,''), voided_at IS NOT NULL FROM price_observations
+ WHERE book_id=? AND source_id=? AND base_commodity_id=? AND quote_commodity_id=? AND json_extract(metadata_json,'$.provider_observation_id')=?
+ ORDER BY id DESC`, params.BookID, params.Spec.SourceID.Int64, params.Spec.BaseCommodityID, params.Spec.QuoteCommodityID, originalProviderID)
+	if err != nil {
+		return nil, fmt.Errorf("list provider quote rows: %w", err)
+	}
+	defer rows.Close()
+	var fact []providerQuoteRow
+	for rows.Next() {
+		var row providerQuoteRow
+		if err := rows.Scan(&row.id, &row.identity, &row.voided); err != nil {
+			return nil, fmt.Errorf("scan provider quote row: %w", err)
+		}
+		fact = append(fact, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read provider quote rows: %w", err)
+	}
+	return fact, nil
+}
+
+// matchProviderQuote compares a returned value with the one in use, the newest
+// live row, because having seen a value before does not make it current. It
+// returns the row that already answers for the value, or else the row a new one
+// supersedes, and whether that new row repeats an earlier value. A fact without
+// rows has neither.
+func matchProviderQuote(fact []providerQuoteRow, identity string) (stored, supersedes int64, repeated bool) {
+	inUse := slices.IndexFunc(fact, func(row providerQuoteRow) bool { return !row.voided })
+	if inUse >= 0 && fact[inUse].holds(identity) {
+		return fact[inUse].id, 0, false
+	}
+	for _, row := range fact {
+		if row.holds(identity) {
+			if row.voided {
+				return row.id, 0, false
+			}
+			repeated = true
+		}
+	}
+	if repeated {
+		return 0, fact[inUse].id, true
+	}
+	if len(fact) > 0 {
+		return 0, fact[0].id, false
+	}
+	return 0, 0, false
+}
+
 // StoreProviderQuote keeps retry identity, any same-timestamp correction,
 // observation and audit atomic. The caller has already fetched/validated the
-// remote fact outside this write transaction. A quote stored before comes back
-// with true and may be voided: the caller decides what a voided one means.
+// remote fact outside this write transaction. A quote that needs no new row comes
+// back with true and may be voided: the caller decides what a voided one means.
 func (r *PricingRepository) StoreProviderQuote(ctx context.Context, params CreatePriceObservationParams, originalProviderID string) (PriceObservationRecord, bool, error) {
 	tx, err := r.database.BeginTx(ctx, nil)
 	if err != nil {
 		return PriceObservationRecord{}, false, err
 	}
 	defer tx.Rollback()
-	existing, err := scanPriceObservationRow(tx.QueryRowContext(ctx, priceObservationSelect(` WHERE source_id=? AND provider_observation_id=?`), params.Spec.SourceID.Int64, params.Spec.ProviderObservationID))
-	if err == nil {
-		return existing, true, nil
-	}
-	if !errors.Is(err, ErrNotFound) {
+	fact, err := providerQuoteRows(ctx, tx, params, originalProviderID)
+	if err != nil {
 		return PriceObservationRecord{}, false, err
 	}
-	var previousID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM price_observations WHERE book_id=? AND source_id=? AND base_commodity_id=? AND quote_commodity_id=? AND json_extract(metadata_json,'$.provider_observation_id')=? ORDER BY id DESC LIMIT 1`, params.BookID, params.Spec.SourceID.Int64, params.Spec.BaseCommodityID, params.Spec.QuoteCommodityID, originalProviderID).Scan(&previousID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return PriceObservationRecord{}, false, err
+	stored, supersedes, repeated := matchProviderQuote(fact, params.Spec.ProviderObservationID)
+	if stored != 0 {
+		existing, err := priceObservationByIDTx(ctx, tx, params.BookID, stored)
+		return existing, err == nil, err
 	}
-	if err == nil {
-		params.Spec.SupersedesObservationID = sql.NullInt64{Int64: previousID, Valid: true}
+	if supersedes != 0 {
+		params.Spec.SupersedesObservationID = sql.NullInt64{Int64: supersedes, Valid: true}
+		if repeated {
+			// The provider went back to an earlier value. Its identity is
+			// taken, so the new row's also names the row it replaces.
+			params.Spec.ProviderObservationID = fmt.Sprintf("%s:%d", params.Spec.ProviderObservationID, supersedes)
+		}
 	}
 	auditID, err := insertAuditEvent(ctx, tx, AuditEventParams{BookID: params.BookID, ActorUserID: params.ActorUserID, OriginType: params.OriginType, Operation: params.Operation, OccurredAt: params.CreatedAt, Reason: params.ChangeReason})
 	if err != nil {
