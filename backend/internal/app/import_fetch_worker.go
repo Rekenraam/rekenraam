@@ -8,8 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/onlinesource/trading212"
@@ -270,7 +269,7 @@ func (s *ImportService) StartBackgroundWorker(ctx context.Context, logger *slog.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	workerID := uuid.NewString()
+	workerID := uuid.NewV4().String()
 	go func() {
 		defer close(done)
 		s.runDueTrading212Fetches(ctx, logger, workerID)

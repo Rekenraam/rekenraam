@@ -10,8 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -29,7 +28,7 @@ func (s *BackupService) StartBackgroundWorker(ctx context.Context, logger *slog.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	workerID := uuid.NewString()
+	workerID := uuid.NewV4().String()
 	go func() {
 		defer close(done)
 		s.runDueBackups(ctx, logger, workerID)

@@ -13,8 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/app"
 	"rekenraam/backend/internal/db"
@@ -91,7 +90,7 @@ func withRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A request ID identifies this server's handling attempt, including in
 		// audit rows. It must never be caller-controlled or reused on retries.
-		requestID := uuid.NewString()
+		requestID := uuid.NewV4().String()
 		w.Header().Set(requestIDHeader, requestID)
 
 		ctx := context.WithValue(r.Context(), requestIDKey{}, requestID)
