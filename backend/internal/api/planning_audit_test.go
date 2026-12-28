@@ -324,7 +324,7 @@ func TestPlanningAuditForecastFixtureAThroughRealConsumers(t *testing.T) {
 	price("2026-09-09", 200)
 	// Prices are recorded at wall-clock time, after the forecast's fixed clock;
 	// its knowledge cutoff would rightly ignore them. Align them to that clock.
-	_, err = database.Exec(`UPDATE price_observations SET recorded_at = '2026-09-07T10:00:00Z'`)
+	_, err = database.Exec(`DROP TRIGGER price_observations_no_update; UPDATE price_observations SET recorded_at = '2026-09-07T10:00:00Z'`)
 	require.NoError(t, err)
 	converted := forecastBalancesFor(t, fixtureFor(handler, cookie), "?horizon_days=5&reporting_currency_id="+strconvFormatInt(usd)+"&fx_method=constant_as_of")
 	require.NotNil(t, converted.Valuation)

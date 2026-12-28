@@ -98,6 +98,7 @@ func TestPriceDependencyCheckFlagsLinksThatDisagreeWithTheDerivation(t *testing.
 	first, second := create(), create()
 	derived := create(first)
 	execRaw(t, harness.writer, fmt.Sprintf(`
+		DROP TRIGGER price_observations_no_update;
 		UPDATE price_observations SET derivation_json = '{"legs":[{"observation_id":%d},{"observation_id":%d}]}'
 		WHERE id = %d`, first, second, derived))
 

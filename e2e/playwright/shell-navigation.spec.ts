@@ -85,7 +85,7 @@ for (const theme of ['light', 'dark'] as const) {
       const search = page.getByRole('combobox', { name: 'Search', exact: true });
       await expect(search).toBeFocused();
       await search.fill('Prices');
-      await expect(page.getByRole('option').first()).toBeVisible();
+      await expect(page.getByRole('dialog').getByRole('option').first()).toBeVisible();
       await expectNoAccessibilityViolations(page, `search ${theme} ${width}`);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toBeHidden();
@@ -130,6 +130,9 @@ for (const locale of allLocales.filter((name) => name !== 'en')) {
         await page.goto('/app/investments/prices');
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        // While the app starts, its loading screen has a heading of its own and no
+        // navigation. Read the page's heading only once the page is the current one.
+        await expect(page.locator('nav a[href="/app/investments/prices"][aria-current="page"]')).toBeVisible();
         const heading = (await page.locator('main h1').innerText()).trim();
         expect(heading).not.toBe('');
         const label = `${locale} ${theme} ${width}`;
@@ -150,7 +153,7 @@ for (const locale of allLocales.filter((name) => name !== 'en')) {
         const search = page.getByRole('dialog').getByRole('combobox');
         await expect(search).toBeFocused();
         await search.fill(heading);
-        await expect(page.getByRole('option').first()).toBeVisible();
+        await expect(page.getByRole('dialog').getByRole('option').first()).toBeVisible();
         await expectNoAccessibilityViolations(page, `search ${label}`);
         await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
