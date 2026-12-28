@@ -43,11 +43,11 @@ func TestObservationSelectionAPIHoldingsAndReportingFX(t *testing.T) {
 				var p priceObservationResponse
 				require.NoError(t, json.Unmarshal(res.Body.Bytes(), &p))
 				if approx {
-					_, err := database.Exec(`UPDATE price_observations SET is_approximate=1 WHERE id=?`, p.ID)
+					_, err := database.Exec(`DROP TRIGGER IF EXISTS price_observations_no_update; UPDATE price_observations SET is_approximate=1 WHERE id=?`, p.ID)
 					require.NoError(t, err)
 				}
 				if tc.name == "recorded_after_cutoff" {
-					_, err := database.Exec(`UPDATE price_observations SET recorded_at='2099-01-01T00:00:00Z' WHERE id=?`, p.ID)
+					_, err := database.Exec(`DROP TRIGGER IF EXISTS price_observations_no_update; UPDATE price_observations SET recorded_at='2099-01-01T00:00:00Z' WHERE id=?`, p.ID)
 					require.NoError(t, err)
 				}
 			}
@@ -107,7 +107,7 @@ func TestReportingCoverageRetainsEachSelectedObservationAndApproximation(t *test
 		recordRate(t, handler, f, date, 80, 2)
 		createTransactionForSession(t, handler, f.sessionCookie, f.csrfToken, balancedBody(date, posting(f.checking.ID, -10000, 2, f.usdID), posting(f.groceries.ID, 10000, 2, f.usdID)), http.StatusCreated)
 	}
-	_, err := database.Exec(`UPDATE price_observations SET is_approximate=1 WHERE valuation_date='2026-06-02'`)
+	_, err := database.Exec(`DROP TRIGGER price_observations_no_update; UPDATE price_observations SET is_approximate=1 WHERE valuation_date='2026-06-02'`)
 	require.NoError(t, err)
 	report := readSpending(t, handler, f.sessionCookie, "?start_date=2026-06-01&end_date=2026-06-02&group_by=category&reporting_currency_id="+strconvFormatInt(f.eurID))
 	require.NotNil(t, report.ConvertedTotal)
