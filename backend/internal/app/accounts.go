@@ -158,6 +158,10 @@ type CreateAccountInput struct {
 	CostBasisMethod       string
 }
 
+// UpdateAccountInput restates the account: a field left out is cleared or takes
+// its default. The NullablePatch fields are on no account screen, so they
+// differ: left out, one keeps the value in effect on EffectiveFrom, and null
+// clears it (https://github.com/Rekenraam/rekenraam/issues/314).
 type UpdateAccountInput struct {
 	OwnerUserID           int64
 	AuthSessionID         int64
@@ -174,16 +178,16 @@ type UpdateAccountInput struct {
 	CountryCode           string
 	DefaultCommodityID    *int64
 	DefaultCommodityCode  string
-	QuantityScaleOverride *int
+	QuantityScaleOverride NullablePatch[int]
 	AllowsPostings        *bool
 	NumberLast4           string
-	ExternalRefHint       string
+	ExternalRefHint       NullablePatch[string]
 	CommentMarkdown       string
-	MetadataJSON          string
+	MetadataJSON          NullablePatch[string]
 	OpenedOn              string
 	EffectiveFrom         string
 	ChangeReason          string
-	CostBasisMethod       string
+	CostBasisMethod       NullablePatch[string]
 	// ExpectedVersionID, when set, is the version in effect today that the
 	// caller prepared this update from. It is not the version in effect on
 	// EffectiveFrom: an editor restates today's account whatever date it is
@@ -492,6 +496,19 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		return Account{}, ErrAccountVersionStale
 	}
 
+	today, err := pinnedOwnerDay(ctx)
+	if err != nil {
+		return Account{}, err
+	}
+	effectiveFrom, err := cleanEffectiveFrom(input.EffectiveFrom, today)
+	if err != nil {
+		return Account{}, err
+	}
+	kept, err := s.accountAsOf(ctx, current, effectiveFrom)
+	if err != nil {
+		return Account{}, err
+	}
+
 	spec, err := s.accountSpec(ctx, accountSpecInput{
 		AccountID:             input.AccountID,
 		Code:                  input.Code,
@@ -503,22 +520,34 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		CountryCode:           input.CountryCode,
 		DefaultCommodityID:    input.DefaultCommodityID,
 		DefaultCommodityCode:  input.DefaultCommodityCode,
-		QuantityScaleOverride: input.QuantityScaleOverride,
+		QuantityScaleOverride: input.QuantityScaleOverride.Value,
 		AllowsPostings:        input.AllowsPostings,
 		NumberLast4:           input.NumberLast4,
-		ExternalRefHint:       input.ExternalRefHint,
+		ExternalRefHint:       input.ExternalRefHint.OrKept(kept.ExternalRefHint),
 		CommentMarkdown:       input.CommentMarkdown,
-		MetadataJSON:          input.MetadataJSON,
-		CostBasisMethod:       input.CostBasisMethod,
+		MetadataJSON:          input.MetadataJSON.OrKept(kept.MetadataJSON),
+		CostBasisMethod:       input.CostBasisMethod.OrKept(kept.CostBasisMethod),
 	})
 	if err != nil {
 		return Account{}, err
 	}
-	commodityChanged, err := s.defaultCommodityChanged(ctx, current, spec, input.DefaultCommodityCode)
+	commodityID, err := s.requestedCommodityID(ctx, spec, input.DefaultCommodityCode)
 	if err != nil {
 		return Account{}, err
 	}
-	structureChanged := accountStructureChanged(current, spec, input.OpenedOn)
+	commodityChanged := !nullableInt64PtrEqual(current.DefaultCommodityID, commodityID)
+	proposed := spec
+	if !input.QuantityScaleOverride.Set {
+		// The stored scale was chosen for the commodity it was stored with, and
+		// no screen shows it, so another commodity starts without one.
+		if nullableInt64PtrEqual(kept.DefaultCommodityID, commodityID) {
+			spec.QuantityScaleOverride = nullableInt(kept.QuantityScaleOverride)
+		}
+		// A scale left out is not a change of the locked structure, whatever it
+		// was on EffectiveFrom.
+		proposed.QuantityScaleOverride = nullableInt(current.QuantityScaleOverride)
+	}
+	structureChanged := accountStructureChanged(current, proposed, input.OpenedOn)
 	// Asking here gives the caller the specific message and costs nothing when
 	// the answer is no. It is not the guard: a posting prepared against this
 	// account's current structure can still commit before this update does, so
@@ -537,14 +566,6 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 	}
 
 	now := s.now().UTC()
-	today, err := pinnedOwnerDay(ctx)
-	if err != nil {
-		return Account{}, err
-	}
-	effectiveFrom, err := cleanEffectiveFrom(input.EffectiveFrom, today)
-	if err != nil {
-		return Account{}, err
-	}
 	openedOn, err := cleanAccountOpenedOn(input.OpenedOn, current.OpenedOn, today)
 	if err != nil {
 		return Account{}, err
@@ -578,6 +599,7 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		RequireNoPostingsForStructure: structureChanged,
 		RequireNoPostingsForCommodity: commodityChanged,
 		BaseVersionID:                 current.VersionID,
+		AsOfVersionID:                 kept.VersionID,
 	})
 	if err != nil {
 		switch {
@@ -594,6 +616,19 @@ func (s *AccountService) UpdateAccount(ctx context.Context, input UpdateAccountI
 		return Account{}, fmt.Errorf("persist account update: %w", err)
 	}
 
+	return toAccount(record), nil
+}
+
+// accountAsOf returns the account as it stood on a date. For a date before the
+// first version it returns current: the write then refuses that date by name.
+func (s *AccountService) accountAsOf(ctx context.Context, current Account, date string) (Account, error) {
+	record, err := s.repository.CurrentAccountByID(db.WithReferenceDate(ctx, date), BookID, current.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		return current, nil
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("read account on %s: %w", date, err)
+	}
 	return toAccount(record), nil
 }
 
@@ -833,6 +868,9 @@ func hasCategoryMetadata(metadataJSON string) bool {
 // when the caller named a version, since the version it named was that read's.
 func accountWriteRefusal(err error, versionExpected bool) (error, bool) {
 	switch {
+	case errors.Is(err, db.ErrAsOfVersionChanged):
+		// The version the caller named still is today's, so it is not stale.
+		return ErrReferenceVersionChanged, true
 	case versionExpected && errors.Is(err, db.ErrReferenceVersionChanged):
 		return ErrAccountVersionStale, true
 	case errors.Is(err, db.ErrAccountHasUnarchivedChildren):
@@ -1117,32 +1155,25 @@ func accountKindRequiresDefaultCommodity(accountClass string, accountKind string
 	return accountKind != "receivable" && accountKind != "payable"
 }
 
-func (s *AccountService) defaultCommodityChanged(ctx context.Context, current Account, spec db.AccountSpec, defaultCommodityCode string) (bool, error) {
+// requestedCommodityID is the default commodity an update asks for: none, or -1
+// for a currency the save itself would create.
+func (s *AccountService) requestedCommodityID(ctx context.Context, spec db.AccountSpec, defaultCommodityCode string) (sql.NullInt64, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
-		return false, referenceErr
+		return sql.NullInt64{}, referenceErr
 	}
 
-	if strings.TrimSpace(defaultCommodityCode) != "" {
-		record, err := s.repository.CurrentCurrencyByCode(ctx, BookID, normalizeCurrencyCode(defaultCommodityCode))
-		if err != nil {
-			if errors.Is(err, db.ErrNotFound) {
-				return true, nil
-			}
-			return false, fmt.Errorf("read requested account currency: %w", err)
-		}
-
-		return current.DefaultCommodityID == nil || *current.DefaultCommodityID != record.ID, nil
+	if strings.TrimSpace(defaultCommodityCode) == "" {
+		return spec.DefaultCommodityID, nil
 	}
-
-	if !spec.DefaultCommodityID.Valid {
-		return current.DefaultCommodityID != nil, nil
+	record, err := s.repository.CurrentCurrencyByCode(ctx, BookID, normalizeCurrencyCode(defaultCommodityCode))
+	if errors.Is(err, db.ErrNotFound) {
+		return sql.NullInt64{Int64: -1, Valid: true}, nil
 	}
-	if current.DefaultCommodityID == nil {
-		return true, nil
+	if err != nil {
+		return sql.NullInt64{}, fmt.Errorf("read requested account currency: %w", err)
 	}
-
-	return *current.DefaultCommodityID != spec.DefaultCommodityID.Int64, nil
+	return sql.NullInt64{Int64: record.ID, Valid: true}, nil
 }
 
 func accountSpecFromStored(account Account) db.AccountSpec {
@@ -1163,6 +1194,7 @@ func accountSpecFromStored(account Account) db.AccountSpec {
 		MetadataJSON:          account.MetadataJSON,
 		OpenedOn:              account.OpenedOn,
 		ClosedOn:              nullableSQLString(account.ClosedOn),
+		CostBasisMethod:       account.CostBasisMethod,
 	}
 }
 

@@ -478,6 +478,14 @@ filled from today's version, so a stale hint cannot turn it into a
 `400 VALIDATION_FAILED`. Neither refusal appends a version or an audit row.
 Same-date changes remain allowed, ordered by `MAX(version_seq) + 1`.
 
+- Accounts: an update restates the account, so an omitted field is cleared or
+  takes its default. The four fields no account screen shows
+  (`quantity_scale_override`, `external_ref_hint`, `metadata` and
+  `cost_basis_method`) keep their as-of values instead, and null clears one
+  ([#314](https://github.com/Rekenraam/rekenraam/issues/314), owner decision
+  2026-12-27). An update that changes the default commodity clears an omitted
+  scale: it was chosen for the old one, and a whole-share limit of 0 would
+  refuse cents.
 - Categories: name, code and icon are descriptive. Class/type, kind, parent,
   posting eligibility and opened date are structural and must equal their
   as-of values for an earlier correction. Category type remains immutable at
@@ -1410,13 +1418,11 @@ Deferred or product-decision candidates:
 
 Pagination rule:
 
-- Accounts and institutions are expected to be small user-managed sets, so Phase
-  1 should not add cursor pagination.
-- To avoid endless lists, list endpoints should have a hard maximum such as
-  2,000 rows and return a structured conflict or validation error if the result
-  would exceed it.
-- If real users hit that limit, promote these endpoints to cursor pagination
-  using the repo's existing list conventions.
+- Accounts are listed in keyset-cursor pages, as described above.
+- Institutions are expected to be a small user-managed set, so Phase 1 lists
+  them without a cursor. The endpoint keeps a hard server cap; if real users
+  hit it, promote it to cursor pagination using the repo's existing list
+  conventions.
 
 ## Frontend Proposal
 

@@ -252,7 +252,11 @@ accounts, currencies, memos, line keys, reconciliation state and recorded
 choices; each transition applies the same eligibility and carry rules as
 the initial load. Data the form does not show stays on the server: an
 omitted field on an edit keeps the stored value exactly (metadata by line
-key, the #311 pattern), never a client copy. A transition also applies
+key, the #311 pattern), never a client copy. The account editor sent the whole
+account except four fields no screen shows, so a rename erased them, and the
+lifecycle commands' copy function left one out as well
+([#314](https://github.com/Rekenraam/rekenraam/issues/314)): a copy of a stored
+record has a test that fails when a new field is missing from it. A transition also applies
 the checks Save applies: the Transfer form refused a fee with no Bank fees
 category, but its switch to the split rebuilt the journal without that check,
 and the split saved without the fee ([#83](https://github.com/Rekenraam/rekenraam/issues/83) review). A builder that cannot
@@ -266,7 +270,9 @@ the form skips them, and a cleared Date was posted as today. Named checks:
 rechecks a transfer edited while the question was open"), the transfer-fee case in
 `transaction-held-references.spec.ts`,
 `transaction-edit-preservation.spec.ts`,
-`TestTransactionEditKeepsOmittedMetadataExactly`.
+`TestTransactionEditKeepsOmittedMetadataExactly`,
+`TestUpdateAccountKeepsOmittedFieldsNoScreenShows`,
+`TestAccountSpecFromStoredCopiesEveryField`, `account-kept-fields.spec.ts`.
 
 ## 85. A scrollable combobox popup that becomes a Tab stop
 

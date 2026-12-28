@@ -74,6 +74,11 @@ func (e ReferenceRuleConflictError) Unwrap() error { return e.Err }
 // version was added between the service's read and the write transaction.
 var ErrReferenceVersionChanged = errors.New("the record changed while this edit was prepared; reload it and try again")
 
+// ErrAsOfVersionChanged is the same refusal for an account correction whose
+// date got another version while today's version stayed as it was. It is
+// separate because the caller names today's version, which is not stale.
+var ErrAsOfVersionChanged = errors.New("the account changed on this date while the edit was prepared")
+
 // referenceVersionTable names a versioned reference table and its entity key.
 // Only the fixed values below are used, so the names are safe to splice.
 type referenceVersionTable struct {

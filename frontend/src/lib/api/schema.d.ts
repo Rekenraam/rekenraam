@@ -5695,7 +5695,7 @@ export interface paths {
         head?: never;
         /**
          * Update an account by appending a new account version
-         * @description Full update: the request carries the whole account. A version dated before the account's latest version is a correction of descriptive fields (name, code, number hint, country, comment, metadata); its structural fields must equal those of the version in effect on its date, and it keeps that version's status and closed_on. Such a correction governs only until the next version. The response is the account as it stands on the owner's current day: the version in effect on that day, selected inside the write. That is usually a later version than an earlier-dated correction, but it is the correction itself when the correction is the version in effect on that day. The versions endpoint lists every version.
+         * @description Full update: the request carries the whole account, and an omitted field is cleared or takes its default. The exceptions are `opened_on`, `quantity_scale_override`, `external_ref_hint`, `metadata` and `cost_basis_method`, which keep the stored value; the last four are cleared by null and are kept as they were on `effective_from`. A version dated before the account's latest version is a correction of descriptive fields (name, code, number hint, country, comment, external reference, metadata); its structural fields must equal those of the version in effect on its date, and it keeps that version's status and closed_on. Such a correction governs only until the next version. The response is the account as it stands on the owner's current day: the version in effect on that day, selected inside the write. That is usually a later version than an earlier-dated correction, but it is the correction itself when the correction is the version in effect on that day. The versions endpoint lists every version.
          */
         patch: {
             parameters: {
@@ -5765,7 +5765,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers a request without `expected_version_id` when the account changed while the request was handled; reload and retry. */
+                /** @description ACCOUNT_VERSION_STALE when the account changed since `expected_version_id`; REFERENCE_VERSION_BACKDATED for a structural edit dated before the account's latest version; REFERENCE_VERSION_BEFORE_FIRST for an edit dated on or after opened_on but before the account's first version (a date before opened_on is 400 VALIDATION_FAILED); CONFLICT for a system account, a category (managed through the category API), a structural edit after postings exist, or a version that would leave an existing posting outside the account's open dates. CONFLICT also answers an account changed while the request was handled: any change without `expected_version_id`, and with it a change of an earlier `effective_from` that leaves today's version as it was. Nothing is written; retry. */
                 409: components["responses"]["ReferenceVersionConflict"];
                 413: components["responses"]["JSONBodyTooLarge"];
             };
@@ -30061,6 +30061,8 @@ export interface components {
             metadata: {
                 [key: string]: unknown;
             };
+            /** @description The method for sales from this account that name none. Omitted when the account sets none; the book default then applies. */
+            cost_basis_method?: components["schemas"]["CostBasisMethod"];
             /**
              * Format: date
              * @description First date on which postings are valid for this account. System accounts use an internal conventional date.
@@ -30270,15 +30272,20 @@ export interface components {
             default_commodity_id?: number;
             /** @description Embedded catalog currency code to create or reuse as the default commodity during account save. Use instead of default_commodity_id. */
             default_commodity_code?: string;
-            quantity_scale_override?: number;
+            /** @description On update, omit to keep the stored value and send null to clear it. An update that changes the default commodity clears an omitted value; a value sent must fit the new commodity. */
+            quantity_scale_override?: number | null;
             /** @description Defaults to true when omitted. */
             allows_postings?: boolean;
             number_last4?: string;
-            external_ref_hint?: string;
+            /** @description On update, omit to keep the stored value and send null to clear it. */
+            external_ref_hint?: string | null;
             comment_markdown?: string;
+            /** @description On update, omit to keep the stored value and send null to clear it. */
             metadata?: {
                 [key: string]: unknown;
-            };
+            } | null;
+            /** @description The method for sales from this account that name none; the book default applies when the account sets none. On update, omit to keep the stored value and send null to clear it. */
+            cost_basis_method?: components["schemas"]["CostBasisMethod"] | null;
             /**
              * Format: date
              * @description Account opening date used for future transaction-date validation. Omit to default to the account version date.

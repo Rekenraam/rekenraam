@@ -55,8 +55,8 @@ func updateAccountVersion(t *testing.T, f referenceVersionFixture, accountID int
 	return updated
 }
 
-// tryRenameAccount sends today's full account with a new name, as the account
-// editor does, dated effectiveFrom.
+// tryRenameAccount sends today's account with a new name, as the account editor
+// does: without the fields no screen shows. It is dated effectiveFrom.
 func tryRenameAccount(f referenceVersionFixture, accountID int64, name, effectiveFrom string) (Account, error) {
 	input, err := accountRenameInput(f, accountID, name, effectiveFrom)
 	if err != nil {
@@ -76,10 +76,8 @@ func accountRenameInput(f referenceVersionFixture, accountID int64, name, effect
 		Code: current.Code, Name: name, AccountClass: current.AccountClass, AccountKind: current.AccountKind,
 		ParentAccountID: current.ParentAccountID, InstitutionID: current.InstitutionID,
 		CountryCode: current.CountryCode, DefaultCommodityID: current.DefaultCommodityID,
-		QuantityScaleOverride: current.QuantityScaleOverride, AllowsPostings: &allowsPostings,
-		NumberLast4: current.NumberLast4, ExternalRefHint: current.ExternalRefHint,
-		CommentMarkdown: current.CommentMarkdown, MetadataJSON: current.MetadataJSON,
-		OpenedOn: current.OpenedOn, CostBasisMethod: current.CostBasisMethod,
+		AllowsPostings: &allowsPostings, NumberLast4: current.NumberLast4,
+		CommentMarkdown: current.CommentMarkdown, OpenedOn: current.OpenedOn,
 		EffectiveFrom: effectiveFrom, ChangeReason: "version sequence regression",
 	}, nil
 }
