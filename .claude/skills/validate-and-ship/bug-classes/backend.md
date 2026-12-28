@@ -467,6 +467,16 @@ does not fix either: the indexes already existed. A unique column such as
 unique lookup. A non-unique or partial index competes with `book_id` or
 `account_id` and can lose.
 
+A correlated subquery can hide the same cost. The reconciliation lock asked
+`NOT EXISTS` of the checkpoint links for each posting, and SQLite found the
+links by checkpoint, so every check walked all reconciled postings: 93 s at
+10,000 of them, inside a write transaction
+([#349](https://github.com/Rekenraam/rekenraam/issues/349)). When the set does
+not depend on the row, write `NOT IN (SELECT ...)` without naming the outer
+row, on a `NOT NULL` column (entry 89), and SQLite reads it once.
+`TestCoveredPostingsAreReadOncePerStatement` fails when that read sits under a
+`CORRELATED` step.
+
 Start a page-sized read from the page's rows: `FROM down CROSS JOIN
 transactions t ON ...` or `FROM json_each(?) member CROSS JOIN ...` fixes the
 join order in SQLite (`instrument_splits.go` does the same). An `IN (SELECT

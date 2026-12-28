@@ -22,3 +22,5 @@ go test -count=1 -timeout=15m -v -run '^TestLargeBookExportAndSelfCheckStayBound
 if [ "${BENCH:-0}" = "1" ]; then
   go test -count=1 -timeout=15m -run '^$' -bench '^BenchmarkLargeBook' -benchtime=1x ./internal/app/
 fi
+# Last, so a slow runner that fails this small check loses no figure above.
+go test -count=1 -timeout=5m -v -run '^TestReconciledBookCandidatesStayBounded$' ./internal/db/
