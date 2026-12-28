@@ -82,7 +82,11 @@ date, so a provider that goes back to an earlier value appends that value again
 ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). An answer observed
 before the quote in use is out of date and stores nothing, also when it revises
 that earlier moment: storing it would put it in the newer quote's place. This
-compares quotes of one provider ID only, so a corrected ID takes effect at once. A voided identical
+compares quotes of one provider ID only, so a corrected ID takes effect at once.
+One provider ID can serve several pairs of a source: a coin quoted in two
+currencies, a symbol on two exchanges, or an ID moved between instruments. Each
+pair has its own price series
+([#374](https://github.com/Rekenraam/rekenraam/issues/374)). A voided identical
 quote is not resurrected by another refresh: a value stored more than once is one
 quote, and voiding or correcting any row of it withdraws them all. Refresh changes valuation
 reads, never journals, lots or reconciliation checkpoints. Manual prices remain

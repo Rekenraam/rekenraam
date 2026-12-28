@@ -1174,7 +1174,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 
 	version, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
-	assert.Equal(t, int64(22), version, "the latest forward migration drops the payee status (Rekenraam/rekenraam#185)")
+	assert.Equal(t, int64(23), version, "the latest forward migration keys price series by pair (Rekenraam/rekenraam#374)")
 
 	ctx := context.Background()
 	database, err := Open(ctx, SQLiteFileURL(filepath.Join(t.TempDir(), "schema.sqlite")))
