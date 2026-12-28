@@ -481,7 +481,8 @@ When a feature introduces a durable new rule, update one of those documents in t
   optional fields use pointer parameters end-to-end: `nil` keeps the stored
   value, while a pointer to `0`, `false` or `""` writes that value. A nullable
   field whose clearing cannot be expressed by a pointer carries an explicit
-  `clear_*` flag (see `UpdateCategoryInput.ClearParent`), never an overloaded
+  `clear_*` flag (see `UpdateCategoryInput.ClearParent`) or takes JSON `null`
+  through `app.NullablePatch` (see `UpdateAccountInput`), never an overloaded
   zero. `COALESCE(?, column)` is only for parameters that can actually be nil;
   a plain zero value is never a sentinel for "keep". Lifecycle timestamps that
   cannot be cleared may keep an empty-string sentinel (`UpdateBackupRunParams`),
