@@ -368,7 +368,10 @@ timestamp instead, which is another row when the clock was set back or the date
 has quotes of several moments (PR 368 review):
 `TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`,
 `TestQuoteRefreshFollowsTheProviderAfterTheClockMovedBack` and
-`TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`.
+`TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`. Storing a value twice
+also means a void has two rows to retire: with one left live, the rejected
+number came back into valuations
+(`TestVoidingAQuoteWithdrawsEveryRowOfItsValue`).
 
 ## 111. A fact looked up on the current version of its transaction
 

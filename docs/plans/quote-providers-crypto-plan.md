@@ -82,7 +82,8 @@ date, so a provider that goes back to an earlier value appends that value again
 ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). An answer observed
 before the quote in use is out of date and stores nothing, also when it revises
 that earlier moment: storing it would put it in the newer quote's place. A voided identical
-quote is not resurrected by another refresh. Refresh changes valuation
+quote is not resurrected by another refresh: a value stored more than once is one
+quote, and voiding or correcting any row of it withdraws them all. Refresh changes valuation
 reads, never journals, lots or reconciliation checkpoints. Manual prices remain
 available. Holdings retain labelled old quotes; diagnostic coverage and reports
 keep their existing, explicitly different age rules. This slice fetches current

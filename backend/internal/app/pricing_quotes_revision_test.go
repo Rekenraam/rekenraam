@@ -95,14 +95,14 @@ func TestQuoteRefreshDoesNotReturnToAVoidedEarlierValue(t *testing.T) {
 		assert.Len(t, f.prices(), 2)
 		assert.Equal(t, revision.ID, f.valued().ID)
 	})
-	t.Run("only the repeated quote was voided", func(t *testing.T) {
+	t.Run("the repeated quote was voided", func(t *testing.T) {
 		t.Parallel()
 		f := newVoidedQuoteFixture(t)
 		f.answer(65001)
+		revision := f.valued()
 		f.answer(65000)
-		repeated := f.valued()
-		require.NotEqual(t, f.voided.ID, repeated.ID)
-		f.voidPrice(repeated.ID)
+		f.voidPrice(f.valued().ID)
+		assert.Equal(t, revision.ID, f.valued().ID)
 		f.succeedAt = f.lastSuccessAt()
 
 		f.refresh()
@@ -110,6 +110,67 @@ func TestQuoteRefreshDoesNotReturnToAVoidedEarlierValue(t *testing.T) {
 		f.assertRejected()
 		assert.Len(t, f.prices(), 3)
 	})
+}
+
+// A repeated value is one quote in several rows. Withdrawing it withdraws every
+// row, or the next one would put the rejected number back in use.
+func TestVoidingAQuoteWithdrawsEveryRowOfItsValue(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		// pick chooses the row to void from the first, revised and repeated one.
+		pick func(first, revision, repeated int64) int64
+	}{
+		{"through the repeated row", func(_, _, repeated int64) int64 { return repeated }},
+		{"through the first row", func(first, _, _ int64) int64 { return first }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newVoidedQuoteFixture(t)
+			ctx := context.Background()
+			f.answer(65001)
+			revision := f.valued()
+			f.answer(65000)
+			repeated := f.valued()
+			f.voidPrice(revision.ID)
+			require.Equal(t, repeated.ID, f.valued().ID, "voiding another value leaves this one alone")
+			f.succeedAt = f.lastSuccessAt()
+
+			root := tc.pick(f.voided.ID, revision.ID, repeated.ID)
+			impact, err := f.service.PreviewPriceImpact(ctx, root)
+			require.NoError(t, err)
+			require.Len(t, impact.Prices, 2, "the review lists both rows")
+			assert.Equal(t, root, impact.Prices[0].ID)
+			result, err := f.service.VoidPrice(ctx, VoidPriceInput{OwnerUserID: 1, ObservationID: root, VoidReason: "wrong quote", ExpectedImpact: impact.Token})
+			require.NoError(t, err)
+			require.Len(t, result, 2)
+			assert.Equal(t, "wrong quote", result[0].VoidReason)
+			assert.Contains(t, result[1].VoidReason, "repeats voided observation")
+
+			for _, price := range f.prices() {
+				assert.True(t, price.VoidedAt.Valid, "row %d", price.ID)
+			}
+			f.refresh()
+			f.assertRejected()
+			assert.Len(t, f.prices(), 3)
+		})
+	}
+}
+
+func TestCorrectingARepeatedQuoteWithdrawsEveryRowOfItsValue(t *testing.T) {
+	t.Parallel()
+	f := newVoidedQuoteFixture(t)
+	f.answer(65001)
+	f.answer(65000)
+
+	corrected := correctRate(t, f.service, toPriceObservation(f.valued()), "64000", 0)
+
+	assert.Equal(t, corrected.ID, f.valued().ID)
+	f.refresh()
+	f.assertUsesOwnPrice(corrected.ID)
+	for _, price := range f.prices() {
+		assert.Equal(t, price.PriceValue == 65000, price.VoidedAt.Valid, "row %d", price.ID)
+	}
 }
 
 // Voiding the revision puts the first quote back in use, so there is nothing

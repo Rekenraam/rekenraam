@@ -57,6 +57,49 @@ func (row providerQuoteRow) holds(identity string) bool {
 	return row.identity == identity || strings.HasPrefix(row.identity, identity+":")
 }
 
+// providerQuoteIdentity is the identity of a quote refresh's row without the
+// number that StoreProviderQuote adds when it stores the value again. It is
+// empty for any other price.
+func providerQuoteIdentity(providerObservationID string) string {
+	parts := strings.SplitN(providerObservationID, ":", 3)
+	if len(parts) < 2 || parts[0] != "quote" || parts[1] == "" {
+		return ""
+	}
+	return parts[0] + ":" + parts[1]
+}
+
+// activeRepeatedQuoteIDsTx finds the other live rows that store the same value
+// of the same provider fact as a price.
+func activeRepeatedQuoteIDsTx(ctx context.Context, tx *sql.Tx, price PriceObservationRecord) ([]int64, error) {
+	identity := providerQuoteIdentity(price.ProviderObservationID.String)
+	if identity == "" || !price.SourceID.Valid {
+		return nil, nil
+	}
+	// The range is the identity itself and everything after its ":", which ";"
+	// follows in ASCII. It uses the unique provider index.
+	rows, err := tx.QueryContext(ctx, `SELECT id, provider_observation_id FROM price_observations
+ WHERE source_id=? AND provider_observation_id >= ? AND provider_observation_id < ? AND book_id=? AND id<>? AND voided_at IS NULL
+ ORDER BY id`, price.SourceID.Int64, identity, identity+";", price.BookID, price.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list repeated provider quotes: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var row providerQuoteRow
+		if err := rows.Scan(&row.id, &row.identity); err != nil {
+			return nil, fmt.Errorf("scan repeated provider quote: %w", err)
+		}
+		if row.holds(identity) {
+			ids = append(ids, row.id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read repeated provider quotes: %w", err)
+	}
+	return ids, nil
+}
+
 // providerQuoteRows lists the values stored for the fact, newest first.
 func providerQuoteRows(ctx context.Context, tx *sql.Tx, params CreatePriceObservationParams, originalProviderID string) ([]providerQuoteRow, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(provider_observation_id,''), voided_at IS NOT NULL FROM price_observations
@@ -111,13 +154,13 @@ func providerQuoteInUse(ctx context.Context, tx *sql.Tx, params CreatePriceObser
 // quote, or zero when it needs a new one. Having seen a value before does not
 // make it current, so the quote is compared with the one in use.
 func matchProviderQuote(used *usedProviderQuote, fact []providerQuoteRow, identity string) int64 {
-	if used != nil && used.holds(identity) {
-		return used.id
-	}
 	for _, row := range fact {
 		if row.voided && row.holds(identity) {
 			return row.id
 		}
+	}
+	if used != nil && used.holds(identity) {
+		return used.id
 	}
 	if used != nil && used.newer {
 		// An answer for an earlier moment is out of date. Storing it would put
