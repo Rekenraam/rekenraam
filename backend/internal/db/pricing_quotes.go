@@ -44,7 +44,8 @@ func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int6
 
 // StoreProviderQuote keeps retry identity, any same-timestamp correction,
 // observation and audit atomic. The caller has already fetched/validated the
-// remote fact outside this write transaction.
+// remote fact outside this write transaction. A quote stored before comes back
+// with true and may be voided: the caller decides what a voided one means.
 func (r *PricingRepository) StoreProviderQuote(ctx context.Context, params CreatePriceObservationParams, originalProviderID string) (PriceObservationRecord, bool, error) {
 	tx, err := r.database.BeginTx(ctx, nil)
 	if err != nil {
