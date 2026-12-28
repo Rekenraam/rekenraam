@@ -132,3 +132,106 @@ func TestQuoteRefreshKeepsTheFirstQuoteAfterItsRevisionIsVoided(t *testing.T) {
 	f.assertRejected()
 	assert.Len(t, f.prices(), 2)
 }
+
+// A source's quotes of one date come from several moments. An answer for an
+// older moment than the quote in use is out of date, whatever its value.
+func TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns(t *testing.T) {
+	t.Parallel()
+	const later = voidedQuoteStamp + 300
+	for _, tc := range []struct {
+		name  string
+		value int64
+		stamp int64
+	}{
+		{"a value it returned before", 65000, voidedQuoteStamp},
+		{"the last value of that moment", 65001, voidedQuoteStamp},
+		{"another revision of that moment", 65002, voidedQuoteStamp},
+		{"a moment not seen before", 64000, voidedQuoteStamp - 300},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newVoidedQuoteFixture(t)
+			f.answer(65001)
+			f.stamp.Store(later)
+			f.answer(66000)
+			newest := f.valued()
+			require.Equal(t, int64(66000), newest.PriceValue)
+
+			f.stamp.Store(tc.stamp)
+			f.answer(tc.value)
+			f.assertSkipped(newest)
+			assert.Equal(t, newest.ID, f.valued().ID)
+			assert.Len(t, f.prices(), 3)
+
+			f.stamp.Store(later)
+			f.answer(66000)
+			f.assertSkipped(newest)
+			assert.Equal(t, newest.ID, f.valued().ID)
+
+			// Without the newer quote the older moment counts again.
+			f.voidPrice(newest.ID)
+			f.stamp.Store(voidedQuoteStamp)
+			f.answer(65000)
+			assert.Equal(t, int64(65000), f.valued().PriceValue)
+			f.assertStored(f.valued())
+		})
+	}
+}
+
+// A clock that was set back leaves the newest row with an earlier recording
+// time than the one it replaced, and valuations go by that time.
+func TestQuoteRefreshFollowsTheProviderAfterTheClockMovedBack(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		value        int64
+		storedBehind int
+	}{
+		// The first quote is the only one of that value recorded by then.
+		{"back to the first value", 65000, 2},
+		{"a value recorded while the clock was behind", 65002, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newVoidedQuoteFixture(t)
+			f.now = f.now.Add(10 * time.Minute)
+			f.answer(65001)
+			revisedAt := f.now
+			f.now = f.now.Add(-10 * time.Minute)
+
+			for range 3 {
+				f.answer(tc.value)
+				assert.Equal(t, tc.value, f.valued().PriceValue)
+			}
+			assert.Len(t, f.prices(), tc.storedBehind)
+
+			f.now = revisedAt
+			for range 3 {
+				f.answer(tc.value)
+				assert.Equal(t, tc.value, f.valued().PriceValue)
+			}
+			assert.Len(t, f.prices(), tc.storedBehind+1)
+			assert.Equal(t, "ok", f.health().Status)
+		})
+	}
+}
+
+// The general price endpoint can file an own price under the provider's source.
+// It is not the provider's quote in use, so it must not make a refresh store
+// the same answer again and again.
+func TestQuoteRefreshIgnoresAnOwnPriceUnderTheProvidersSource(t *testing.T) {
+	t.Parallel()
+	f := newVoidedQuoteFixture(t)
+	own, err := f.service.CreatePrice(context.Background(), PriceObservationInput{
+		OwnerUserID: 1, BaseCommodityID: f.baseID, QuoteCommodityID: f.quoteID, SourceID: &f.voided.SourceID.Int64, QuoteType: f.voided.QuoteType,
+		IsManual: true, ValuationDate: voidedQuoteDate, PriceValue: 64000,
+	})
+	require.NoError(t, err)
+
+	for range 2 {
+		f.refresh()
+		f.assertSkipped(f.voided)
+	}
+	assert.Len(t, f.prices(), 2)
+	assert.Equal(t, own.ID, f.valued().ID)
+}

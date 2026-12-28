@@ -362,8 +362,13 @@ selection itself. Nor does a lookup by identity answer "is this the current
 one": a provider that revised a quote and went back to its first value found
 that row and stored nothing, so the revision it had taken back stayed in
 valuations ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). Compare
-with the newest live row:
-`TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`.
+with the row valuations use, read with the selection's own order
+(`observationRecencySQL`). The first fix took the highest id for one provider
+timestamp instead, which is another row when the clock was set back or the date
+has quotes of several moments (PR 368 review):
+`TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`,
+`TestQuoteRefreshFollowsTheProviderAfterTheClockMovedBack` and
+`TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`.
 
 ## 111. A fact looked up on the current version of its transaction
 

@@ -925,7 +925,7 @@ func (r *PricingRepository) OwnerPriceOnDate(ctx context.Context, bookID, baseCo
 			JOIN commodities c ON c.id = po.base_commodity_id
 			WHERE po.book_id = ? AND po.base_commodity_id = ? AND po.quote_commodity_id = ? AND po.valuation_date = ?
 				AND po.voided_at IS NULL AND `+ownerPriceSQL+` AND `+compatibleObservationSQL(rawSecurityQuotes)+`
-			ORDER BY julianday(po.recorded_at) DESC, po.id DESC
+			ORDER BY `+observationRecencySQL+`
 			LIMIT 1
 		)
 	`), bookID, baseCommodityID, quoteCommodityID, valuationDate))

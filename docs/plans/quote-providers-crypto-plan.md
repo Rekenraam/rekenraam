@@ -77,9 +77,11 @@ No provider events create investment operations.
 Storage appends immutable observations, source metadata, audit and a stable
 content identity in one transaction. Repeated identical quotes coalesce;
 same-provider-observation corrections append a superseding observation. A
-returned value is compared with the newest live one, so a provider that goes
-back to an earlier value appends that value again
-([#355](https://github.com/Rekenraam/rekenraam/issues/355)). A voided identical
+returned quote is compared with the one valuations take from that source for the
+date, so a provider that goes back to an earlier value appends that value again
+([#355](https://github.com/Rekenraam/rekenraam/issues/355)). An answer observed
+before the quote in use is out of date and stores nothing, also when it revises
+that earlier moment: storing it would put it in the newer quote's place. A voided identical
 quote is not resurrected by another refresh. Refresh changes valuation
 reads, never journals, lots or reconciliation checkpoints. Manual prices remain
 available. Holdings retain labelled old quotes; diagnostic coverage and reports
