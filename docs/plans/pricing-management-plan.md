@@ -305,8 +305,9 @@ other sources may replace it
 ([#324](https://github.com/Rekenraam/rekenraam/issues/324), owner decision
 2026-12-27). The FX refresh then uses, in this order:
 
-1. the owner's own rate for that pair and date, also as a source for rates
-   calculated later;
+1. the owner's own rate for that pair and date (entered by hand or a valuation
+   override, and usable in valuations), also as a source for rates calculated
+   later;
 2. another source's published rate, unless it is the same number. The ECB source
    and Frankfurter publish the same ECB rate, so voiding one rules out both;
 3. nothing: the refresh reports that the date has no usable rate.
@@ -325,7 +326,8 @@ earlier date. Voiding a calculated rate does not rule out a rate its source
 publishes for the pair itself. Other dates are not affected. A calculated rate that was
 voided only because its source was is calculated again once the source has a
 usable rate. Background coverage retries a withdrawn date up to the usual eight
-attempts and stops once it has a rate.
+attempts and stops once it has a rate. A voided security or crypto quote has its
+own rule in [the quote plan](quote-providers-crypto-plan.md#refresh-and-recovery).
 
 ## Browser behavior
 
