@@ -82,7 +82,10 @@ date, so a provider that goes back to an earlier value appends that value again
 ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). An answer observed
 before the quote in use is out of date and stores nothing, also when it revises
 that earlier moment: storing it would put it in the newer quote's place. This
-compares quotes of one provider ID only, so a corrected ID takes effect at once.
+compares quotes of one provider ID only, so a corrected ID replaces the old ID's
+quote for the same date. Prices the old ID stored for other dates stay in use
+until the owner voids them: one with a later date still values the holding
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)).
 One provider ID can serve several pairs of a source: a coin quoted in two
 currencies, a symbol on two exchanges, or an ID moved between instruments. Each
 pair has its own price series

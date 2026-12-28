@@ -141,6 +141,9 @@ func TestQuoteRefreshPricesOneSymbolOnTwoExchanges(t *testing.T) {
 	assert.Equal(t, int64(700), f.valued(nasdaq.CommodityID, f.usdID))
 }
 
+// Both coins are quoted on the same date here. A later price of the wrong ID
+// stays in use until it is voided
+// (https://github.com/Rekenraam/rekenraam/issues/379).
 func TestQuoteRefreshPricesBothCoinsAfterSwappedIDsAreCorrected(t *testing.T) {
 	t.Parallel()
 	f := newQuoteSeriesFixture(t)
