@@ -208,7 +208,7 @@ func TestPriceWorkspaceIncludesUnpricedConfiguredInstrumentAndRanksTrust(t *test
 	assert.Empty(t, snapshot.Candidates)
 	manual := f.createObservation(t, 12)
 	provider := f.createObservation(t, 12)
-	_, err = f.database.Exec(`UPDATE price_observations SET is_manual=0 WHERE id=?`, provider)
+	_, err = f.database.Exec(`DROP TRIGGER price_observations_no_update; UPDATE price_observations SET is_manual=0 WHERE id=?`, provider)
 	require.NoError(t, err)
 	snapshot, err = f.repository.PriceManagementSnapshot(ctx, 1, "2026-06-12", f.quoteID, nil)
 	require.NoError(t, err)

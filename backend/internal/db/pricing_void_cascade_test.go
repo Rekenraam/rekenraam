@@ -192,6 +192,7 @@ func TestPriceDependencyIndexCannotFormACycle(t *testing.T) {
 	require.Error(t, err, "a link from an observation to a newer one would close a cycle")
 
 	_, err = fixture.database.ExecContext(context.Background(), `
+		DROP TRIGGER price_observations_no_update;
 		UPDATE price_observations
 		SET is_derived = 1, derivation_json = ?
 		WHERE id = ?

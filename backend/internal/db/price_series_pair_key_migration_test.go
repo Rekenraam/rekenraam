@@ -11,7 +11,7 @@ import (
 	"rekenraam/backend/migrations"
 )
 
-// Migration 0023 lets one provider series ID serve several pairs of a source
+// Migration 0024 lets one provider series ID serve several pairs of a source
 // (https://github.com/Rekenraam/rekenraam/issues/374). It keeps the stored
 // series and observations and still refuses a second equal series.
 func TestPriceSeriesPairKeyMigration(t *testing.T) {
@@ -20,7 +20,7 @@ func TestPriceSeriesPairKeyMigration(t *testing.T) {
 	database := openTestDatabase(t)
 	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migrations.FS)
 	require.NoError(t, err)
-	_, err = provider.UpTo(ctx, 22)
+	_, err = provider.UpTo(ctx, 23)
 	require.NoError(t, err)
 	_, err = database.Exec(`INSERT INTO users(id,username,password_hash,is_owner,created_at,updated_at) VALUES(1,'owner','hash',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
  INSERT INTO books(id,code,name,owner_user_id,created_at,updated_at,updated_by_user_id) VALUES(1,'personal','Personal',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1);
@@ -40,7 +40,7 @@ func TestPriceSeriesPairKeyMigration(t *testing.T) {
 	require.True(t, IsSQLiteUniqueConstraint(series(2, 12, 11, "spot_mid", "raw", nil)), "the old index refuses a second pair")
 	before := captureLedgerState(t, database)
 
-	_, err = provider.UpTo(ctx, 23)
+	_, err = provider.UpTo(ctx, 24)
 	require.NoError(t, err)
 
 	after := captureLedgerState(t, database)
