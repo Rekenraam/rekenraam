@@ -127,7 +127,9 @@ func providerQuoteRows(ctx context.Context, tx *sql.Tx, params CreatePriceObserv
 // date, before any price of the owner's own.
 type usedProviderQuote struct {
 	providerQuoteRow
-	// newer is set when it was observed after the quote just returned.
+	// newer is set when it was observed after the quote just returned. Only
+	// moments of one provider series compare: after the owner corrects a wrong
+	// provider ID, the wrong instrument's clock says nothing about the right one.
 	newer bool
 }
 
@@ -135,11 +137,11 @@ type usedProviderQuote struct {
 // highest id is not the one in use after the clock was set back.
 func providerQuoteInUse(ctx context.Context, tx *sql.Tx, params CreatePriceObservationParams) (*usedProviderQuote, error) {
 	var used usedProviderQuote
-	err := tx.QueryRowContext(ctx, `SELECT po.id, COALESCE(po.provider_observation_id,''), COALESCE(julianday(po.observed_at) > julianday(?), 0)
- FROM price_observations po
+	err := tx.QueryRowContext(ctx, `SELECT po.id, COALESCE(po.provider_observation_id,''), COALESCE(ps.provider_series_id = ? AND julianday(po.observed_at) > julianday(?), 0)
+ FROM price_observations po JOIN price_series ps ON ps.id=po.series_id
  WHERE po.book_id=? AND po.base_commodity_id=? AND po.quote_commodity_id=? AND po.quote_type=? AND po.adjustment_basis=? AND po.valuation_date=?
   AND po.source_id=? AND po.voided_at IS NULL AND NOT `+ownerPriceSQL+` AND julianday(po.recorded_at) <= julianday(?)
- ORDER BY `+observationRecencySQL+` LIMIT 1`, nullableStringValue(params.Spec.ObservedAt), params.BookID, params.Spec.BaseCommodityID, params.Spec.QuoteCommodityID,
+ ORDER BY `+observationRecencySQL+` LIMIT 1`, params.Spec.ProviderSeriesID, nullableStringValue(params.Spec.ObservedAt), params.BookID, params.Spec.BaseCommodityID, params.Spec.QuoteCommodityID,
 		params.Spec.QuoteType, params.Spec.AdjustmentBasis, params.Spec.ValuationDate, params.Spec.SourceID.Int64, params.CreatedAt).Scan(&used.id, &used.identity, &used.newer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

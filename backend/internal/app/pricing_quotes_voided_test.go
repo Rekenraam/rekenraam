@@ -31,6 +31,8 @@ type voidedQuoteFixture struct {
 	t         *testing.T
 	database  *sql.DB
 	service   *PricingService
+	invest    *investTestFixture
+	holding   InvestmentInstrument
 	baseID    int64
 	quoteID   int64
 	now       time.Time
@@ -46,11 +48,11 @@ func newVoidedQuoteFixture(t *testing.T) *voidedQuoteFixture {
 	ctx := context.Background()
 	invest := newInvestTestFixture(t)
 	instrument, _ := cryptoTestHolding(t, invest)
-	f := &voidedQuoteFixture{t: t, database: invest.database, baseID: instrument.CommodityID, quoteID: invest.eurCommodityID, now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC)}
+	f := &voidedQuoteFixture{t: t, database: invest.database, invest: invest, holding: instrument, baseID: instrument.CommodityID, quoteID: invest.eurCommodityID, now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC)}
 	f.value.Store(65000)
 	f.stamp.Store(voidedQuoteStamp)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"bitcoin":{"eur":%d,"last_updated_at":%d}}`, f.value.Load(), f.stamp.Load())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{%q:{"eur":%d,"last_updated_at":%d}}`, r.URL.Query().Get("ids"), f.value.Load(), f.stamp.Load())
 	}))
 	t.Cleanup(server.Close)
 	f.service = NewPricingService(db.NewPricingRepository(invest.database), marketdata.NewRegistry(marketdata.NewCoinGeckoProvider(server.Client(), server.URL, "secret")))

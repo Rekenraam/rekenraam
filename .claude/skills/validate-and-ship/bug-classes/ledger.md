@@ -371,7 +371,10 @@ has quotes of several moments (PR 368 review):
 `TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`. Storing a value twice
 also means a void has two rows to retire: with one left live, the rejected
 number came back into valuations
-(`TestVoidingAQuoteWithdrawsEveryRowOfItsValue`).
+(`TestVoidingAQuoteWithdrawsEveryRowOfItsValue`). Observation times compare only
+within one provider ID: after an ID is corrected, the wrong instrument's later
+time must not hold back the right one's quote
+(`TestQuoteRefreshFollowsACorrectedProviderID`).
 
 ## 111. A fact looked up on the current version of its transaction
 

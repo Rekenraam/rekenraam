@@ -296,3 +296,40 @@ func TestQuoteRefreshIgnoresAnOwnPriceUnderTheProvidersSource(t *testing.T) {
 	assert.Len(t, f.prices(), 2)
 	assert.Equal(t, own.ID, f.valued().ID)
 }
+
+// The owner can correct a wrong provider ID. The two coins are not updated at
+// the same moment, so the right one's quote may be the older of the two and
+// still has to replace the wrong one's.
+func TestQuoteRefreshFollowsACorrectedProviderID(t *testing.T) {
+	t.Parallel()
+	f := newVoidedQuoteFixture(t)
+	useCoin := func(id string) {
+		_, err := f.invest.investmentSvc.UpdateInstrument(context.Background(), InvestmentInstrumentInput{
+			OwnerUserID: 1, OriginType: "browser_api", InstrumentID: f.holding.ID, InstrumentType: "crypto", DisplayName: f.holding.DisplayName,
+			QuantityScale: 24, PriceScale: 12, EffectiveFrom: voidedQuoteDate, QuoteIdentifiers: map[string]string{"coingecko_id": id},
+		})
+		require.NoError(t, err)
+	}
+
+	useCoin("wrapped-bitcoin")
+	f.stamp.Store(voidedQuoteStamp - 60)
+	f.answer(500)
+	corrected := f.valued()
+	assert.Equal(t, int64(500), corrected.PriceValue)
+	f.assertStored(corrected)
+	f.answer(500)
+	f.assertSkipped(corrected)
+	assert.Len(t, f.prices(), 2)
+
+	// Within the corrected coin an older answer is still out of date.
+	f.stamp.Store(voidedQuoteStamp - 120)
+	f.answer(400)
+	f.assertSkipped(corrected)
+
+	// Going back to the first ID puts its stored quote in use again.
+	useCoin("bitcoin")
+	f.stamp.Store(voidedQuoteStamp)
+	f.answer(65000)
+	assert.Equal(t, int64(65000), f.valued().PriceValue)
+	f.assertStored(f.valued())
+}
