@@ -1205,7 +1205,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"index":   115,
 		"table":   124,
-		"trigger": 196,
+		"trigger": 198,
 		"view":    17,
 	}, objectCounts, "the migrated head must retain every schema object")
 	assert.NotContains(t, readTableColumns(t, database, "pricing_policies"), "base_commodity_id", "#480: the default currency is the one valuation base")

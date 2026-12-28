@@ -8,9 +8,9 @@
 -- needs a decision here: TestRecordedFactsRefuseEveryChangeButTheNamedOnes
 -- fails until it is compared or named as writable.
 --
--- Deleting a posting line or a transaction needs no guard: foreign keys refuse
--- it while a version or posting exists, and versions leave only with a draft
--- that was never posted.
+-- Every guard stands on its own. Foreign keys refuse some of these deletes
+-- too, but they are a setting of each connection and a manual command may run
+-- with them off.
 
 -- +goose StatementBegin
 CREATE TRIGGER audit_events_no_update
@@ -184,12 +184,44 @@ BEGIN
 END;
 -- +goose StatementEnd
 
--- transaction_deletion_events keeps the full history of deleting and restoring.
+-- Deleting a draft that was never posted removes its postings and versions
+-- first. Those have guards of their own, so a transaction that has no version
+-- left was such a draft.
+-- +goose StatementBegin
+CREATE TRIGGER posting_lines_no_delete
+BEFORE DELETE ON posting_lines
+WHEN EXISTS (SELECT 1 FROM transaction_versions WHERE transaction_id = OLD.transaction_id)
+BEGIN
+  SELECT RAISE(ABORT, 'posting_lines rows leave only with a draft');
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER transactions_no_delete
+BEFORE DELETE ON transactions
+WHEN EXISTS (SELECT 1 FROM transaction_versions WHERE transaction_id = OLD.id)
+BEGIN
+  SELECT RAISE(ABORT, 'transactions rows leave only with a draft');
+END;
+-- +goose StatementEnd
+
+-- A soft-delete records who, when and why; a restore only clears the time.
+-- Neither can be rewritten afterwards. transaction_deletion_events keeps the
+-- full history of deleting and restoring.
 -- +goose StatementBegin
 CREATE TRIGGER transactions_no_update
 BEFORE UPDATE ON transactions
 WHEN NOT (
-  NEW.id IS OLD.id
+  (
+    (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+    OR (
+      OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
+      AND NEW.deleted_by_user_id IS OLD.deleted_by_user_id
+      AND NEW.deleted_audit_event_id IS OLD.deleted_audit_event_id
+      AND NEW.delete_reason IS OLD.delete_reason
+    )
+  )
+  AND NEW.id IS OLD.id
   AND NEW.book_id IS OLD.book_id
   AND NEW.correction_of_transaction_id IS OLD.correction_of_transaction_id
   AND NEW.created_at IS OLD.created_at
@@ -204,6 +236,8 @@ END;
 
 -- +goose Down
 DROP TRIGGER transactions_no_update;
+DROP TRIGGER transactions_no_delete;
+DROP TRIGGER posting_lines_no_delete;
 DROP TRIGGER posting_lines_no_update;
 DROP TRIGGER price_observations_no_delete;
 DROP TRIGGER price_observations_no_update;

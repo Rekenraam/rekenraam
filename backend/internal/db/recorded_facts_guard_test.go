@@ -25,15 +25,15 @@ type recordedFactTable struct {
 	name string
 	// row selects one stored row that is still open to its allowed change.
 	row string
-	// changes are the allowed ones. Empty means the row never changes.
+	// changes are the allowed ones, each of which ends the row's open state.
+	// Empty means the row never changes.
 	changes []recordedFactChange
+	// reopen undoes the change again. Only a soft-delete has one.
+	reopen *recordedFactChange
 	// endsAlone is the column that is itself an allowed change: a price with a
 	// void time is voided. Setting it ends the row.
 	endsAlone string
-	// repeatable says a change may be followed by another one.
-	repeatable bool
-	// updateRefusal and deleteRefusal are the guards' messages. An empty
-	// deleteRefusal means foreign keys refuse the delete.
+	// updateRefusal and deleteRefusal are the guards' messages.
 	updateRefusal string
 	deleteRefusal string
 }
@@ -88,20 +88,20 @@ func recordedFactTables() []recordedFactTable {
 			name:          "posting_lines",
 			row:           "id = (SELECT MIN(id) FROM posting_lines)",
 			updateRefusal: "posting_lines rows never change",
+			deleteRefusal: "posting_lines rows leave only with a draft",
 		},
 		{
 			name: "transactions",
 			row:  "id = (SELECT MIN(transaction_id) FROM transaction_versions WHERE status = 'posted')",
-			changes: []recordedFactChange{
-				{
-					name:    "soft-delete",
-					set:     "deleted_at = '2026-12-01T00:00:00Z', deleted_by_user_id = 1, deleted_audit_event_id = 1, delete_reason = 'duplicate'",
-					columns: []string{"deleted_at", "deleted_by_user_id", "deleted_audit_event_id", "delete_reason"},
-				},
-				{name: "restore", set: "deleted_at = NULL", columns: []string{"deleted_at", "deleted_by_user_id", "deleted_audit_event_id", "delete_reason"}},
-			},
-			repeatable:    true,
+			changes: []recordedFactChange{{
+				name:    "soft-delete",
+				set:     "deleted_at = '2026-12-01T00:00:00Z', deleted_by_user_id = 1, deleted_audit_event_id = 1, delete_reason = 'duplicate'",
+				columns: []string{"deleted_at", "deleted_by_user_id", "deleted_audit_event_id", "delete_reason"},
+			}},
+			reopen:        &recordedFactChange{name: "restore", set: "deleted_at = NULL", columns: []string{"deleted_at"}},
+			endsAlone:     "deleted_at",
 			updateRefusal: "transactions rows change only when they are soft-deleted or restored",
+			deleteRefusal: "transactions rows leave only with a draft",
 		},
 	}
 }
@@ -127,21 +127,23 @@ func recordedFactsDatabase(t *testing.T) *sql.DB {
 		) VALUES ((SELECT MIN(id) FROM accounts), 1, '2026-06-01', 'on_budget', '2026-06-01T00:00:00Z', 1, 'opened', 1)`)
 	require.NoError(t, err)
 
-	before := map[string][]string{}
+	// Compare the columns that existed before the upgrade: a later migration
+	// may add one, and that loses nothing.
+	before, columns := map[string][]string{}, map[string][]string{}
 	for _, table := range recordedFactTables() {
-		before[table.name] = recordedFactRows(t, database, table.name)
+		columns[table.name] = recordedFactColumns(t, database, table.name)
+		before[table.name] = recordedFactRows(t, database, table.name, columns[table.name])
 		require.NotEmpty(t, before[table.name], "the seed must hold a %s row", table.name)
 	}
 	require.NoError(t, Migrate(ctx, database))
 	for _, table := range recordedFactTables() {
-		require.Equal(t, before[table.name], recordedFactRows(t, database, table.name), "the upgrade must keep %s as written", table.name)
+		require.Equal(t, before[table.name], recordedFactRows(t, database, table.name, columns[table.name]), "the upgrade must keep %s as written", table.name)
 	}
 	return database
 }
 
-func recordedFactRows(t *testing.T, database rowsQueryer, table string) []string {
+func recordedFactRows(t *testing.T, database rowsQueryer, table string, columns []string) []string {
 	t.Helper()
-	columns := recordedFactColumns(t, database, table)
 	quoted := make([]string, len(columns))
 	for index, column := range columns {
 		quoted[index] = "quote(" + column + ")"
@@ -184,8 +186,20 @@ func TestRecordedFactsRefuseEveryChangeButTheNamedOnes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	database := recordedFactsDatabase(t)
+	// The guards must hold on their own: foreign keys are a setting of each
+	// connection, and a manual command may run with them off.
+	database.SetMaxOpenConns(1)
+	_, err := database.ExecContext(ctx, "PRAGMA foreign_keys = OFF")
+	require.NoError(t, err)
+	foreignKeysOff := func() {
+		var enabled int
+		require.NoError(t, database.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&enabled))
+		require.Zero(t, enabled, "a new connection would turn foreign keys on again")
+	}
+	foreignKeysOff()
 
 	for _, table := range recordedFactTables() {
+		columns := recordedFactColumns(t, database, table.name)
 		// Each attempt runs in its own transaction that is always rolled back.
 		// The guard's own message is asserted: a CHECK or a foreign key that
 		// happens to refuse the probe is not the guard.
@@ -198,11 +212,11 @@ func TestRecordedFactsRefuseEveryChangeButTheNamedOnes(t *testing.T) {
 				_, err := tx.ExecContext(ctx, change)
 				require.NoError(t, err, change)
 			}
-			before := recordedFactRows(t, tx, table.name)
+			before := recordedFactRows(t, tx, table.name, columns)
 			result, err := tx.ExecContext(ctx, statement)
 			if refusal != "" {
 				assert.ErrorContains(t, err, refusal, statement)
-				assert.Equal(t, before, recordedFactRows(t, tx, table.name), statement)
+				assert.Equal(t, before, recordedFactRows(t, tx, table.name, columns), statement)
 				return
 			}
 			require.NoError(t, err, statement)
@@ -215,18 +229,8 @@ func TestRecordedFactsRefuseEveryChangeButTheNamedOnes(t *testing.T) {
 		}
 
 		t.Run(table.name, func(t *testing.T) {
-			writable := map[string]bool{}
-			for _, change := range table.changes {
-				for _, column := range change.columns {
-					writable[column] = true
-				}
-			}
-			columns := recordedFactColumns(t, database, table.name)
 			// rowid is the id under another name, which UPDATE OF id misses.
 			for _, column := range append(slices.Clone(columns), "rowid") {
-				if table.repeatable && writable[column] {
-					continue
-				}
 				// Alone, no column may change.
 				if column != table.endsAlone {
 					attempt(t, table.updateRefusal, nil, update(column+" = "+differentValue(column)))
@@ -240,27 +244,36 @@ func TestRecordedFactsRefuseEveryChangeButTheNamedOnes(t *testing.T) {
 			}
 			for _, change := range table.changes {
 				attempt(t, "", nil, update(change.set))
-				if table.repeatable {
-					continue
-				}
-				// An ended row is closed: no second ending, no reopening, and
-				// its reason stays as recorded.
+				// An ended row is closed: no second ending, and who ended it,
+				// when and why stay as recorded.
 				ended := []string{update(change.set)}
 				row := strings.ReplaceAll(table.row, " WHERE voided_at IS NULL", "")
+				updateEnded := func(set string) string {
+					return "UPDATE " + table.name + " SET " + set + " WHERE " + row
+				}
 				for _, column := range columns {
-					attempt(t, table.updateRefusal, ended, "UPDATE "+table.name+" SET "+column+" = "+differentValue(column)+" WHERE "+row)
+					attempt(t, table.updateRefusal, ended, updateEnded(column+" = "+differentValue(column)))
 				}
 				for _, second := range table.changes {
-					attempt(t, table.updateRefusal, ended, "UPDATE "+table.name+" SET "+second.set+" WHERE "+row)
+					attempt(t, table.updateRefusal, ended, updateEnded(second.set))
 				}
+				if table.reopen == nil {
+					continue
+				}
+				attempt(t, "", ended, updateEnded(table.reopen.set))
+				reopened := append(slices.Clone(ended), updateEnded(table.reopen.set))
+				for _, column := range columns {
+					if !slices.Contains(table.reopen.columns, column) {
+						attempt(t, table.updateRefusal, ended, updateEnded(table.reopen.set+", "+column+" = "+differentValue(column)))
+						attempt(t, table.updateRefusal, reopened, updateEnded(column+" = "+differentValue(column)))
+					}
+				}
+				attempt(t, "", reopened, updateEnded(change.set))
 			}
-			deleteRefusal := table.deleteRefusal
-			if deleteRefusal == "" {
-				deleteRefusal = "FOREIGN KEY constraint failed"
-			}
-			attempt(t, deleteRefusal, nil, "DELETE FROM "+table.name+" WHERE "+table.row)
+			attempt(t, table.deleteRefusal, nil, "DELETE FROM "+table.name+" WHERE "+table.row)
 		})
 	}
+	foreignKeysOff()
 
 	// Reopening is the change that would restore trust nobody gave.
 	for _, reopen := range []struct{ name, end, statement, refusal string }{
