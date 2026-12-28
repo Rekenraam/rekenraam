@@ -229,9 +229,9 @@ func ledgerHasLine(ledger [][]string, transactionID, lineKey string) bool {
 	})
 }
 
-// PR #359 review: an edit may replace the linked line. The target stays
-// posted, so its status does not say that the key finds no ledger row; the
-// bundle's README must.
+// Review of https://github.com/Rekenraam/rekenraam/pull/359: an edit may
+// replace the linked line. The target stays posted, so its status does not say
+// that the key finds no ledger row; the bundle's README must.
 func TestBundleKeepsALinkWhoseLineAnEditReplaced(t *testing.T) {
 	t.Parallel()
 	f := newImportMatchFixture(t)

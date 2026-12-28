@@ -11,7 +11,8 @@ import (
 func (r *ExportRepository) ExportInvestmentFoundation(ctx context.Context, tx *sql.Tx, bookID int64, kind string) ([][]string, error) {
 	// A row that names a transaction or posting version also carries the
 	// transaction's id, and the posting's line key: ledger.csv lists current
-	// versions only, and reconciling or reordering appends one (#347).
+	// versions only, and reconciling or reordering appends one
+	// (https://github.com/Rekenraam/rekenraam/issues/347).
 	queries := map[string]string{
 		"dividend-facts":        `SELECT operation_id, commodity_id, created_audit_event_id, withholding_only FROM investment_dividend_facts WHERE book_id = ? ORDER BY operation_id`,
 		"payment-in-lieu-facts": `SELECT operation_id, holding_account_id, commodity_id, ex_date, created_audit_event_id FROM investment_payment_in_lieu_facts WHERE book_id = ? ORDER BY operation_id`,

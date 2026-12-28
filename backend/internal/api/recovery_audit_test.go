@@ -584,7 +584,8 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 	// References: every id column resolves inside the archive, except audit
 	// event and user attribution, which are documented exclusions (#322), and
 	// version ids, which are evidence: ledger.csv holds current versions only,
-	// so a row that names a version is joined by the key beside it (#347).
+	// so a row that names a version is joined by the key beside it
+	// (https://github.com/Rekenraam/rekenraam/issues/347).
 	idSets := map[string]map[string]bool{}
 	collect := func(set, file, column string) {
 		if idSets[set] == nil {
