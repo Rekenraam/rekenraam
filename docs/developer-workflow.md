@@ -502,6 +502,15 @@ balances — stay per-account rather than per-posting. Ceilings: 60 s and
 256 MiB each, in `backend/internal/app/large_book_test.go`. Raise them only
 with a new measurement here.
 
+The script also reads the open postings of an account with 10,000 reconciled
+ones (`TestReconciledBookCandidatesStayBounded`, `backend/internal/db`), which
+opening or changing a reconciliation does inside a write transaction. Reading
+them, and selecting all of them, must each take under 250 ms. On 2026-12-27 in
+the development container they took 21–25 ms and 16–26 ms, and up to 154 ms and
+86 ms with other builds overloading it. While the reconciled postings were read
+again for every posting checked, they took 93 s and 14.5 s on that overloaded
+machine ([#349](https://github.com/Rekenraam/rekenraam/issues/349)).
+
 An account register page
 ([#171](https://github.com/Rekenraam/rekenraam/issues/171)) reads its rows,
 statements, running balances and correction chains in one snapshot, within a
@@ -510,6 +519,15 @@ transactions by `book_id` for every chain member, and 11 ms (2026-12-13,
 development container) once each step looked members up by
 `transactions_correction_idx`
 ([#174](https://github.com/Rekenraam/rekenraam/issues/174)).
+
+The large book spreads its postings over 3,020 accounts, so a read that walks
+one account's whole posting history is cheap there. The script therefore also
+runs `TestFewAccountBookFiltersStayBounded` (`backend/internal/db`): 10,000
+transactions on two asset accounts and twenty categories, one 50-row page of
+the transaction list for each account, category and category-type filter, 250 ms
+each ([#338](https://github.com/Rekenraam/rekenraam/issues/338)). On 2026-12-27
+in the development container the pages took 26–69 ms. Before, an account page
+took 2.2 s and a category-type page 45 s.
 
 #### Payment-in-lieu density measurement
 

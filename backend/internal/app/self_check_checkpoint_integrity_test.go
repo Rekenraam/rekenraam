@@ -83,7 +83,7 @@ func TestCheckpointIntegrityStillFlagsChangedReconciledFacts(t *testing.T) {
 		})
 		require.NoError(t, err)
 		// Damage: the checkpoint the override invalidated is put back.
-		_, err = f.database.ExecContext(ctx, `UPDATE reconciliation_checkpoints SET status = 'active' WHERE id = ?`, checkpointID)
+		_, err = f.database.ExecContext(ctx, `DROP TRIGGER reconciliation_checkpoints_no_update; UPDATE reconciliation_checkpoints SET status = 'active' WHERE id = ?`, checkpointID)
 		require.NoError(t, err)
 		result := checkpointIntegrity(t, f)
 		require.Equal(t, SelfCheckFailed, result.Status)
@@ -98,7 +98,7 @@ func TestCheckpointIntegrityStillFlagsChangedReconciledFacts(t *testing.T) {
 		reconcileCash(t, f, "2026-03-31", 10)
 		postEUR(t, f, "2026-04-01", 5)
 		checkpointID := reconcileCash(t, f, "2026-04-30", 15)
-		_, err := f.database.ExecContext(ctx, `UPDATE reconciliation_checkpoints SET statement_balance_value = '16' WHERE id = ?`, checkpointID)
+		_, err := f.database.ExecContext(ctx, `DROP TRIGGER reconciliation_checkpoints_no_update; UPDATE reconciliation_checkpoints SET statement_balance_value = '16' WHERE id = ?`, checkpointID)
 		require.NoError(t, err)
 		result := checkpointIntegrity(t, f)
 		require.Equal(t, SelfCheckFailed, result.Status)

@@ -118,6 +118,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 101 — Long read snapshots holding the single writer connection
 - 102 — A join the planner drives from the whole book instead of the page's rows
 - 104 — A failed row read passing for a complete one
+- 112 — A unique index narrower than the lookup in front of it
 
 **Auth, sessions and secrets** — `bug-classes/auth-security.md`
 

@@ -21,10 +21,15 @@ import (
 // through its date.
 func (f *returnsFixture) reconcileAll(t *testing.T, accountID int64, statementDate string, cents int64) {
 	t.Helper()
+	f.reconcileCommodity(t, accountID, f.eurCommodityID, statementDate, cents, 2)
+}
+
+func (f *returnsFixture) reconcileCommodity(t *testing.T, accountID, commodityID int64, statementDate string, balance int64, scale int) {
+	t.Helper()
 	ctx := context.Background()
 	session, err := f.transactionService.StartReconciliation(ctx, StartReconciliationInput{
-		OwnerUserID: f.ownerUserID, OriginType: "browser_api", AccountID: accountID, CommodityID: f.eurCommodityID,
-		StatementDate: statementDate, StatementBalanceValue: exact.New(cents), StatementBalanceScale: 2,
+		OwnerUserID: f.ownerUserID, OriginType: "browser_api", AccountID: accountID, CommodityID: commodityID,
+		StatementDate: statementDate, StatementBalanceValue: exact.New(balance), StatementBalanceScale: scale,
 	})
 	require.NoError(t, err)
 	_, err = f.transactionService.UpdateReconciliationSelection(ctx, ReconciliationSelectionInput{

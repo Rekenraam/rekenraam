@@ -533,42 +533,53 @@ func (r *SelfCheckRepository) SelfCheckActiveCheckpoints(ctx context.Context, tr
 	return checkpoints, nil
 }
 
+// checkpointPostingsQuery reads one checkpoint's snapshotted postings and
+// whether each is stale. The staleness lookup descends from the posting line
+// to its transaction's current version and that version's one posting of the
+// line. CROSS JOIN fixes that order and the unary + keeps SQLite off
+// posting_versions_account_idx, which walked the account's whole posting
+// history for every reconciled posting
+// (https://github.com/Rekenraam/rekenraam/issues/338).
+const checkpointPostingsQuery = `
+	SELECT
+		cp.posting_version_id,
+		cp.account_id,
+		cp.commodity_id,
+		cp.entry_date,
+		cp.quantity_value,
+		cp.quantity_scale,
+		-- Stale unless the posting line is still current, posted and not
+		-- deleted, with the snapshot's account, commodity, date and
+		-- quantity, at a position inside the checkpoint's boundary.
+		CASE WHEN EXISTS (
+			SELECT 1
+			FROM posting_lines line
+			CROSS JOIN transactions t ON t.id = line.transaction_id
+			CROSS JOIN current_transaction_versions tv ON tv.transaction_id = t.id
+			CROSS JOIN posting_versions current_pv ON current_pv.transaction_version_id = tv.id
+				AND current_pv.posting_line_id = line.id
+			CROSS JOIN journal_entries je ON je.id = current_pv.journal_entry_id
+			WHERE line.id = snapshot_pv.posting_line_id
+				AND tv.status = 'posted'
+				AND t.deleted_at IS NULL
+				AND +current_pv.account_id = cp.account_id
+				AND current_pv.commodity_id = cp.commodity_id
+				AND je.entry_date = cp.entry_date
+				AND current_pv.quantity_value = cp.quantity_value
+				AND current_pv.quantity_scale = cp.quantity_scale
+				AND (je.entry_date < c.statement_date
+					OR (je.entry_date = c.statement_date
+						AND current_pv.account_day_sequence <= c.statement_account_sequence))
+		) THEN 0 ELSE 1 END AS stale
+	FROM reconciliation_checkpoint_postings cp
+	JOIN posting_versions snapshot_pv ON snapshot_pv.id = cp.posting_version_id
+	JOIN reconciliation_checkpoints c ON c.id = cp.checkpoint_id
+	WHERE cp.checkpoint_id = ?
+	ORDER BY cp.posting_version_id
+	`
+
 func (r *SelfCheckRepository) checkpointPostings(ctx context.Context, transaction *sql.Tx, checkpointID int64) ([]SelfCheckPostingRecord, int64, error) {
-	rows, err := transaction.QueryContext(ctx, `
-		SELECT
-			cp.posting_version_id,
-			cp.account_id,
-			cp.commodity_id,
-			cp.entry_date,
-			cp.quantity_value,
-			cp.quantity_scale,
-			-- Stale unless the posting line is still current, posted and not
-			-- deleted, with the snapshot's account, commodity, date and
-			-- quantity, at a position inside the checkpoint's boundary.
-			CASE WHEN EXISTS (
-				SELECT 1
-				FROM posting_versions current_pv
-				JOIN current_transaction_versions tv ON tv.id = current_pv.transaction_version_id
-				JOIN transactions t ON t.id = tv.transaction_id
-				JOIN journal_entries je ON je.id = current_pv.journal_entry_id
-				WHERE current_pv.posting_line_id = snapshot_pv.posting_line_id
-					AND tv.status = 'posted'
-					AND t.deleted_at IS NULL
-					AND current_pv.account_id = cp.account_id
-					AND current_pv.commodity_id = cp.commodity_id
-					AND je.entry_date = cp.entry_date
-					AND current_pv.quantity_value = cp.quantity_value
-					AND current_pv.quantity_scale = cp.quantity_scale
-					AND (je.entry_date < c.statement_date
-						OR (je.entry_date = c.statement_date
-							AND current_pv.account_day_sequence <= c.statement_account_sequence))
-			) THEN 0 ELSE 1 END AS stale
-		FROM reconciliation_checkpoint_postings cp
-		JOIN posting_versions snapshot_pv ON snapshot_pv.id = cp.posting_version_id
-		JOIN reconciliation_checkpoints c ON c.id = cp.checkpoint_id
-		WHERE cp.checkpoint_id = ?
-		ORDER BY cp.posting_version_id
-	`, checkpointID)
+	rows, err := transaction.QueryContext(ctx, checkpointPostingsQuery, checkpointID)
 	if err != nil {
 		return nil, 0, fmt.Errorf("read checkpoint postings: %w", err)
 	}

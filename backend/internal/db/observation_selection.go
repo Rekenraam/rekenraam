@@ -60,6 +60,10 @@ const rawSecurityQuotes = `(po.adjustment_basis = 'raw' OR (po.quote_type = 'tra
 // every source on its date, and no source's answer replaces it.
 const ownerPriceSQL = `(po.is_manual = 1 OR po.quote_type = 'valuation_override')`
 
+// observationRecencySQL orders prices of equal rank on one date: the first one
+// is used.
+const observationRecencySQL = `julianday(po.recorded_at) DESC, po.id DESC`
+
 // compatibleObservationSQL holds for a price that may value a unit of its base
 // commodity c. Every reader that asks whether a price is usable uses it.
 func compatibleObservationSQL(securityQuotes string) string {
@@ -84,7 +88,7 @@ func observationSelection(securityQuotes string) string {
    PARTITION BY base_commodity_id, quote_commodity_id, valuation_date
    ORDER BY CASE WHEN ` + ownerPriceSQL + ` THEN 3
     WHEN is_approximate = 0 THEN 2 ELSE 1 END DESC,
-    julianday(po.recorded_at) DESC, id DESC
+    ` + observationRecencySQL + `
   ) AS day_rank
   FROM selection_candidates po CROSS JOIN selection_input si
   WHERE compatible = 1 AND valuation_date <= si.as_of

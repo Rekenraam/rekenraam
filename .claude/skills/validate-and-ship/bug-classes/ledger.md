@@ -358,7 +358,23 @@ had a shorter copy of the rule for which prices can value a holding, so a manual
 bid price passed for a usable one (PR 356 review). Ask that question with
 `compatibleObservationSQL` and `ownerPriceSQL`;
 `TestOwnerPriceOnDateFollowsTheValuationRule` compares the lookup with the
-selection itself.
+selection itself. Nor does a lookup by identity answer "is this the current
+one": a provider that revised a quote and went back to its first value found
+that row and stored nothing, so the revision it had taken back stayed in
+valuations ([#355](https://github.com/Rekenraam/rekenraam/issues/355)). Compare
+with the row valuations use, read with the selection's own order
+(`observationRecencySQL`). The first fix took the highest id for one provider
+timestamp instead, which is another row when the clock was set back or the date
+has quotes of several moments (PR 368 review):
+`TestQuoteRefreshFollowsAProviderBackToAnEarlierValue`,
+`TestQuoteRefreshFollowsTheProviderAfterTheClockMovedBack` and
+`TestQuoteRefreshKeepsANewerQuoteWhenAnOlderOneReturns`. Storing a value twice
+also means a void has two rows to retire: with one left live, the rejected
+number came back into valuations
+(`TestVoidingAQuoteWithdrawsEveryRowOfItsValue`). Observation times compare only
+within one provider ID: after an ID is corrected, the wrong instrument's later
+time must not hold back the right one's quote
+(`TestQuoteRefreshFollowsACorrectedProviderID`).
 
 ## 111. A fact looked up on the current version of its transaction
 
@@ -386,3 +402,13 @@ a workflow that appends a version without changing a fact. Named regressions:
 `TestOperationLinksAreNeverJoinedToACurrentVersion`, which follows equal version
 ids from a link, so a join through postings or an `IN` fails too. It reads one
 string literal at a time. Entry 27 is the same mistake inside a self-check.
+
+The export bundle repeated it outside the app ([#347](https://github.com/Rekenraam/rekenraam/issues/347)):
+investment files named only a version, `ledger.csv` lists current versions, and
+the README told readers to join the two. A file or response that names a
+version carries `transaction_id` beside it, and `posting_line_key` for a
+posting; the price response is the one known exception
+([#380](https://github.com/Rekenraam/rekenraam/issues/380)). The audit that checked every id passed, because no investment in its
+book had a second version. Named regressions:
+`TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact` and the guard
+`TestEveryBundleFileThatNamesAVersionHasAStableKey`.

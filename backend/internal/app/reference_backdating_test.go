@@ -488,8 +488,8 @@ func TestReferenceLifecycleRulesCoverTheWholeWindow(t *testing.T) {
 		_, err = f.accountService.UpdateAccount(ctx, UpdateAccountInput{
 			OwnerUserID: f.ownerUserID, OriginType: "browser_api", Operation: "account.update", AccountID: account.ID,
 			Code: account.Code, Name: account.Name, AccountClass: account.AccountClass, AccountKind: account.AccountKind,
-			DefaultCommodityID: account.DefaultCommodityID, AllowsPostings: &allowsPostings, MetadataJSON: account.MetadataJSON,
-			OpenedOn: account.OpenedOn, CostBasisMethod: account.CostBasisMethod, EffectiveFrom: "2026-09-01",
+			DefaultCommodityID: account.DefaultCommodityID, AllowsPostings: &allowsPostings, MetadataJSON: NullableValue(account.MetadataJSON),
+			OpenedOn: account.OpenedOn, CostBasisMethod: NullableValue(account.CostBasisMethod), EffectiveFrom: "2026-09-01",
 		})
 		require.NoError(t, err)
 		before := f.counts(t)

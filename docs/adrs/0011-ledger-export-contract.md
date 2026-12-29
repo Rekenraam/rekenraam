@@ -372,13 +372,13 @@ and the posting version the owner linked: `linked_transaction_version_id`,
 `linked_account_id`, `linked_commodity_id`, `linked_quantity_value`,
 `linked_quantity_scale` and `linked_posted_on`. `transaction_id` with
 `posting_line_key` joins a `ledger.csv` row only while the target is posted,
-undeleted and in scope; a link to a target voided or deleted since stays in the
-file, and its `linked_*` columns state the evidence that `ledger.csv` no longer
-carries. This is the one exception to the resolvable-ids rule below, and it is
-explicit in each row. A final `linked_evidence` column is `recorded` when the
-`linked_*` columns are the version the owner linked, or `unrecorded` (those
-columns empty) for a link written before evidence was kept whose version could
-not be established from audit order; it is never estimated.
+undeleted, in scope and still has that line; a link to a target voided or
+deleted since, or edited so that the line is gone, stays in the file, and its
+`linked_*` columns state the evidence that `ledger.csv` no longer carries. The
+target's state is explicit in each row. A final `linked_evidence` column is
+`recorded` when the `linked_*` columns are the version the owner linked, or
+`unrecorded` (those columns empty) for a link written before evidence was kept
+whose version could not be established from audit order; it is never estimated.
 
 ### No payee status (2026-12-22, [#185](https://github.com/Rekenraam/rekenraam/issues/185))
 
@@ -387,17 +387,50 @@ now carries `payee_id` and `name`. A payee has no archive, so the column could
 only repeat one value. This uses the pre-release exception above: a column is
 removed, not appended. Every payee of the book stays in the file.
 
+### Join keys and version ids (2026-12-27, [#347](https://github.com/Rekenraam/rekenraam/issues/347))
+
+A row joins `ledger.csv` on `transaction_id`, with `posting_line_key` as well
+where it names one posting; a line key is unique only within its transaction.
+A transaction-version or posting-version id is **evidence, never a join key**.
+`ledger.csv` lists each transaction's current version, while the other files
+keep the version a fact was recorded on, and reconciling, clearing or
+reordering appends a version that changes no fact. Joining on the version ids
+therefore lost operations without a warning.
+
+Manifest schema version 21 puts the key beside every version id that had none:
+`transaction_id` in `investment-operation-journal-links.csv`; `transaction_id`
+and `posting_line_key` in `investment-operation-components.csv` and
+`disposal-clearing-allocations.csv`; `adjustment_transaction_id` in
+`investment-split-revisions.csv`; `source_transaction_id` in `prices.csv`.
+`disposal-decisions.csv` and `import-posting-links.csv` already had theirs. The
+columns are placed under the pre-release exception above, and the version ids
+stay. A new file that names a version must carry its key too.
+
+A key is empty where the row has no transaction or posting of its own. A key
+that is present has no `ledger.csv` row in these cases:
+
+- the archive is filtered and the transaction is outside it, since investment
+  and import files cover the whole book;
+- an ordinary transaction, named by an import file or by
+  `correction_of_transaction_id`, was voided or deleted since;
+- an ordinary transaction named by `import-posting-links.csv` was edited since
+  and no longer has that line. The row's `linked_*` columns still state it.
+
+An investment transaction is corrected, never edited, voided or deleted, so its
+keys always resolve in an unfiltered archive.
+
 ### Resolvable ids (2026-10-18, #322)
 
 Manifest schema version 15 makes every id column in the archive resolve to a
 row in it, except audit event and user ids (both documented exclusions).
+Version ids and the cases above were wrongly included in that promise; the
+section above governs them since version 21.
 `ledger.csv` gains `posting_version_id`, placed after `posting_line_key`
-under the pre-release exception above, so `posting_version_id` in
-`investment-operation-components.csv` and `disposal-clearing-allocations.csv`
-joins to its ledger row. `disposal-decisions.csv` drops `account_version_id`,
-`profile_id` and `profile_version_id`, and `investment-transfer-facts.csv`
-drops `method_account_version_id` and `method_profile_version_id`: account
-versions and cost-basis profiles are not exported, and each row already states
+under the pre-release exception above. `disposal-decisions.csv` drops
+`account_version_id`, `profile_id` and `profile_version_id`, and
+`investment-transfer-facts.csv` drops `method_account_version_id` and
+`method_profile_version_id`: account versions and cost-basis profiles are not
+exported, and each row already states
 its `cost_basis_method` and resolution tier. The SQLite backup keeps them.
 
 ### Payment-in-lieu facts (2026-10-17, #255)

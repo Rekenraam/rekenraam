@@ -241,7 +241,8 @@ func TestCorporateActionCorrectionPreparationRefusesUnlinkedImportedLineage(t *t
 			t.Parallel()
 			f := newInvestmentsTestFixture(t)
 			transactionID := family.record(t, f)
-			result, err := f.database.Exec(`UPDATE audit_events SET origin_type = 'import'
+			result, err := f.database.Exec(`DROP TRIGGER audit_events_no_update;
+ UPDATE audit_events SET origin_type = 'import'
  WHERE id = (SELECT created_audit_event_id FROM investment_operations
  WHERE id = (SELECT operation_id FROM investment_operation_journal_links link
  JOIN transaction_versions version ON version.id = link.transaction_version_id
