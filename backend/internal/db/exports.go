@@ -235,6 +235,7 @@ type ExportPriceRecord struct {
 	IsManual                   bool
 	IsDerived                  bool
 	IsApproximate              bool
+	SourceTransactionID        sql.NullInt64
 	SourceTransactionVersionID sql.NullInt64
 	AuditEventID               sql.NullInt64
 	SourceCode                 sql.NullString
@@ -957,9 +958,10 @@ func (r *ExportRepository) ExportPrices(ctx context.Context, transaction *sql.Tx
 			po.base_quantity_value, po.base_quantity_scale,
 			po.quote_type, po.adjustment_basis,
 			po.is_manual, po.is_derived, po.is_approximate,
-			po.source_transaction_version_id, po.created_audit_event_id,
+			recorded.transaction_id, po.source_transaction_version_id, po.created_audit_event_id,
 			source.code
 		FROM price_observations po
+		LEFT JOIN transaction_versions recorded ON recorded.id = po.source_transaction_version_id
 		LEFT JOIN market_data_sources source ON source.id = po.source_id
 		WHERE po.book_id = ? AND po.voided_at IS NULL
 		ORDER BY po.base_commodity_id, po.quote_commodity_id, po.valuation_date, po.id
@@ -985,6 +987,7 @@ func (r *ExportRepository) ExportPrices(ctx context.Context, transaction *sql.Tx
 			&price.IsManual,
 			&price.IsDerived,
 			&price.IsApproximate,
+			&price.SourceTransactionID,
 			&price.SourceTransactionVersionID,
 			&price.AuditEventID,
 			&price.SourceCode,
