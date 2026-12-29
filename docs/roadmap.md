@@ -74,9 +74,8 @@ from step 5, then step 6. The rest of step 5 waits for the household run
      Slice 2 of [#233](https://github.com/Rekenraam/rekenraam/issues/233), the category suggestion, is an entry feature and
      belongs to step 6.
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-3. **Wrong values and lost changes:** fix provider price correction
-   ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), the two ways an instrument save can undo it, a
-   concurrent edit ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) and a form opened earlier
+3. **Wrong values and lost changes:** fix the two ways an instrument save can
+   undo a corrected provider ID, a concurrent edit ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) and a form opened earlier
    ([#398](https://github.com/Rekenraam/rekenraam/issues/398)), and recurring template overwrites
    ([#396](https://github.com/Rekenraam/rekenraam/issues/396)) before the household run.
    Then [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
@@ -424,8 +423,7 @@ candidate needs fresh evidence for its actual baseline.
 
 ### Household preview
 
-- Fix another instrument's price in valuations
-  ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), a corrected provider ID undone by a simultaneous edit
+- Fix a corrected provider ID undone by a simultaneous edit
   ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) or by a form opened earlier
   ([#398](https://github.com/Rekenraam/rekenraam/issues/398)), and recurring amounts reverting on a stale save
   ([#396](https://github.com/Rekenraam/rekenraam/issues/396)).
