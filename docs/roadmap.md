@@ -74,11 +74,20 @@ from step 5, then step 6. The rest of step 5 waits for the household run
      Slice 2 of [#233](https://github.com/Rekenraam/rekenraam/issues/233), the category suggestion, is an entry feature and
      belongs to step 6.
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-3. **Wrong values and lost changes:** fix the two ways an instrument save can
+3. **Wrong values and lost changes.** Fix the two ways an instrument save can
    undo a corrected provider ID, a concurrent edit ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) and a form opened earlier
    ([#398](https://github.com/Rekenraam/rekenraam/issues/398)), and recurring template overwrites
-   ([#396](https://github.com/Rekenraam/rekenraam/issues/396)) before the household run.
-   Then [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+   ([#396](https://github.com/Rekenraam/rekenraam/issues/396)) before the household run. Each bullet below gives its
+   own order:
+   - Other forms that overwrite a newer change: [#219](https://github.com/Rekenraam/rekenraam/issues/219), then
+     [#363](https://github.com/Rekenraam/rekenraam/issues/363).
+   - The owner's day: [#63](https://github.com/Rekenraam/rekenraam/issues/63) has to land before [#365](https://github.com/Rekenraam/rekenraam/issues/365), which would otherwise turn
+     investment Returns into an error. [#365](https://github.com/Rekenraam/rekenraam/issues/365) covers [#56](https://github.com/Rekenraam/rekenraam/issues/56) and most of [#57](https://github.com/Rekenraam/rekenraam/issues/57).
+   - Links to archived records: [#364](https://github.com/Rekenraam/rekenraam/issues/364), which includes [#54](https://github.com/Rekenraam/rekenraam/issues/54). It does not have to
+     wait for step 2, but is smaller after [#232](https://github.com/Rekenraam/rekenraam/issues/232) and slice 1 of [#233](https://github.com/Rekenraam/rekenraam/issues/233).
+   - Exchange rates: [#362](https://github.com/Rekenraam/rekenraam/issues/362), where a date can stay without a usable rate, then
+     [#103](https://github.com/Rekenraam/rekenraam/issues/103), which changes no valuation.
+   - Then [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** the container image built from the candidate binary
    ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
    signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); a new advisory scan of its image and the owner's
@@ -95,6 +104,13 @@ from step 5, then step 6. The rest of step 5 waits for the household run
    when a step above changes the same code. This includes schema work that only
    adds to the database, which an ordinary migration can do after the re-freeze:
    [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#184](https://github.com/Rekenraam/rekenraam/issues/184), [#344](https://github.com/Rekenraam/rekenraam/issues/344) and [#357](https://github.com/Rekenraam/rekenraam/issues/357).
+   Shared fixes come first here too:
+   - The guard for pages that read on the write connection, slice 1 of [#341](https://github.com/Rekenraam/rekenraam/issues/341).
+   - Refresh after a lost answer: [#366](https://github.com/Rekenraam/rekenraam/issues/366) for saves that use the typed API client.
+     Then [#250](https://github.com/Rekenraam/rekenraam/issues/250) and [#251](https://github.com/Rekenraam/rekenraam/issues/251), which bring imports and connections under it, and what
+     remains of [#77](https://github.com/Rekenraam/rekenraam/issues/77) and [#306](https://github.com/Rekenraam/rekenraam/issues/306).
+   - Shared buttons that keep keyboard focus ([#255](https://github.com/Rekenraam/rekenraam/issues/255)) and shared date
+     formatting ([#265](https://github.com/Rekenraam/rekenraam/issues/265), with [#67](https://github.com/Rekenraam/rekenraam/issues/67)).
 
 ### Current focus
 
