@@ -551,7 +551,7 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 		Excluded []string `json:"excluded"`
 	}
 	require.NoError(t, json.Unmarshal(files["manifest.json"], &manifest))
-	assert.Equal(t, 20, manifest.SchemaVersion)
+	assert.Equal(t, 21, manifest.SchemaVersion)
 	listed := map[string]bool{}
 	for _, file := range manifest.Files {
 		listed[file.Name] = true
@@ -582,38 +582,44 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 	assert.Contains(t, string(files["README.txt"]), "budget targets")
 
 	// References: every id column resolves inside the archive, except audit
-	// event and user attribution, which are documented exclusions (#322).
+	// event and user attribution, which are documented exclusions (#322), and
+	// version ids, which are evidence: ledger.csv holds current versions only,
+	// so a row that names a version is joined by the key beside it
+	// (https://github.com/Rekenraam/rekenraam/issues/347).
 	idSets := map[string]map[string]bool{}
 	collect := func(set, file, column string) {
 		if idSets[set] == nil {
 			idSets[set] = map[string]bool{}
 		}
 		for _, row := range csvRecords(t, files, file) {
+			require.Containsf(t, row, column, "%s has no such column", file)
 			idSets[set][row[column]] = true
 		}
 	}
 	collect("account", "accounts.csv", "account_id")
 	collect("commodity", "commodities.csv", "commodity_id")
 	collect("transaction", "ledger.csv", "transaction_id")
-	collect("transaction_version", "ledger.csv", "transaction_version_id")
-	collect("posting_version", "ledger.csv", "posting_version_id")
 	collect("lot", "lots.csv", "lot_id")
 	collect("lot_event", "investment-lot-events.csv", "lot_event_id")
 	collect("operation", "investment-operations.csv", "operation_id")
 	collect("decision", "disposal-decisions.csv", "decision_id")
 	collect("fee_policy", "investment-fee-policies.csv", "policy_id")
-	collect("fee_policy_version", "investment-fee-policy-versions.csv", "policy_version_id")
+	collect("fee_policy_version", "investment-fee-policy-versions.csv", "version_id")
 	targets := map[string]string{
 		"account_id": "account", "parent_account_id": "account", "holding_account_id": "account", "cash_account_id": "account",
 		"charge_account_id": "account", "source_account_id": "account", "destination_account_id": "account",
 		"commodity_id": "commodity", "cost_commodity_id": "commodity", "base_commodity_id": "commodity",
 		"quote_commodity_id": "commodity", "destination_commodity_id": "commodity",
 		"transaction_id": "transaction", "source_transaction_id": "transaction", "correction_of_transaction_id": "transaction",
-		"transaction_version_id": "transaction_version", "source_transaction_version_id": "transaction_version",
-		"lot_id": "lot", "source_lot_id": "lot", "destination_lot_id": "lot",
+		"adjustment_transaction_id": "transaction",
+		"lot_id":                    "lot", "source_lot_id": "lot", "destination_lot_id": "lot",
 		"lot_event_id": "lot_event", "operation_id": "operation", "settled_operation_id": "operation",
 		"split_operation_id": "operation", "correction_of_operation_id": "operation", "decision_id": "decision",
-		"fee_policy_version_id": "fee_policy_version", "posting_version_id": "posting_version",
+		"fee_policy_version_id": "fee_policy_version",
+	}
+	ledgerLines := map[string]bool{}
+	for _, row := range csvRecords(t, files, "ledger.csv") {
+		ledgerLines[row["transaction_id"]+" "+row["posting_line_key"]] = true
 	}
 	unresolved := map[string]bool{}
 	for name := range files {
@@ -621,7 +627,13 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 			continue
 		}
 		for _, row := range csvRecords(t, files, name) {
+			if row["posting_line_key"] != "" {
+				assert.Truef(t, ledgerLines[row["transaction_id"]+" "+row["posting_line_key"]], "%s: %v does not join to a ledger line", name, row)
+			}
 			for column, value := range row {
+				if strings.HasSuffix(column, "transaction_version_id") || strings.HasSuffix(column, "posting_version_id") {
+					continue
+				}
 				if value == "" || !strings.HasSuffix(column, "_id") || column == "audit_event_id" || strings.HasSuffix(column, "user_id") {
 					continue
 				}
@@ -632,10 +644,9 @@ func TestRecoveryAuditBundleReconstructsTheRegister(t *testing.T) {
 					name == "commodities.csv" && column == "commodity_id",
 					name == "lots.csv" && column == "lot_id",
 					name == "investment-lot-events.csv" && column == "lot_event_id",
-					name == "ledger.csv" && column == "posting_version_id",
 					name == "investment-operations.csv" && column == "operation_id",
 					name == "disposal-decisions.csv" && column == "decision_id",
-					column == "policy_id" || column == "policy_version_id" || column == "version_id" || column == "payee_id" ||
+					column == "policy_id" || column == "version_id" || column == "payee_id" ||
 						column == "journal_entry_id" || column == "component_id":
 					continue
 				case !typed:

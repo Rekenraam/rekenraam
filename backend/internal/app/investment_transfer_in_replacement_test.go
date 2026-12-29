@@ -1,11 +1,7 @@
 package app
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
-	"encoding/csv"
-	"io"
 	"strconv"
 	"testing"
 
@@ -254,29 +250,11 @@ func TestTransferCorrectionsExportWithOriginalsAndCorrectionLinks(t *testing.T) 
 	external, err := acknowledgedReplaceTransferIn(ctx, f.investmentService, replaceTransferInInput(f, in.Transaction.ID, corrected))
 	require.NoError(t, err)
 
-	var out bytes.Buffer
-	require.NoError(t, NewExportService(db.NewExportRepository(f.database)).WriteBundle(ctx, &out, ExportFilter{}))
-	archive, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	require.NoError(t, err)
-	read := func(name string) [][]string {
-		for _, entry := range archive.File {
-			if entry.Name == name {
-				reader, err := entry.Open()
-				require.NoError(t, err)
-				content, err := io.ReadAll(reader)
-				require.NoError(t, err)
-				records, err := csv.NewReader(bytes.NewReader(content)).ReadAll()
-				require.NoError(t, err)
-				return records
-			}
-		}
-		t.Fatalf("bundle has no %s", name)
-		return nil
-	}
-	assert.Len(t, read("investment-transfer-facts.csv")[1:], 5, "three originals and two replacements")
-	operations := map[string][]string{}
-	for _, row := range read("investment-operations.csv")[1:] {
-		operations[row[1]] = row
+	files := exportedBundle(t, f)
+	assert.Len(t, files["investment-transfer-facts.csv"], 5, "three originals and two replacements")
+	operations := map[string]map[string]string{}
+	for _, row := range files["investment-operations.csv"] {
+		operations[row["transaction_id"]] = row
 	}
 	for _, replacement := range []struct {
 		original, successor int64
@@ -284,12 +262,12 @@ func TestTransferCorrectionsExportWithOriginalsAndCorrectionLinks(t *testing.T) 
 		{in.Transaction.ID, external.Replacement.Transaction.ID}} {
 		row := operations[strconv.FormatInt(replacement.successor, 10)]
 		require.NotNil(t, row)
-		assert.Equal(t, operations[strconv.FormatInt(replacement.original, 10)][0], row[5], "correction link")
-		assert.Equal(t, "replace", row[6])
+		assert.Equal(t, operations[strconv.FormatInt(replacement.original, 10)]["operation_id"], row["correction_of_operation_id"], "correction link")
+		assert.Equal(t, "replace", row["correction_mode"])
 	}
 	roles := map[string]int{}
-	for _, row := range read("investment-operation-journal-links.csv")[1:] {
-		roles[row[3]]++
+	for _, row := range files["investment-operation-journal-links.csv"] {
+		roles[row["role"]]++
 	}
 	assert.Equal(t, 2, roles["reversal"], "each replacement links its inverse journal")
 	requireInvestmentSelfCheckPasses(t, f)

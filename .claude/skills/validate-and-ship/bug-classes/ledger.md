@@ -402,3 +402,13 @@ a workflow that appends a version without changing a fact. Named regressions:
 `TestOperationLinksAreNeverJoinedToACurrentVersion`, which follows equal version
 ids from a link, so a join through postings or an `IN` fails too. It reads one
 string literal at a time. Entry 27 is the same mistake inside a self-check.
+
+The export bundle repeated it outside the app ([#347](https://github.com/Rekenraam/rekenraam/issues/347)):
+investment files named only a version, `ledger.csv` lists current versions, and
+the README told readers to join the two. A file or response that names a
+version carries `transaction_id` beside it, and `posting_line_key` for a
+posting; the price response is the one known exception
+([#380](https://github.com/Rekenraam/rekenraam/issues/380)). The audit that checked every id passed, because no investment in its
+book had a second version. Named regressions:
+`TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact` and the guard
+`TestEveryBundleFileThatNamesAVersionHasAStableKey`.

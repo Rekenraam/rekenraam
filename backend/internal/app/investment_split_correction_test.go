@@ -1,17 +1,12 @@
 package app
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
-	"encoding/csv"
-	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/exact"
 )
 
@@ -303,35 +298,17 @@ func TestSplitCorrectionsAndAdjustmentsExportTheirLinks(t *testing.T) {
 	_, err = acknowledgedReplaceSplit(ctx, f.investmentService, replaceSplitInput(f, split.Transaction.ID, "2026-03-01", 3, 1))
 	require.NoError(t, err)
 
-	var out bytes.Buffer
-	require.NoError(t, NewExportService(db.NewExportRepository(f.database)).WriteBundle(ctx, &out, ExportFilter{}))
-	archive, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	require.NoError(t, err)
-	read := func(name string) [][]string {
-		for _, entry := range archive.File {
-			if entry.Name == name {
-				reader, err := entry.Open()
-				require.NoError(t, err)
-				content, err := io.ReadAll(reader)
-				require.NoError(t, err)
-				records, err := csv.NewReader(bytes.NewReader(content)).ReadAll()
-				require.NoError(t, err)
-				return records
-			}
-		}
-		t.Fatalf("bundle has no %s", name)
-		return nil
-	}
+	files := exportedBundle(t, f)
 	roles := map[string]int{}
-	for _, row := range read("investment-operation-journal-links.csv")[1:] {
-		roles[row[3]]++
+	for _, row := range files["investment-operation-journal-links.csv"] {
+		roles[row["role"]]++
 	}
 	assert.Equal(t, 1, roles["split_adjustment"])
 	assert.Equal(t, 1, roles["reversal"], "the replacement links the inverse journal")
-	revisions := read("investment-split-revisions.csv")
-	require.Len(t, revisions, 2)
-	assert.Equal(t, "adjustment_transaction_version_id", revisions[0][8])
-	assert.NotEmpty(t, revisions[1][8])
+	revisions := files["investment-split-revisions.csv"]
+	require.Len(t, revisions, 1)
+	assert.NotEmpty(t, revisions[0]["adjustment_transaction_id"])
+	assert.NotEmpty(t, revisions[0]["adjustment_transaction_version_id"])
 	requireInvestmentSelfCheckPasses(t, f)
 }
 
