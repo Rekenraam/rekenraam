@@ -1154,7 +1154,8 @@ identity becomes **20261118**. The head stays at the same forward number.
 
 **#584 and #635 (2026-11-22) — BREAKING DEV DATABASE.** The baseline uses
 calendar-exact checks in 46 columns, including budget targets' month starts.
-This build uses baseline identity **20261122** and Goose head **14**.
+The baseline identity became **20261122**. The Goose head is the
+highest-numbered file in `backend/migrations`.
 Export anything worth keeping with the previous build before updating, then
 move the disposable development database aside and start fresh with the
 procedure above.

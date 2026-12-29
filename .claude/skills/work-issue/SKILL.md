@@ -19,8 +19,15 @@ the issue and return findings or an implementation plan in the session.
 
 - Resolve `$repo` using [GitHub repository
   selection](../../../docs/developer-workflow.md#github-repository-selection).
-- Read the issue with its comments (`gh issue view <n> --repo "${repo:?resolve repo first}" --comments`),
-  the plan or ADR it links, and its parent issue if it is a slice.
+- Read the issue with its comments, the plan or ADR it links, and its parent
+  issue if it is a slice. Name the fields: without `--json`, `gh` 2.46 asks for
+  the retired classic Projects and exits 1.
+
+  ```sh
+  gh issue view "${n:?set the issue number}" --repo "${repo:?resolve repo first}" \
+    --json title,body,labels,comments \
+    --jq '.title, ([.labels[].name] | join(", ")), .body, (.comments[] | "--- \(.author.login) \(.createdAt)", .body)'
+  ```
 - Implementation needs actionable acceptance (`docs/conventions.md` → Work
   Tracking): problem and evidence, bounded scope, measurable acceptance,
   dependencies, validation. Stop and ask one question, with your

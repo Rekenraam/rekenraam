@@ -149,7 +149,12 @@ Already locked before domain work:
 
 These can wait until the related feature slice:
 
-- First non-English UI languages (target set decided 2026-08-19: Spanish, French, Dutch, German, Russian). Dutch and Russian ship in v0.1.0. The Spanish, French and German catalogs stay in source until complete (#579). Native terminology review remains [#1](https://github.com/Rekenraam/rekenraam/issues/1).
+- First non-English UI languages (target set decided 2026-08-19: Spanish,
+  French, Dutch, German, Russian). The `v0.1.0` tag can ship English alone or
+  with Dutch, Russian or both. Translation-specific testing and native
+  terminology review follow the tag
+  ([#1](https://github.com/Rekenraam/rekenraam/issues/1)). The Spanish, French
+  and German catalogs stay in source until they are complete and reviewed (#579).
 - Attachment storage.
 - General report snapshots beyond the delivered R18 operational gains/statement documents.
 - Import formats beyond CSV and QIF.
@@ -218,7 +223,7 @@ These apply across all feature phases.
 
 - UI copy must go through a translation boundary.
 - Editable amounts and their saved-value prefills use the decimal and grouping
-  separators of the active UI language (`en`, `nl` or `ru` in v0.1.0).
+  separators of the active UI language (`en`, `nl` or `ru` for `v0.1.0`).
   Accept plain digits or complete three-digit groups. Reject malformed, mixed
   or foreign grouping without guessing another locale. For languages that
   group with spaces, accept consistent keyboard spaces, NBSP or narrow NBSP.
