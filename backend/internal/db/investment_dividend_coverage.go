@@ -99,25 +99,7 @@ type ImportedDividendCash struct {
 // import provenance: a committed identity whose original staged row is a
 // Trading 212 dividend. Ordinary income rows are never considered.
 func (r *InvestmentRepository) ImportedDividendCashFallbacks(ctx context.Context, bookID int64) ([]ImportedDividendCash, error) {
-	rows, err := r.database.QueryContext(ctx, `
-		SELECT s.id, s.batch_id, t.id, tv.transaction_date, s.raw_json, s.normalized_json,
-			pv.commodity_id, cash.code, pv.quantity_value, pv.quantity_scale
-		FROM import_commit_identities i
-		JOIN import_staged_rows s ON s.id = (SELECT MIN(original.id) FROM import_staged_rows original
-			WHERE original.committed_identity_id = i.id AND original.commit_status = 'committed')
-		JOIN import_batches b ON b.id = s.batch_id AND b.book_id = i.book_id
-		JOIN transactions t ON t.id = (SELECT e.transaction_id FROM import_commit_identity_effects e
-			WHERE e.identity_id = i.id AND e.transaction_id IS NOT NULL ORDER BY e.effect_seq LIMIT 1)
-		JOIN current_transaction_versions tv ON tv.transaction_id = t.id
-		JOIN posting_versions pv ON pv.transaction_version_id = tv.id AND pv.account_id = i.account_id
-		JOIN commodities cash ON cash.id = pv.commodity_id
-		WHERE i.book_id = ? AND i.source_kind = 'trading212' AND b.source_kind = 'trading212'
-			AND b.status NOT IN ('discarded', 'rolled_back')
-			AND json_extract(s.raw_json, '$.kind') = 'trading212_dividend'
-			AND tv.status = 'posted' AND tv.transaction_kind = 'ordinary' AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM investment_operation_journal_links l
-				JOIN transaction_versions lv ON lv.id = l.transaction_version_id WHERE lv.transaction_id = t.id)
-		ORDER BY tv.transaction_date, t.id, pv.commodity_id, pv.id`, bookID)
+	rows, err := r.database.QueryContext(ctx, importedDividendCashQuery, bookID)
 	if err != nil {
 		return nil, fmt.Errorf("read imported dividend cash: %w", err)
 	}
@@ -144,3 +126,31 @@ func (r *InvestmentRepository) ImportedDividendCashFallbacks(ctx context.Context
 	}
 	return result, nil
 }
+
+// importedDividendCashQuery reads each payment's postings from its current
+// version. The unary + keeps SQLite off posting_versions_account_idx, which
+// walked the cash account's whole posting history for every dividend. No
+// index leads from an identity to its staged rows, so a lookup by identity alone
+// walked the import history each time. A committed row carries its identity's
+// source fingerprint (import_staged_rows_identity_same_book), which is indexed
+// (https://github.com/Rekenraam/rekenraam/issues/385).
+const importedDividendCashQuery = `
+		SELECT s.id, s.batch_id, t.id, tv.transaction_date, s.raw_json, s.normalized_json,
+			pv.commodity_id, cash.code, pv.quantity_value, pv.quantity_scale
+		FROM import_commit_identities i
+		JOIN import_staged_rows s ON s.id = (SELECT MIN(original.id) FROM import_staged_rows original
+			WHERE original.book_id = i.book_id AND original.dedupe_fingerprint = i.source_fingerprint
+				AND original.committed_identity_id = i.id AND original.commit_status = 'committed')
+		JOIN import_batches b ON b.id = s.batch_id AND b.book_id = i.book_id
+		JOIN transactions t ON t.id = (SELECT e.transaction_id FROM import_commit_identity_effects e
+			WHERE e.identity_id = i.id AND e.transaction_id IS NOT NULL ORDER BY e.effect_seq LIMIT 1)
+		JOIN current_transaction_versions tv ON tv.transaction_id = t.id
+		JOIN posting_versions pv ON pv.transaction_version_id = tv.id AND +pv.account_id = i.account_id
+		JOIN commodities cash ON cash.id = pv.commodity_id
+		WHERE i.book_id = ? AND i.source_kind = 'trading212' AND b.source_kind = 'trading212'
+			AND b.status NOT IN ('discarded', 'rolled_back')
+			AND json_extract(s.raw_json, '$.kind') = 'trading212_dividend'
+			AND tv.status = 'posted' AND tv.transaction_kind = 'ordinary' AND t.deleted_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM investment_operation_journal_links l
+				JOIN transaction_versions lv ON lv.id = l.transaction_version_id WHERE lv.transaction_id = t.id)
+		ORDER BY tv.transaction_date, t.id, pv.commodity_id, pv.id`

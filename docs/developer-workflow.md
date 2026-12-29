@@ -529,6 +529,16 @@ each ([#338](https://github.com/Rekenraam/rekenraam/issues/338)). On 2026-12-27
 in the development container the pages took 26–69 ms. Before, an account page
 took 2.2 s and a category-type page 45 s.
 
+`TestFewAccountBookItemReadsStayBounded` adds 1,000 imported dividends, 1,000
+sales and 1,000 splits to the same book, and allows 250 ms each for the reads
+that look up each item's own postings: imported dividend cash, the two disposal
+clearing reads of the self-check, and a 50-row page of split history
+([#385](https://github.com/Rekenraam/rekenraam/issues/385)). On 2026-12-29 in
+the development container they took 2–15 ms, and up to 76 ms while other builds
+overloaded it.
+Before, the dividends took 6.6 s and the clearing allocations 4.7 s of processor
+time.
+
 #### Payment-in-lieu density measurement
 
 #389's read-only diagnostic has a separate bounded measurement using the
