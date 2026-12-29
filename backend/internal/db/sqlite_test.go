@@ -1174,7 +1174,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 
 	version, err := EmbeddedMigrationVersion()
 	require.NoError(t, err)
-	assert.Equal(t, int64(22), version, "the latest forward migration drops the payee status (Rekenraam/rekenraam#185)")
+	assert.Equal(t, int64(23), version, "the latest forward migration guards recorded facts (Rekenraam/rekenraam#339)")
 
 	ctx := context.Background()
 	database, err := Open(ctx, SQLiteFileURL(filepath.Join(t.TempDir(), "schema.sqlite")))
@@ -1205,7 +1205,7 @@ func TestMigrationsProduceTheExpectedSchema(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"index":   115,
 		"table":   124,
-		"trigger": 183,
+		"trigger": 198,
 		"view":    17,
 	}, objectCounts, "the migrated head must retain every schema object")
 	assert.NotContains(t, readTableColumns(t, database, "pricing_policies"), "base_commodity_id", "#480: the default currency is the one valuation base")

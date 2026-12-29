@@ -121,6 +121,11 @@ Persistence) and `docs/product-requirements.md`. When in doubt, read those.
   `audit_events` records **who/when/how/why** — one row per user operation
   (not per column), created in the same DB transaction and referenced from
   every version row that operation produced.
+- The database refuses rewrites of recorded facts too: `<table>_no_update` and
+  `<table>_no_delete` triggers ([#339](https://github.com/Rekenraam/rekenraam/issues/339)).
+  Give a new fact table its guards in the migration that creates it, and cover
+  or name every new column of a guarded table
+  (`TestRecordedFactsRefuseEveryChangeButTheNamedOnes`).
 - `audit_events.operation` is a stable dotted code (`account.create`,
   `transaction.correct`); non-empty, but not a DB enum.
 - Do not remove version tables in favor of a leaner audit log. This was tried
