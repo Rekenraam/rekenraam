@@ -77,6 +77,24 @@ func TestCreatePrice_HTTP(t *testing.T) {
 	require.Len(t, listed.Prices, 1)
 }
 
+// https://github.com/Rekenraam/rekenraam/issues/374: the provider's ID for an
+// instrument can serve several pairs of one source.
+func TestCreatePrice_OneProviderSeriesIDServesTwoPairs(t *testing.T) {
+	t.Parallel()
+	handler, database := newSetupTestHandler(t)
+	f := bootstrapPricingAPITest(t, handler)
+	var sourceID int64
+	require.NoError(t, database.QueryRow(`SELECT id FROM market_data_sources WHERE code='twelve_data'`).Scan(&sourceID))
+
+	for _, pair := range [][2]int64{{f.eurCommodity, f.usdCommodity}, {f.usdCommodity, f.eurCommodity}} {
+		doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/prices", priceObservationRequest{
+			BaseCommodityID: pair[0], QuoteCommodityID: pair[1], QuoteType: "close", SourceID: &sourceID, ProviderSeriesID: "shared",
+			PriceValue: 108, PriceScale: 2, ValuationDate: "2026-06-12",
+			Derivation: json.RawMessage(`{}`), SeriesMetadata: json.RawMessage(`{}`), Metadata: json.RawMessage(`{}`),
+		}, http.StatusCreated)
+	}
+}
+
 func TestCreatePrice_ValidationFailureReturnsBadRequest(t *testing.T) {
 	t.Parallel()
 	handler, _ := newSetupTestHandler(t)
