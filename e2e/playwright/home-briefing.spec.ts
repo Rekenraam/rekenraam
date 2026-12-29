@@ -86,6 +86,31 @@ for (const theme of ['light', 'dark'] as const) {
     expect(fontFiles.some(file => file.includes('inter-latin'))).toBe(true);
     expect(fontFiles.filter(file => file.includes('inter-extra'))).toEqual([]);
 
+    // The arrow stays beside the last word at every width, never alone on a line.
+    const arrow = await status.evaluate(element => {
+      const link = element.querySelector('a')!;
+      const icon = link.querySelector('svg')!;
+      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+      let words: Text | undefined;
+      while (walker.nextNode()) if (/[^\s\u00a0]/.test(walker.currentNode.textContent!)) words = walker.currentNode as Text;
+      const end = words!.data.replace(/[\s\u00a0]+$/, '').length;
+      const lastLetter = document.createRange();
+      lastLetter.setStart(words!, end - 1);
+      lastLetter.setEnd(words!, end);
+      const alone: number[] = [];
+      let wrapped = 0;
+      for (let width = 120; width <= 420; width += 2) {
+        (element as HTMLElement).style.width = `${width}px`;
+        const letter = lastLetter.getBoundingClientRect();
+        if (icon.getBoundingClientRect().top >= letter.bottom) alone.push(width);
+        if (link.getClientRects().length > 1) wrapped += 1;
+      }
+      (element as HTMLElement).style.width = '';
+      return { alone, wrapped };
+    });
+    expect(arrow.wrapped).toBeGreaterThan(0);
+    expect(arrow.alone).toEqual([]);
+
     const menu = page.getByRole('button', { name: 'Net worth, Choose the headline' });
     await menu.click();
     const choices = page.getByRole('group', { name: 'Choose the headline' });
