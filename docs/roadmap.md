@@ -74,8 +74,10 @@ for the owner, take work from step 6 instead. Work inside a step follows the
 4. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
    ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
-5. **Rest of the UI overhaul**, starting with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
-   [its own section](#current-product-initiative--ui-overhaul). It now follows
+5. **Rest of the UI overhaul, then the `v0.1.0` tag** (owner, 2026-12-29). The tag
+   waits until [#18](https://github.com/Rekenraam/rekenraam/issues/18) closes: each remaining slice is delivered or split off.
+   Start with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
+   [its own section](#current-product-initiative--ui-overhaul). The overhaul now follows
    the household run, which shows which of the remaining slices matter. This
    changes the 2026-11-20 decision to finish the overhaul first.
 6. **Refactors, other bugs and small enhancements.** A refactor lands earlier
@@ -423,6 +425,8 @@ Accepted gate issues carry the
 - Complete the actual owner household dry run, including import, entry,
   reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
+- Finish the UI overhaul: [#18](https://github.com/Rekenraam/rekenraam/issues/18) is closed, with each remaining slice delivered or
+  split off (owner, 2026-12-29).
 - Record an explicit list of investment limits and resolve the retained
   image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
 - Confirm the migration chain is re-frozen ([#199](https://github.com/Rekenraam/rekenraam/issues/199); at this cut if the
