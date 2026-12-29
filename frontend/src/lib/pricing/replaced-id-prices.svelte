@@ -3,7 +3,7 @@
   import { parseISO } from 'date-fns';
   import type { CurrencyResponse } from '#lib/api/currencies.ts';
   import type { Instrument } from '#lib/api/instruments.ts';
-  import { pricingSourceHealthQueryKey, type MarketDataSourceResponse } from '#lib/api/pricing.ts';
+  import { pricingSourceHealthQueryKey } from '#lib/api/pricing.ts';
   import { invalidatePriceReads, replacedIDPricesQueryOptions, withdrawReplacedIDPrices, type ReplacedIDPrices } from '#lib/api/price-management.ts';
   import { refreshReads } from '#lib/api/refresh-reads.ts';
   import APIFormError from '#lib/components/api-form-error.svelte';
@@ -17,9 +17,7 @@
   // (https://github.com/Rekenraam/rekenraam/issues/379). Only the owner knows
   // whether the ID was wrong or the provider renamed it, so the editor asks
   // after each change, and lists what was kept.
-  let { instrument, sources, currencies, csrfToken }: {
-    instrument: Instrument; sources: MarketDataSourceResponse[]; currencies: CurrencyResponse[]; csrfToken: string;
-  } = $props();
+  let { instrument, currencies, csrfToken }: { instrument: Instrument; currencies: CurrencyResponse[]; csrfToken: string } = $props();
   const client = useQueryClient();
   const options = $derived(replacedIDPricesQueryOptions(instrument.commodity_id));
   const query = createQuery(() => options);
@@ -38,7 +36,7 @@
   export async function ask(replaced: ReplacedID[]) {
     if (replaced.length === 0) return;
     await refreshReads(client, options.queryKey);
-    waiting = groups.filter((group) => replaced.some((item) => item.id === group.provider_series_id && item.sourceCode === sourceOf(group)?.code));
+    waiting = groups.filter((group) => replaced.some((item) => item.id === group.provider_series_id && item.identifier === group.identifier));
     next();
   }
   function next() {
@@ -72,11 +70,10 @@
   async function refreshValuations() {
     await Promise.all([invalidatePriceReads(client), refreshReads(client, pricingSourceHealthQueryKey)]);
   }
-  function sourceOf(group: ReplacedIDPrices) { return sources.find((source) => source.id === group.source_id); }
   function date(value: string) { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(parseISO(value)); }
   function number(value: number) { return new Intl.NumberFormat(locale).format(value); }
   function summary(group: ReplacedIDPrices) {
-    return { count: group.price_count, n: number(group.price_count), source: sourceOf(group)?.name ?? '', id: group.provider_series_id, first: date(group.first_valuation_date), last: date(group.last_valuation_date) };
+    return { count: group.price_count, n: number(group.price_count), source: group.source_name, id: group.provider_series_id, first: date(group.first_valuation_date), last: date(group.last_valuation_date) };
   }
 </script>
 

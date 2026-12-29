@@ -314,3 +314,47 @@ func TestReplacedIDPricesReadTheIDTheRefreshUses(t *testing.T) {
 	_, err := f.service.ReplacedIDPrices(context.Background(), 0)
 	require.ErrorAs(t, err, &ValidationError{})
 }
+
+// Go and the browser read the last of a repeated key and SQLite the first, so
+// one reader decides what the instrument's ID is.
+func TestQuoteRefreshUsesTheLastOfRepeatedIdentifiers(t *testing.T) {
+	t.Parallel()
+	for name, identifiers := range map[string]string{
+		"last one counts":     `{"coingecko_id":"bitcoin","coingecko_id":"ethereum"}`,
+		"surrounding space":   "{\"coingecko_id\":\"\\tethereum\\n\"}",
+		"escaped member name": `{"coingecko_id":"bitcoin","coingecko\u005fid":"ethereum"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newQuoteSeriesFixture(t)
+			coin := f.instrument("coingecko", InvestmentInstrumentInput{InstrumentType: "crypto", CommodityCode: "CRYPTO-ETH", QuoteCommodityID: &f.eurCommodityID, IdentifiersJSON: identifiers})
+			f.refresh()
+			assert.Equal(t, int64(3000), f.valued(coin.CommodityID, f.eurCommodityID))
+			assert.Empty(t, f.replaced(coin))
+			f.useCoin(coin, "bitcoin")
+			require.Len(t, f.replaced(coin), 1)
+			assert.Equal(t, "ethereum", f.replaced(coin)[0].ProviderSeriesID)
+		})
+	}
+}
+
+func TestSourceHealthReadsAnyNumberOfReplacedIDs(t *testing.T) {
+	t.Parallel()
+	f := newQuoteSeriesFixture(t)
+	coin := f.coin("CRYPTO-ETH", "bitcoin")
+	f.coins = coinAnswer(quoteTimeJun12, quoteTimeJun11)
+	f.refresh()
+	f.useCoin(coin, "ethereum")
+	f.refresh()
+	_, err := f.database.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1001)
+ INSERT INTO price_series (book_id,base_commodity_id,quote_commodity_id,source_id,quote_type,adjustment_basis,provider_series_id,status,metadata_json,created_at,created_by_user_id,created_audit_event_id)
+ SELECT book_id,base_commodity_id,quote_commodity_id,source_id,quote_type,adjustment_basis,'old-'||i,status,metadata_json,created_at,created_by_user_id,created_audit_event_id FROM price_series,n WHERE provider_series_id='bitcoin'`)
+	require.NoError(t, err)
+	_, err = f.database.Exec(`INSERT INTO price_observations(book_id,series_id,base_commodity_id,quote_commodity_id,quote_type,adjustment_basis,price_value,price_scale,base_quantity_value,base_quantity_scale,valuation_date,source_id,provider_observation_id,is_manual,is_derived,derivation_json,metadata_json,recorded_at,created_by_user_id,created_audit_event_id)
+ SELECT po.book_id,ps.id,po.base_commodity_id,po.quote_commodity_id,po.quote_type,po.adjustment_basis,1,0,1,0,'2026-06-01',po.source_id,'quote:'||ps.provider_series_id,0,0,'{}','{}',po.recorded_at,po.created_by_user_id,po.created_audit_event_id
+ FROM price_series ps, price_observations po JOIN price_series bitcoin ON bitcoin.id=po.series_id WHERE ps.provider_series_id GLOB 'old-*' AND bitcoin.provider_series_id='bitcoin'`)
+	require.NoError(t, err)
+
+	assert.Equal(t, &ReplacedIDPriceInUse{ProviderSeriesID: "bitcoin", ValuationDate: "2026-06-12"}, f.priceInUseFromReplacedID(coin))
+	assert.Len(t, f.replaced(coin), 1002)
+}

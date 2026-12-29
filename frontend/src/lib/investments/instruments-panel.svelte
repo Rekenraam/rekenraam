@@ -11,7 +11,8 @@
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import ReplacedIDPrices from '#lib/pricing/replaced-id-prices.svelte';
-  import { replacedIDs } from '#lib/pricing/replaced-ids.ts';
+  import { replacedIDs, type UnansweredSaves } from '#lib/pricing/replaced-ids.ts';
+  import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
   import { parseISO } from 'date-fns';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -31,6 +32,7 @@
   });
   let selected = $state<Instrument | null>(null);
   let replacedPrices = $state<ReturnType<typeof ReplacedIDPrices>>();
+  let unanswered: UnansweredSaves | undefined;
   let editing = $state(false);
   let name = $state(''); let code = $state(''); let symbol = $state('');
   let kind = $state<InstrumentType>('crypto'); let scale = $state(24); let quote = $state(0);
@@ -42,7 +44,7 @@
   const instruments = $derived(instrumentsQuery.data?.instruments ?? []);
   const sources = $derived((sourcesQuery.data?.sources ?? []).filter(s => s.status === 'active' && ['coingecko','yahoo_finance','twelve_data'].includes(s.code)));
   function start(instrument: Instrument | null) {
-    selected = instrument; editing = true; error = undefined; success = false;
+    selected = instrument; unanswered = undefined; editing = true; error = undefined; success = false;
     name = instrument?.display_name ?? ''; code = instrument?.commodity_code ?? ''; symbol = instrument?.symbol ?? '';
     kind = (instrument?.instrument_type as InstrumentType) ?? 'crypto'; scale = instrument?.quantity_scale ?? 24;
     quote = instrument?.quote_commodity_id ?? 0; mic = instrument?.mic ?? '';
@@ -52,20 +54,23 @@
   }
   async function save() {
     pending = true; error = undefined; success = false;
-    const before = selected?.identifiers;
+    const quoteIDs = { coingecko_id: coingecko.trim(), yahoo_symbol: yahoo.trim(), twelve_data_symbol: twelve.trim(), massive_symbol: massive.trim().toUpperCase() };
     try {
-      selected = await saveInstrument(selected?.id ?? null, {
+      const saved = await saveInstrument(selected?.id ?? null, {
         commodity_code: code, display_name: name, symbol, instrument_type: kind, quantity_scale: scale,
         price_scale: selected?.price_scale ?? 12, quote_commodity_id: quote || undefined, mic,
-        quote_identifiers: { coingecko_id: coingecko.trim(), yahoo_symbol: yahoo.trim(), twelve_data_symbol: twelve.trim(), massive_symbol: massive.trim().toUpperCase() },
+        quote_identifiers: quoteIDs,
         exchange_code: selected?.exchange_code, issuer: selected?.issuer, country_code: selected?.country_code,
         trading_commodity_id: selected?.trading_commodity_id,
         ...(selected?.id ? { effective_from: ownerToday() } : {})
-      }, csrfToken);
+      }, csrfToken).catch((failure: unknown) => {
+        if (selected && saveOutcomeUnknown(failure)) unanswered = { before: selected.identifiers, sent: [...(unanswered?.sent ?? []), quoteIDs] };
+        throw failure;
+      });
+      const replaced = replacedIDs(saved.previous_identifiers, saved.identifiers, unanswered);
+      selected = saved; unanswered = undefined;
       await invalidateInvestmentReads(client); success = true;
-      // The save may have replaced a newer ID than the one this editor opened
-      // with, and a repeated save whose first answer was lost replaces nothing.
-      await replacedPrices?.ask([...replacedIDs(selected.previous_identifiers, selected.identifiers), ...replacedIDs(before, selected.identifiers)]);
+      await replacedPrices?.ask(replaced);
     } catch (err) { error = err; } finally { pending = false; }
   }
   function date(value: string) { return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(parseISO(value)); }
@@ -137,7 +142,7 @@
     </form>
     {#if currenciesQuery.isError}<APIFormError error={currenciesQuery.error} />{/if}
     {#if selected}
-      {#key selected.id}<ReplacedIDPrices bind:this={replacedPrices} instrument={selected} sources={sourcesQuery.data?.sources ?? []} currencies={currenciesQuery.data?.currencies ?? []} {csrfToken} />{/key}
+      {#key selected.id}<ReplacedIDPrices bind:this={replacedPrices} instrument={selected} currencies={currenciesQuery.data?.currencies ?? []} {csrfToken} />{/key}
       <form onsubmit={(event) => { event.preventDefault(); void configureQuotes(); }} class="mt-6 space-y-3 border-t border-border pt-5">
         <h3 class="font-semibold">{m.quotes_enable()}</h3><p class="text-sm text-muted">{m.quotes_provider_help()}</p>
         <label class="grid gap-1 text-sm">{m.quotes_provider()}<select required bind:value={sourceID} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each sources as source}<option value={source.id}>{source.name}</option>{/each}</select></label>

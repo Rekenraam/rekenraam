@@ -15,7 +15,10 @@ import (
 // renames a symbol, and then they are right
 // (https://github.com/Rekenraam/rekenraam/issues/379).
 type ReplacedIDPrices struct {
-	SourceID           int64
+	SourceID   int64
+	SourceName string
+	// Identifier names the instrument identifier that held the ID.
+	Identifier         string
 	ProviderSeriesID   string
 	PriceCount         int
 	AffectedCount      int
@@ -56,7 +59,7 @@ func (s *PricingService) ReplacedIDPrices(ctx context.Context, commodityID int64
 	}
 	groups := make([]ReplacedIDPrices, 0, len(records))
 	for _, record := range records {
-		groups = append(groups, ReplacedIDPrices{SourceID: record.SourceID, ProviderSeriesID: record.ProviderSeriesID, PriceCount: record.PriceCount, AffectedCount: record.AffectedCount,
+		groups = append(groups, ReplacedIDPrices{SourceID: record.SourceID, SourceName: record.SourceName, Identifier: record.Identifier, ProviderSeriesID: record.ProviderSeriesID, PriceCount: record.PriceCount, AffectedCount: record.AffectedCount,
 			FirstValuationDate: record.FirstValuationDate, LastValuationDate: record.LastValuationDate, LatestPrices: toPriceObservations(record.LatestPrices), Token: record.Token})
 	}
 	return groups, nil

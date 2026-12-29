@@ -14,6 +14,8 @@ type replacedIDPriceInUseResponse struct {
 
 type replacedIDPricesResponse struct {
 	SourceID           int64                      `json:"source_id"`
+	SourceName         string                     `json:"source_name"`
+	Identifier         string                     `json:"identifier"`
 	ProviderSeriesID   string                     `json:"provider_series_id"`
 	PriceCount         int                        `json:"price_count"`
 	AffectedCount      int                        `json:"affected_count"`
@@ -55,7 +57,7 @@ func listReplacedIDPrices(logger *slog.Logger, authService *app.AuthService, pri
 		}
 		response := replacedIDPricesListResponse{ReplacedIDs: make([]replacedIDPricesResponse, 0, len(groups))}
 		for _, group := range groups {
-			response.ReplacedIDs = append(response.ReplacedIDs, replacedIDPricesResponse{SourceID: group.SourceID, ProviderSeriesID: group.ProviderSeriesID,
+			response.ReplacedIDs = append(response.ReplacedIDs, replacedIDPricesResponse{SourceID: group.SourceID, SourceName: group.SourceName, Identifier: group.Identifier, ProviderSeriesID: group.ProviderSeriesID,
 				PriceCount: group.PriceCount, AffectedCount: group.AffectedCount, FirstValuationDate: group.FirstValuationDate, LastValuationDate: group.LastValuationDate,
 				LatestPrices: toPriceObservationResponses(group.LatestPrices), Token: group.Token})
 		}

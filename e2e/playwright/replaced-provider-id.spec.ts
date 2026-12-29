@@ -38,6 +38,10 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   await refresh(wrongID, -5, '640');
   await refresh(wrongID, -3, '650');
 
+  // The question must not depend on the list of sources, so it stays away.
+  let answerSources = () => {};
+  const sourcesAnswered = new Promise<void>((resolve) => { answerSources = resolve; });
+  await page.route('**/api/v1/pricing/sources', async (route) => { await sourcesAnswered; await route.continue(); });
   await page.goto('/app/investments/instruments');
   await page.getByRole('button', { name: `Quoted company (${code})` }).click();
   const form = page.getByRole('form', { name: 'Edit instrument', exact: true });
@@ -56,7 +60,18 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   await expect(form.getByRole('button', { name: 'Save instrument' })).toBeEnabled();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // This save is made but its answer is lost, so the next one replaces nothing.
   await providerID.fill(rightID);
+  const patch = `**/api/v1/investments/instruments/${instrument.id}`;
+  await page.route(patch, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    await route.fetch();
+    return route.abort();
+  });
+  await form.getByRole('button', { name: 'Save instrument' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.unroute(patch);
   await save();
   await expect(question(wrongID)).toContainText('Twelve Data stored 2 prices under this ID');
   await expect(question(wrongID)).toContainText('650');
@@ -64,6 +79,7 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   await expectNoAccessibilityViolations(page, 'replaced provider ID question');
   await keep(wrongID).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  answerSources();
 
   const earlier = page.getByRole('region', { name: 'Prices from earlier provider IDs' });
   const notice = page.getByText(`from the earlier ID ${wrongID}`);
@@ -80,14 +96,14 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   expect((await prices()).filter((price) => price.voided_at).map((price) => price.void_reason)).toEqual(Array(2).fill(`Wrong provider ID: ${wrongID}`));
 
   // Another window changes the ID while this editor still shows the right one:
-  // the save replaces that ID, so its prices are asked about too.
+  // the save replaces that ID, so only its prices are asked about.
   await apiJSON(page, 'PATCH', `/api/v1/investments/instruments/${instrument.id}`, csrfToken, { ...stored, quote_identifiers: { twelve_data_symbol: wrongID } });
   await refresh(wrongID, -2, '660');
   await expect(providerID).toHaveValue(rightID);
   await providerID.fill(lastID);
   await save();
-  await keep(rightID).click();
   await expect(question(wrongID)).toContainText('Twelve Data stored 1 price under this ID');
   await keep(wrongID).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(earlier.getByRole('listitem')).toHaveText([new RegExp(rightID), new RegExp(wrongID)]);
 });

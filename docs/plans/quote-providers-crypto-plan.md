@@ -103,7 +103,9 @@ them stays, like those the owner entered and trade prices.
 Source health names the ID and date while valuations use such a price although
 the current ID has a usable quote; that is not a failure. A save answers with
 the identifiers it replaced (`previous_identifiers`), because the editor may
-have been opened before another change. A quote whose ID changed
+have been opened before another change. One Go function
+(`quoteProviderID`) reads the ID for the download and for every comparison: a
+stored identifiers object may repeat a name, and then the last one counts. A quote whose ID changed
 during its download is not stored, and the work item is retried with the new
 ID. A changed exchange with the same Twelve Data symbol is not noticed, because
 the series does not record the exchange.

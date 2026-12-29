@@ -32089,6 +32089,12 @@ export interface components {
         ReplacedIDPricesResponse: {
             /** Format: int64 */
             source_id: number;
+            source_name: string;
+            /**
+             * @description Which of the instrument's identifiers held the provider ID.
+             * @enum {string}
+             */
+            identifier: "coingecko_id" | "twelve_data_symbol" | "yahoo_symbol";
             /** @description The provider ID the prices were fetched with. */
             provider_series_id: string;
             price_count: number;

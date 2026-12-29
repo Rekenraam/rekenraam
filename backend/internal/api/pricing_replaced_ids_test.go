@@ -88,7 +88,7 @@ func TestReplacedIDPrices_ListedReportedAndVoidedOverHTTP(t *testing.T) {
 	request(http.MethodGet, path, nil, http.StatusOK, &list)
 	require.Len(t, list.ReplacedIDs, 1)
 	group := list.ReplacedIDs[0]
-	assert.Equal(t, []any{sourceID, "bitcoin", 2, 2, "2025-06-10", "2025-06-12"}, []any{group.SourceID, group.ProviderSeriesID, group.PriceCount, group.AffectedCount, group.FirstValuationDate, group.LastValuationDate})
+	assert.Equal(t, []any{sourceID, "CoinGecko", "coingecko_id", "bitcoin", 2, 2, "2025-06-10", "2025-06-12"}, []any{group.SourceID, group.SourceName, group.Identifier, group.ProviderSeriesID, group.PriceCount, group.AffectedCount, group.FirstValuationDate, group.LastValuationDate})
 	require.Len(t, group.LatestPrices, 2)
 	assert.Equal(t, wrong, group.LatestPrices[0].ID)
 	assert.Equal(t, &replacedIDPriceInUseResponse{ProviderSeriesID: "bitcoin", ValuationDate: "2025-06-12"}, health())

@@ -19,7 +19,7 @@ type QuoteRefreshTarget struct {
 // guessing or fallback from a currency-wide FX default into equities/crypto.
 func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int64, date string, sourceID int64) ([]QuoteRefreshTarget, error) {
 	rows, err := r.database.QueryContext(ctx, `SELECT a.id,a.base_commodity_id,a.quote_commodity_id,a.source_id,ii.id,
- iiv.instrument_type,COALESCE(`+currentProviderIDSQL+`,''),COALESCE(iiv.mic,''),COALESCE(s.provider_key,s.code),b.code,q.code
+ iiv.instrument_type,iiv.identifiers_json,COALESCE(iiv.mic,''),`+quoteProviderSQL+`,b.code,q.code
  FROM pricing_source_assignments a
  JOIN investment_instruments ii ON ii.book_id=a.book_id AND ii.commodity_id=a.base_commodity_id
  JOIN `+CurrentReferenceVersions(ctx, "investment_instrument")+` iiv ON iiv.instrument_id=ii.id AND iiv.status='active'
@@ -37,9 +37,11 @@ func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int6
 	var targets []QuoteRefreshTarget
 	for rows.Next() {
 		var target QuoteRefreshTarget
-		if err := rows.Scan(&target.AssignmentID, &target.BaseCommodityID, &target.QuoteCommodityID, &target.SourceID, &target.InstrumentID, &target.InstrumentType, &target.ProviderInstrumentID, &target.MIC, &target.ProviderKey, &target.BaseCode, &target.QuoteCode); err != nil {
+		var identifiers string
+		if err := rows.Scan(&target.AssignmentID, &target.BaseCommodityID, &target.QuoteCommodityID, &target.SourceID, &target.InstrumentID, &target.InstrumentType, &identifiers, &target.MIC, &target.ProviderKey, &target.BaseCode, &target.QuoteCode); err != nil {
 			return nil, err
 		}
+		target.ProviderInstrumentID = quoteProviderID(target.ProviderKey, identifiers)
 		targets = append(targets, target)
 	}
 	return targets, rows.Err()

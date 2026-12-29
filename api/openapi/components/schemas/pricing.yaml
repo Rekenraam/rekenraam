@@ -146,6 +146,8 @@ ReplacedIDPricesResponse:
   type: object
   required:
     - source_id
+    - source_name
+    - identifier
     - provider_series_id
     - price_count
     - affected_count
@@ -157,6 +159,12 @@ ReplacedIDPricesResponse:
     source_id:
       type: integer
       format: int64
+    source_name:
+      type: string
+    identifier:
+      type: string
+      enum: [coingecko_id, twelve_data_symbol, yahoo_symbol]
+      description: Which of the instrument's identifiers held the provider ID.
     provider_series_id:
       type: string
       description: The provider ID the prices were fetched with.

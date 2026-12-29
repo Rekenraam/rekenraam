@@ -198,8 +198,11 @@ valued the holding, with source health ok
 ([#379](https://github.com/Rekenraam/rekenraam/issues/379)). The download
 belongs outside the transaction, so check inside it that what the answer was
 fetched with is still current, and let the retry fetch again. Read the setting
-through one owner for the fetch and the check (`currentProviderIDSQL`), or a
-trimmed and an untrimmed copy of the same ID never match. Test it by changing
+through one owner for the fetch and the check (`quoteProviderID`), or a trimmed
+and an untrimmed copy of the same ID never match. Moving that read from Go to
+SQL changed its meaning: of a repeated JSON name Go and the browser use the last
+value and `json_extract` the first, so stored records fetched another coin
+(`TestQuoteRefreshUsesTheLastOfRepeatedIdentifiers`). Test it by changing
 the setting from inside the stub provider's handler:
 `TestQuoteRefreshDoesNotStoreAnIDReplacedDuringTheDownload`.
 `fetchSplitEvents` also reads its target again; the dividend fetch does not yet

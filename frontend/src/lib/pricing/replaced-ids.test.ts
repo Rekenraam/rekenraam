@@ -9,8 +9,8 @@ describe('replacedIDs', () => {
         { coingecko_id: 'ethereum', twelve_data_symbol: 'BTC' }
       )
     ).toEqual([
-      { sourceCode: 'coingecko', id: 'bitcoin' },
-      { sourceCode: 'yahoo_finance', id: 'BTC-EUR' }
+      { identifier: 'coingecko_id', id: 'bitcoin' },
+      { identifier: 'yahoo_symbol', id: 'BTC-EUR' }
     ]);
   });
 
@@ -22,5 +22,21 @@ describe('replacedIDs', () => {
 
   it('ignores identifiers no quote is fetched with', () => {
     expect(replacedIDs({ massive_symbol: 'AAPL', isin: 'US0378331005' }, {})).toEqual([]);
+  });
+
+  describe('after a save that got no answer', () => {
+    const unanswered = { before: { coingecko_id: 'bitcoin' }, sent: [{ coingecko_id: 'ethereum', yahoo_symbol: '' }] };
+
+    it('names what that save replaced when it was made', () => {
+      expect(replacedIDs({ coingecko_id: 'ethereum' }, { coingecko_id: 'ethereum' }, unanswered)).toEqual([{ identifier: 'coingecko_id', id: 'bitcoin' }]);
+      expect(replacedIDs({ coingecko_id: 'ethereum' }, { coingecko_id: 'solana' }, unanswered)).toEqual([
+        { identifier: 'coingecko_id', id: 'ethereum' },
+        { identifier: 'coingecko_id', id: 'bitcoin' }
+      ]);
+    });
+
+    it('names only what this save replaced when it was not', () => {
+      expect(replacedIDs({ coingecko_id: 'litecoin' }, { coingecko_id: 'ethereum' }, unanswered)).toEqual([{ identifier: 'coingecko_id', id: 'litecoin' }]);
+    });
   });
 });
