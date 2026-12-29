@@ -142,6 +142,109 @@ PriceObservationVoidResponse:
       items:
         $ref: "#/PriceObservationResponse"
 
+ReplacedIDPricesResponse:
+  type: object
+  required:
+    - source_id
+    - provider_series_id
+    - price_count
+    - affected_count
+    - first_valuation_date
+    - last_valuation_date
+    - latest_prices
+    - token
+  properties:
+    source_id:
+      type: integer
+      format: int64
+    provider_series_id:
+      type: string
+      description: The provider ID the prices were fetched with.
+    price_count:
+      type: integer
+    affected_count:
+      type: integer
+      description: The prices and every price calculated from them; what a withdrawal voids.
+    first_valuation_date:
+      type: string
+      format: date
+    last_valuation_date:
+      type: string
+      format: date
+    latest_prices:
+      type: array
+      description: The most recent prices by valuation date, at most five.
+      items:
+        $ref: "#/PriceObservationResponse"
+    token:
+      type: string
+      description: Stands for exactly this set of prices; send it as expected_impact.
+
+ReplacedIDPricesListResponse:
+  type: object
+  required:
+    - replaced_ids
+  properties:
+    replaced_ids:
+      type: array
+      items:
+        $ref: "#/ReplacedIDPricesResponse"
+
+ReplacedIDPricesVoidRequest:
+  type: object
+  required:
+    - commodity_id
+    - source_id
+    - provider_series_id
+    - expected_impact
+    - void_reason
+  properties:
+    commodity_id:
+      type: integer
+      format: int64
+      minimum: 1
+    source_id:
+      type: integer
+      format: int64
+      minimum: 1
+    provider_series_id:
+      type: string
+      minLength: 1
+    expected_impact:
+      type: string
+      minLength: 64
+      maxLength: 64
+    void_reason:
+      type: string
+      minLength: 1
+      maxLength: 500
+  additionalProperties: false
+
+ReplacedIDPricesVoidResponse:
+  type: object
+  required:
+    - voided_count
+  properties:
+    voided_count:
+      type: integer
+      description: The withdrawn prices, calculated ones included.
+
+ReplacedIDPriceInUseResponse:
+  type: object
+  description: >-
+    Set while valuations use a price of this earlier provider ID although the
+    source has quoted the instrument's current ID too. Worked out when read; it
+    is not a failure and does not change status.
+  required:
+    - provider_series_id
+    - valuation_date
+  properties:
+    provider_series_id:
+      type: string
+    valuation_date:
+      type: string
+      format: date
+
 PriceObservationsResponse:
   type: object
   required:
@@ -559,6 +662,8 @@ PricingSourceHealthResponse:
         - ok
         - error
         - never_run
+    replaced_id_price:
+      $ref: "#/ReplacedIDPriceInUseResponse"
 
 PricingBackgroundWorkResponse:
   type: object

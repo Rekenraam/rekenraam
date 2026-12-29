@@ -10,14 +10,16 @@ import (
 
 type QuoteRefreshTarget struct {
 	AssignmentID, BaseCommodityID, QuoteCommodityID, SourceID, InstrumentID int64
-	InstrumentType, IdentifiersJSON, MIC, ProviderKey, BaseCode, QuoteCode  string
+	InstrumentType, MIC, ProviderKey, BaseCode, QuoteCode                   string
+	// ProviderInstrumentID is the instrument's own ID at the source, or empty.
+	ProviderInstrumentID string
 }
 
 // Explicit dated assignments opt in to network fetching. There is no ticker
 // guessing or fallback from a currency-wide FX default into equities/crypto.
 func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int64, date string, sourceID int64) ([]QuoteRefreshTarget, error) {
 	rows, err := r.database.QueryContext(ctx, `SELECT a.id,a.base_commodity_id,a.quote_commodity_id,a.source_id,ii.id,
- iiv.instrument_type,iiv.identifiers_json,COALESCE(iiv.mic,''),COALESCE(s.provider_key,s.code),b.code,q.code
+ iiv.instrument_type,COALESCE(`+currentProviderIDSQL+`,''),COALESCE(iiv.mic,''),COALESCE(s.provider_key,s.code),b.code,q.code
  FROM pricing_source_assignments a
  JOIN investment_instruments ii ON ii.book_id=a.book_id AND ii.commodity_id=a.base_commodity_id
  JOIN `+CurrentReferenceVersions(ctx, "investment_instrument")+` iiv ON iiv.instrument_id=ii.id AND iiv.status='active'
@@ -35,7 +37,7 @@ func (r *PricingRepository) QuoteRefreshTargets(ctx context.Context, bookID int6
 	var targets []QuoteRefreshTarget
 	for rows.Next() {
 		var target QuoteRefreshTarget
-		if err := rows.Scan(&target.AssignmentID, &target.BaseCommodityID, &target.QuoteCommodityID, &target.SourceID, &target.InstrumentID, &target.InstrumentType, &target.IdentifiersJSON, &target.MIC, &target.ProviderKey, &target.BaseCode, &target.QuoteCode); err != nil {
+		if err := rows.Scan(&target.AssignmentID, &target.BaseCommodityID, &target.QuoteCommodityID, &target.SourceID, &target.InstrumentID, &target.InstrumentType, &target.ProviderInstrumentID, &target.MIC, &target.ProviderKey, &target.BaseCode, &target.QuoteCode); err != nil {
 			return nil, err
 		}
 		targets = append(targets, target)
@@ -176,12 +178,16 @@ func matchProviderQuote(used *usedProviderQuote, fact []providerQuoteRow, identi
 // observation and audit atomic. The caller has already fetched/validated the
 // remote fact outside this write transaction. A quote that needs no new row comes
 // back with true and may be voided: the caller decides what a voided one means.
+// ctx carries the owner's day, which decides the instrument's current ID.
 func (r *PricingRepository) StoreProviderQuote(ctx context.Context, params CreatePriceObservationParams, originalProviderID string) (PriceObservationRecord, bool, error) {
 	tx, err := r.database.BeginTx(ctx, nil)
 	if err != nil {
 		return PriceObservationRecord{}, false, err
 	}
 	defer tx.Rollback()
+	if err := requireCurrentProviderIDTx(ctx, tx, params); err != nil {
+		return PriceObservationRecord{}, false, err
+	}
 	fact, err := providerQuoteRows(ctx, tx, params, originalProviderID)
 	if err != nil {
 		return PriceObservationRecord{}, false, err

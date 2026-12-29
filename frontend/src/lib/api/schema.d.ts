@@ -14943,6 +14943,187 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pricing/replaced-ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List prices stored under an instrument's earlier provider IDs
+         * @description Live prices that quote refreshes stored for the instrument under a provider ID it no longer has at that source, one entry per source and ID. They stay in use for valuations until the owner withdraws them, because an ID also changes when a provider renames a symbol. Prices the owner entered, trade prices and prices of the current ID are never listed.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The commodity of the instrument. */
+                    commodity_id: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Prices per earlier provider ID; empty when there are none */
+                200: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplacedIDPricesListResponse"];
+                    };
+                };
+                /** @description Missing or invalid commodity id */
+                400: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Prices calculated from these go deeper than the maximum cascade depth */
+                409: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Internal server error */
+                500: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/replaced-ids/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void every price of one earlier provider ID
+         * @description Voids the prices that the list returned for one source and earlier provider ID, and every price calculated from them, in one transaction with one reason and one audit event. Refused with 409 PRICE_IMPACT_STALE, voiding nothing, when the set is no longer the one the token stands for: prices were added or voided, or the ID is the instrument's current one again.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Session-bound CSRF token for authenticated mutating requests. */
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplacedIDPricesVoidRequest"];
+                };
+            };
+            responses: {
+                /** @description The prices were voided */
+                200: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplacedIDPricesVoidResponse"];
+                    };
+                };
+                /** @description Invalid input or missing void reason */
+                400: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CSRF validation failed */
+                403: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The prices changed since they were listed; nothing was voided */
+                409: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                413: components["responses"]["JSONBodyTooLarge"];
+                /** @description Internal server error */
+                500: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pricing/sources": {
         parameters: {
             query?: never;
@@ -31905,6 +32086,45 @@ export interface components {
             /** @description The voided observation first, followed by every other row of the same provider quote and value, and every observation triangulated from them, that the void also retired. */
             prices: components["schemas"]["PriceObservationResponse"][];
         };
+        ReplacedIDPricesResponse: {
+            /** Format: int64 */
+            source_id: number;
+            /** @description The provider ID the prices were fetched with. */
+            provider_series_id: string;
+            price_count: number;
+            /** @description The prices and every price calculated from them; what a withdrawal voids. */
+            affected_count: number;
+            /** Format: date */
+            first_valuation_date: string;
+            /** Format: date */
+            last_valuation_date: string;
+            /** @description The most recent prices by valuation date, at most five. */
+            latest_prices: components["schemas"]["PriceObservationResponse"][];
+            /** @description Stands for exactly this set of prices; send it as expected_impact. */
+            token: string;
+        };
+        ReplacedIDPricesListResponse: {
+            replaced_ids: components["schemas"]["ReplacedIDPricesResponse"][];
+        };
+        ReplacedIDPricesVoidRequest: {
+            /** Format: int64 */
+            commodity_id: number;
+            /** Format: int64 */
+            source_id: number;
+            provider_series_id: string;
+            expected_impact: string;
+            void_reason: string;
+        };
+        ReplacedIDPricesVoidResponse: {
+            /** @description The withdrawn prices, calculated ones included. */
+            voided_count: number;
+        };
+        /** @description Set while valuations use a price of this earlier provider ID although the source has quoted the instrument's current ID too. Worked out when read; it is not a failure and does not change status. */
+        ReplacedIDPriceInUseResponse: {
+            provider_series_id: string;
+            /** Format: date */
+            valuation_date: string;
+        };
         MarketDataSourceResponse: {
             /** Format: int64 */
             id: number;
@@ -32065,6 +32285,7 @@ export interface components {
             updated_at: string;
             /** @enum {string} */
             status: "ok" | "error" | "never_run";
+            replaced_id_price?: components["schemas"]["ReplacedIDPriceInUseResponse"];
         };
         PricingSourceHealthListResponse: {
             sources: components["schemas"]["PricingSourceHealthResponse"][];

@@ -1,0 +1,63 @@
+get:
+  summary: List prices stored under an instrument's earlier provider IDs
+  description: >-
+    Live prices that quote refreshes stored for the instrument under a provider
+    ID it no longer has at that source, one entry per source and ID. They stay
+    in use for valuations until the owner withdraws them, because an ID also
+    changes when a provider renames a symbol. Prices the owner entered, trade
+    prices and prices of the current ID are never listed.
+  parameters:
+    - in: query
+      name: commodity_id
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      description: The commodity of the instrument.
+  responses:
+    "200":
+      description: Prices per earlier provider ID; empty when there are none
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ReplacedIDPricesListResponse"
+    "400":
+      description: Missing or invalid commodity id
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "401":
+      description: Authentication is required
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: Prices calculated from these go deeper than the maximum cascade depth
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "500":
+      description: Internal server error
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"

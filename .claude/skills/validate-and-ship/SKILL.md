@@ -180,6 +180,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 107 — A provider fixture written from the adapter
 - 108 — A woken worker that stops before its queue is empty
 - 110 — A download that is larger than the provider's rate limit
+- 113 — A download stored under a setting changed while it ran
 
 **Frontend** — `bug-classes/frontend.md`
 

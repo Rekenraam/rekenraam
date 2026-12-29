@@ -10,7 +10,11 @@
   import { refreshReads } from '#lib/api/refresh-reads.ts';
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
+  import ReplacedIDPrices from '#lib/pricing/replaced-id-prices.svelte';
+  import { replacedIDs } from '#lib/pricing/replaced-ids.ts';
+  import { parseISO } from 'date-fns';
   import { m } from '#lib/paraglide/messages.js';
+  import { getLocale } from '#lib/paraglide/runtime.js';
   const ownerToday = useOwnerToday();
   let { csrfToken }: { csrfToken: string } = $props();
   const client = useQueryClient();
@@ -26,6 +30,7 @@
     healthSignature = signature;
   });
   let selected = $state<Instrument | null>(null);
+  let replacedPrices = $state<ReturnType<typeof ReplacedIDPrices>>();
   let editing = $state(false);
   let name = $state(''); let code = $state(''); let symbol = $state('');
   let kind = $state<InstrumentType>('crypto'); let scale = $state(24); let quote = $state(0);
@@ -47,6 +52,7 @@
   }
   async function save() {
     pending = true; error = undefined; success = false;
+    const before = selected?.identifiers;
     try {
       selected = await saveInstrument(selected?.id ?? null, {
         commodity_code: code, display_name: name, symbol, instrument_type: kind, quantity_scale: scale,
@@ -57,8 +63,10 @@
         ...(selected?.id ? { effective_from: ownerToday() } : {})
       }, csrfToken);
       await invalidateInvestmentReads(client); success = true;
+      await replacedPrices?.ask(replacedIDs(before, selected.identifiers));
     } catch (err) { error = err; } finally { pending = false; }
   }
+  function date(value: string) { return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(parseISO(value)); }
   async function configureQuotes() {
     if (!selected || !quote || !sourceID) return;
     pending = true; error = undefined; success = false;
@@ -127,6 +135,7 @@
     </form>
     {#if currenciesQuery.isError}<APIFormError error={currenciesQuery.error} />{/if}
     {#if selected}
+      {#key selected.id}<ReplacedIDPrices bind:this={replacedPrices} instrument={selected} sources={sourcesQuery.data?.sources ?? []} currencies={currenciesQuery.data?.currencies ?? []} {csrfToken} />{/key}
       <form onsubmit={(event) => { event.preventDefault(); void configureQuotes(); }} class="mt-6 space-y-3 border-t border-border pt-5">
         <h3 class="font-semibold">{m.quotes_enable()}</h3><p class="text-sm text-muted">{m.quotes_provider_help()}</p>
         <label class="grid gap-1 text-sm">{m.quotes_provider()}<select required bind:value={sourceID} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each sources as source}<option value={source.id}>{source.name}</option>{/each}</select></label>
@@ -137,7 +146,7 @@
         <button type="button" onclick={refreshQuotes} disabled={pending} class="min-h-11 rounded-(--radius-control) border border-border bg-control px-4 text-sm font-semibold disabled:opacity-50">{m.quotes_refresh()}</button>
         {#if queuedCount !== null}<p role="status" class="text-sm">{m.quotes_queued({ count: String(queuedCount) })}</p>{/if}
         {#if healthQuery.isError}<APIFormError error={healthQuery.error} />{/if}
-        <ul class="space-y-2">{#each (healthQuery.data?.sources ?? []).filter(h => h.commodity_id === selected?.commodity_id) as health}<li class="text-sm">{sources.find(s => s.id === health.source_id)?.name ?? ''} · {health.last_success_date || '—'}{#if health.last_error}<p role="status" class="text-warning">{health.last_error}</p>{/if}</li>{/each}</ul>
+        <ul class="space-y-2">{#each (healthQuery.data?.sources ?? []).filter(h => h.commodity_id === selected?.commodity_id) as health}<li class="text-sm">{sources.find(s => s.id === health.source_id)?.name ?? ''} · {health.last_success_date || '—'}{#if health.last_error}<p role="status" class="text-warning">{health.last_error}</p>{/if}{#if health.replaced_id_price}<p class="wrap-anywhere text-warning">{m.quotes_replaced_in_use({ date: date(health.replaced_id_price.valuation_date), id: health.replaced_id_price.provider_series_id })}</p>{/if}</li>{/each}</ul>
         <a href="/app/settings/currencies" class="inline-block min-h-11 text-sm font-semibold underline">{m.quotes_refresh_health()}</a>
       </form>
       <form aria-label={m.quotes_add_holding()} onsubmit={(event) => { event.preventDefault(); void holding(); }} class="mt-6 space-y-3 border-t border-border pt-5">

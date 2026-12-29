@@ -120,6 +120,88 @@
   "quotes_opened_help": "Choose the actual opening date, on or before your earliest trade.",
   "quotes_opened": "Opened on",
   "quotes_saved": "Saved.",
+  "quotes_replaced_title": "Prices from earlier provider IDs",
+  "quotes_replaced_scope": "Quotes stored before you changed the ID. They still count in valuations.",
+  "quotes_replaced_question": "Keep the prices from {id}?",
+  "quotes_replaced_summary": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input source",
+        "input first",
+        "input last",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{source} stored {n} price under this ID, for {first}. It still counts in valuations.",
+        "countPlural=*": "{source} stored {n} prices under this ID, from {first} to {last}. They still count in valuations."
+      }
+    }
+  ],
+  "quotes_replaced_row": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input source",
+        "input id",
+        "input first",
+        "input last",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{source} · {id}: {n} price, {first}",
+        "countPlural=*": "{source} · {id}: {n} prices, {first} to {last}"
+      }
+    }
+  ],
+  "quotes_replaced_help": "Keep them if the provider only renamed it. Withdraw them if the ID was wrong.",
+  "quotes_replaced_latest": "Latest prices",
+  "quotes_replaced_calculated": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} price calculated from these is withdrawn too.",
+        "countPlural=*": "{n} prices calculated from these are withdrawn too."
+      }
+    }
+  ],
+  "quotes_replaced_reason_default": "Wrong provider ID: {id}",
+  "quotes_replaced_keep": "Keep prices",
+  "quotes_replaced_withdraw": "Withdraw prices",
+  "quotes_replaced_review": "Review prices",
+  "quotes_replaced_review_aria": "Review prices from {id}",
+  "quotes_replaced_done": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} price withdrawn.",
+        "countPlural=*": "{n} prices withdrawn."
+      }
+    }
+  ],
+  "quotes_replaced_in_use": "Valued with the price of {date} from the earlier ID {id}. A newer quote for the current ID replaces it.",
   "quotes_csv": "Crypto CSV",
   "quotes_csv_help": "Choose the crypto holding and cash account. Upload UTF-8 comma CSV with the columns below. Dates use YYYY-MM-DD; side is BUY or SELL; quantity and cash amount are positive dot-decimal magnitudes. Use a unique external_ref for every trade. Amount is net settlement; no fee breakdown is inferred.",
   "quotes_attribution": "Data provided by CoinGecko",

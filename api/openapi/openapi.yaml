@@ -319,6 +319,10 @@ paths:
     $ref: "./paths/pricing-prices.yaml"
   /api/v1/pricing/prices/{price_id}/void:
     $ref: "./paths/pricing-price-void.yaml"
+  /api/v1/pricing/replaced-ids:
+    $ref: "./paths/pricing-replaced-ids.yaml"
+  /api/v1/pricing/replaced-ids/void:
+    $ref: "./paths/pricing-replaced-ids-void.yaml"
   /api/v1/pricing/sources:
     $ref: "./paths/pricing-sources.yaml"
   /api/v1/pricing/policy:
@@ -1301,6 +1305,16 @@ components:
       $ref: "./components/schemas/pricing.yaml#/PriceObservationVoidRequest"
     PriceObservationVoidResponse:
       $ref: "./components/schemas/pricing.yaml#/PriceObservationVoidResponse"
+    ReplacedIDPricesResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesResponse"
+    ReplacedIDPricesListResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesListResponse"
+    ReplacedIDPricesVoidRequest:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesVoidRequest"
+    ReplacedIDPricesVoidResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesVoidResponse"
+    ReplacedIDPriceInUseResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPriceInUseResponse"
     MarketDataSourceResponse:
       $ref: "./components/schemas/pricing.yaml#/MarketDataSourceResponse"
     MarketDataSourcesResponse:

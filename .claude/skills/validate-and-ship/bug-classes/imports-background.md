@@ -187,3 +187,20 @@ headers. Named checks:
 `TestTrading212FetchResumesWhenTheProviderAllowsIt`,
 `TestTrading212FetchIsNotDueBeforeTheProviderAllowsIt`,
 `TestFetchRateLimitedPartwayKeepsThePagesRead` and `TestRetryDelay`.
+
+## 113. A download stored under a setting changed while it ran
+
+A worker reads a setting, downloads outside the write transaction and stores the
+answer without reading the setting again. The quote refresh fetched with the
+instrument's provider ID; when the owner corrected a wrong ID during the
+download, the wrong instrument's price was stored after the correction and
+valued the holding, with source health ok
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)). The download
+belongs outside the transaction, so check inside it that what the answer was
+fetched with is still current, and let the retry fetch again. Read the setting
+through one owner for the fetch and the check (`currentProviderIDSQL`), or a
+trimmed and an untrimmed copy of the same ID never match. Test it by changing
+the setting from inside the stub provider's handler:
+`TestQuoteRefreshDoesNotStoreAnIDReplacedDuringTheDownload`.
+`fetchSplitEvents` also reads its target again; the dividend fetch does not yet
+([#386](https://github.com/Rekenraam/rekenraam/issues/386)).

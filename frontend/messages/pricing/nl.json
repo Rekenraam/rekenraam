@@ -120,6 +120,88 @@
   "quotes_opened_help": "Kies de werkelijke openingsdatum, uiterlijk op de datum van uw eerste transactie.",
   "quotes_opened": "Geopend op",
   "quotes_saved": "Opgeslagen.",
+  "quotes_replaced_title": "Koersen van eerdere provider-ID’s",
+  "quotes_replaced_scope": "Koersen die zijn opgeslagen voordat u de ID wijzigde. Ze tellen nog mee in waarderingen.",
+  "quotes_replaced_question": "De koersen van {id} behouden?",
+  "quotes_replaced_summary": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input source",
+        "input first",
+        "input last",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{source} heeft {n} koers onder deze ID opgeslagen, voor {first}. Die telt nog mee in waarderingen.",
+        "countPlural=*": "{source} heeft {n} koersen onder deze ID opgeslagen, van {first} tot en met {last}. Ze tellen nog mee in waarderingen."
+      }
+    }
+  ],
+  "quotes_replaced_row": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "input source",
+        "input id",
+        "input first",
+        "input last",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{source} · {id}: {n} koers, {first}",
+        "countPlural=*": "{source} · {id}: {n} koersen, {first} tot en met {last}"
+      }
+    }
+  ],
+  "quotes_replaced_help": "Behoud ze als de provider alleen de naam heeft gewijzigd. Trek ze in als de ID verkeerd was.",
+  "quotes_replaced_latest": "Laatste koersen",
+  "quotes_replaced_calculated": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} koers die hieruit is berekend, wordt ook ingetrokken.",
+        "countPlural=*": "{n} koersen die hieruit zijn berekend, worden ook ingetrokken."
+      }
+    }
+  ],
+  "quotes_replaced_reason_default": "Verkeerde provider-ID: {id}",
+  "quotes_replaced_keep": "Koersen behouden",
+  "quotes_replaced_withdraw": "Koersen intrekken",
+  "quotes_replaced_review": "Koersen bekijken",
+  "quotes_replaced_review_aria": "Koersen bekijken van {id}",
+  "quotes_replaced_done": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} koers ingetrokken.",
+        "countPlural=*": "{n} koersen ingetrokken."
+      }
+    }
+  ],
+  "quotes_replaced_in_use": "Gewaardeerd met de koers van {date} van de eerdere ID {id}. Een nieuwere koers voor de huidige ID vervangt deze.",
   "quotes_csv": "Crypto-CSV",
   "quotes_csv_help": "Kies de cryptorekening en geldrekening. Upload UTF-8-CSV met komma’s en de onderstaande kolommen. Datums gebruiken YYYY-MM-DD; side is BUY of SELL; quantity en amount zijn positief met een decimale punt. Gebruik een unieke external_ref per transactie. Amount is de nettoafrekening; kosten worden niet afgeleid.",
   "quotes_attribution": "Gegevens geleverd door CoinGecko",
