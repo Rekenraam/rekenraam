@@ -54,7 +54,8 @@ below is execution order, not a chain of hard dependencies.
 ### Order of work
 
 Owner decision, 2026-12-27, revised 2026-12-29. Take the first step with work
-that can start now. Steps 1 to 3 can overlap; step 4 starts when step 2 is done.
+that can start now. Steps 1 to 3 can overlap; step 4 starts when all of step 2
+is done, the easy removals included (owner, 2026-12-29).
 While step 4 waits for the owner, take [#19](https://github.com/Rekenraam/rekenraam/issues/19)
 from step 5, then step 6. The rest of step 5 waits for the household run
 ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). Work inside a step follows the
