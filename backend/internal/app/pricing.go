@@ -57,6 +57,7 @@ type PriceObservation struct {
 	IsManual                   bool
 	IsDerived                  bool
 	IsApproximate              bool
+	SourceTransactionID        *int64
 	SourceTransactionVersionID *int64
 	SupersedesObservationID    *int64
 	DerivationJSON             string
@@ -801,6 +802,7 @@ func toPriceObservation(record db.PriceObservationRecord) PriceObservation {
 		IsManual:                   record.IsManual,
 		IsDerived:                  record.IsDerived,
 		IsApproximate:              record.IsApproximate,
+		SourceTransactionID:        nullInt64Ptr(record.SourceTransactionID),
 		SourceTransactionVersionID: nullInt64Ptr(record.SourceTransactionVersionID),
 		SupersedesObservationID:    nullInt64Ptr(record.SupersedesObservationID),
 		DerivationJSON:             record.DerivationJSON,

@@ -80,9 +80,18 @@ PriceObservationResponse:
       type: boolean
     is_approximate:
       type: boolean
+    source_transaction_id:
+      type: integer
+      format: int64
+      description: >-
+        The trade that recorded this price. Present only on a price derived
+        from a trade; use it to open the trade.
     source_transaction_version_id:
       type: integer
       format: int64
+      description: >-
+        The version of the trade the price was recorded on. Evidence only:
+        reconciling, clearing or reordering the trade gives it a newer version.
     supersedes_observation_id:
       type: integer
       format: int64

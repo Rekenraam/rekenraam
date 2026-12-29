@@ -50,6 +50,7 @@ type priceObservationResponse struct {
 	IsManual                   bool            `json:"is_manual"`
 	IsDerived                  bool            `json:"is_derived"`
 	IsApproximate              bool            `json:"is_approximate"`
+	SourceTransactionID        *int64          `json:"source_transaction_id,omitempty"`
 	SourceTransactionVersionID *int64          `json:"source_transaction_version_id,omitempty"`
 	SupersedesObservationID    *int64          `json:"supersedes_observation_id,omitempty"`
 	Derivation                 json.RawMessage `json:"derivation"`
@@ -593,6 +594,7 @@ func toPriceObservationResponse(price app.PriceObservation) priceObservationResp
 		IsManual:                   price.IsManual,
 		IsDerived:                  price.IsDerived,
 		IsApproximate:              price.IsApproximate,
+		SourceTransactionID:        price.SourceTransactionID,
 		SourceTransactionVersionID: price.SourceTransactionVersionID,
 		SupersedesObservationID:    price.SupersedesObservationID,
 		Derivation:                 json.RawMessage(price.DerivationJSON),

@@ -136,6 +136,13 @@ regex plus `Date.parse` normalizes impossible dates. Keep ordinary/leap round
 trips and the no-forecast-request invalid-link control in
 `forecast-learning.spec.ts` green.
 
+A new link out of a screen makes Back its normal way in. Prices kept the chosen
+pair only in component state, harmless until its rows linked to their trade
+(PR 383 review). Before adding such a link, put the selection the row was
+reached by in the URL, and test choosing on screen, leaving and going Back
+(`pricing-management.spec.ts`); a test that opens the page with the selection
+already in its URL passes without the fix.
+
 Transactions, account registers, category activity and instrument activity
 keep individually valid From and To values while a range is inverted (#628).
 Their requests use `transactionRequestFilters` to omit the inverted pair.
@@ -214,6 +221,17 @@ requires a fresh read of that session before offering to resume it. Status
 retries only read. The same spec covers late success, failed status recovery,
 and a committed Finish with a lost response. One page-level read serves both
 views: on the session itself (#644) writes stay blocked until it answers.
+
+A late answer can also change the browser's history. A price save put its pair
+in the URL with `replaceState`, which writes whichever entry is current: after
+Back, the overview's entry became a Prices link (PR 383 review). Checking that
+the form is mounted, then the pathname, each missed a case: Back changes the
+location before the earlier page has loaded, and Back between two views of one
+page changes neither. Ask instead whether the browser left the entry the write
+started on: clear a flag when it starts, set it in `beforeNavigate` and on
+`popstate` (Back over a `#` link reports only that), and leave the URL alone
+when it is set. The *a price save answered …* cases in
+`pricing-management.spec.ts` hold the answer through each kind of Back.
 
 Keying the account editor on each opening fixed a late answer landing in the
 next account's form, and brought two new faults

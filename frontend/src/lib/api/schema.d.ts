@@ -32062,7 +32062,15 @@ export interface components {
             is_manual: boolean;
             is_derived: boolean;
             is_approximate: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The trade that recorded this price. Present only on a price derived from a trade; use it to open the trade.
+             */
+            source_transaction_id?: number;
+            /**
+             * Format: int64
+             * @description The version of the trade the price was recorded on. Evidence only: reconciling, clearing or reordering the trade gives it a newer version.
+             */
             source_transaction_version_id?: number;
             /** Format: int64 */
             supersedes_observation_id?: number;
