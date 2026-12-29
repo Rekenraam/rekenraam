@@ -647,7 +647,9 @@ retried like a create. The owner may have changed the form because the
 unanswered save was wrong, so it is never sent again: each save has its own key
 and names the unanswered ones in `earlier_request_keys` (`InstrumentEdits`). The
 server reads what those replaced from the versions their keys' audit events
-wrote, which works from the moment they commit.
+wrote, which works from the moment they commit. It takes the keys that recorded
+nothing in the same transaction (`supersedeRequestKeysTx`), so an unanswered
+save that arrives late is refused instead of overwriting the newer one.
 
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger

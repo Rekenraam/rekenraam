@@ -192,4 +192,11 @@ func TestInstrumentUpdateReportsWhatEarlierSavesReplaced(t *testing.T) {
 	assert.Equal(t, []string{"litecoin"}, ids(send(http.MethodPatch, path, "same", "ETH", "ethereum", http.StatusOK, "lost", "never-arrived", "other-coin")))
 	assert.Equal(t, []string{"litecoin", "ethereum"}, ids(send(http.MethodPatch, path, "changed", "ETH", "cardano", http.StatusOK, "lost")))
 	assert.Empty(t, ids(send(http.MethodPatch, path, "last", "ETH", "cardano", http.StatusOK)))
+
+	// The save that had not arrived is delivered after the ones that named it.
+	send(http.MethodPatch, path, "never-arrived", "ETH", "bitcoin", http.StatusConflict)
+	require.NoError(t, database.QueryRow(`SELECT identifiers_json FROM investment_instrument_versions WHERE instrument_id=? ORDER BY version_seq DESC LIMIT 1`, coin.ID).Scan(&current))
+	assert.JSONEq(t, `{"coingecko_id":"cardano"}`, current, "a late save does not overwrite the newer one")
+	// Naming it again reports what the save that superseded it replaced.
+	assert.Equal(t, []string{"litecoin", "cardano"}, ids(send(http.MethodPatch, path, "again", "ETH", "solana", http.StatusOK, "never-arrived", "lost")))
 }

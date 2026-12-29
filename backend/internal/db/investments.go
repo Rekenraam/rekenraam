@@ -124,7 +124,8 @@ type UpdateInvestmentInstrumentParams struct {
 	RecordedAt         string
 	EffectiveFrom      string
 	ChangeReason       string
-	// EarlierRequestKeys name earlier updates to report on.
+	// EarlierRequestKeys name earlier updates to report on. One that has not
+	// arrived yet is refused when it does.
 	EarlierRequestKeys []string
 }
 
@@ -870,6 +871,9 @@ func (r *InvestmentRepository) UpdateInstrument(ctx context.Context, params Upda
 	}
 	record.ReplacedProviderIDs, err = replacedProviderIDsTx(ctx, tx, params.BookID, params.InstrumentID, auditEventID, params.EarlierRequestKeys)
 	if err != nil {
+		return InvestmentInstrumentRecord{}, err
+	}
+	if err := supersedeRequestKeysTx(ctx, tx, params.BookID, params.EarlierRequestKeys, auditEventID, params.RecordedAt); err != nil {
 		return InvestmentInstrumentRecord{}, err
 	}
 	if err := tx.Commit(); err != nil {

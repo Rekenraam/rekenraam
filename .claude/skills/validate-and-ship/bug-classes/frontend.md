@@ -719,14 +719,16 @@ an earlier read. List every way to open the record, not only every write. Named 
 
 After a save that changed a provider ID, the instrument editor asks whether to
 keep the prices stored under the old one. Only the answer to that save names the
-IDs it replaced, and four review rounds of PR 388 found ways to lose or misdirect
+IDs it replaced, and five review rounds of PR 388 found ways to lose or misdirect
 the question ([#379](https://github.com/Rekenraam/rekenraam/issues/379)): the
 editor compared with the values it had opened with, a retry after a lost answer
 replaced nothing, a list it did not need was still loading, the read after the
 save failed and the cached one was used, and one refused withdrawal dropped the
 questions behind it. Resending the unanswered save to get its answer back was
 worse: it could apply a draft the owner had already corrected, and it gave up
-while that answer was still being stored. When a step follows once from a write,
+while that answer was still being stored. An unanswered save can also still be
+on its way, so the newer save takes its key, or it lands later and overwrites
+the newer one. When a step follows once from a write,
 take what it is about from the server's record of that write, let the next
 request name the unanswered ones instead of repeating them, and keep the open
 items until each one is decided. Named checks:

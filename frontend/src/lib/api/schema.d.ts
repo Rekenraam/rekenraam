@@ -34020,7 +34020,7 @@ export interface components {
              */
             effective_from?: string;
             change_reason?: string;
-            /** @description On PATCH, the Idempotency-Key of each earlier PATCH of this instrument whose answer the client did not get. The IDs that those replaced are added to replaced_provider_ids. A key that recorded nothing, or no longer exists, adds none. None of them is applied again. Ignored on create. */
+            /** @description On PATCH, the Idempotency-Key of each earlier PATCH of this instrument whose answer the client did not get. The IDs that those replaced are added to replaced_provider_ids. A key that recorded nothing adds none, and a PATCH that arrives under it later is refused with IDEMPOTENCY_KEY_REUSED, so it cannot overwrite this one. None of them is applied again. Ignored on create. */
             earlier_request_keys?: string[];
         };
         HoldingAccountRequest: {

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -109,6 +110,23 @@ func claimRequestKeyTx(ctx context.Context, tx *sql.Tx, auditEventID int64, occu
 		return fmt.Errorf("insert request key: %w", err)
 	}
 	claim.claimed = true
+	return nil
+}
+
+// supersedeRequestKeysTx takes each of the keys that no write holds yet, for
+// the write with this audit event. A request under such a key can still be on
+// its way; arriving later, it finds the key used and is refused instead of
+// overwriting this newer write. No request has the stored hash or token.
+func supersedeRequestKeysTx(ctx context.Context, tx *sql.Tx, bookID int64, keys []string, auditEventID int64, occurredAt string) error {
+	for _, key := range keys {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO request_keys (book_id, request_key, route, request_hash, claim_token, audit_event_id, created_at)
+			VALUES (?, ?, 'superseded', ?, ?, ?, ?)
+			ON CONFLICT (book_id, request_key) DO NOTHING
+		`, bookID, key, strings.Repeat("0", 64), strings.Repeat("0", 32), auditEventID, occurredAt); err != nil {
+			return fmt.Errorf("supersede request key: %w", err)
+		}
+	}
 	return nil
 }
 
