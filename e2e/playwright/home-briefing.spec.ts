@@ -79,8 +79,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(status.getByRole('link').first()).toHaveAttribute('href', /^\/app\//);
     expect(homeReads).toHaveLength(1);
 
-    // Symbols such as an arrow live in a separate 105 KB Inter file, so Home
-    // draws them as icons.
+    // Inter's symbols are a separate 105 KB file that the app leaves out.
     await expect(page.getByTestId('home-widgets').getByRole('link').first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(fontFiles.some(file => file.includes('inter-latin'))).toBe(true);
