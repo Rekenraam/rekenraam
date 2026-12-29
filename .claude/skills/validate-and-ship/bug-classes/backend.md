@@ -492,6 +492,21 @@ register chain statements. The large-book register ceiling
 account-wide one: the large book spreads its postings over 3,020 accounts.
 Small test books catch neither, since a scan of ten rows is free.
 
+The same plan inside a correlated `EXISTS` runs once per transaction, so a page
+costs the square of the book
+([#338](https://github.com/Rekenraam/rekenraam/issues/338)): the transaction
+list's account filter took 2.3 s and its category-type filter 45 s at 10,000
+transactions, the spending report's account filter 1.2 s, a scoped export's
+totals 2.4 s and the self-check's checkpoint read 4.1 s. `CROSS JOIN` alone did
+not fix these. It sets the join order, but SQLite still has to choose an index
+for `pv.journal_entry_id = je.id AND pv.account_id = ?`, rates both equally
+without statistics, and took the account. Write `+pv.account_id = ?` as well,
+also in an `EXISTS` with no join of its own; never `ANALYZE`, which makes plans
+depend on each book's data. One bound account is an equality and several are
+not, so check both. `TestPerTransactionClausesReadOnlyTheirOwnPostings` requires
+every such lookup to go through its own entry or version; add a new clause
+there.
+
 ## 104. A failed row read passing for a complete one
 
 `rows.Next()` returns false at the end and on an error, and on an error it
