@@ -61,7 +61,12 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(value => localStorage.setItem('rekenraam-theme', value), theme);
 
     const homeReads: string[] = [];
-    page.on('request', request => { if (new URL(request.url()).pathname === '/api/v1/home') homeReads.push(request.url()); });
+    const fontFiles: string[] = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/v1/home') homeReads.push(request.url());
+      if (pathname.endsWith('.woff2')) fontFiles.push(pathname);
+    });
     await page.goto('/app');
     const headline = page.getByTestId('home-headline');
     // 1,234.56 is 100 or more, so Home shows it without minor units.
@@ -73,6 +78,13 @@ for (const theme of ['light', 'dark'] as const) {
     const status = page.getByTestId('home-status');
     await expect(status.getByRole('link').first()).toHaveAttribute('href', /^\/app\//);
     expect(homeReads).toHaveLength(1);
+
+    // Symbols such as an arrow live in a separate 105 KB Inter file, so Home
+    // draws them as icons.
+    await expect(page.getByTestId('home-widgets').getByRole('link').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(fontFiles.some(file => file.includes('inter-latin'))).toBe(true);
+    expect(fontFiles.filter(file => file.includes('inter-extra'))).toEqual([]);
 
     const menu = page.getByRole('button', { name: 'Net worth, Choose the headline' });
     await menu.click();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import type { HomeLayoutState } from '#lib/api/home.ts';
   import HomeWidgetActions from './home-widget-actions.svelte';
   import { m } from '#lib/paraglide/messages.js';
@@ -97,6 +98,6 @@
   {/if}
   <div class="mt-auto flex flex-wrap items-center justify-end gap-x-2 pt-1">
     <HomeWidgetActions {widget} {state} {explore} />
-    <a href={widget.open.href} class="inline-flex min-h-11 items-center font-medium text-accent underline-offset-4 hover:underline">{widget.open.text}&nbsp;→</a>
+    <a href={widget.open.href} class="inline-flex min-h-11 items-center gap-1 font-medium text-accent underline-offset-4 hover:underline">{widget.open.text}<ArrowRight size={14} aria-hidden="true" class="shrink-0" /></a>
   </div>
 </article>
