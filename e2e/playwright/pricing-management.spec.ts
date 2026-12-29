@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './support/fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
-import { readyForLedger, ensureCurrency } from './support/ledger';
+import { readyForLedger, createCashAccount, ensureCurrency } from './support/ledger';
 import { apiJSON } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
 import { useDarkTheme } from './support/session';
@@ -206,4 +206,52 @@ test('[acceptance] a manual total-return price feeds a total-return benchmark at
     benchmark_commodity_id: String(index.commodity_id), benchmark_basis: 'total_return' });
   await page.goto(`/app/investments/returns?${params}`);
   await expect(page.getByTestId('returns-benchmark').getByTestId('returns-benchmark-period')).toHaveText('+15.00%');
+});
+
+// Issue 380: reconciling a trade gives it a new version, so the price must
+// find its trade by the transaction, not by the version it was recorded on.
+test('[acceptance] a price opens the reconciled trade that recorded it at 390px', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const m = messages();
+  const code = `SRC${Date.now()}`;
+  const cash = await createCashAccount(page, csrfToken, `Source trade cash ${code}`, currencyID);
+  const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+    commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
+    quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
+  });
+  const holding = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
+    instrument_id: instrument.id, name: `Source trade holding ${code}`, opened_on: todayISO(), effective_from: todayISO()
+  });
+  const memo = `Source trade ${code}`;
+  const bought = await apiJSON<{ transaction: { id: number; version_id: number } }>(page, 'POST', '/api/v1/investments/buy', csrfToken, {
+    transaction_date: todayISO(), commodity_id: instrument.commodity_id, holding_account_id: holding.id,
+    cash_account_id: cash.id, cash_commodity_id: currencyID, quantity_value: '1', quantity_scale: 0,
+    cash_amount_value: '1000', cash_amount_scale: 2, memo
+  });
+  const session = await apiJSON<{ id: number; candidates: Array<{ posting_id: number }> }>(page, 'POST', `/api/v1/accounts/${cash.id}/reconciliations/start`, csrfToken, {
+    commodity_id: currencyID, source_kind: 'statement', statement_date: todayISO(), statement_balance_value: '-1000', statement_balance_scale: 2
+  });
+  await apiJSON(page, 'PATCH', `/api/v1/reconciliations/${session.id}`, csrfToken, { posting_version_ids: session.candidates.map(item => item.posting_id), change_reason: 'statement' });
+  await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrfToken, { change_reason: 'statement' });
+  const current = await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${bought.transaction.id}`);
+  expect(current.version_id).not.toBe(bought.transaction.version_id);
+  const manual = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
+    base_commodity_id: instrument.commodity_id, quote_commodity_id: currencyID, valuation_date: todayISO(),
+    price_value: '1100', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0, reason: 'No source trade'
+  });
+
+  await page.goto(`/app/investments/prices?base_commodity_id=${instrument.commodity_id}&quote_commodity_id=${currencyID}`);
+  const rows = page.locator('[data-price-id]');
+  await expect(rows).toHaveCount(2);
+  const open = page.getByRole('link', { name: m.pricing_open_trade, exact: true });
+  await expect(open).toHaveCount(1);
+  await expect(page.locator(`[data-price-id="${manual.id}"]`)).toBeVisible();
+  await expect(page.locator(`[data-price-id="${manual.id}"]`)).not.toContainText(m.pricing_source_trade);
+  await expect(rows.filter({ hasText: m.pricing_source_trade })).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await open.click();
+  await expect(page).toHaveURL(url => url.pathname === '/app/ledger/transactions' && url.searchParams.get('transaction_id') === String(bought.transaction.id));
+  await expect(page.getByRole('complementary', { name: 'Actions', exact: true })).toContainText(memo);
 });

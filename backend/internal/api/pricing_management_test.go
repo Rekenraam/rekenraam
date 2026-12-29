@@ -281,3 +281,41 @@ func TestManualTotalReturnPriceFeedsOnlyATotalReturnBenchmark(t *testing.T) {
 	currency.BaseCommodityID = gbp.ID
 	doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/manual", currency, http.StatusBadRequest)
 }
+
+// Issue 380 (https://github.com/Rekenraam/rekenraam/issues/380): the Prices
+// page opens the trade behind a price from this id.
+func TestPriceHistoryNamesTheTradeOnlyForATradePrice(t *testing.T) {
+	t.Parallel()
+	handler, _ := newSetupTestHandler(t)
+	f := bootstrapInvestmentAPITest(t, handler)
+	instrument := createInstrumentForSession(t, handler, f, "SRC")
+	holding := createHoldingAccountForSession(t, handler, f, instrument.ID)
+	var bought struct {
+		Transaction transactionResponse `json:"transaction"`
+	}
+	res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/buy",
+		tradeRequestBody(f, holding.ID, instrument.CommodityID, "2", 4000), http.StatusCreated)
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &bought))
+	require.NotZero(t, bought.Transaction.ID)
+	doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/manual", manualPriceRequest{
+		BaseCommodityID: instrument.CommodityID, QuoteCommodityID: f.commodityID, ValuationDate: "2026-02-01",
+		PriceValue: "25", PriceScale: 0, BaseQuantityValue: "1", Reason: "statement"}, http.StatusCreated)
+
+	res = doPricingRequest(t, handler, f.sessionCookie, "", http.MethodGet,
+		fmt.Sprintf("/api/v1/pricing/history?base_commodity_id=%d&quote_commodity_id=%d", instrument.CommodityID, f.commodityID), nil, http.StatusOK)
+	var history struct {
+		Prices []map[string]json.RawMessage `json:"prices"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &history))
+	require.Len(t, history.Prices, 2)
+	for _, price := range history.Prices {
+		if string(price["quote_type"]) == `"trade_implied"` {
+			assert.JSONEq(t, itoa(bought.Transaction.ID), string(price["source_transaction_id"]))
+			assert.Contains(t, price, "source_transaction_version_id")
+			continue
+		}
+		assert.JSONEq(t, `"manual"`, string(price["quote_type"]))
+		assert.NotContains(t, price, "source_transaction_id")
+		assert.NotContains(t, price, "source_transaction_version_id")
+	}
+}

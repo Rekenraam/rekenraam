@@ -175,6 +175,7 @@ type PriceObservationRecord struct {
 	IsManual                   bool
 	IsDerived                  bool
 	IsApproximate              bool
+	SourceTransactionID        sql.NullInt64
 	SourceTransactionVersionID sql.NullInt64
 	SupersedesObservationID    sql.NullInt64
 	DerivationJSON             string
@@ -1453,7 +1454,10 @@ func priceObservationSelect(whereClause string) string {
 		SELECT id, book_id, series_id, base_commodity_id, quote_commodity_id, quote_type,
 			adjustment_basis, price_value, price_scale, base_quantity_value, base_quantity_scale,
 			valuation_date, observed_at, source_published_at, source_id, provider_observation_id,
-			is_manual, is_derived, is_approximate, source_transaction_version_id, supersedes_observation_id, derivation_json, metadata_json,
+			is_manual, is_derived, is_approximate,
+			(SELECT recorded.transaction_id FROM transaction_versions recorded
+				WHERE recorded.id = price_observations.source_transaction_version_id) AS source_transaction_id,
+			source_transaction_version_id, supersedes_observation_id, derivation_json, metadata_json,
 			voided_at, void_reason, recorded_at, created_by_user_id
 		FROM price_observations
 	` + whereClause
@@ -1463,7 +1467,7 @@ func scanPriceObservationRow(row rowScanner) (PriceObservationRecord, error) {
 	var record PriceObservationRecord
 	var isManual int
 	var isDerived int
-	if err := row.Scan(&record.ID, &record.BookID, &record.SeriesID, &record.BaseCommodityID, &record.QuoteCommodityID, &record.QuoteType, &record.AdjustmentBasis, &record.PriceValue, &record.PriceScale, &record.BaseQuantityValue, &record.BaseQuantityScale, &record.ValuationDate, &record.ObservedAt, &record.SourcePublishedAt, &record.SourceID, &record.ProviderObservationID, &isManual, &isDerived, &record.IsApproximate, &record.SourceTransactionVersionID, &record.SupersedesObservationID, &record.DerivationJSON, &record.MetadataJSON, &record.VoidedAt, &record.VoidReason, &record.RecordedAt, &record.CreatedByUserID); err != nil {
+	if err := row.Scan(&record.ID, &record.BookID, &record.SeriesID, &record.BaseCommodityID, &record.QuoteCommodityID, &record.QuoteType, &record.AdjustmentBasis, &record.PriceValue, &record.PriceScale, &record.BaseQuantityValue, &record.BaseQuantityScale, &record.ValuationDate, &record.ObservedAt, &record.SourcePublishedAt, &record.SourceID, &record.ProviderObservationID, &isManual, &isDerived, &record.IsApproximate, &record.SourceTransactionID, &record.SourceTransactionVersionID, &record.SupersedesObservationID, &record.DerivationJSON, &record.MetadataJSON, &record.VoidedAt, &record.VoidReason, &record.RecordedAt, &record.CreatedByUserID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return PriceObservationRecord{}, ErrNotFound
 		}

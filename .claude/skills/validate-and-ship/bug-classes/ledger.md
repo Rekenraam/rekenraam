@@ -407,8 +407,13 @@ The export bundle repeated it outside the app ([#347](https://github.com/Rekenra
 investment files named only a version, `ledger.csv` lists current versions, and
 the README told readers to join the two. A file or response that names a
 version carries `transaction_id` beside it, and `posting_line_key` for a
-posting; the price response is the one known exception
-([#380](https://github.com/Rekenraam/rekenraam/issues/380)). The audit that checked every id passed, because no investment in its
-book had a second version. Named regressions:
-`TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact` and the guard
-`TestEveryBundleFileThatNamesAVersionHasAStableKey`.
+posting. The audit that checked every id passed, because no investment in its
+book had a second version. The price response was the last to name only a
+version ([#380](https://github.com/Rekenraam/rekenraam/issues/380)), so its
+details screen could show a number but not open the trade. Named regressions:
+`TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact`,
+`TestTradePriceNamesItsTradeAfterAVersionThatChangesNoFact` and the guards
+`TestEveryBundleFileThatNamesAVersionHasAStableKey` and
+`TestEverySchemaThatNamesATransactionVersionNamesTheTransaction`. In a fresh
+fixture every version id equals its transaction id, so give an earlier
+transaction a second version first, or either id passes for the other.
