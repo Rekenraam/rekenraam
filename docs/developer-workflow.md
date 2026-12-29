@@ -534,7 +534,8 @@ sales and 1,000 splits to the same book, and allows 250 ms each for the reads
 that look up each item's own postings: imported dividend cash, the two disposal
 clearing reads of the self-check, and a 50-row page of split history
 ([#385](https://github.com/Rekenraam/rekenraam/issues/385)). On 2026-12-29 in
-the development container, overloaded by other builds, they took 7–76 ms.
+the development container they took 2–15 ms, and up to 76 ms while other builds
+overloaded it.
 Before, the dividends took 6.6 s and the clearing allocations 4.7 s of processor
 time.
 

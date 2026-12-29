@@ -45,6 +45,16 @@ func TestPerItemReadsUseOnlyTheirOwnPostings(t *testing.T) {
 		})
 	}
 
+	// A book with a long CSV history and no Trading 212 import reads no staged
+	// rows at all, so the lookup must stay behind the identity's source filter.
+	t.Run("imported dividend staged rows", func(t *testing.T) {
+		details := explainQueryPlan(t, database, importedDividendCashQuery, 1)
+		assert.Contains(t, details, "SEARCH original USING INDEX import_staged_rows_book_fingerprint_idx (book_id=? AND dedupe_fingerprint=?)")
+		assertPlanStaysOnPageRows(t, slices.DeleteFunc(details, func(detail string) bool {
+			return detail == "SEARCH i USING INDEX import_commit_identities_source_idx (book_id=?)"
+		}))
+	})
+
 	// The split page also joins the book's operations: once for the page and
 	// once per split for its settled flag. Each starts from the smaller side.
 	t.Run("split activity operations", func(t *testing.T) {
@@ -240,6 +250,14 @@ func TestImportedDividendCashReadsTheCurrentPostings(t *testing.T) {
 					batch_id, book_id, row_index, dedupe_fingerprint, raw_json, commit_status, committed_identity_id, committed_transaction_id
 				) VALUES (?, 1, ?, ?, ?, ?, ?, ?)`, batchID, rowIndex, test.name, rawJSON, status, identity, transaction)
 		}
+		// The same source row, imported earlier into another account as another
+		// kind, has its own identity and does not decide this one.
+		elsewhereID := book.insert(`INSERT INTO import_commit_identities (
+				book_id, dedupe_fingerprint, source_kind, account_id, created_at, source_fingerprint
+			) VALUES (1, ?, 'trading212', ?, '2026-02-01T00:00:00Z', ?)`, "elsewhere "+test.name, itemOther, test.name)
+		elsewhereTransactionID := book.transaction()
+		book.insert(`INSERT INTO import_commit_identity_effects (identity_id, effect_seq, transaction_id) VALUES (?, 1, ?)`, elsewhereID, elsewhereTransactionID)
+		insertRow(orderRow, "committed", elsewhereID, elsewhereTransactionID)
 		// A skipped row that names the identity is not its original.
 		insertRow(orderRow, "skipped", identityID, nil)
 		rows := test.rows
@@ -430,13 +448,13 @@ func TestFewAccountBookItemReadsStayBounded(t *testing.T) {
 
 	transaction, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	require.NoError(t, err)
-	measure := func(name string, atLeast int, read func() (int, error)) {
+	measure := func(name string, want int, read func() (int, error)) {
 		t.Helper()
 		started := time.Now()
 		rows, err := read()
 		wall := time.Since(started)
 		require.NoError(t, err, name)
-		require.GreaterOrEqual(t, rows, atLeast, name)
+		require.Equal(t, want, rows, name)
 		t.Logf("%s: rows=%d wall=%s", name, rows, wall.Round(time.Millisecond))
 		assert.Less(t, wall, 250*time.Millisecond, name)
 	}
@@ -453,7 +471,7 @@ func TestFewAccountBookItemReadsStayBounded(t *testing.T) {
 	})
 	require.NoError(t, transaction.Rollback())
 	investments := NewInvestmentRepository(database)
-	measure("imported dividend cash", items/2, func() (int, error) {
+	measure("imported dividend cash", items, func() (int, error) {
 		records, err := investments.ImportedDividendCashFallbacks(ctx, 1)
 		return len(records), err
 	})
@@ -463,9 +481,10 @@ func TestFewAccountBookItemReadsStayBounded(t *testing.T) {
 	})
 }
 
-// seedFewAccountItems makes the first transactions of a few-account book
-// imported dividends on its checking account, and adds as many sales, each with
-// one clearing posting in the book's currency, and as many splits.
+// seedFewAccountItems makes the first posted, undeleted transactions of a
+// few-account book that use its checking account imported dividends, and adds as
+// many sales, each with one clearing posting in the book's currency, and as many
+// splits.
 func seedFewAccountItems(t *testing.T, database *sql.DB, items int) {
 	t.Helper()
 	// The added transactions, versions, entries, operations and decisions share
@@ -473,7 +492,11 @@ func seedFewAccountItems(t *testing.T, database *sql.DB, items int) {
 	for _, statement := range []string{
 		`INSERT INTO import_batches (id, book_id, source_kind, status, created_at) VALUES (1, 1, 'trading212', 'committed', '2026-01-01T00:00:00Z')`,
 		`INSERT INTO import_commit_identities (id, book_id, dedupe_fingerprint, source_kind, account_id, created_at, source_fingerprint)
-		 SELECT id, 1, 'f' || id, 'trading212', 100, '2026-01-01T00:00:00Z', 'f' || id FROM transactions WHERE id <= :items`,
+		 SELECT t.id, 1, 'f' || t.id, 'trading212', 100, '2026-01-01T00:00:00Z', 'f' || t.id FROM transactions t
+		 JOIN transaction_versions tv ON tv.id = 2 * t.id AND tv.status = 'posted'
+		 WHERE t.deleted_at IS NULL
+			AND EXISTS (SELECT 1 FROM posting_versions pv WHERE pv.transaction_version_id = tv.id AND +pv.account_id = 100)
+		 ORDER BY t.id LIMIT :items`,
 		`INSERT INTO import_commit_identity_effects (identity_id, effect_seq, transaction_id) SELECT id, 1, id FROM import_commit_identities WHERE :items`,
 		`INSERT INTO import_staged_rows (batch_id, book_id, row_index, dedupe_fingerprint, raw_json, commit_status, committed_identity_id, committed_transaction_id)
 		 SELECT 1, 1, id, 'f' || id, '{"kind":"trading212_dividend"}', 'committed', id, id FROM import_commit_identities WHERE :items`,

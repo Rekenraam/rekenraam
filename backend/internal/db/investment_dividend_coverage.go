@@ -129,17 +129,18 @@ func (r *InvestmentRepository) ImportedDividendCashFallbacks(ctx context.Context
 
 // importedDividendCashQuery reads each payment's postings from its current
 // version. The unary + keeps SQLite off posting_versions_account_idx, which
-// walked the cash account's whole posting history for every dividend. The
-// original staged rows are found in one pass: no index leads from an identity to
-// its rows, so a lookup per identity walked the import history each time
+// walked the cash account's whole posting history for every dividend. No
+// index leads from an identity to its staged rows, so a lookup by identity alone
+// walked the import history each time. A committed row carries its identity's
+// source fingerprint (import_staged_rows_identity_same_book), which is indexed
 // (https://github.com/Rekenraam/rekenraam/issues/385).
 const importedDividendCashQuery = `
 		SELECT s.id, s.batch_id, t.id, tv.transaction_date, s.raw_json, s.normalized_json,
 			pv.commodity_id, cash.code, pv.quantity_value, pv.quantity_scale
 		FROM import_commit_identities i
-		JOIN (SELECT committed_identity_id, MIN(id) AS id FROM import_staged_rows
-			WHERE commit_status = 'committed' GROUP BY committed_identity_id) original ON original.committed_identity_id = i.id
-		JOIN import_staged_rows s ON s.id = original.id
+		JOIN import_staged_rows s ON s.id = (SELECT MIN(original.id) FROM import_staged_rows original
+			WHERE original.book_id = i.book_id AND original.dedupe_fingerprint = i.source_fingerprint
+				AND original.committed_identity_id = i.id AND original.commit_status = 'committed')
 		JOIN import_batches b ON b.id = s.batch_id AND b.book_id = i.book_id
 		JOIN transactions t ON t.id = (SELECT e.transaction_id FROM import_commit_identity_effects e
 			WHERE e.identity_id = i.id AND e.transaction_id IS NOT NULL ORDER BY e.effect_seq LIMIT 1)

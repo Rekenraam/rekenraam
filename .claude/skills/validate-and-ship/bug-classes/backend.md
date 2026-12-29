@@ -518,8 +518,11 @@ indexed column of the same table. An `AUTOMATIC ... INDEX` step on
 `FROM page JOIN investment_operations o` lost its page too, and scanned every
 operation; `page CROSS JOIN` keeps it. A correlated `SELECT MIN(id) ... WHERE
 owner_id = i.id` with no index on `owner_id` is a bare `SEARCH alias` step in
-the plan: it walks the table from the first row for every item. Read the
-minimums once with `GROUP BY`, or index the column.
+the plan: it walks the table from the first row for every item. Look the row up
+by an indexed column that identifies it as well. Grouping the whole table once
+also ends the walk, but then every book pays for that scan, also one with no
+such items (review of
+[#390](https://github.com/Rekenraam/rekenraam/pull/390)).
 `TestPerItemReadsUseOnlyTheirOwnPostings` pins these; add a new per-item read
 there.
 
