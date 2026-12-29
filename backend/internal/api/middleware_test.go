@@ -40,7 +40,7 @@ func TestMiddlewareAddsRequestIDAndLogsRequest(t *testing.T) {
 	requestID := res.Header().Get(requestIDHeader)
 	require.NotEmpty(t, requestID)
 	assert.Equal(t, requestID, seenRequestID)
-	assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, requestID)
+	assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, requestID)
 	assert.Contains(t, logs.String(), `"msg":"request completed"`)
 	assert.Contains(t, logs.String(), `"request_id":"`+requestID+`"`)
 	assert.Contains(t, logs.String(), `"status":204`)
@@ -70,7 +70,7 @@ func TestMiddlewareAlwaysReplacesCallerRequestIDWithFreshServerUUID(t *testing.T
 	assert.NotEqual(t, "caller-reused-id", serverIDs[0])
 	assert.NotEqual(t, serverIDs[0], serverIDs[1])
 	for _, requestID := range serverIDs {
-		assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, requestID)
+		assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, requestID)
 	}
 }
 

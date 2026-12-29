@@ -202,28 +202,7 @@ func (r *SelfCheckRepository) StreamInvestmentComponents(ctx context.Context, tr
 // multiple decisions sharing clearing legs. The separate clearing-allocation
 // stream checks individual decisions and posting portions independently.
 func (r *SelfCheckRepository) StreamDisposalClearing(ctx context.Context, transaction *sql.Tx, bookID int64, visit func(SelfCheckDisposalClearingRecord) error) error {
-	rows, err := transaction.QueryContext(ctx, `
-		WITH decisions AS (
-			SELECT d.* FROM investment_disposal_decisions d
-			JOIN investment_operations o ON o.id = d.operation_id AND o.book_id = d.book_id
-			WHERE d.book_id = ? AND o.operation_kind IN ('sell', 'write_off', 'cash_in_lieu', 'cash_and_stock_merger')
-		), clearing_groups AS (
-			SELECT DISTINCT book_id, operation_id, transaction_version_id, cost_commodity_id
-			FROM decisions
-		)
-		SELECT operation_id, transaction_version_id, cost_commodity_id,
-			0 AS is_posting, id AS decision_id, proceeds_value AS amount_value, proceeds_scale AS amount_scale
-		FROM decisions
-		UNION ALL
-		SELECT g.operation_id, g.transaction_version_id, g.cost_commodity_id,
-			1, 0, pv.quantity_value, pv.quantity_scale
-		FROM clearing_groups g
-		JOIN posting_versions pv ON pv.transaction_version_id = g.transaction_version_id
-			AND pv.book_id = g.book_id AND pv.commodity_id = g.cost_commodity_id
-		JOIN accounts a ON a.id = pv.account_id AND a.book_id = g.book_id
-			AND a.system_role = 'commodity_trading'
-		ORDER BY operation_id, transaction_version_id, cost_commodity_id, is_posting, decision_id
-	`, bookID)
+	rows, err := transaction.QueryContext(ctx, disposalClearingQuery, bookID)
 	if err != nil {
 		return fmt.Errorf("read disposal clearing: %w", err)
 	}
@@ -243,6 +222,34 @@ func (r *SelfCheckRepository) StreamDisposalClearing(ctx context.Context, transa
 	}
 	return nil
 }
+
+// disposalClearingQuery reads a disposal's clearing postings from the version
+// its decisions name. The unary + keeps SQLite off
+// posting_versions_commodity_idx, which walked every posting in the cost
+// currency for every disposal
+// (https://github.com/Rekenraam/rekenraam/issues/385).
+const disposalClearingQuery = `
+		WITH decisions AS (
+			SELECT d.* FROM investment_disposal_decisions d
+			JOIN investment_operations o ON o.id = d.operation_id AND o.book_id = d.book_id
+			WHERE d.book_id = ? AND o.operation_kind IN ('sell', 'write_off', 'cash_in_lieu', 'cash_and_stock_merger')
+		), clearing_groups AS (
+			SELECT DISTINCT book_id, operation_id, transaction_version_id, cost_commodity_id
+			FROM decisions
+		)
+		SELECT operation_id, transaction_version_id, cost_commodity_id,
+			0 AS is_posting, id AS decision_id, proceeds_value AS amount_value, proceeds_scale AS amount_scale
+		FROM decisions
+		UNION ALL
+		SELECT g.operation_id, g.transaction_version_id, g.cost_commodity_id,
+			1, 0, pv.quantity_value, pv.quantity_scale
+		FROM clearing_groups g
+		JOIN posting_versions pv ON pv.transaction_version_id = g.transaction_version_id
+			AND +pv.book_id = g.book_id AND +pv.commodity_id = g.cost_commodity_id
+		JOIN accounts a ON a.id = pv.account_id AND a.book_id = g.book_id
+			AND a.system_role = 'commodity_trading'
+		ORDER BY operation_id, transaction_version_id, cost_commodity_id, is_posting, decision_id
+	`
 
 // StreamPostedPostings visits every posting of the current version of every
 // posted, non-deleted transaction. Coefficients come back as strings; every

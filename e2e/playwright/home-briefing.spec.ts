@@ -61,7 +61,12 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(value => localStorage.setItem('rekenraam-theme', value), theme);
 
     const homeReads: string[] = [];
-    page.on('request', request => { if (new URL(request.url()).pathname === '/api/v1/home') homeReads.push(request.url()); });
+    const fontFiles: string[] = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/v1/home') homeReads.push(request.url());
+      if (pathname.endsWith('.woff2')) fontFiles.push(pathname);
+    });
     await page.goto('/app');
     const headline = page.getByTestId('home-headline');
     // 1,234.56 is 100 or more, so Home shows it without minor units.
@@ -73,6 +78,38 @@ for (const theme of ['light', 'dark'] as const) {
     const status = page.getByTestId('home-status');
     await expect(status.getByRole('link').first()).toHaveAttribute('href', /^\/app\//);
     expect(homeReads).toHaveLength(1);
+
+    // Inter's symbols are a separate 105 KB file that the app leaves out.
+    await expect(page.getByTestId('home-widgets').getByRole('link').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(fontFiles.some(file => file.includes('inter-latin'))).toBe(true);
+    expect(fontFiles.filter(file => file.includes('inter-extra'))).toEqual([]);
+
+    // The arrow stays beside the last word at every width, never alone on a line.
+    const arrow = await status.evaluate(element => {
+      const link = element.querySelector('a')!;
+      const icon = link.querySelector('svg')!;
+      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+      let words: Text | undefined;
+      while (walker.nextNode()) if (/[^\s\u00a0]/.test(walker.currentNode.textContent!)) words = walker.currentNode as Text;
+      const end = words!.data.replace(/[\s\u00a0]+$/, '').length;
+      const lastLetter = document.createRange();
+      lastLetter.setStart(words!, end - 1);
+      lastLetter.setEnd(words!, end);
+      const alone: number[] = [];
+      let wrapped = 0;
+      for (let width = 120; width <= 420; width += 2) {
+        (element as HTMLElement).style.width = `${width}px`;
+        const letter = lastLetter.getBoundingClientRect();
+        if (icon.getBoundingClientRect().top >= letter.bottom) alone.push(width);
+        // Count lines, not rectangles: the text and the arrow's span each have one.
+        if (new Set([...link.getClientRects()].map(rect => Math.round(rect.top))).size > 1) wrapped += 1;
+      }
+      (element as HTMLElement).style.width = '';
+      return { alone, wrapped };
+    });
+    expect(arrow.wrapped).toBeGreaterThan(0);
+    expect(arrow.alone).toEqual([]);
 
     const menu = page.getByRole('button', { name: 'Net worth, Choose the headline' });
     await menu.click();
