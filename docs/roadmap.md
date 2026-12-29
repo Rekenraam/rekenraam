@@ -354,7 +354,7 @@ overhaul (owner, 2026-12-27; see [Order of work](#order-of-work)). Record exampl
 encountered during the household dry run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). After testing, resume on
 [#58](https://github.com/Rekenraam/rekenraam/issues/58) with the candidate
 revision, any changed behavior, and what the household actually needed.
-[#43](https://github.com/Rekenraam/rekenraam/issues/43) and [#44](https://github.com/Rekenraam/rekenraam/issues/44) await that decision. The unchanged-link fix in [#54](https://github.com/Rekenraam/rekenraam/issues/54), the UI
+[#43](https://github.com/Rekenraam/rekenraam/issues/43) and [#44](https://github.com/Rekenraam/rekenraam/issues/44) await that decision. The unchanged-link fix in [#54](https://github.com/Rekenraam/rekenraam/issues/54)
 and the existing release gates can proceed independently. Keeping the model,
 changing a particular reader or editor, and a targeted storage change remain
 open outcomes. [Research, alternatives and June experiment](reviews/reference-history-after-v0.1-testing.md)

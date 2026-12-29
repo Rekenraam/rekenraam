@@ -1345,7 +1345,8 @@ validation.
   App median fell 240.7 → 229.6 s; the full-gate application pair fell 271.8/289.0 →
   248.5/262.5 s. The act threshold stopped firing; investigate still fires.
   Hosted CI passed at `6c1e110b`. The baseline/reset contract is recorded at
-  the top of this ledger; current head is 2 after #417.
+  the top of this ledger. The migration head is the highest-numbered file in
+  `backend/migrations`.
 - #419 (2026-10-29): [post-baseline profiling](reviews/race-suite-reprofile-2026-10-29.md)
   records six matched application race passes, a complete profile and native
   probes at `f32f84fa` / `6fc13934`. Current isolated median is 226.3 s; both
