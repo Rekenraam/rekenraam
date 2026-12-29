@@ -33,6 +33,45 @@ func (r *TransactionRepository) TransactionHasInvestmentLinks(ctx context.Contex
 }
 
 func (r *TransactionRepository) ListTransactions(ctx context.Context, params ListTransactionsParams) ([]TransactionRecord, error) {
+	query, args := listTransactionsQuery(params)
+	rows, err := r.database.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list transactions: %w", err)
+	}
+	defer rows.Close()
+
+	records, err := scanTransactionRecords(rows)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.loadTransactionChildren(ctx, records); err != nil {
+		return nil, err
+	}
+
+	return records, nil
+}
+
+// transactionPostsToAccountClause matches a transaction with a posting on one
+// account; a category is an account too. It takes the account id as its one arg.
+//
+// A clause that runs once per transaction must read only that transaction's
+// postings, and SQLite needs two hints for it. CROSS JOIN starts from the
+// transaction's journal entries. The unary + then keeps the account condition
+// off posting_versions_account_idx: SQLite rates that index as good as the one
+// on journal_entry_id, chose it, and walked the account's whole posting history
+// for every transaction, 2.3 s a page at 10,000 transactions
+// (https://github.com/Rekenraam/rekenraam/issues/338).
+const transactionPostsToAccountClause = `EXISTS (
+			SELECT 1
+			FROM journal_entries account_je
+			CROSS JOIN posting_versions account_pv ON account_pv.journal_entry_id = account_je.id
+			WHERE account_je.transaction_version_id = tv.id
+				AND +account_pv.account_id = ?
+		)`
+
+// listTransactionsQuery builds the list statement apart from running it, so a
+// test can read the plan of exactly what ListTransactions sends.
+func listTransactionsQuery(params ListTransactionsParams) (string, []any) {
 	where := []string{"t.book_id = ?", "t.deleted_at IS NULL"}
 	args := []any{params.BookID}
 
@@ -57,13 +96,7 @@ func (r *TransactionRepository) ListTransactions(ctx context.Context, params Lis
 	// On the entry-date basis the account and commodity filters move into
 	// matchingEntryClause, which pins them to the entry that matches the range.
 	if params.AccountID > 0 && !params.EntryDateBasis {
-		where = append(where, `EXISTS (
-			SELECT 1
-			FROM journal_entries account_je
-			JOIN posting_versions account_pv ON account_pv.journal_entry_id = account_je.id
-			WHERE account_je.transaction_version_id = tv.id
-				AND account_pv.account_id = ?
-		)`)
+		where = append(where, transactionPostsToAccountClause)
 		args = append(args, params.AccountID)
 	}
 	if params.CommodityID > 0 && !params.EntryDateBasis {
@@ -90,13 +123,7 @@ func (r *TransactionRepository) ListTransactions(ctx context.Context, params Lis
 		args = append(args, clauseArgs...)
 	} else {
 		if params.CategoryID > 0 {
-			where = append(where, `EXISTS (
-			SELECT 1
-			FROM journal_entries category_je
-			JOIN posting_versions category_pv ON category_pv.journal_entry_id = category_je.id
-			WHERE category_je.transaction_version_id = tv.id
-				AND category_pv.account_id = ?
-		)`)
+			where = append(where, transactionPostsToAccountClause)
 			args = append(args, params.CategoryID)
 		}
 		if params.CategoryType != "" {
@@ -139,25 +166,11 @@ func (r *TransactionRepository) ListTransactions(ctx context.Context, params Lis
 	}
 
 	args = append(args, params.Limit)
-	rows, err := r.database.QueryContext(ctx, transactionSelect(`
-		WHERE `+strings.Join(where, " AND ")+`
+	return transactionSelect(`
+		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY tv.transaction_date DESC, tv.transaction_day_sequence DESC, t.id DESC
 		LIMIT ?
-	`), args...)
-	if err != nil {
-		return nil, fmt.Errorf("list transactions: %w", err)
-	}
-	defer rows.Close()
-
-	records, err := scanTransactionRecords(rows)
-	if err != nil {
-		return nil, err
-	}
-	if err := r.loadTransactionChildren(ctx, records); err != nil {
-		return nil, err
-	}
-
-	return records, nil
+	`), args
 }
 
 func accountRegister(ctx context.Context, source queryer, params ListTransactionsParams) ([]AccountRegisterEntryRecord, error) {
@@ -914,6 +927,9 @@ const dividendCommodityClause = `EXISTS (
 // savings leg posts two days later is not a savings row on the earlier day, and
 // a posted-on split whose category stays on the transaction date (#187) lists
 // under the account posting in that entry, exactly as the report counts it.
+//
+// CROSS JOIN and the unary + keep every lookup inside the transaction's own
+// entries: see transactionPostsToAccountClause.
 func matchingEntryClause(params ListTransactionsParams) (string, []any) {
 	conditions := []string{"range_je.transaction_version_id = tv.id"}
 	args := []any{}
@@ -927,7 +943,7 @@ func matchingEntryClause(params ListTransactionsParams) (string, []any) {
 		args = append(args, params.BeforeDate)
 	}
 	if params.CategoryID > 0 {
-		conditions = append(conditions, "range_pv.account_id = ?")
+		conditions = append(conditions, "+range_pv.account_id = ?")
 		args = append(args, params.CategoryID)
 	}
 	if params.CategoryType != "" {
@@ -960,7 +976,7 @@ func matchingEntryClause(params ListTransactionsParams) (string, []any) {
 				SELECT 1
 				FROM posting_versions account_pv
 				WHERE account_pv.journal_entry_id = range_je.id
-					AND account_pv.account_id = ?
+					AND +account_pv.account_id = ?
 			)`)
 		args = append(args, params.AccountID)
 	}
@@ -977,21 +993,23 @@ func matchingEntryClause(params ListTransactionsParams) (string, []any) {
 	return `EXISTS (
 			SELECT 1
 			FROM journal_entries range_je
-			JOIN posting_versions range_pv ON range_pv.journal_entry_id = range_je.id
+			CROSS JOIN posting_versions range_pv ON range_pv.journal_entry_id = range_je.id
 			WHERE ` + strings.Join(conditions, "\n\t\t\t\t AND ") + `
 		)`, args
 }
 
 // categoryTypeClause is the transaction-date-basis form: the direction still
 // has to hold somewhere in the transaction, but no entry has to carry it
-// together with the date.
+// together with the date. CROSS JOIN starts it from the transaction's entries;
+// otherwise SQLite walked every account of the book for each transaction, 45 s a
+// page at 10,000 transactions (https://github.com/Rekenraam/rekenraam/issues/338).
 func categoryTypeClause(categoryType string) (string, []any) {
 	return `EXISTS (
 			SELECT 1
 			FROM journal_entries type_je
-			JOIN posting_versions type_pv ON type_pv.journal_entry_id = type_je.id
-			JOIN accounts type_account ON type_account.id = type_pv.account_id
-			JOIN account_versions type_av ON type_av.account_id = type_account.id
+			CROSS JOIN posting_versions type_pv ON type_pv.journal_entry_id = type_je.id
+			CROSS JOIN accounts type_account ON type_account.id = type_pv.account_id
+			CROSS JOIN account_versions type_av ON type_av.account_id = type_account.id
 			WHERE type_je.transaction_version_id = tv.id
 				AND type_account.book_id = tv.book_id
 				AND type_account.system_role IS NULL
