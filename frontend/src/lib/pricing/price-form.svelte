@@ -1,6 +1,7 @@
 <script lang="ts">
   import { autofocus } from '#lib/components/autofocus.ts';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { beforeNavigate } from '$app/navigation';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { parseISO } from 'date-fns';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
@@ -22,7 +23,7 @@
 
   let { workspace, target, mode, initialBase, initialQuote, onSaved, onCancel }: {
     workspace: PricingWorkspace; target: PriceObservation | null; mode: 'create' | 'correct' | 'void';
-    initialBase: number; initialQuote: number; onSaved: (base: number, quote: number) => void; onCancel: () => void;
+    initialBase: number; initialQuote: number; onSaved: (show: { base: number; quote: number } | null) => void; onCancel: () => void;
   } = $props();
   const queryClient = useQueryClient();
   const sessionQuery = createQuery(() => authSessionQueryOptions());
@@ -56,10 +57,13 @@
   const sentBasis = $derived<NonNullable<ManualPriceRequest['adjustment_basis']>>(mode === 'create' && !baseIsCurrency && basis === 'total_return' ? 'total_return' : 'raw');
   const basisLabels = $derived<Record<string, string>>({ raw: m.pricing_basis_raw(), split_adjusted: m.pricing_basis_split(), dividend_adjusted: m.pricing_basis_dividend(), total_return: m.pricing_basis_total(), not_applicable: m.pricing_basis_na() });
   const canReview = $derived(!!reason.trim() && (mode === 'void' || (base > 0 && quote > 0 && base !== quote && !!valuationDate && !!parsedPrice && !!parsedQuantity)));
-  // Back closes the form but not its save. A late answer refreshes the reads;
-  // the page now on screen is not this form's to change.
-  let mounted = true;
-  onDestroy(() => { mounted = false; });
+  // A save goes on after Back, which may close this form or only return to an
+  // earlier view of the same page. Either way its answer refreshes the reads
+  // and leaves the entry now current as it is. popstate also covers Back over
+  // a # link, which beforeNavigate does not report.
+  let entryLeft = false;
+  const leaveEntry = () => { entryLeft = true; };
+  beforeNavigate(leaveEntry);
   function close() { if (pending) return; onCancel(); }
   function cancelReview() { reviewing = false; impact = null; void tick().then(() => reviewButton?.focus()); }
   async function review() {
@@ -73,7 +77,7 @@
   }
   async function save() {
     if (!reviewing || pending) return;
-    pending = true; error = undefined;
+    pending = true; error = undefined; entryLeft = false;
     try {
       const session = await sessionQuery.refetch();
       const csrf = session.data?.csrf_token;
@@ -93,13 +97,15 @@
         else throw new TranslatedFormError(m.pricing_stale_review());
       }
       await invalidatePriceReads(queryClient);
-      if (mounted) onSaved(base, quote);
+      onSaved(entryLeft ? null : { base, quote });
     } catch (failure) {
       error = failure; reviewing = false; impact = null;
       void tick().then(() => reviewButton?.focus());
     } finally { pending = false; }
   }
 </script>
+
+<svelte:window onpopstate={leaveEntry} />
 
 <ModalDialog labelledby="price-form-title" {pending} onCancel={() => (reviewing ? cancelReview() : close())} class="max-w-2xl p-4 sm:p-6">
   <h2 id="price-form-title" class="text-lg font-semibold">{title}</h2>

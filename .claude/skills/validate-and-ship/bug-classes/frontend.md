@@ -224,12 +224,14 @@ views: on the session itself (#644) writes stay blocked until it answers.
 
 A late answer can also change the browser's history. A price save put its pair
 in the URL with `replaceState`, which writes whichever entry is current: after
-Back, the overview's entry became a Prices link (PR 383 review). Code that
-changes the URL after an `await` first checks that its component is still
-mounted, and that `location.pathname` is still its own page: Back changes the
-location before the earlier page has loaded and this one is unmounted. The
-three *a price save answered …* cases in `pricing-management.spec.ts` hold the
-answer past Back, during its loading, and past Back and Forward.
+Back, the overview's entry became a Prices link (PR 383 review). Checking that
+the form is mounted, then the pathname, each missed a case: Back changes the
+location before the earlier page has loaded, and Back between two views of one
+page changes neither. Ask instead whether the browser left the entry the write
+started on: clear a flag when it starts, set it in `beforeNavigate` and on
+`popstate` (Back over a `#` link reports only that), and leave the URL alone
+when it is set. The *a price save answered …* cases in
+`pricing-management.spec.ts` hold the answer through each kind of Back.
 
 Keying the account editor on each opening fixed a late answer landing in the
 next account's form, and brought two new faults

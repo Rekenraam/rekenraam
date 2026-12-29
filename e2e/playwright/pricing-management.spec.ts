@@ -279,18 +279,37 @@ test('[acceptance] a price opens the reconciled trade that recorded it at 390px'
 });
 
 // PR 383 review: the saved pair goes into the URL, and Back during the save
-// makes the current history entry another page's.
+// makes another history entry the current one.
+async function newInstrument(page: Page, csrfToken: string, currencyID: number) {
+  const code = `LATE${Date.now()}`;
+  return apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+    commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
+    quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
+  });
+}
+/** Records a price and holds the answer until the returned function is called. */
+async function recordHeld(page: Page, base: number, quote: number) {
+  const m = messages();
+  await page.getByRole('button', { name: m.pricing_add, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: m.pricing_add, exact: true });
+  await dialog.locator('#price-base').selectOption(String(base));
+  await dialog.locator('#price-quote').selectOption(String(quote));
+  await dialog.locator('#price-amount').fill('12.50');
+  await dialog.locator('#price-reason').fill('Statement valuation');
+  await dialog.getByRole('button', { name: m.pricing_review, exact: true }).click();
+  let answer = () => {};
+  const answering = new Promise<void>(resolve => { answer = resolve; });
+  await page.route('**/api/v1/pricing/manual', async route => { const response = await route.fetch(); await answering; await route.fulfill({ response }); });
+  await dialog.getByRole('button', { name: m.pricing_confirm, exact: true }).click();
+  await expect.poll(async () => (await apiJSON<{ prices: unknown[] }>(page, 'GET', `/api/v1/pricing/history?base_commodity_id=${base}&quote_commodity_id=${quote}`)).prices.length).toBe(1);
+  return answer;
+}
+
 for (const answered of ['after Back', 'while Back is loading', 'after Back and Forward'] as const) {
   test(`[acceptance] a price save answered ${answered} changes no history entry`, async ({ page }) => {
     const { csrfToken, currencyID } = await readyForLedger(page);
     const m = messages();
-    const code = `LATE${Date.now()}`;
-    const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
-      commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
-      quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
-    });
-    const history = `/api/v1/pricing/history?base_commodity_id=${instrument.commodity_id}&quote_commodity_id=${currencyID}`;
-    const recorded = async () => (await apiJSON<{ prices: unknown[] }>(page, 'GET', history)).prices.length;
+    const instrument = await newInstrument(page, csrfToken, currencyID);
     const add = page.getByRole('button', { name: m.pricing_add, exact: true });
     const expectOverview = async () => {
       await expect(page).toHaveURL(url => url.pathname === '/app/investments' && url.search === '');
@@ -307,19 +326,7 @@ for (const answered of ['after Back', 'while Back is loading', 'after Back and F
     // After a reload the overview's code is not loaded, so Back has to wait for it.
     if (answered === 'while Back is loading') await page.reload();
 
-    await add.click();
-    const dialog = page.getByRole('dialog', { name: m.pricing_add, exact: true });
-    await dialog.locator('#price-base').selectOption(String(instrument.commodity_id));
-    await dialog.locator('#price-quote').selectOption(String(currencyID));
-    await dialog.locator('#price-amount').fill('12.50');
-    await dialog.locator('#price-reason').fill('Statement valuation');
-    await dialog.getByRole('button', { name: m.pricing_review, exact: true }).click();
-    let answer = () => {};
-    const answering = new Promise<void>(resolve => { answer = resolve; });
-    await page.route('**/api/v1/pricing/manual', async route => { const response = await route.fetch(); await answering; await route.fulfill({ response }); });
-    await dialog.getByRole('button', { name: m.pricing_confirm, exact: true }).click();
-    await expect.poll(recorded).toBe(1);
-
+    const answer = await recordHeld(page, instrument.commodity_id, currencyID);
     if (answered === 'while Back is loading') {
       let load = () => {};
       const loading = new Promise<void>(resolve => { load = resolve; });
@@ -347,5 +354,38 @@ for (const answered of ['after Back', 'while Back is loading', 'after Back and F
     await expectPrices();
     await page.goBack();
     await expectOverview();
+  });
+}
+
+for (const from of ['a filtered view', 'a link within the page'] as const) {
+  test(`[acceptance] a price save answered after Back over ${from} keeps the earlier pair`, async ({ page }) => {
+    const s = await setup(page);
+    const m = messages();
+    const instrument = await newInstrument(page, s.csrfToken, s.quote);
+    const pair = `base_commodity_id=${s.base}&quote_commodity_id=${s.quote}`;
+    // Both entries are Prices, so the page and its form stay through Back.
+    await page.goto(`/app/investments/prices?${from === 'a filtered view' ? 'status=stale&' : ''}${pair}`);
+    if (from === 'a filtered view') {
+      await page.getByRole('link', { name: m.pricing_filter_clear, exact: true }).click();
+      await expect(page).toHaveURL(url => url.search === `?${pair}`);
+    } else {
+      await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(url => url.hash !== '');
+    }
+    const later = page.url();
+    const answer = await recordHeld(page, instrument.commodity_id, s.quote);
+    await page.goBack();
+    await expect(page).not.toHaveURL(later);
+    const earlier = page.url();
+    answer();
+    await expect(page.getByRole('status').filter({ hasText: m.pricing_saved })).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('#pricing-history-base')).toHaveValue(String(s.base));
+    await page.goForward();
+    await expect(page).toHaveURL(later);
+    await page.goBack();
+    await expect(page).toHaveURL(earlier);
+    await expect(page.locator('#pricing-history-base')).toHaveValue(String(s.base));
   });
 }

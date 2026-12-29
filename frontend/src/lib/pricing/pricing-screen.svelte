@@ -30,9 +30,6 @@
   const quote = $derived(selection.quote);
   function choose(next: Partial<PriceHistorySelection>) {
     selection = { ...selection, ...next };
-    // Back moves the browser to the earlier entry before that page has loaded;
-    // until it has, this screen would write its URL over that entry.
-    if (location.pathname !== url.pathname) return;
     void replaceState(priceHistoryURL(url, selection), page.state);
   }
   let modal = $state<{ mode: 'create' | 'correct' | 'void'; target: PriceObservation | null; workspace: PricingWorkspace } | null>(null);
@@ -56,7 +53,7 @@
     modal = { mode, target, workspace };
   }
   function close() { modal = null; void tick().then(() => trigger?.focus()); }
-  function saved(savedBase: number, savedQuote: number) { choose({ base: savedBase, quote: savedQuote }); success = true; close(); }
+  function saved(show: { base: number; quote: number } | null) { if (show) choose(show); success = true; close(); }
   async function refresh() { await Promise.all([workspaceQuery.refetch(), ...(base > 0 && quote > 0 && base !== quote ? [historyQuery.refetch()] : [])]); }
 </script>
 
