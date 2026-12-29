@@ -77,9 +77,9 @@ from step 5, then step 6. The rest of step 5 waits for the household run
    [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** the container image built from the candidate binary
    ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
-   signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); then the household run with Compose
-   ([#10](https://github.com/Rekenraam/rekenraam/issues/10); owner, 2026-12-29). The owner's image decision
-   ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
+   signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); a new advisory scan of its image and the owner's
+   decision on the result ([#11](https://github.com/Rekenraam/rekenraam/issues/11)); then the household run with Compose
+   ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). Owner, 2026-12-29.
 5. **The `v0.1.0` tag, then the rest of the UI overhaul.** The tag needs the
    household run, pinned accounts with the Reset Home rules and the main journey
    ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), any other slice the run shows is needed, and a
@@ -429,6 +429,8 @@ candidate needs fresh evidence for its actual baseline.
   household database must upgrade in place through `v0.1.0`. The household
   runs Compose, so install the image from [#47](https://github.com/Rekenraam/rekenraam/issues/47): the development Dockerfile
   compiles its own binary, not the signed one.
+- Scan that image for advisories again and record the owner's decision on the
+  result ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) before real data goes on it (owner, 2026-12-29).
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. Note any wording problems you meet under [#1](https://github.com/Rekenraam/rekenraam/issues/1);
   the native review itself comes after `v0.1.0`.
@@ -451,8 +453,9 @@ Accepted gate issues carry the
   repeat entry, reconciliation, export, backup and restore, and every other
   workflow changed since the run, such as CSV import or reports. A short repeat
   of each is enough.
-- Record an explicit list of investment limits and resolve the retained
-  image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
+- Record an explicit list of investment limits. Confirm that the image-advisory
+  decision made before the household run ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) still holds for the final
+  candidate's image.
 - Confirm the migration chain is re-frozen ([#199](https://github.com/Rekenraam/rekenraam/issues/199); at this cut if the
   household database has not done it first) and every migration's checksum is
   pinned.
