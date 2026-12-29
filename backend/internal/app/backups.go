@@ -9,8 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -192,7 +191,7 @@ func (s *BackupService) SavePolicy(ctx context.Context, input SaveBackupPolicyIn
 // Asking twice is a reasonable thing to do, so a manual run gets its own
 // occurrence identity rather than colliding with the day's scheduled one.
 func (s *BackupService) RequestBackup(ctx context.Context, userID int64) (db.BackupRunRecord, error) {
-	occurrence := "manual:" + uuid.NewString()
+	occurrence := "manual:" + uuid.NewV4().String()
 	return s.createRun(ctx, "manual", occurrence, "", userID)
 }
 

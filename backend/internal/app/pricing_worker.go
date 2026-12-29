@@ -8,8 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -58,7 +57,7 @@ func (s *PricingService) StartBackgroundWorker(ctx context.Context, logger *slog
 	if logger == nil {
 		logger = slog.Default()
 	}
-	workerID := uuid.NewString()
+	workerID := uuid.NewV4().String()
 	go func() {
 		defer close(done)
 		// Slow historical FX coverage must not delay a manual current quote.

@@ -292,3 +292,19 @@ for (const locale of translationLocales) {
     expect(pageWidth).toBeLessThanOrEqual(390);
   });
 }
+
+test('pages that show an arrow in their text do not fetch the large Inter symbols file', async ({ page }) => {
+  await readyForLedger(page);
+  const fontFiles: string[] = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname.endsWith('.woff2')) fontFiles.push(pathname);
+  });
+  for (const path of ['/app/settings/data', '/app/import']) {
+    await page.goto(path);
+    await expect(page.getByText(/→/).first(), path).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+  }
+  expect(fontFiles.some(file => file.includes('inter-latin'))).toBe(true);
+  expect(fontFiles.filter(file => file.includes('inter-extra'))).toEqual([]);
+});

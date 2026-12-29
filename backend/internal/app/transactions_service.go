@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -40,7 +39,7 @@ func NewTransactionService(
 		accountRepository:   accountRepository,
 		commodityRepository: commodityRepository,
 		now:                 time.Now,
-		newLineKey:          uuid.NewString,
+		newLineKey:          func() string { return uuid.NewV4().String() },
 	}
 }
 

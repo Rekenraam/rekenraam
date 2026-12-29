@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -55,7 +54,7 @@ func (s *AuthService) reserveAttempt(ctx context.Context, scopes []loginThrottle
 // attempt.
 func (s *AuthService) reserveScope(ctx context.Context, scope loginThrottleScope) (string, time.Duration, error) {
 	var retryAfter time.Duration
-	generation := uuid.NewString()
+	generation := uuid.NewV4().String()
 	err := s.repository.UpdateLoginThrottle(ctx, scope.ScopeType, scope.ScopeKey, func(current db.LoginThrottleRecord, found bool) (*db.UpsertLoginThrottleParams, error) {
 		now := s.now().UTC()
 		attempts := 0
@@ -74,7 +73,7 @@ func (s *AuthService) reserveScope(ctx context.Context, scope loginThrottleScope
 					return nil, nil
 				}
 				attempts = 0
-				generation = uuid.NewString()
+				generation = uuid.NewV4().String()
 			} else if attempts >= loginThrottleMaxFailures {
 				// Every place is held by an attempt still in flight, or by one
 				// a crashed process never settled; the latter expire.
@@ -87,7 +86,7 @@ func (s *AuthService) reserveScope(ctx context.Context, scope loginThrottleScope
 					return nil, nil
 				}
 				attempts = 0
-				generation = uuid.NewString()
+				generation = uuid.NewV4().String()
 			}
 		}
 
