@@ -103,7 +103,8 @@ for (const theme of ['light', 'dark'] as const) {
         (element as HTMLElement).style.width = `${width}px`;
         const letter = lastLetter.getBoundingClientRect();
         if (icon.getBoundingClientRect().top >= letter.bottom) alone.push(width);
-        if (link.getClientRects().length > 1) wrapped += 1;
+        // Count lines, not rectangles: the text and the arrow's span each have one.
+        if (new Set([...link.getClientRects()].map(rect => Math.round(rect.top))).size > 1) wrapped += 1;
       }
       (element as HTMLElement).style.width = '';
       return { alone, wrapped };
