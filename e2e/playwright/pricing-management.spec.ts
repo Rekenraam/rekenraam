@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './support/fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
-import { readyForLedger, ensureCurrency } from './support/ledger';
+import { readyForLedger, createCashAccount, ensureCurrency } from './support/ledger';
 import { apiJSON } from './support/api';
 import { daysFromTodayISO, todayISO } from './support/dates';
 import { useDarkTheme } from './support/session';
@@ -207,3 +207,185 @@ test('[acceptance] a manual total-return price feeds a total-return benchmark at
   await page.goto(`/app/investments/returns?${params}`);
   await expect(page.getByTestId('returns-benchmark').getByTestId('returns-benchmark-period')).toHaveText('+15.00%');
 });
+
+// Issue 380: reconciling a trade gives it a new version, so the price must
+// find its trade by the transaction, not by the version it was recorded on.
+test('[acceptance] a price opens the reconciled trade that recorded it at 390px', async ({ page }) => {
+  const { csrfToken, currencyID } = await readyForLedger(page);
+  const m = messages();
+  const code = `SRC${Date.now()}`;
+  const cash = await createCashAccount(page, csrfToken, `Source trade cash ${code}`, currencyID);
+  const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+    commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
+    quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
+  });
+  const holding = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
+    instrument_id: instrument.id, name: `Source trade holding ${code}`, opened_on: todayISO(), effective_from: todayISO()
+  });
+  const memo = `Source trade ${code}`;
+  const bought = await apiJSON<{ transaction: { id: number; version_id: number } }>(page, 'POST', '/api/v1/investments/buy', csrfToken, {
+    transaction_date: todayISO(), commodity_id: instrument.commodity_id, holding_account_id: holding.id,
+    cash_account_id: cash.id, cash_commodity_id: currencyID, quantity_value: '1', quantity_scale: 0,
+    cash_amount_value: '1000', cash_amount_scale: 2, memo
+  });
+  const session = await apiJSON<{ id: number; candidates: Array<{ posting_id: number }> }>(page, 'POST', `/api/v1/accounts/${cash.id}/reconciliations/start`, csrfToken, {
+    commodity_id: currencyID, source_kind: 'statement', statement_date: todayISO(), statement_balance_value: '-1000', statement_balance_scale: 2
+  });
+  await apiJSON(page, 'PATCH', `/api/v1/reconciliations/${session.id}`, csrfToken, { posting_version_ids: session.candidates.map(item => item.posting_id), change_reason: 'statement' });
+  await apiJSON(page, 'POST', `/api/v1/reconciliations/${session.id}/finish`, csrfToken, { change_reason: 'statement' });
+  const current = await apiJSON<{ version_id: number }>(page, 'GET', `/api/v1/transactions/${bought.transaction.id}`);
+  expect(current.version_id).not.toBe(bought.transaction.version_id);
+  const manual = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
+    base_commodity_id: instrument.commodity_id, quote_commodity_id: currencyID, valuation_date: todayISO(),
+    price_value: '1100', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0, reason: 'No source trade'
+  });
+  const withdrawn = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
+    base_commodity_id: instrument.commodity_id, quote_commodity_id: currencyID, valuation_date: todayISO(),
+    price_value: '1200', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0, reason: 'Entered twice'
+  });
+
+  await apiJSON(page, 'POST', `/api/v1/pricing/prices/${withdrawn.id}/void`, csrfToken, { void_reason: 'Entered twice' });
+
+  // The pair is chosen on screen, as the owner does, not carried in by a link.
+  await page.goto('/app/investments/prices');
+  const base = page.locator('#pricing-history-base');
+  const quote = page.locator('#pricing-history-quote');
+  await base.selectOption(String(instrument.commodity_id));
+  await quote.selectOption(String(currencyID));
+  const rows = page.locator('[data-price-id]');
+  await expect(rows).toHaveCount(3);
+  const retired = page.getByRole('checkbox', { name: m.pricing_include_retired, exact: true });
+  await retired.uncheck();
+  await expect(rows).toHaveCount(2);
+  const open = page.getByRole('link', { name: m.pricing_open_trade, exact: true });
+  await expect(open).toHaveCount(1);
+  await expect(page.locator(`[data-price-id="${manual.id}"]`)).toBeVisible();
+  await expect(page.locator(`[data-price-id="${manual.id}"]`)).not.toContainText(m.pricing_source_trade);
+  await expect(rows.filter({ hasText: m.pricing_source_trade })).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await open.click();
+  await expect(page).toHaveURL(url => url.pathname === '/app/ledger/transactions' && url.searchParams.get('transaction_id') === String(bought.transaction.id));
+  await expect(page.getByRole('complementary', { name: 'Actions', exact: true })).toContainText(memo);
+
+  // Back returns to the rows the trade was opened from (PR 383 review).
+  await page.goBack();
+  await expect(base).toHaveValue(String(instrument.commodity_id));
+  await expect(quote).toHaveValue(String(currencyID));
+  await expect(retired).not.toBeChecked();
+  await expect(rows).toHaveCount(2);
+  await expect(open).toHaveCount(1);
+});
+
+// PR 383 review: the saved pair goes into the URL, and Back during the save
+// makes another history entry the current one.
+async function newInstrument(page: Page, csrfToken: string, currencyID: number) {
+  const code = `LATE${Date.now()}`;
+  return apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+    commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
+    quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
+  });
+}
+/** Records a price and holds the answer until the returned function is called. */
+async function recordHeld(page: Page, base: number, quote: number) {
+  const m = messages();
+  await page.getByRole('button', { name: m.pricing_add, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: m.pricing_add, exact: true });
+  await dialog.locator('#price-base').selectOption(String(base));
+  await dialog.locator('#price-quote').selectOption(String(quote));
+  await dialog.locator('#price-amount').fill('12.50');
+  await dialog.locator('#price-reason').fill('Statement valuation');
+  await dialog.getByRole('button', { name: m.pricing_review, exact: true }).click();
+  let answer = () => {};
+  const answering = new Promise<void>(resolve => { answer = resolve; });
+  await page.route('**/api/v1/pricing/manual', async route => { const response = await route.fetch(); await answering; await route.fulfill({ response }); });
+  await dialog.getByRole('button', { name: m.pricing_confirm, exact: true }).click();
+  await expect.poll(async () => (await apiJSON<{ prices: unknown[] }>(page, 'GET', `/api/v1/pricing/history?base_commodity_id=${base}&quote_commodity_id=${quote}`)).prices.length).toBe(1);
+  return answer;
+}
+
+for (const answered of ['after Back', 'while Back is loading', 'after Back and Forward'] as const) {
+  test(`[acceptance] a price save answered ${answered} changes no history entry`, async ({ page }) => {
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const m = messages();
+    const instrument = await newInstrument(page, csrfToken, currencyID);
+    const add = page.getByRole('button', { name: m.pricing_add, exact: true });
+    const expectOverview = async () => {
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments' && url.search === '');
+      await expect(add).toBeHidden();
+    };
+    const expectPrices = async () => {
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments/prices' && url.search === '');
+      // Enabled only once the page has loaded, so no later read is its first.
+      await expect(add).toBeEnabled();
+    };
+    await page.goto('/app/investments');
+    await page.getByRole('link', { name: /^Prices/ }).click();
+    await expectPrices();
+    // After a reload the overview's code is not loaded, so Back has to wait for it.
+    if (answered === 'while Back is loading') await page.reload();
+
+    const answer = await recordHeld(page, instrument.commodity_id, currencyID);
+    if (answered === 'while Back is loading') {
+      let load = () => {};
+      const loading = new Promise<void>(resolve => { load = resolve; });
+      await page.route('**/_app/immutable/**', async route => { await loading; await route.continue(); });
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments');
+      answer();
+      // The form was still open, so Prices handled the answer.
+      await expect(page.getByRole('status').filter({ hasText: m.pricing_saved })).toBeVisible();
+      load();
+    } else {
+      await page.goBack();
+      await expectOverview();
+      if (answered === 'after Back and Forward') { await page.goForward(); await expectPrices(); }
+      // The page on screen still learns of the saved price: it reads again.
+      const read = answered === 'after Back' ? '/api/v1/investments/positions' : '/api/v1/pricing/workspace';
+      const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === read);
+      answer();
+      await refreshed;
+      if (answered === 'after Back and Forward') { await expectPrices(); await page.goBack(); }
+    }
+    // Both entries open as they were left.
+    await expectOverview();
+    await page.goForward();
+    await expectPrices();
+    await page.goBack();
+    await expectOverview();
+  });
+}
+
+for (const from of ['a filtered view', 'a link within the page'] as const) {
+  test(`[acceptance] a price save answered after Back over ${from} keeps the earlier pair`, async ({ page }) => {
+    const s = await setup(page);
+    const m = messages();
+    const instrument = await newInstrument(page, s.csrfToken, s.quote);
+    const pair = `base_commodity_id=${s.base}&quote_commodity_id=${s.quote}`;
+    // Both entries are Prices, so the page and its form stay through Back.
+    await page.goto(`/app/investments/prices?${from === 'a filtered view' ? 'status=stale&' : ''}${pair}`);
+    if (from === 'a filtered view') {
+      await page.getByRole('link', { name: m.pricing_filter_clear, exact: true }).click();
+      await expect(page).toHaveURL(url => url.search === `?${pair}`);
+    } else {
+      await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(url => url.hash !== '');
+    }
+    const later = page.url();
+    const answer = await recordHeld(page, instrument.commodity_id, s.quote);
+    await page.goBack();
+    await expect(page).not.toHaveURL(later);
+    const earlier = page.url();
+    answer();
+    await expect(page.getByRole('status').filter({ hasText: m.pricing_saved })).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('#pricing-history-base')).toHaveValue(String(s.base));
+    await page.goForward();
+    await expect(page).toHaveURL(later);
+    await page.goBack();
+    await expect(page).toHaveURL(earlier);
+    await expect(page.locator('#pricing-history-base')).toHaveValue(String(s.base));
+  });
+}
