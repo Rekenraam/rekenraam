@@ -640,13 +640,14 @@ exchange, cash-and-stock merger, spin-off, internal and external transfers) and
 `POST /api/v1/pricing/manual` and `POST /api/v1/imports/{batch_id}/commit`.
 
 The instrument update (`PATCH /api/v1/investments/instruments/{instrument_id}`)
-is keyed for its answer, not its record: only that answer says which provider
-IDs the save replaced ([#379](https://github.com/Rekenraam/rekenraam/issues/379)).
-Unlike a create, an edit may follow an unanswered one, so when the form changed
-the editor first settles the earlier save and then makes the new one
-(`InstrumentEdits`). It repeats an edit under a new key when the key expired or
-the answer was never stored: that is harmless, and only the question about the
-earlier prices is lost, which the editor still lists.
+takes a key so that a later one can ask what it did: only the answer to a save
+says which provider IDs it replaced
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)). An edit is not
+retried like a create. The owner may have changed the form because the
+unanswered save was wrong, so it is never sent again: each save has its own key
+and names the unanswered ones in `earlier_request_keys` (`InstrumentEdits`). The
+server reads what those replaced from the versions their keys' audit events
+wrote, which works from the moment they commit.
 
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger

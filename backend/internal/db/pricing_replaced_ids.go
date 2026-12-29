@@ -49,14 +49,48 @@ func quoteProviderID(provider, identifiersJSON string) string {
 // or cleared, as quoteProviderID reads it.
 type ReplacedProviderID struct{ Identifier, ProviderSeriesID string }
 
-func replacedProviderIDs(previousJSON, currentJSON string) []ReplacedProviderID {
-	var replaced []ReplacedProviderID
-	for _, provider := range slices.Sorted(maps.Keys(quoteIdentifiers)) {
-		if id := quoteProviderID(provider, previousJSON); id != "" && id != quoteProviderID(provider, currentJSON) {
-			replaced = append(replaced, ReplacedProviderID{Identifier: quoteIdentifiers[provider], ProviderSeriesID: id})
-		}
+// replacedProviderIDsTx returns the IDs replaced by the update with this audit
+// event and by those that stored one of the request keys. Each version is
+// compared with the one it took over from when it was written, so another
+// window's change in between is not attributed to them.
+func replacedProviderIDsTx(ctx context.Context, tx *sql.Tx, bookID, instrumentID, auditEventID int64, requestKeys []string) ([]ReplacedProviderID, error) {
+	keys, err := json.Marshal(requestKeys)
+	if err != nil {
+		return nil, err
 	}
-	return replaced
+	rows, err := tx.QueryContext(ctx, `SELECT v.effective_from, v.identifiers_json,
+  COALESCE(v.change_audit_event_id=? OR v.change_audit_event_id IN (
+   SELECT audit_event_id FROM request_keys WHERE book_id=? AND request_key IN (SELECT value FROM json_each(?))),0)
+ FROM investment_instrument_versions v
+ WHERE v.instrument_id=? AND v.effective_from<=`+referenceDateSQL(ctx)+`
+ ORDER BY v.version_seq`, auditEventID, bookID, string(keys), instrumentID)
+	if err != nil {
+		return nil, fmt.Errorf("list instrument versions: %w", err)
+	}
+	defer rows.Close()
+	var replaced []ReplacedProviderID
+	var currentFrom, current string
+	for rows.Next() {
+		var from, identifiers string
+		var asked bool
+		if err := rows.Scan(&from, &identifiers, &asked); err != nil {
+			return nil, fmt.Errorf("scan instrument version: %w", err)
+		}
+		if from < currentFrom {
+			continue // It governs earlier days only.
+		}
+		for _, provider := range slices.Sorted(maps.Keys(quoteIdentifiers)) {
+			id := ReplacedProviderID{Identifier: quoteIdentifiers[provider], ProviderSeriesID: quoteProviderID(provider, current)}
+			if asked && id.ProviderSeriesID != "" && id.ProviderSeriesID != quoteProviderID(provider, identifiers) && !slices.Contains(replaced, id) {
+				replaced = append(replaced, id)
+			}
+		}
+		currentFrom, current = from, identifiers
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read instrument versions: %w", err)
+	}
+	return replaced, nil
 }
 
 // QuoteRefreshStoreOperation is the audit operation of every price the quote

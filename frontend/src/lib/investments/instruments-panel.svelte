@@ -54,21 +54,20 @@
   async function save() {
     pending = true; error = undefined; success = false;
     const id = selected?.id ?? null;
-    const entry = {
+    const body = {
       commodity_code: code, display_name: name, symbol, instrument_type: kind, quantity_scale: scale,
       price_scale: selected?.price_scale ?? 12, quote_commodity_id: quote || undefined, mic,
       quote_identifiers: { coingecko_id: coingecko.trim(), yahoo_symbol: yahoo.trim(), twelve_data_symbol: twelve.trim(), massive_symbol: massive.trim().toUpperCase() },
       exchange_code: selected?.exchange_code, issuer: selected?.issuer, country_code: selected?.country_code,
       trading_commodity_id: selected?.trading_commodity_id
     };
-    const body = id === null ? entry : { ...entry, effective_from: ownerToday() };
     try {
-      const { instrument, replaced } = id === null
-        ? { instrument: await saveInstrument(null, body, csrfToken), replaced: [] }
-        : await edits.save(entry, (requestKey) => saveInstrument(id, body, csrfToken, requestKey));
-      selected = instrument;
+      const saved = id === null
+        ? await saveInstrument(null, body, csrfToken)
+        : await edits.save((requestKey, earlier) => saveInstrument(id, { ...body, effective_from: ownerToday(), earlier_request_keys: earlier }, csrfToken, requestKey));
+      selected = saved;
       await invalidateInvestmentReads(client); success = true;
-      await replacedPrices?.ask(replaced);
+      await replacedPrices?.ask(saved.replaced_provider_ids ?? []);
     } catch (err) { error = err; } finally { pending = false; }
   }
   function date(value: string) { return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(parseISO(value)); }

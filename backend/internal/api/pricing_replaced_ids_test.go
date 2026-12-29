@@ -1,12 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -132,19 +133,18 @@ func TestReplacedIDPrices_ListedReportedAndVoidedOverHTTP(t *testing.T) {
 	}
 }
 
-// The answer to a save says which IDs it replaced, and the editor asks about
-// their prices. A repeated save replaces nothing, so a retry after a lost
-// answer has to get the first one.
-func TestInstrumentUpdateReplaysWhichProviderIDsItReplaced(t *testing.T) {
+// Only the answer to a save says which IDs it replaced, and the editor asks
+// about their prices. When that answer is lost, the next save names its key.
+func TestInstrumentUpdateReportsWhatEarlierSavesReplaced(t *testing.T) {
 	t.Parallel()
 	handler, database := newSetupTestHandler(t)
 	f := bootstrapPricingAPITest(t, handler)
-	body := func(id string) string {
-		return `{"commodity_code":"CRYPTO-ETH","instrument_type":"crypto","display_name":"Ether","symbol":"ETH","quantity_scale":8,"price_scale":8,"quote_identifiers":{"coingecko_id":"` + id + `"}}`
-	}
-	send := func(method, path, key, body string) *httptest.ResponseRecorder {
+	send := func(method, path, key, name, id string, status int, earlier ...string) investmentInstrumentResponse {
 		t.Helper()
-		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		body, err := json.Marshal(map[string]any{"commodity_code": "CRYPTO-" + name, "instrument_type": "crypto", "display_name": name, "quantity_scale": 8, "price_scale": 8,
+			"quote_identifiers": map[string]string{"coingecko_id": id}, "earlier_request_keys": earlier})
+		require.NoError(t, err)
+		request := httptest.NewRequest(method, path, bytes.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://"+request.Host)
 		request.Header.Set("X-CSRF-Token", f.csrfToken)
@@ -154,31 +154,42 @@ func TestInstrumentUpdateReplaysWhichProviderIDsItReplaced(t *testing.T) {
 		}
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
-		require.Less(t, response.Code, 300, response.Body.String())
-		return response
-	}
-	replaced := func(response *httptest.ResponseRecorder) []replacedProviderIDResponse {
-		t.Helper()
+		require.Equal(t, status, response.Code, response.Body.String())
 		var saved investmentInstrumentResponse
-		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &saved))
-		return saved.ReplacedProviderIDs
+		if status < 300 {
+			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &saved))
+		}
+		return saved
 	}
-	var coin investmentInstrumentResponse
-	require.NoError(t, json.Unmarshal(send(http.MethodPost, "/api/v1/investments/instruments", "", body("bitcoin")).Body.Bytes(), &coin))
-	path := "/api/v1/investments/instruments/" + itoa(coin.ID)
-	versions := func() (count int) {
-		t.Helper()
-		require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM investment_instrument_versions WHERE instrument_id=?`, coin.ID).Scan(&count))
-		return count
+	ids := func(saved investmentInstrumentResponse) []string {
+		var ids []string
+		for _, replaced := range saved.ReplacedProviderIDs {
+			assert.Equal(t, "coingecko_id", replaced.Identifier)
+			ids = append(ids, replaced.ProviderSeriesID)
+		}
+		return ids
 	}
+	const instruments = "/api/v1/investments/instruments"
+	coin := send(http.MethodPost, instruments, "", "ETH", "bitcoin", http.StatusCreated)
+	path := instruments + "/" + itoa(coin.ID)
+	other := send(http.MethodPost, instruments, "", "SOL", "dogecoin", http.StatusCreated)
+	send(http.MethodPatch, instruments+"/"+itoa(other.ID), "other-coin", "SOL", "solana", http.StatusOK)
 
-	send(http.MethodPatch, path, "", body("litecoin"))
-	first := send(http.MethodPatch, path, "one-save", body("ethereum"))
-	assert.Equal(t, []replacedProviderIDResponse{{Identifier: "coingecko_id", ProviderSeriesID: "litecoin"}}, replaced(first))
-	stored := versions()
-	repeat := send(http.MethodPatch, path, "one-save", body("ethereum"))
-	assert.Equal(t, "true", repeat.Header().Get(idempotentReplayedHeader))
-	assert.Equal(t, first.Body.String(), repeat.Body.String())
-	assert.Equal(t, stored, versions(), "a repeat writes nothing")
-	assert.Empty(t, replaced(send(http.MethodPatch, path, "another-save", body("ethereum"))))
+	// Another window's change is reported to that window only.
+	assert.Equal(t, []string{"bitcoin"}, ids(send(http.MethodPatch, path, "", "ETH", "litecoin", http.StatusOK)))
+	send(http.MethodPatch, path, "lost", "ETH", "ethereum", http.StatusOK)
+	// It counts from the moment it is committed, before its answer is stored.
+	_, err := database.Exec(`UPDATE request_keys SET response_status=NULL, response_body=NULL WHERE request_key='lost'`)
+	require.NoError(t, err)
+
+	send(http.MethodPatch, path, "refused", "", "cardano", http.StatusBadRequest, "lost")
+	send(http.MethodPatch, path, "refused", "ETH", "cardano", http.StatusBadRequest, "not a key")
+	send(http.MethodPatch, path, "refused", "ETH", "cardano", http.StatusBadRequest, slices.Repeat([]string{"lost"}, 21)...)
+	var current string
+	require.NoError(t, database.QueryRow(`SELECT identifiers_json FROM investment_instrument_versions WHERE instrument_id=? ORDER BY version_seq DESC LIMIT 1`, coin.ID).Scan(&current))
+	assert.JSONEq(t, `{"coingecko_id":"ethereum"}`, current, "a refused save changes nothing")
+
+	assert.Equal(t, []string{"litecoin"}, ids(send(http.MethodPatch, path, "same", "ETH", "ethereum", http.StatusOK, "lost", "never-arrived", "other-coin")))
+	assert.Equal(t, []string{"litecoin", "ethereum"}, ids(send(http.MethodPatch, path, "changed", "ETH", "cardano", http.StatusOK, "lost")))
+	assert.Empty(t, ids(send(http.MethodPatch, path, "last", "ETH", "cardano", http.StatusOK)))
 }

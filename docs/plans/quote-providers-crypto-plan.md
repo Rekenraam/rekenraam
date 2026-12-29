@@ -103,9 +103,10 @@ them stays, like those the owner entered and trade prices.
 Source health names the ID and date while valuations use such a price although
 the current ID has a usable quote; that is not a failure. A save answers with
 the IDs it replaced (`replaced_provider_ids`), because the editor may have been
-opened before another change. Only that answer names them, so the update takes a
-request key and a retry after a lost answer gets the first one again. The
-question waits, with a retry, while the prices cannot be read. One Go function
+opened before another change. Only that answer names them, so each save has a
+request key and the next one names the keys that got no answer
+(`earlier_request_keys`): its own answer then covers those, and no earlier save
+is sent again. The question waits, with a retry, while the prices cannot be read. One Go function
 (`quoteProviderID`) reads the ID for the download, that answer and every
 comparison: a stored identifiers object may repeat a name, and then the last
 one counts. A quote whose ID changed

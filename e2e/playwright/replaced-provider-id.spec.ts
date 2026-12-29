@@ -45,12 +45,12 @@ async function quotedInstrument(page: Page, code: string, symbol: string) {
   const question = (id: string) => page.getByRole('dialog', { name: `Keep the prices from ${id}?` });
   const keep = (id: string) => question(id).getByRole('button', { name: 'Keep prices' });
 
-  /** A save that is made while its answer is lost. */
-  const loseSave = async () => {
+  /** A save that gets no answer, whether it was made or never arrived. */
+  const loseSave = async (made = true) => {
     const patch = `**/api/v1/investments/instruments/${instrument.id}`;
     await page.route(patch, async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
-      await route.fetch();
+      if (made) await route.fetch();
       return route.abort();
     });
     await form.getByRole('button', { name: 'Save instrument' }).click();
@@ -128,10 +128,23 @@ test('correcting a provider ID asks what to do with the prices stored under the 
 test('the question about earlier prices survives a lost answer, a failed read and a withdrawal elsewhere', async ({ page }) => {
   const code = `E2EQUOTE${Date.now()}`;
   const [firstID, otherID, lastID] = [`${code}A`, `${code}B`, `${code}C`];
-  const { csrfToken, instrument, sourceID, refresh, providerID, save, loseSave, changeElsewhere, question, keep } = await quotedInstrument(page, code, firstID);
+  const { csrfToken, instrument, sourceID, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep } = await quotedInstrument(page, code, firstID);
   await refresh(firstID, -5, '640');
   await page.goto('/app/investments/instruments');
   await page.getByRole('button', { name: `Quoted company (${code})` }).click();
+
+  // A save that never arrived is not made later: the owner corrected the ID,
+  // and the corrected form is refused.
+  await providerID.fill(otherID);
+  await loseSave(false);
+  await providerID.fill(lastID);
+  const name = form.getByLabel('Name', { exact: true });
+  await name.fill(' ');
+  await form.getByRole('button', { name: 'Save instrument' }).click();
+  await expect(page.getByRole('alert')).toContainText('check the highlighted values');
+  const { identifiers } = await apiJSON<{ identifiers: Record<string, string> }>(page, 'GET', `/api/v1/investments/instruments/${instrument.id}`);
+  expect(identifiers.twelve_data_symbol).toBe(firstID);
+  await name.fill('Quoted company');
 
   const read = '**/api/v1/pricing/replaced-ids?*';
   await page.route(read, (route) => route.fulfill({ status: 503, json: { error: { code: 'INTERNAL_ERROR', message: 'unavailable' } } }));

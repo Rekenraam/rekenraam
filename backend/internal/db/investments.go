@@ -124,6 +124,8 @@ type UpdateInvestmentInstrumentParams struct {
 	RecordedAt         string
 	EffectiveFrom      string
 	ChangeReason       string
+	// EarlierRequestKeys name earlier updates to report on.
+	EarlierRequestKeys []string
 }
 
 type CostBasisProfileRecord struct {
@@ -866,11 +868,14 @@ func (r *InvestmentRepository) UpdateInstrument(ctx context.Context, params Upda
 	if err != nil {
 		return InvestmentInstrumentRecord{}, err
 	}
+	record.ReplacedProviderIDs, err = replacedProviderIDsTx(ctx, tx, params.BookID, params.InstrumentID, auditEventID, params.EarlierRequestKeys)
+	if err != nil {
+		return InvestmentInstrumentRecord{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return InvestmentInstrumentRecord{}, fmt.Errorf("commit update investment instrument: %w", err)
 	}
 	committed = true
-	record.ReplacedProviderIDs = replacedProviderIDs(current.IdentifiersJSON, record.IdentifiersJSON)
 	return record, nil
 }
 

@@ -62,6 +62,7 @@ type investmentInstrumentRequest struct {
 	Metadata           json.RawMessage   `json:"metadata"`
 	EffectiveFrom      string            `json:"effective_from"`
 	ChangeReason       string            `json:"change_reason"`
+	EarlierRequestKeys []string          `json:"earlier_request_keys,omitempty"`
 }
 
 type holdingAccountRequest struct {
@@ -2263,6 +2264,7 @@ func toInvestmentInstrumentInput(owner app.Owner, r *http.Request, request inves
 		CountryCode: request.CountryCode, QuoteCommodityID: request.QuoteCommodityID, TradingCommodityID: request.TradingCommodityID,
 		QuantityScale: request.QuantityScale, PriceScale: request.PriceScale, IdentifiersJSON: string(request.Identifiers), QuoteIdentifiers: request.QuoteIdentifiers,
 		MetadataJSON: string(request.Metadata), EffectiveFrom: request.EffectiveFrom, ChangeReason: request.ChangeReason,
+		EarlierRequestKeys: request.EarlierRequestKeys,
 	}
 }
 

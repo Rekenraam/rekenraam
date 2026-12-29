@@ -717,8 +717,8 @@ components:
       name: Idempotency-Key
       required: false
       description: >-
-        Request key for a create (#660), or for an update whose answer the
-        client cannot read again. A client generates one key per entry
+        Request key for a create (#660), or for an update that a later request
+        can name to learn what it did. A client generates one key per entry
         and sends the same key with every retry of it, so a write whose
         response was lost is not made twice. The server stores the key in
         the same database transaction as the record it creates. A repeat with
