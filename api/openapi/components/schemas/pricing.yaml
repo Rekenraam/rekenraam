@@ -136,8 +136,9 @@ PriceObservationVoidResponse:
     prices:
       type: array
       description: >-
-        The voided observation first, followed by every observation
-        triangulated from it that the void also retired.
+        The voided observation first, followed by every other row of the same
+        provider quote and value, and every observation triangulated from them,
+        that the void also retired.
       items:
         $ref: "#/PriceObservationResponse"
 

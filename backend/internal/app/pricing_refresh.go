@@ -696,7 +696,7 @@ func (s *PricingService) storedFXObservation(ctx context.Context, candidate fxCa
 			continue
 		}
 		withdrawn = append(withdrawn, records...)
-		manual, err := s.repository.ManualPriceOnDate(ctx, BookID, baseID, quoteID, date)
+		manual, err := s.repository.OwnerPriceOnDate(ctx, BookID, baseID, quoteID, date)
 		if err == nil {
 			return toPriceObservation(manual), true, nil
 		}
@@ -750,7 +750,9 @@ func (s *PricingService) calculationReplacesWithdrawn(ctx context.Context, calcu
 		}
 	}
 	return slices.ContainsFunc(calculatedFrom, func(source PriceObservation) bool {
-		return source.IsManual && !rejected[source.ID]
+		// The rule of db.OwnerPriceOnDate, which a corrected leg comes from.
+		own := source.IsManual || source.QuoteType == "valuation_override"
+		return own && !rejected[source.ID]
 	}), nil
 }
 

@@ -467,6 +467,16 @@ does not fix either: the indexes already existed. A unique column such as
 unique lookup. A non-unique or partial index competes with `book_id` or
 `account_id` and can lose.
 
+A correlated subquery can hide the same cost. The reconciliation lock asked
+`NOT EXISTS` of the checkpoint links for each posting, and SQLite found the
+links by checkpoint, so every check walked all reconciled postings: 93 s at
+10,000 of them, inside a write transaction
+([#349](https://github.com/Rekenraam/rekenraam/issues/349)). When the set does
+not depend on the row, write `NOT IN (SELECT ...)` without naming the outer
+row, on a `NOT NULL` column (entry 89), and SQLite reads it once.
+`TestCoveredPostingsAreReadOncePerStatement` fails when that read sits under a
+`CORRELATED` step.
+
 Start a page-sized read from the page's rows: `FROM down CROSS JOIN
 transactions t ON ...` or `FROM json_each(?) member CROSS JOIN ...` fixes the
 join order in SQLite (`instrument_splits.go` does the same). An `IN (SELECT
@@ -481,6 +491,21 @@ register chain statements. The large-book register ceiling
 (500 ms; 11 ms measured) catches a book-wide walk at size, but not an
 account-wide one: the large book spreads its postings over 3,020 accounts.
 Small test books catch neither, since a scan of ten rows is free.
+
+The same plan inside a correlated `EXISTS` runs once per transaction, so a page
+costs the square of the book
+([#338](https://github.com/Rekenraam/rekenraam/issues/338)): the transaction
+list's account filter took 2.3 s and its category-type filter 45 s at 10,000
+transactions, the spending report's account filter 1.2 s, a scoped export's
+totals 2.4 s and the self-check's checkpoint read 4.1 s. `CROSS JOIN` alone did
+not fix these. It sets the join order, but SQLite still has to choose an index
+for `pv.journal_entry_id = je.id AND pv.account_id = ?`, rates both equally
+without statistics, and took the account. Write `+pv.account_id = ?` as well,
+also in an `EXISTS` with no join of its own; never `ANALYZE`, which makes plans
+depend on each book's data. One bound account is an equality and several are
+not, so check both. `TestPerTransactionClausesReadOnlyTheirOwnPostings` requires
+every such lookup to go through its own entry or version; add a new clause
+there.
 
 ## 104. A failed row read passing for a complete one
 
@@ -508,3 +533,23 @@ For a sorted query, fail the read in the driver instead, with
 FIFO, LIFO and average-cost lot reads after two of three lots. Checking only
 `Close`, each sale commits, and average cost books a basis of 116.67 instead of
 124.44.
+
+## 112. A unique index narrower than the lookup in front of it
+
+A find-or-create reads by one key, finds nothing and inserts, but the unique
+index covers fewer columns, so the insert is refused. `ensurePriceSeriesTx`
+looked a price series up by pair, source, quote type, basis, market and
+provider ID, and the index covered only source and provider ID
+([#374](https://github.com/Rekenraam/rekenraam/issues/374)). It worked for FX,
+whose IDs contain the pair. Quote refreshes store the provider's own ID, so one
+coin in two currencies, one symbol on two exchanges, or two swapped IDs after
+their correction failed on every refresh, and the swapped ones kept the wrong
+prices in valuations.
+
+Give the index the columns of the lookup, with the same treatment of NULL. An ID
+that another party assigns is unique only in that party's terms: ask what it
+leaves out, such as currency, exchange or the local record. Test the
+find-or-create with two records that differ in one key column at a time, as
+`TestPriceSeriesPairKeyMigration` does, and through the real caller
+(`TestQuoteRefreshPricesOneCoinInTwoCurrencies`,
+`TestQuoteRefreshPricesBothCoinsAfterSwappedIDsAreCorrected`).

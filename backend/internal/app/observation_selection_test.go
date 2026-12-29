@@ -126,7 +126,7 @@ func TestObservationSelectionPriorityKnowledgeAndAgeThroughConsumers(t *testing.
 				price, err := pricing.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: f.stockCommodityID, QuoteCommodityID: f.eurCommodityID, QuoteType: q.kind, AdjustmentBasis: q.basis, IsManual: q.manual, ValuationDate: date, PriceValue: q.value, PriceScale: 0})
 				require.NoError(t, err)
 				if q.approx {
-					_, err = f.database.Exec(`UPDATE price_observations SET is_approximate=1 WHERE id=?`, price.ID)
+					_, err = f.database.Exec(`DROP TRIGGER IF EXISTS price_observations_no_update; UPDATE price_observations SET is_approximate=1 WHERE id=?`, price.ID)
 					require.NoError(t, err)
 				}
 			}

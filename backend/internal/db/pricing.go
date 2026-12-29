@@ -784,25 +784,20 @@ func voidPriceObservationWithAuditTx(ctx context.Context, tx *sql.Tx, params Voi
 	if err != nil {
 		return nil, err
 	}
-	voidedIDs := make([]int64, 0, len(impact.Prices))
-	for _, price := range impact.Prices {
-		voidedIDs = append(voidedIDs, price.ID)
-	}
-
-	records := make([]PriceObservationRecord, 0, len(voidedIDs))
-	for index, observationID := range voidedIDs {
+	records := make([]PriceObservationRecord, 0, len(impact.Prices))
+	for index, price := range impact.Prices {
 		reason := params.VoidReason
 		if index > 0 {
-			reason = cascadeVoidReason(params.VoidReason, params.ObservationID)
+			reason = cascadeVoidReason(params.VoidReason, params.ObservationID, price.IsDerived)
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE price_observations
 			SET voided_at = ?, voided_by_user_id = ?, void_reason = ?, voided_audit_event_id = ?
 			WHERE book_id = ? AND id = ? AND voided_at IS NULL
-		`, params.VoidedAt, params.ActorUserID, reason, auditEventID, params.BookID, observationID); err != nil {
+		`, params.VoidedAt, params.ActorUserID, reason, auditEventID, params.BookID, price.ID); err != nil {
 			return nil, fmt.Errorf("void price observation: %w", err)
 		}
-		record, err := priceObservationByIDTx(ctx, tx, params.BookID, observationID)
+		record, err := priceObservationByIDTx(ctx, tx, params.BookID, price.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -812,8 +807,12 @@ func voidPriceObservationWithAuditTx(ctx context.Context, tx *sql.Tx, params Voi
 	return records, nil
 }
 
-func cascadeVoidReason(reason string, sourceObservationID int64) string {
-	return fmt.Sprintf("derived from voided observation %d: %s", sourceObservationID, reason)
+func cascadeVoidReason(reason string, sourceObservationID int64, derived bool) string {
+	relation := "repeats"
+	if derived {
+		relation = "derived from"
+	}
+	return fmt.Sprintf("%s voided observation %d: %s", relation, sourceObservationID, reason)
 }
 
 // activeDerivedObservationIDsTx finds not-yet-voided observations derived
@@ -872,7 +871,8 @@ func (r *PricingRepository) PriceObservationByProviderID(ctx context.Context, so
 func (r *PricingRepository) WithdrawnPricesOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) ([]PriceObservationRecord, error) {
 	rows, err := r.database.QueryContext(ctx, priceObservationSelect(`
 		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
-			AND is_manual = 0 AND voided_at IS NOT NULL
+			AND NOT EXISTS (SELECT 1 FROM price_observations po WHERE po.id = price_observations.id AND `+ownerPriceSQL+`)
+			AND voided_at IS NOT NULL
 			AND NOT EXISTS (
 				SELECT 1 FROM price_observation_dependencies dependency
 				JOIN price_observations source ON source.id = dependency.source_observation_id
@@ -914,14 +914,19 @@ func (r *PricingRepository) PriceSourceIDs(ctx context.Context, bookID, observat
 	return ids, nil
 }
 
-// ManualPriceOnDate returns the owner's own live price for a pair and date,
-// the one a valuation prefers when there are several.
-func (r *PricingRepository) ManualPriceOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) (PriceObservationRecord, error) {
+// OwnerPriceOnDate returns the owner's own live price for a pair and date, the
+// one a valuation uses. One no valuation can use, such as a total-return or a
+// bid price, is not returned.
+func (r *PricingRepository) OwnerPriceOnDate(ctx context.Context, bookID, baseCommodityID, quoteCommodityID int64, valuationDate string) (PriceObservationRecord, error) {
 	return scanPriceObservationRow(r.database.QueryRowContext(ctx, priceObservationSelect(`
-		WHERE book_id = ? AND base_commodity_id = ? AND quote_commodity_id = ? AND valuation_date = ?
-			AND is_manual = 1 AND voided_at IS NULL
-		ORDER BY is_approximate, recorded_at DESC, id DESC
-		LIMIT 1
+		WHERE id = (
+			SELECT po.id FROM price_observations po
+			JOIN commodities c ON c.id = po.base_commodity_id
+			WHERE po.book_id = ? AND po.base_commodity_id = ? AND po.quote_commodity_id = ? AND po.valuation_date = ?
+				AND po.voided_at IS NULL AND `+ownerPriceSQL+` AND `+compatibleObservationSQL(rawSecurityQuotes)+`
+			ORDER BY `+observationRecencySQL+`
+			LIMIT 1
+		)
 	`), bookID, baseCommodityID, quoteCommodityID, valuationDate))
 }
 

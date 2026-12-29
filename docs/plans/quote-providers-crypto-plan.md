@@ -76,8 +76,22 @@ No provider events create investment operations.
 
 Storage appends immutable observations, source metadata, audit and a stable
 content identity in one transaction. Repeated identical quotes coalesce;
-same-provider-observation corrections append a superseding observation. A voided
-identical quote is not resurrected by another refresh. Refresh changes valuation
+same-provider-observation corrections append a superseding observation. A
+returned quote is compared with the one valuations take from that source for the
+date, so a provider that goes back to an earlier value appends that value again
+([#355](https://github.com/Rekenraam/rekenraam/issues/355)). An answer observed
+before the quote in use is out of date and stores nothing, also when it revises
+that earlier moment: storing it would put it in the newer quote's place. This
+compares quotes of one provider ID only, so a corrected ID replaces the old ID's
+quote for the same date. Prices the old ID stored for other dates stay in use
+until the owner voids them: one with a later date still values the holding
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)).
+One provider ID can serve several pairs of a source: a coin quoted in two
+currencies, a symbol on two exchanges, or an ID moved between instruments. Each
+pair has its own price series
+([#374](https://github.com/Rekenraam/rekenraam/issues/374)). A voided identical
+quote is not resurrected by another refresh: a value stored more than once is one
+quote, and voiding or correcting any row of it withdraws them all. Refresh changes valuation
 reads, never journals, lots or reconciliation checkpoints. Manual prices remain
 available. Holdings retain labelled old quotes; diagnostic coverage and reports
 keep their existing, explicitly different age rules. This slice fetches current
@@ -108,9 +122,23 @@ to eight attempts; 429 honors Retry-After (seconds or HTTP date, up to 24 hours)
 Provider errors never expose URLs, keys or response bodies. Requests refuse
 redirects, so operator credentials cannot be forwarded to another host.
 Failed quote items appear beside failed FX work in the existing retry surface;
-manual requeue resets attempts. The instrument screen polls source health and
-links to shared run/recovery settings. Each quote assignment has an independent
-item, so one unavailable provider does not block other pairs.
+manual requeue resets attempts.
+
+A provider can keep returning a quote the owner has voided
+([#332](https://github.com/Rekenraam/rekenraam/issues/332)). When the owner has a
+price of their own for that date (entered by hand or a valuation override), the
+refresh succeeds and stores nothing. Only a price that valuations can use
+counts: not a total-return, adjusted or bid price. Otherwise
+the run, its item and source health record a failure that names the pair and
+date, and the last success stays as it was. The work item completes in both
+cases: a retry gets the same answer, and the next refresh asks again. Only when
+that failure cannot be recorded is the item retried. A new value or a new
+provider timestamp is a new quote and is stored. Each source is judged on its
+own quote, also when another source has one for the date.
+
+The instrument screen polls source health and links to shared run/recovery
+settings. Each quote assignment has an independent item, so one unavailable
+provider does not block other pairs.
 
 ## Crypto CSV interchange
 

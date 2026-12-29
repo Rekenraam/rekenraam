@@ -56,16 +56,28 @@ var totalReturnSelectionCTE = observationSelection(`po.adjustment_basis = 'total
 // rawSecurityQuotes admits a non-currency commodity's unadjusted prices.
 const rawSecurityQuotes = `(po.adjustment_basis = 'raw' OR (po.quote_type = 'trade_implied' AND po.adjustment_basis = 'not_applicable'))`
 
+// ownerPriceSQL holds for a price the owner decided themselves: it outranks
+// every source on its date, and no source's answer replaces it.
+const ownerPriceSQL = `(po.is_manual = 1 OR po.quote_type = 'valuation_override')`
+
+// observationRecencySQL orders prices of equal rank on one date: the first one
+// is used.
+const observationRecencySQL = `julianday(po.recorded_at) DESC, po.id DESC`
+
+// compatibleObservationSQL holds for a price that may value a unit of its base
+// commodity c. Every reader that asks whether a price is usable uses it.
+func compatibleObservationSQL(securityQuotes string) string {
+	return `((c.kind = 'currency' AND po.adjustment_basis IN ('raw','not_applicable')
+    AND po.quote_type IN ('manual','valuation_override','official_fixing','spot_mid','trade_implied'))
+   OR (c.kind <> 'currency' AND ` + securityQuotes + `
+    AND po.quote_type IN ('manual','valuation_override','close','nav','spot_mid','trade_implied')))`
+}
+
 func observationSelection(securityQuotes string) string {
 	return `WITH
  selection_input(book_id, as_of, recorded_at) AS (VALUES (?, ?, ?)),
  selection_candidates AS (
-  SELECT po.*, CASE WHEN
-   (c.kind = 'currency' AND po.adjustment_basis IN ('raw','not_applicable')
-    AND po.quote_type IN ('manual','valuation_override','official_fixing','spot_mid','trade_implied'))
-   OR (c.kind <> 'currency' AND ` + securityQuotes + `
-    AND po.quote_type IN ('manual','valuation_override','close','nav','spot_mid','trade_implied'))
-   THEN 1 ELSE 0 END AS compatible
+  SELECT po.*, CASE WHEN ` + compatibleObservationSQL(securityQuotes) + ` THEN 1 ELSE 0 END AS compatible
   FROM price_observations po
   JOIN commodities c ON c.id = po.base_commodity_id
   JOIN selection_input si ON si.book_id = po.book_id
@@ -74,9 +86,9 @@ func observationSelection(securityQuotes string) string {
  selection_ranked AS (
   SELECT po.*, ROW_NUMBER() OVER (
    PARTITION BY base_commodity_id, quote_commodity_id, valuation_date
-   ORDER BY CASE WHEN is_manual = 1 OR quote_type = 'valuation_override' THEN 3
+   ORDER BY CASE WHEN ` + ownerPriceSQL + ` THEN 3
     WHEN is_approximate = 0 THEN 2 ELSE 1 END DESC,
-    julianday(po.recorded_at) DESC, id DESC
+    ` + observationRecencySQL + `
   ) AS day_rank
   FROM selection_candidates po CROSS JOIN selection_input si
   WHERE compatible = 1 AND valuation_date <= si.as_of

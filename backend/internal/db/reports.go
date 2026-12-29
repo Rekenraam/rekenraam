@@ -41,11 +41,9 @@ type ReportCategoryPostingsParams struct {
 	CommodityIDs []int64
 }
 
-// ReportCategoryPostings returns every posted, non-voided, non-soft-deleted
-// posting on a non-system income/expense account inside the inclusive date
-// range. Coefficients are returned as strings and summed in Go — never with
-// SQLite SUM.
-func (r *TransactionRepository) ReportCategoryPostings(ctx context.Context, params ReportCategoryPostingsParams) ([]ReportCategoryPostingRecord, error) {
+// reportCategoryPostingsQuery builds the statement apart from running it, so a
+// test can read the plan of exactly what ReportCategoryPostings sends.
+func reportCategoryPostingsQuery(params ReportCategoryPostingsParams) (string, []any) {
 	where := []string{
 		"tv.book_id = ?",
 		"tv.status = 'posted'",
@@ -94,8 +92,9 @@ func (r *TransactionRepository) ReportCategoryPostings(ctx context.Context, para
 	// entry and touch the filtered account only in another; counting that as
 	// "spent from this account" would be false, and it would make a cashflow
 	// drill-down disagree with the cashflow row it came from — cashflow
-	// classifies per entry for the same reason.
-	if clause, clauseArgs := inClause("counterpart_pv.account_id", params.AccountIDs); clause != "" {
+	// classifies per entry for the same reason. The unary + keeps the lookup
+	// inside that entry: see transactionPostsToAccountClause.
+	if clause, clauseArgs := inClause("+counterpart_pv.account_id", params.AccountIDs); clause != "" {
 		where = append(where, `EXISTS (
 			SELECT 1
 			FROM posting_versions counterpart_pv
@@ -105,7 +104,7 @@ func (r *TransactionRepository) ReportCategoryPostings(ctx context.Context, para
 		args = append(args, clauseArgs...)
 	}
 
-	rows, err := r.database.QueryContext(ctx, `
+	return `
 		SELECT
 			pv.id,
 			pv.account_id,
@@ -118,9 +117,18 @@ func (r *TransactionRepository) ReportCategoryPostings(ctx context.Context, para
 		JOIN transactions t ON t.id = tv.transaction_id
 		JOIN journal_entries je ON je.transaction_version_id = tv.id
 		JOIN posting_versions pv ON pv.journal_entry_id = je.id
-		WHERE `+strings.Join(where, " AND ")+`
+		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY je.entry_date, pv.account_day_sequence, pv.id
-	`, args...)
+	`, args
+}
+
+// ReportCategoryPostings returns every posted, non-voided, non-soft-deleted
+// posting on a non-system income/expense account inside the inclusive date
+// range. Coefficients are returned as strings and summed in Go — never with
+// SQLite SUM.
+func (r *TransactionRepository) ReportCategoryPostings(ctx context.Context, params ReportCategoryPostingsParams) ([]ReportCategoryPostingRecord, error) {
+	query, args := reportCategoryPostingsQuery(params)
+	rows, err := r.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read report category postings: %w", err)
 	}

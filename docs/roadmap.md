@@ -55,37 +55,39 @@ below is execution order, not a chain of hard dependencies.
 
 Owner decision, 2026-12-27; shared fixes for recurring bugs added 2026-12-28.
 Take the first step with work that can start now.
-Steps 1 to 4 can overlap; step 5 starts when step 3 is done. Work inside a step
-follows the *Dependencies* section of each issue.
+Steps 1 to 3 can overlap; step 4 starts when step 2 is done. Step 5 waits for the
+household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)); while step 4 waits
+for the owner, take work from step 6 instead. Work inside a step follows the
+*Dependencies* section of each issue.
 
-1. **Slow pages and fixes already in review:** [#338](https://github.com/Rekenraam/rekenraam/issues/338) and [#349](https://github.com/Rekenraam/rekenraam/issues/349) first, then
-   [#314](https://github.com/Rekenraam/rekenraam/issues/314) and [#347](https://github.com/Rekenraam/rekenraam/issues/347).
-2. **Backend race time** ([#168](https://github.com/Rekenraam/rekenraam/issues/168)), before it stops merges.
-3. **Schema work that gets harder after the re-freeze:**
-   - Decide first: [#340](https://github.com/Rekenraam/rekenraam/issues/340) and [#345](https://github.com/Rekenraam/rekenraam/issues/345).
+1. **Backend race time** ([#168](https://github.com/Rekenraam/rekenraam/issues/168)), before it stops merges.
+2. **Schema work that gets harder after the re-freeze:**
+   - Decide first: [#340](https://github.com/Rekenraam/rekenraam/issues/340) and [#345](https://github.com/Rekenraam/rekenraam/issues/345). This step needs
+     only the decision on [#340](https://github.com/Rekenraam/rekenraam/issues/340); its table conversion can land with [#199](https://github.com/Rekenraam/rekenraam/issues/199)
+     in step 4.
    - Removals: [#227](https://github.com/Rekenraam/rekenraam/issues/227), [#228](https://github.com/Rekenraam/rekenraam/issues/228), [#232](https://github.com/Rekenraam/rekenraam/issues/232), [#233](https://github.com/Rekenraam/rekenraam/issues/233), [#234](https://github.com/Rekenraam/rekenraam/issues/234), [#235](https://github.com/Rekenraam/rekenraam/issues/235),
      [#236](https://github.com/Rekenraam/rekenraam/issues/236), and the unused columns in [#226](https://github.com/Rekenraam/rekenraam/issues/226).
    - Payee merge: [#184](https://github.com/Rekenraam/rekenraam/issues/184).
-   - Guards and shape: [#339](https://github.com/Rekenraam/rekenraam/issues/339), [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#343](https://github.com/Rekenraam/rekenraam/issues/343), [#344](https://github.com/Rekenraam/rekenraam/issues/344), [#357](https://github.com/Rekenraam/rekenraam/issues/357), and any
+   - Guards and shape: [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#343](https://github.com/Rekenraam/rekenraam/issues/343), [#344](https://github.com/Rekenraam/rekenraam/issues/344), [#357](https://github.com/Rekenraam/rekenraam/issues/357), and any
      CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-4. **Wrong values and lost changes.** Where several issues have one cause, the
+3. **Wrong values and lost changes.** Where several issues have one cause, the
    shared fix comes first and the single issues follow from it:
    - Forms that overwrite a newer change: [#363](https://github.com/Rekenraam/rekenraam/issues/363), starting with recurring
      templates, then [#219](https://github.com/Rekenraam/rekenraam/issues/219).
-   - Quotes: [#355](https://github.com/Rekenraam/rekenraam/issues/355), then [#103](https://github.com/Rekenraam/rekenraam/issues/103).
+   - Quotes: [#103](https://github.com/Rekenraam/rekenraam/issues/103).
    - The owner's day: [#63](https://github.com/Rekenraam/rekenraam/issues/63), then [#365](https://github.com/Rekenraam/rekenraam/issues/365), which covers [#56](https://github.com/Rekenraam/rekenraam/issues/56) and most
      of [#57](https://github.com/Rekenraam/rekenraam/issues/57).
    - Links to archived records: [#364](https://github.com/Rekenraam/rekenraam/issues/364), which includes [#54](https://github.com/Rekenraam/rekenraam/issues/54). It is
-     smaller after [#232](https://github.com/Rekenraam/rekenraam/issues/232) and [#233](https://github.com/Rekenraam/rekenraam/issues/233) in step 3.
+     smaller after [#232](https://github.com/Rekenraam/rekenraam/issues/232) and [#233](https://github.com/Rekenraam/rekenraam/issues/233) in step 2.
    - Then [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
-5. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
+4. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
    ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
-6. **Rest of the UI overhaul**, starting with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
+5. **Rest of the UI overhaul**, starting with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
    [its own section](#current-product-initiative--ui-overhaul). It now follows
    the household run, which shows which of the remaining slices matter. This
    changes the 2026-11-20 decision to finish the overhaul first.
-7. **Refactors, other bugs and small enhancements.** A refactor lands earlier
+6. **Refactors, other bugs and small enhancements.** A refactor lands earlier
    when a step above changes the same code. Shared fixes come first here too:
    - The guard for pages that read on the write connection, slice 1 of [#341](https://github.com/Rekenraam/rekenraam/issues/341).
    - Refresh after a lost answer: [#250](https://github.com/Rekenraam/rekenraam/issues/250), [#251](https://github.com/Rekenraam/rekenraam/issues/251), [#366](https://github.com/Rekenraam/rekenraam/issues/366), then what
@@ -97,7 +99,7 @@ follows the *Dependencies* section of each issue.
 
 The [UI overhaul](#current-product-initiative--ui-overhaul) is the current
 product initiative (owner decision 2026-10-29); its shell #436 closed on
-2026-11-09. Its remaining slices are step 6 of the [order of work](#order-of-work).
+2026-11-09. Its remaining slices are step 5 of the [order of work](#order-of-work).
 The items below give the detail behind the release and maintenance steps.
 
 1. **Resolve the remaining owner/release gates in parallel with maintenance.**
@@ -191,8 +193,10 @@ its header, registry, tab-route, hide-amounts, shared-search and attention slice
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
 and the shell #436 closed on 2026-11-09. The owner made the overhaul the
 current initiative on 2026-10-29, after the maintenance items then remaining were judged not to
-block it. [#14](https://github.com/Rekenraam/rekenraam/issues/14), owner-dependent
-readiness and release evidence continue in parallel.
+block it. Since 2026-12-27 its remaining slices wait for the household run
+([#10](https://github.com/Rekenraam/rekenraam/issues/10); see [Order of work](#order-of-work)).
+[#14](https://github.com/Rekenraam/rekenraam/issues/14), owner-dependent
+readiness and release evidence continue meanwhile.
 
 Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/issues/18), in this order:
 

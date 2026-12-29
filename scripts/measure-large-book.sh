@@ -22,3 +22,10 @@ go test -count=1 -timeout=15m -v -run '^TestLargeBookExportAndSelfCheckStayBound
 if [ "${BENCH:-0}" = "1" ]; then
   go test -count=1 -timeout=15m -run '^$' -bench '^BenchmarkLargeBook' -benchtime=1x ./internal/app/
 fi
+# Long histories on few accounts, which the large book's 3,020 hide:
+# https://github.com/Rekenraam/rekenraam/issues/338 and
+# https://github.com/Rekenraam/rekenraam/issues/349. Last, so a slow runner that
+# fails these small checks loses no figure above. One command runs both even when
+# one fails; -parallel=1 keeps them from slowing each other.
+go test -count=1 -timeout=5m -parallel=1 -v \
+  -run '^(TestFewAccountBookFiltersStayBounded|TestReconciledBookCandidatesStayBounded)$' ./internal/db/

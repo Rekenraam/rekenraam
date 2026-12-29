@@ -618,3 +618,40 @@ func TestFXCalculationRefusesASourceVoidedMeanwhile(t *testing.T) {
 	require.ErrorAs(t, err, &ValidationError{})
 	assert.ErrorContains(t, err, "voided")
 }
+
+// Valuations rank a valuation override with the owner's own rates, so the
+// refresh treats one that way too: it takes a voided rate's place, a rate may
+// be calculated from it, and voiding it does not rule out a provider's rate.
+func TestFXRefreshTreatsAValuationOverrideAsTheOwnersRate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database, service := newPricingRefreshTestService(t, []string{"USD", "EUR", "GBP"}, marketdata.NewRegistry(fakeFXProvider{
+		code: "frankfurter", rates: map[string]fakeFXRate{"USD/GBP": {value: 8000, scale: 4}, "GBP/EUR": {value: 12500, scale: 4}},
+	}))
+	override := func(quoteID, value int64) PriceObservation {
+		rate, err := service.CreatePrice(ctx, PriceObservationInput{
+			OwnerUserID: 1, BaseCommodityID: 1, QuoteCommodityID: quoteID, QuoteType: "valuation_override",
+			ValuationDate: "2026-06-12", PriceValue: value, PriceScale: 4,
+		})
+		require.NoError(t, err)
+		return rate
+	}
+	// Voiding the owner's entry leaves the provider's equal rate usable.
+	voidRefreshedRate(t, service, override(3, 8000).ID)
+	usdGBP, usdEUR := fxTargetForTest(t, database, 1, 3), fxTargetForTest(t, database, 1, 2)
+	published, err := service.refreshFXTarget(ctx, 1, usdGBP, policyWithHops(0), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	require.False(t, published.Skipped)
+	calculated, err := service.refreshFXTarget(ctx, 1, usdEUR, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	voidRefreshedRate(t, service, calculated.Observation.ID)
+	voidRefreshedRate(t, service, published.Observation.ID)
+
+	own := override(3, 5000)
+	outcome, err := service.refreshFXTarget(ctx, 1, usdGBP, policyWithHops(0), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, own.ID, outcome.Observation.ID)
+	outcome, err = service.refreshFXTarget(ctx, 1, usdEUR, policyWithHops(1), 0, "", voidedRefreshNow)
+	require.NoError(t, err)
+	assert.Equal(t, int64(625_000_000_000), outcome.Observation.PriceValue)
+}
