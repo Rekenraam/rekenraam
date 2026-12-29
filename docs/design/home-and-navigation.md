@@ -385,8 +385,8 @@ Commands open an unsaved transaction editor or toggle browser presentation
 URL trigger is consumed so refresh does not reopen a dismissed working copy;
 existing Transactions filters stay in place.
 Payee actions/last-used category and the Everything transaction search result
-remain [#16](https://github.com/Rekenraam/rekenraam/issues/16). Recent objects, pins, hierarchy/institution grouping and switching
-while preserving context remain [#19](https://github.com/Rekenraam/rekenraam/issues/19). Those existing issues own the follow-up
+remain [#16](https://github.com/Rekenraam/rekenraam/issues/16). Pins, hierarchy/institution grouping and switching
+while preserving context remain [#19](https://github.com/Rekenraam/rekenraam/issues/19); recent objects are [#394](https://github.com/Rekenraam/rekenraam/issues/394). Those existing issues own the follow-up
 acceptance; this foundation does not claim their behavior.
 
 
@@ -1469,7 +1469,8 @@ Sequencing belongs in the roadmap; acceptance in the issues.
 | Payees page | #443 |
 | Tags view | #444 |
 | D11 targets and the count script | #449 |
-| Object switcher, pins and breadcrumbs | [#19](https://github.com/Rekenraam/rekenraam/issues/19) |
+| Object switcher and pins | [#19](https://github.com/Rekenraam/rekenraam/issues/19) |
+| Recent, switcher balances and brokerage breadcrumbs | [#394](https://github.com/Rekenraam/rekenraam/issues/394) |
 | Personalization: layout migration and API, headline choices, Customize panel (also in Settings › Preferences), ⋯ actions with Undo, sizes and settings | #438 |
 | Search depth: payee actions with prefilled editor and last-used category, full-text transaction search | [#16](https://github.com/Rekenraam/rekenraam/issues/16) |
 | Widget depth: lazy expanded returns, allocation and forecast charts; further widgets | [#17](https://github.com/Rekenraam/rekenraam/issues/17) |

@@ -79,7 +79,8 @@ from step 5, then step 6. The rest of step 5 waits for the household run
    ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
 5. **The `v0.1.0` tag, then the rest of the UI overhaul.** The tag needs the
-   household run, [#19](https://github.com/Rekenraam/rekenraam/issues/19), any other slice the run shows is needed, and a
+   household run, pinned accounts with the Reset Home rules and the main journey
+   ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), any other slice the run shows is needed, and a
    [check of the final candidate](#before-the-v010-tag). It does not wait for the
    whole overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)). The other slices follow the tag, in the order of
    [their own section](#current-product-initiative--ui-overhaul). This changes the
@@ -267,8 +268,9 @@ Deliver incrementally, tracked in [#18](https://github.com/Rekenraam/rekenraam/i
    switcher on registers, grouped and searchable by institution and country,
    was delivered first (2026-12-04), then the category switcher as a tree with
    hierarchy breadcrumbs (2026-12-05) and the instrument switcher, held
-   first (2026-12-06), and Reconcile's account picker (2026-12-08); balances,
-   pins, *Recent* and the brokerage breadcrumbs follow.
+   first (2026-12-06), and Reconcile's account picker (2026-12-08). Pins
+   follow, before the `v0.1.0` tag. *Recent*, balances in the switcher and the
+   brokerage breadcrumbs ([#394](https://github.com/Rekenraam/rekenraam/issues/394)) come after it (owner, 2026-12-29).
 6. **Personalization (#438):** delivered.
 7. **Search depth ([#16](https://github.com/Rekenraam/rekenraam/issues/16)):** prefilled expense entry from a payee result with
    its last-used category, and full-text transaction search.
@@ -437,7 +439,8 @@ Accepted gate issues carry the
 - Complete the actual owner household dry run, including import, entry,
   reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
-- Deliver [#19](https://github.com/Rekenraam/rekenraam/issues/19) and any other UI slice the household run shows is needed. The rest
+- Deliver pinned accounts, the Reset Home rules and the main journey ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), and
+  any other UI slice the household run shows is needed. The rest
   of the UI overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)) does not hold the tag (owner, 2026-12-29).
 - Check the final candidate when it differs from the build used in the household
   run, and record the exact artifact tested. First upgrade a copy restored from
