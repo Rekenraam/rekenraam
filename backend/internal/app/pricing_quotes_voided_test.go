@@ -182,8 +182,8 @@ func TestQuoteRefreshAcceptsTheOwnersCorrectionOfAVoidedQuote(t *testing.T) {
 	impact, err := f.service.PreviewPriceImpact(ctx, f.voided.ID)
 	require.NoError(t, err)
 	corrected, err := f.service.CorrectPrice(ctx, CorrectPriceInput{
-		ManualPriceInput: ManualPriceInput{OwnerUserID: 1, ValuationDate: voidedQuoteDate, PriceValue: "64000", BaseQuantityValue: "1", Reason: "wrong quote"},
-		ObservationID:    f.voided.ID, ExpectedImpact: impact.Token,
+		OwnerUserID: 1, ValuationDate: voidedQuoteDate, PriceValue: "64000", BaseQuantityValue: "1", Reason: "wrong quote",
+		ObservationID: f.voided.ID, ExpectedImpact: impact.Token,
 	})
 	require.NoError(t, err)
 

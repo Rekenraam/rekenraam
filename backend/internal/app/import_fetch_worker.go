@@ -8,8 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 	"rekenraam/backend/internal/onlinesource/trading212"
@@ -270,7 +269,7 @@ func (s *ImportService) StartBackgroundWorker(ctx context.Context, logger *slog.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	workerID := uuid.NewString()
+	workerID := uuid.NewV4().String()
 	go func() {
 		defer close(done)
 		s.runDueTrading212Fetches(ctx, logger, workerID)
@@ -355,8 +354,7 @@ func (s *ImportService) processTrading212FetchWork(ctx context.Context, logger *
 	if !terminal {
 		now := s.now().UTC()
 		delay := retryDelay(item.Attempts, item.ID)
-		var limited trading212.RateLimitError
-		if errors.As(err, &limited) {
+		if limited, ok := errors.AsType[trading212.RateLimitError](err); ok {
 			delay = max(delay, limited.RetryAfter+time.Second) // stored in whole seconds
 		}
 		if retryErr := s.backgroundWork.RetryBackgroundWork(ctx, item.ID, workerID, now.Add(delay).Format(time.RFC3339), now.Format(time.RFC3339), err.Error()); retryErr != nil {
