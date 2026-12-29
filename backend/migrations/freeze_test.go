@@ -75,6 +75,7 @@ var pinnedMigrationChecksums = map[string]string{
 	"0021_import_commit_runs.sql":                  "a00d848f147b5a2e991d0a635db7d13303c05e4e934247e51fed4a06ef6002db",
 	"0022_payee_drop_status.sql":                   "f5106fffa4d8ba18ef16ad0a05a63d4bcdfcebe5481e8eca8850009428820f3d",
 	"0023_recorded_fact_guards.sql":                "d25f6077ddab3b98e5a9f6b5124e371373d12476ac7993e4c9515ca90dba8e29",
+	"0024_price_series_pair_key.sql":               "eaf8f5e44bccf78d35b7c35887b0c2c96b1a18d31d90b5d8a1ccdc6b338a50b5",
 }
 
 const baselineMigration = "0001_initial_schema.sql"

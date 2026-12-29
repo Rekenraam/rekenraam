@@ -533,3 +533,23 @@ For a sorted query, fail the read in the driver instead, with
 FIFO, LIFO and average-cost lot reads after two of three lots. Checking only
 `Close`, each sale commits, and average cost books a basis of 116.67 instead of
 124.44.
+
+## 112. A unique index narrower than the lookup in front of it
+
+A find-or-create reads by one key, finds nothing and inserts, but the unique
+index covers fewer columns, so the insert is refused. `ensurePriceSeriesTx`
+looked a price series up by pair, source, quote type, basis, market and
+provider ID, and the index covered only source and provider ID
+([#374](https://github.com/Rekenraam/rekenraam/issues/374)). It worked for FX,
+whose IDs contain the pair. Quote refreshes store the provider's own ID, so one
+coin in two currencies, one symbol on two exchanges, or two swapped IDs after
+their correction failed on every refresh, and the swapped ones kept the wrong
+prices in valuations.
+
+Give the index the columns of the lookup, with the same treatment of NULL. An ID
+that another party assigns is unique only in that party's terms: ask what it
+leaves out, such as currency, exchange or the local record. Test the
+find-or-create with two records that differ in one key column at a time, as
+`TestPriceSeriesPairKeyMigration` does, and through the real caller
+(`TestQuoteRefreshPricesOneCoinInTwoCurrencies`,
+`TestQuoteRefreshPricesBothCoinsAfterSwappedIDsAreCorrected`).
