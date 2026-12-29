@@ -34,7 +34,7 @@
       <div><dt>{m.pricing_published_at()}</dt><dd>{timestamp(price.source_published_at)}</dd></div>
       <div><dt>{m.pricing_recorded_at()}</dt><dd>{timestamp(price.recorded_at)}</dd></div>
       <div><dt>{m.pricing_provider_id()}</dt><dd>{price.provider_observation_id || m.pricing_not_recorded()}</dd></div>
-      {#if price.source_transaction_version_id}<div><dt>{m.pricing_trade_version()}</dt><dd>{new Intl.NumberFormat(locale).format(price.source_transaction_version_id)}</dd></div>{/if}
+      {#if price.source_transaction_id}<div><dt>{m.pricing_source_trade()}</dt><dd><a class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4" href={`/app/ledger/transactions?transaction_id=${price.source_transaction_id}`}>{m.pricing_open_trade()}</a></dd></div>{/if}
       {#if price.supersedes_observation_id}<div><dt>{m.pricing_replaces()}</dt><dd>{new Intl.NumberFormat(locale).format(price.supersedes_observation_id)}</dd></div>{/if}
       {#if price.voided_at}<div><dt>{m.pricing_retired()}</dt><dd>{timestamp(price.voided_at)} · {price.void_reason}</dd></div>{/if}
     </dl>
