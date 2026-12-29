@@ -75,10 +75,11 @@ from step 5, then step 6. The rest of step 5 waits for the household run
      belongs to step 6.
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
 3. **Wrong values and lost changes:** fix provider price correction
-   ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), the concurrent identifier overwrite that can undo it
-   ([#391](https://github.com/Rekenraam/rekenraam/issues/391)), and recurring template overwrites
+   ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), the two ways an instrument save can undo it, a
+   concurrent edit ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) and a form opened earlier
+   ([#398](https://github.com/Rekenraam/rekenraam/issues/398)), and recurring template overwrites
    ([#396](https://github.com/Rekenraam/rekenraam/issues/396)) before the household run.
-   Then [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+   Then [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** the container image built from the candidate binary
    ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
    signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); a new advisory scan of its image and the owner's
@@ -424,8 +425,9 @@ candidate needs fresh evidence for its actual baseline.
 ### Household preview
 
 - Fix another instrument's price in valuations
-  ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), concurrent identifier edits that can undo a provider ID
-  correction ([#391](https://github.com/Rekenraam/rekenraam/issues/391)), and recurring amounts reverting on a stale save
+  ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), a corrected provider ID undone by a simultaneous edit
+  ([#391](https://github.com/Rekenraam/rekenraam/issues/391)) or by a form opened earlier
+  ([#398](https://github.com/Rekenraam/rekenraam/issues/398)), and recurring amounts reverting on a stale save
   ([#396](https://github.com/Rekenraam/rekenraam/issues/396)).
 - Collapse the migration chain into one baseline, then re-freeze it
   ([#199](https://github.com/Rekenraam/rekenraam/issues/199)): set
