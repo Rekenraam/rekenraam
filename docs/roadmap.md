@@ -53,35 +53,37 @@ below is execution order, not a chain of hard dependencies.
 
 ### Order of work
 
-Owner decision, 2026-12-27. Take the first step with work that can start now.
-Steps 1 to 3 can overlap; step 4 starts when step 2 is done. Step 5 waits for the
-household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)); while step 4 waits
-for the owner, take work from step 6 instead. Work inside a step follows the
+Owner decision, 2026-12-27, revised 2026-12-29. Take the first step with work
+that can start now. Steps 1 to 3 can overlap; step 4 starts when step 2 is done.
+While step 4 waits for the owner, take [#19](https://github.com/Rekenraam/rekenraam/issues/19)
+from step 5, then step 6. The rest of step 5 waits for the household run
+([#10](https://github.com/Rekenraam/rekenraam/issues/10)). Work inside a step follows the
 *Dependencies* section of each issue.
 
 1. **Backend race time** ([#168](https://github.com/Rekenraam/rekenraam/issues/168)), before it stops merges.
-2. **Schema work that gets harder after the re-freeze:**
+2. **Schema work that is hard to change once real data exists:**
    - Decide first: [#340](https://github.com/Rekenraam/rekenraam/issues/340) and [#345](https://github.com/Rekenraam/rekenraam/issues/345). This step needs
      only the decision on [#340](https://github.com/Rekenraam/rekenraam/issues/340); its table conversion can land with [#199](https://github.com/Rekenraam/rekenraam/issues/199)
-     in step 4.
+     in step 4. The decision on [#345](https://github.com/Rekenraam/rekenraam/issues/345) also says whether its implementation may
+     delay the household run.
    - Removals: [#227](https://github.com/Rekenraam/rekenraam/issues/227), [#228](https://github.com/Rekenraam/rekenraam/issues/228), [#232](https://github.com/Rekenraam/rekenraam/issues/232), [#233](https://github.com/Rekenraam/rekenraam/issues/233), [#234](https://github.com/Rekenraam/rekenraam/issues/234), [#235](https://github.com/Rekenraam/rekenraam/issues/235),
      [#236](https://github.com/Rekenraam/rekenraam/issues/236), and the unused columns in [#226](https://github.com/Rekenraam/rekenraam/issues/226).
-   - Payee merge: [#184](https://github.com/Rekenraam/rekenraam/issues/184).
-   - Guards and shape: [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#343](https://github.com/Rekenraam/rekenraam/issues/343), [#344](https://github.com/Rekenraam/rekenraam/issues/344), [#357](https://github.com/Rekenraam/rekenraam/issues/357), and any
-     CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-3. **Wrong values and lost changes:** [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#219](https://github.com/Rekenraam/rekenraam/issues/219),
-   [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+   - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
+3. **Wrong values and lost changes:** [#379](https://github.com/Rekenraam/rekenraam/issues/379) first, then [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103),
+   [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
    ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
-5. **Rest of the UI overhaul, then the `v0.1.0` tag** (owner, 2026-12-29). The tag
-   waits until [#18](https://github.com/Rekenraam/rekenraam/issues/18) closes: each remaining slice is delivered or split off.
-   Start with [#19](https://github.com/Rekenraam/rekenraam/issues/19), in the order of
-   [its own section](#current-product-initiative--ui-overhaul). The overhaul now follows
-   the household run, which shows which of the remaining slices matter. This
-   changes the 2026-11-20 decision to finish the overhaul first.
+5. **The `v0.1.0` tag, then the rest of the UI overhaul.** The tag needs the
+   household run, [#19](https://github.com/Rekenraam/rekenraam/issues/19), any other slice the run shows is needed, and a
+   [check of the final candidate](#before-the-v010-tag). It does not wait for the
+   whole overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)). The other slices follow the tag, in the order of
+   [their own section](#current-product-initiative--ui-overhaul). This changes the
+   2026-11-20 decision to finish the overhaul first.
 6. **Refactors, other bugs and small enhancements.** A refactor lands earlier
-   when a step above changes the same code.
+   when a step above changes the same code. This includes schema work that only
+   adds to the database, which an ordinary migration can do after the re-freeze:
+   [#342](https://github.com/Rekenraam/rekenraam/issues/342), [#184](https://github.com/Rekenraam/rekenraam/issues/184), [#344](https://github.com/Rekenraam/rekenraam/issues/344) and [#357](https://github.com/Rekenraam/rekenraam/issues/357).
 
 ### Current focus
 
@@ -181,8 +183,10 @@ its header, registry, tab-route, hide-amounts, shared-search and attention slice
 #455–#459 and section-owned paths #460 are delivered. Home #437 is closed,
 and the shell #436 closed on 2026-11-09. The owner made the overhaul the
 current initiative on 2026-10-29, after the maintenance items then remaining were judged not to
-block it. Since 2026-12-27 its remaining slices wait for the household run
-([#10](https://github.com/Rekenraam/rekenraam/issues/10); see [Order of work](#order-of-work)).
+block it. [#19](https://github.com/Rekenraam/rekenraam/issues/19) comes before the `v0.1.0` tag; the
+other remaining slices follow it, unless the household run
+([#10](https://github.com/Rekenraam/rekenraam/issues/10)) shows that one is needed sooner
+(owner, 2026-12-29; see [Order of work](#order-of-work)).
 [#14](https://github.com/Rekenraam/rekenraam/issues/14), owner-dependent
 readiness and release evidence continue meanwhile.
 
@@ -351,7 +355,7 @@ These are valuable, but they are not allowed to displace the current plan:
 ### Reference history after household testing
 
 Prepare the v0.1 testing candidate on the shipped dated-edit contracts (owner
-decision, 2026-11-20). The household run comes before the rest of the UI
+decision, 2026-11-20). The household run does not wait for the UI
 overhaul (owner, 2026-12-27; see [Order of work](#order-of-work)). Record examples
 encountered during the household dry run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). After testing, resume on
 [#58](https://github.com/Rekenraam/rekenraam/issues/58) with the candidate
@@ -425,8 +429,11 @@ Accepted gate issues carry the
 - Complete the actual owner household dry run, including import, entry,
   reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
-- Finish the UI overhaul: [#18](https://github.com/Rekenraam/rekenraam/issues/18) is closed, with each remaining slice delivered or
-  split off (owner, 2026-12-29).
+- Deliver [#19](https://github.com/Rekenraam/rekenraam/issues/19) and any other UI slice the household run shows is needed. The rest
+  of the UI overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)) does not hold the tag (owner, 2026-12-29).
+- Check the final candidate when it differs from the build used in the household
+  run: upgrade the household database in place, then repeat entry,
+  reconciliation, export, backup and restore on it. A short repeat is enough.
 - Record an explicit list of investment limits and resolve the retained
   image-advisory disposition ([#11](https://github.com/Rekenraam/rekenraam/issues/11)).
 - Confirm the migration chain is re-frozen ([#199](https://github.com/Rekenraam/rekenraam/issues/199); at this cut if the
