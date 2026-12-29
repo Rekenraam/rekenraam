@@ -1,6 +1,6 @@
 <script lang="ts">
   import { autofocus } from '#lib/components/autofocus.ts';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { parseISO } from 'date-fns';
   import { authSessionQueryOptions } from '#lib/api/auth.ts';
@@ -56,6 +56,10 @@
   const sentBasis = $derived<NonNullable<ManualPriceRequest['adjustment_basis']>>(mode === 'create' && !baseIsCurrency && basis === 'total_return' ? 'total_return' : 'raw');
   const basisLabels = $derived<Record<string, string>>({ raw: m.pricing_basis_raw(), split_adjusted: m.pricing_basis_split(), dividend_adjusted: m.pricing_basis_dividend(), total_return: m.pricing_basis_total(), not_applicable: m.pricing_basis_na() });
   const canReview = $derived(!!reason.trim() && (mode === 'void' || (base > 0 && quote > 0 && base !== quote && !!valuationDate && !!parsedPrice && !!parsedQuantity)));
+  // Back closes the form but not its save. A late answer refreshes the reads;
+  // the page now on screen is not this form's to change.
+  let mounted = true;
+  onDestroy(() => { mounted = false; });
   function close() { if (pending) return; onCancel(); }
   function cancelReview() { reviewing = false; impact = null; void tick().then(() => reviewButton?.focus()); }
   async function review() {
@@ -89,7 +93,7 @@
         else throw new TranslatedFormError(m.pricing_stale_review());
       }
       await invalidatePriceReads(queryClient);
-      onSaved(base, quote);
+      if (mounted) onSaved(base, quote);
     } catch (failure) {
       error = failure; reviewing = false; impact = null;
       void tick().then(() => reviewButton?.focus());

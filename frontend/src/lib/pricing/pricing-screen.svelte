@@ -30,6 +30,9 @@
   const quote = $derived(selection.quote);
   function choose(next: Partial<PriceHistorySelection>) {
     selection = { ...selection, ...next };
+    // Back moves the browser to the earlier entry before that page has loaded;
+    // until it has, this screen would write its URL over that entry.
+    if (location.pathname !== url.pathname) return;
     void replaceState(priceHistoryURL(url, selection), page.state);
   }
   let modal = $state<{ mode: 'create' | 'correct' | 'void'; target: PriceObservation | null; workspace: PricingWorkspace } | null>(null);

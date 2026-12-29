@@ -277,3 +277,75 @@ test('[acceptance] a price opens the reconciled trade that recorded it at 390px'
   await expect(rows).toHaveCount(2);
   await expect(open).toHaveCount(1);
 });
+
+// PR 383 review: the saved pair goes into the URL, and Back during the save
+// makes the current history entry another page's.
+for (const answered of ['after Back', 'while Back is loading', 'after Back and Forward'] as const) {
+  test(`[acceptance] a price save answered ${answered} changes no history entry`, async ({ page }) => {
+    const { csrfToken, currencyID } = await readyForLedger(page);
+    const m = messages();
+    const code = `LATE${Date.now()}`;
+    const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
+      commodity_code: code, instrument_type: 'stock', display_name: code, symbol: code,
+      quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 0, price_scale: 2, effective_from: todayISO()
+    });
+    const history = `/api/v1/pricing/history?base_commodity_id=${instrument.commodity_id}&quote_commodity_id=${currencyID}`;
+    const recorded = async () => (await apiJSON<{ prices: unknown[] }>(page, 'GET', history)).prices.length;
+    const add = page.getByRole('button', { name: m.pricing_add, exact: true });
+    const expectOverview = async () => {
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments' && url.search === '');
+      await expect(add).toBeHidden();
+    };
+    const expectPrices = async () => {
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments/prices' && url.search === '');
+      // Enabled only once the page has loaded, so no later read is its first.
+      await expect(add).toBeEnabled();
+    };
+    await page.goto('/app/investments');
+    await page.getByRole('link', { name: /^Prices/ }).click();
+    await expectPrices();
+    // After a reload the overview's code is not loaded, so Back has to wait for it.
+    if (answered === 'while Back is loading') await page.reload();
+
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: m.pricing_add, exact: true });
+    await dialog.locator('#price-base').selectOption(String(instrument.commodity_id));
+    await dialog.locator('#price-quote').selectOption(String(currencyID));
+    await dialog.locator('#price-amount').fill('12.50');
+    await dialog.locator('#price-reason').fill('Statement valuation');
+    await dialog.getByRole('button', { name: m.pricing_review, exact: true }).click();
+    let answer = () => {};
+    const answering = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/v1/pricing/manual', async route => { const response = await route.fetch(); await answering; await route.fulfill({ response }); });
+    await dialog.getByRole('button', { name: m.pricing_confirm, exact: true }).click();
+    await expect.poll(recorded).toBe(1);
+
+    if (answered === 'while Back is loading') {
+      let load = () => {};
+      const loading = new Promise<void>(resolve => { load = resolve; });
+      await page.route('**/_app/immutable/**', async route => { await loading; await route.continue(); });
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(url => url.pathname === '/app/investments');
+      answer();
+      // The form was still open, so Prices handled the answer.
+      await expect(page.getByRole('status').filter({ hasText: m.pricing_saved })).toBeVisible();
+      load();
+    } else {
+      await page.goBack();
+      await expectOverview();
+      if (answered === 'after Back and Forward') { await page.goForward(); await expectPrices(); }
+      // The page on screen still learns of the saved price: it reads again.
+      const read = answered === 'after Back' ? '/api/v1/investments/positions' : '/api/v1/pricing/workspace';
+      const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === read);
+      answer();
+      await refreshed;
+      if (answered === 'after Back and Forward') { await expectPrices(); await page.goBack(); }
+    }
+    // Both entries open as they were left.
+    await expectOverview();
+    await page.goForward();
+    await expectPrices();
+    await page.goBack();
+    await expectOverview();
+  });
+}
