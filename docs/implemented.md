@@ -353,9 +353,11 @@ below record current capabilities and retained limits; the
 [completed roadmap record through R10](reviews/completed-roadmap-2026-09-27.md)
 preserves earlier acceptance detail.
 
-The v0.1.0 locale gate is satisfied by shipping the complete English, Dutch
-and Russian catalogs and excluding the three partial languages from the app
-and website ([#579](https://github.com/sergeyfarin/rekenraam/issues/579)).
+The app and website include the complete English, Dutch and Russian catalogs.
+The three partial languages remain in source
+([#579](https://github.com/sergeyfarin/rekenraam/issues/579)). The
+[roadmap](roadmap.md#before-the-v010-tag) defines the locale scope for the
+`v0.1.0` tag.
 
 EU import correctness (T-35/T-36) was fixed and regression-tested for QIF on
 2026-08-06. The 2026-09-12 CSV recheck found T-91: both adapters detected dates

@@ -55,7 +55,7 @@ below is execution order, not a chain of hard dependencies.
 
 Owner decision, 2026-12-27, revised 2026-12-29. Take the first step with work
 that can start now. Steps 1 to 3 can overlap; step 4 starts when all of step 2
-is done, the easy removals included, and [#379](https://github.com/Rekenraam/rekenraam/issues/379) and [#396](https://github.com/Rekenraam/rekenraam/issues/396) from step 3
+is done, the easy removals included, and the household blockers from step 3
 are fixed (owner, 2026-12-29).
 While step 4 waits for the owner, take [#19](https://github.com/Rekenraam/rekenraam/issues/19)
 from step 5, then step 6. The rest of step 5 waits for the household run
@@ -74,8 +74,11 @@ from step 5, then step 6. The rest of step 5 waits for the household run
      Slice 2 of [#233](https://github.com/Rekenraam/rekenraam/issues/233), the category suggestion, is an entry feature and
      belongs to step 6.
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-3. **Wrong values and lost changes:** [#379](https://github.com/Rekenraam/rekenraam/issues/379) first, then [#396](https://github.com/Rekenraam/rekenraam/issues/396). Both come before
-   the household run. Then [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+3. **Wrong values and lost changes:** fix provider price correction
+   ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), the concurrent identifier overwrite that can undo it
+   ([#391](https://github.com/Rekenraam/rekenraam/issues/391)), and recurring template overwrites
+   ([#396](https://github.com/Rekenraam/rekenraam/issues/396)) before the household run.
+   Then [#363](https://github.com/Rekenraam/rekenraam/issues/363), [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** the container image built from the candidate binary
    ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
    signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); a new advisory scan of its image and the owner's
@@ -172,13 +175,11 @@ The items below give the detail behind the release and maintenance steps.
    The 30% headroom objective also remains open.
 
 3. **Continue independent readiness work.**
-   [#1](https://github.com/Rekenraam/rekenraam/issues/1) needs native
-   terminology review, which happens after `v0.1.0` and does not gate it (owner,
-   2026-12-27). Assign a reviewer for each shipped language, Dutch and Russian,
-   using the [review packet](reviews/localization-native-review-2026-10-13.md)
-   and record sign-off before calling those catalogs complete. Spanish, French
-   and German are left out of release builds; each needs its review before it
-   ships.
+   Translation-specific testing and native terminology review
+   ([#1](https://github.com/Rekenraam/rekenraam/issues/1)) follow `v0.1.0`.
+   Use the [review packet](reviews/localization-native-review-2026-10-13.md)
+   for each shipped non-English locale. Spanish, French and German stay in
+   source until each is complete and reviewed.
    The TypeScript 7 upgrade
    ([#2](https://github.com/Rekenraam/rekenraam/issues/2)) still waits for
    `openapi-typescript`: on 2026-12-27 its latest release, 7.13.0, accepts only
@@ -422,9 +423,10 @@ candidate needs fresh evidence for its actual baseline.
 
 ### Household preview
 
-- Fix the two known bugs that would spoil the run's evidence: another
-  instrument's price in valuations ([#379](https://github.com/Rekenraam/rekenraam/issues/379)) and a recurring amount that goes
-  back to an old one ([#396](https://github.com/Rekenraam/rekenraam/issues/396)).
+- Fix another instrument's price in valuations
+  ([#379](https://github.com/Rekenraam/rekenraam/issues/379)), concurrent identifier edits that can undo a provider ID
+  correction ([#391](https://github.com/Rekenraam/rekenraam/issues/391)), and recurring amounts reverting on a stale save
+  ([#396](https://github.com/Rekenraam/rekenraam/issues/396)).
 - Collapse the migration chain into one baseline, then re-freeze it
   ([#199](https://github.com/Rekenraam/rekenraam/issues/199)): set
   `migrationsFrozen` in `backend/migrations/freeze_test.go` and take a new
@@ -433,8 +435,9 @@ candidate needs fresh evidence for its actual baseline.
   household database must upgrade in place through `v0.1.0`. The household
   runs Compose, so install the image from [#47](https://github.com/Rekenraam/rekenraam/issues/47): the development Dockerfile
   compiles its own binary, not the signed one.
-- Scan that image for advisories again and record the owner's decision on the
-  result ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) before real data goes on it (owner, 2026-12-29).
+- Scan the exact image that will run in Compose and record its digest, scan
+  evidence and the owner's advisory decision ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) before
+  entering real data (owner, 2026-12-29).
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. Note any wording problems you meet under [#1](https://github.com/Rekenraam/rekenraam/issues/1);
   the native review itself comes after `v0.1.0`.
@@ -450,17 +453,21 @@ Accepted gate issues carry the
   Synthetic automated acceptance does not substitute for that dry run.
 - Deliver pinned accounts, the Reset Home rules and the main journey ([#19](https://github.com/Rekenraam/rekenraam/issues/19)):
   Home → register → entry → reconciliation, at realistic book size, on desktop,
-  phone and keyboard. Deliver any other UI slice the household run shows is needed. The rest
-  of the UI overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)) does not hold the tag (owner, 2026-12-29).
+  phone and keyboard. Run these checks and the accessibility acceptance in
+  one enabled locale. The release may ship English alone or with Dutch,
+  Russian or both. Translation-specific testing follows the tag. Deliver any
+  other UI slice the household run shows is needed. The rest of the UI overhaul
+  ([#18](https://github.com/Rekenraam/rekenraam/issues/18)) does not hold the tag (owner, 2026-12-29).
 - Check the final candidate when it differs from the build used in the household
   run, and record the exact artifact tested. First upgrade a copy restored from
   a verified household backup and run the [self-check](upgrades.md#upgrade). Then
   repeat entry, reconciliation, export, backup and restore, and every other
   workflow changed since the run, such as CSV import or reports. A short repeat
   of each is enough.
-- Record an explicit list of investment limits. Confirm that the image-advisory
-  decision made before the household run ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) still holds for the final
-  candidate's image.
+- Record an explicit list of investment limits. Record the final candidate's
+  image digest alongside the advisory decision ([#11](https://github.com/Rekenraam/rekenraam/issues/11)). Carry forward the
+  household evidence and decision if the digest matches. If it differs, scan
+  the final image and record a new owner decision for that digest before the tag.
 - Confirm the migration chain is re-frozen ([#199](https://github.com/Rekenraam/rekenraam/issues/199); at this cut if the
   household database has not done it first) and every migration's checksum is
   pinned.
@@ -477,8 +484,8 @@ runtime-image disposition remains [#11](https://github.com/Rekenraam/rekenraam/i
 
 ### Before public announcement or marketplace listings
 
-1. Complete native terminology sign-off for the shipped languages, Dutch and Russian
-   ([#1](https://github.com/Rekenraam/rekenraam/issues/1)), after the `v0.1.0` tag; see Current focus and the
+1. Complete native terminology sign-off for each shipped non-English locale
+   ([#1](https://github.com/Rekenraam/rekenraam/issues/1)) after the `v0.1.0` tag. Use the
    [review packet](reviews/localization-native-review-2026-10-13.md).
 2. Produce signed release artifacts with checksums and reproducibility notes
    [#8](https://github.com/Rekenraam/rekenraam/issues/8). The owner accepted

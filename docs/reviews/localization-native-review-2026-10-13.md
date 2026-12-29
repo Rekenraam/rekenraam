@@ -1,9 +1,11 @@
 # Native localization review packet — 2026-10-13
 
-> **Scope since 2026-12-29:** native reviewers are needed now only for the shipped
-> languages, Dutch and Russian. Spanish, French and German are left out of release
-> builds; each needs its review before it ships. See [#1](https://github.com/Rekenraam/rekenraam/issues/1). The rest of
-> this packet is the 2026-10-13 record.
+> **Scope since 2026-12-29.** Translation-specific testing and native review
+> follow the `v0.1.0` tag. Review Dutch and Russian if they ship, and finish
+> that review before announcement. Spanish, French and German each
+> need review before they ship. Record current work under
+> [#1](https://github.com/Rekenraam/rekenraam/issues/1). The rest of this packet
+> is the 2026-10-13 record.
 
 [#102](https://github.com/sergeyfarin/rekenraam/issues/102) owns review
 assignments, findings and acceptance. Catalog parity is technical evidence;
