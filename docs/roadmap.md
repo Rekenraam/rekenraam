@@ -73,8 +73,9 @@ from step 5, then step 6. The rest of step 5 waits for the household run
      Slice 2 of [#233](https://github.com/Rekenraam/rekenraam/issues/233), the category suggestion, is an entry feature and
      belongs to step 6.
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
-3. **Wrong values and lost changes:** [#379](https://github.com/Rekenraam/rekenraam/issues/379) first, then [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103),
-   [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
+3. **Wrong values and lost changes:** [#379](https://github.com/Rekenraam/rekenraam/issues/379) first, then [#363](https://github.com/Rekenraam/rekenraam/issues/363), starting with
+   its recurring templates slice. Then [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103), [#82](https://github.com/Rekenraam/rekenraam/issues/82)
+   and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
 4. **Release path:** the container image built from the candidate binary
    ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
    signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); a new advisory scan of its image and the owner's
