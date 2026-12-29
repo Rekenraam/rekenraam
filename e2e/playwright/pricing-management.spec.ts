@@ -239,9 +239,23 @@ test('[acceptance] a price opens the reconciled trade that recorded it at 390px'
     base_commodity_id: instrument.commodity_id, quote_commodity_id: currencyID, valuation_date: todayISO(),
     price_value: '1100', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0, reason: 'No source trade'
   });
+  const withdrawn = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/pricing/manual', csrfToken, {
+    base_commodity_id: instrument.commodity_id, quote_commodity_id: currencyID, valuation_date: todayISO(),
+    price_value: '1200', price_scale: 2, base_quantity_value: '1', base_quantity_scale: 0, reason: 'Entered twice'
+  });
 
-  await page.goto(`/app/investments/prices?base_commodity_id=${instrument.commodity_id}&quote_commodity_id=${currencyID}`);
+  await apiJSON(page, 'POST', `/api/v1/pricing/prices/${withdrawn.id}/void`, csrfToken, { void_reason: 'Entered twice' });
+
+  // The pair is chosen on screen, as the owner does, not carried in by a link.
+  await page.goto('/app/investments/prices');
+  const base = page.locator('#pricing-history-base');
+  const quote = page.locator('#pricing-history-quote');
+  await base.selectOption(String(instrument.commodity_id));
+  await quote.selectOption(String(currencyID));
   const rows = page.locator('[data-price-id]');
+  await expect(rows).toHaveCount(3);
+  const retired = page.getByRole('checkbox', { name: m.pricing_include_retired, exact: true });
+  await retired.uncheck();
   await expect(rows).toHaveCount(2);
   const open = page.getByRole('link', { name: m.pricing_open_trade, exact: true });
   await expect(open).toHaveCount(1);
@@ -254,4 +268,12 @@ test('[acceptance] a price opens the reconciled trade that recorded it at 390px'
   await open.click();
   await expect(page).toHaveURL(url => url.pathname === '/app/ledger/transactions' && url.searchParams.get('transaction_id') === String(bought.transaction.id));
   await expect(page.getByRole('complementary', { name: 'Actions', exact: true })).toContainText(memo);
+
+  // Back returns to the rows the trade was opened from (PR 383 review).
+  await page.goBack();
+  await expect(base).toHaveValue(String(instrument.commodity_id));
+  await expect(quote).toHaveValue(String(currencyID));
+  await expect(retired).not.toBeChecked();
+  await expect(rows).toHaveCount(2);
+  await expect(open).toHaveCount(1);
 });

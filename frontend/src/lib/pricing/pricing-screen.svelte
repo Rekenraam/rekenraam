@@ -1,7 +1,8 @@
 <script lang="ts">
   import ObservationStatus from '#lib/valuation/observation-status.svelte';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
-  import { untrack, tick } from 'svelte';
+  import { tick } from 'svelte';
+  import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { createQuery, createInfiniteQuery } from '@tanstack/svelte-query';
   import { pricingWorkspaceQueryOptions, priceHistoryQueryOptions, type PriceObservation, type PricingWorkspace } from '#lib/api/price-management.ts';
@@ -12,27 +13,36 @@
   import PriceDetail from './price-detail.svelte';
   import PriceForm from './price-form.svelte';
   import { coverageFilter, filterCoverage } from './coverage-filter.ts';
+  import { parsePriceHistorySelection, priceHistoryURL, type PriceHistorySelection } from './history-url.ts';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
 
   const ownerToday = useOwnerToday();
 
-  function pairID(value: string | null) { const id = Number(value); return Number.isSafeInteger(id) && id > 0 ? id : 0; }
+  // SvelteKit 3 keeps shallow URL changes separate from page.url.
+  const url = $derived(page.shallow?.url ?? page.url);
   let asOf = $state('');
-  let base = $state(untrack(() => pairID(page.url.searchParams.get('base_commodity_id'))));
-  let quote = $state(untrack(() => pairID(page.url.searchParams.get('quote_commodity_id'))));
-  let includeVoided = $state(true);
+  // The URL holds the listed history, so Back from an opened trade returns to
+  // it. replaceState applies a moment later: choose() also sets the selection
+  // here, so a second quick choice builds on the first.
+  let selection = $derived(parsePriceHistorySelection(url.searchParams));
+  const base = $derived(selection.base);
+  const quote = $derived(selection.quote);
+  function choose(next: Partial<PriceHistorySelection>) {
+    selection = { ...selection, ...next };
+    void replaceState(priceHistoryURL(url, selection), page.state);
+  }
   let modal = $state<{ mode: 'create' | 'correct' | 'void'; target: PriceObservation | null; workspace: PricingWorkspace } | null>(null);
   let trigger = $state<HTMLElement | null>(null);
   let success = $state(false);
   const workspaceQuery = createQuery(() => pricingWorkspaceQueryOptions(asOf || ownerToday()));
-  const historyQuery = createInfiniteQuery(() => priceHistoryQueryOptions(base, quote, includeVoided));
+  const historyQuery = createInfiniteQuery(() => priceHistoryQueryOptions(base, quote, selection.includeRetired));
   const workspace = $derived(workspaceQuery.data);
   // Home's status line links here filtered to what it counted (#476); read on
   // every navigation so a second link from the same page applies.
-  const statusFilter = $derived(coverageFilter(page.url.searchParams.get('status')));
+  const statusFilter = $derived(coverageFilter(url.searchParams.get('status')));
   const coverage = $derived(filterCoverage(workspace?.coverage ?? [], statusFilter));
-  const unfilteredHref = $derived.by(() => { const params = new URLSearchParams(page.url.searchParams.toString()); params.delete('status'); const query = params.toString(); return `${page.url.pathname}${query ? `?${query}` : ''}`; });
+  const unfilteredHref = $derived.by(() => { const params = new URLSearchParams(url.searchParams.toString()); params.delete('status'); const query = params.toString(); return `${url.pathname}${query ? `?${query}` : ''}`; });
   const codes = $derived(new Map((workspace?.commodities ?? []).map(item => [item.id, item.code])));
   const history = $derived(historyQuery.data?.pages.flatMap(item => item.prices) ?? []);
   const locale = $derived(getLocale());
@@ -43,7 +53,7 @@
     modal = { mode, target, workspace };
   }
   function close() { modal = null; void tick().then(() => trigger?.focus()); }
-  function saved(savedBase: number, savedQuote: number) { base = savedBase; quote = savedQuote; success = true; close(); }
+  function saved(savedBase: number, savedQuote: number) { choose({ base: savedBase, quote: savedQuote }); success = true; close(); }
   async function refresh() { await Promise.all([workspaceQuery.refetch(), ...(base > 0 && quote > 0 && base !== quote ? [historyQuery.refetch()] : [])]); }
 </script>
 
@@ -72,7 +82,7 @@
       {:else if coverage.length === 0}<p class="mt-4 text-sm text-muted">{m.pricing_filter_empty()}</p>
       {:else}<ul class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{#each coverage as item}
         <li class="min-w-0 space-y-2 rounded-(--radius-panel) border border-border p-3">
-          <button type="button" onclick={() => { base = item.base_commodity_id; quote = item.quote_commodity_id; }} class="min-h-11 max-w-full wrap-anywhere text-left font-semibold underline underline-offset-4">{m.pricing_pair({ base: codes.get(item.base_commodity_id) ?? '', quote: codes.get(item.quote_commodity_id) ?? '' })}</button>
+          <button type="button" onclick={() => choose({ base: item.base_commodity_id, quote: item.quote_commodity_id })} class="min-h-11 max-w-full wrap-anywhere text-left font-semibold underline underline-offset-4">{m.pricing_pair({ base: codes.get(item.base_commodity_id) ?? '', quote: codes.get(item.quote_commodity_id) ?? '' })}</button>
           <div><StatusBadge tone={item.status === 'usable' ? 'positive' : 'warning'}>{item.status === 'usable' ? m.pricing_usable() : item.status === 'stale' ? m.pricing_stale() : m.pricing_missing()}</StatusBadge></div>
           {#if item.age_days !== undefined}<p class="text-sm text-muted">{m.pricing_age({ days: new Intl.NumberFormat(locale).format(item.age_days) })}</p>{/if}
           {#if item.observation}<PriceDetail price={item.observation} {workspace} />{#if item.status === 'missing'}<ObservationStatus status={item.reason} />{/if}{:else}<p class="text-sm text-muted">{m.pricing_missing_copy()}</p><ObservationStatus status={item.reason} />{/if}
@@ -83,10 +93,10 @@
       <h2 class="text-lg font-semibold">{m.pricing_history()}</h2>
       <p class="mt-2 text-sm text-muted">{m.pricing_history_copy()}</p>
       <div class="mt-4 grid gap-3 sm:grid-cols-2">
-        <label class="grid min-w-0 gap-1 text-sm" for="pricing-history-base">{m.pricing_base()}<select id="pricing-history-base" bind:value={base} class="min-h-11 min-w-0 w-full rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each workspace.commodities as commodity}<option value={commodity.id}>{commodity.code}</option>{/each}</select></label>
-        <label class="grid min-w-0 gap-1 text-sm" for="pricing-history-quote">{m.pricing_quote()}<select id="pricing-history-quote" bind:value={quote} class="min-h-11 min-w-0 w-full rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each workspace.commodities.filter(item => item.kind === 'currency') as commodity}<option value={commodity.id}>{commodity.code}</option>{/each}</select></label>
+        <label class="grid min-w-0 gap-1 text-sm" for="pricing-history-base">{m.pricing_base()}<select id="pricing-history-base" value={base} onchange={(event) => choose({ base: Number(event.currentTarget.value) })} class="min-h-11 min-w-0 w-full rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each workspace.commodities as commodity}<option value={commodity.id}>{commodity.code}</option>{/each}</select></label>
+        <label class="grid min-w-0 gap-1 text-sm" for="pricing-history-quote">{m.pricing_quote()}<select id="pricing-history-quote" value={quote} onchange={(event) => choose({ quote: Number(event.currentTarget.value) })} class="min-h-11 min-w-0 w-full rounded-(--radius-control) border border-border bg-control px-3"><option value={0}>{m.pricing_choose()}</option>{#each workspace.commodities.filter(item => item.kind === 'currency') as commodity}<option value={commodity.id}>{commodity.code}</option>{/each}</select></label>
       </div>
-      <label class="mt-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" bind:checked={includeVoided} />{m.pricing_include_retired()}</label>
+      <label class="mt-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={selection.includeRetired} onchange={(event) => choose({ includeRetired: event.currentTarget.checked })} />{m.pricing_include_retired()}</label>
       {#if base <= 0 || quote <= 0 || base === quote}<p class="mt-4 text-sm text-muted">{m.pricing_choose_pair()}</p>
       {:else if historyQuery.isPending}<p role="status" class="mt-4 text-sm">{m.pricing_loading()}</p>
       {:else}

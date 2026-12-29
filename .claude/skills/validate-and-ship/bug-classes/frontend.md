@@ -136,6 +136,13 @@ regex plus `Date.parse` normalizes impossible dates. Keep ordinary/leap round
 trips and the no-forecast-request invalid-link control in
 `forecast-learning.spec.ts` green.
 
+A new link out of a screen makes Back its normal way in. Prices kept the chosen
+pair only in component state, harmless until its rows linked to their trade
+(PR 383 review). Before adding such a link, put the selection the row was
+reached by in the URL, and test choosing on screen, leaving and going Back
+(`pricing-management.spec.ts`); a test that opens the page with the selection
+already in its URL passes without the fix.
+
 Transactions, account registers, category activity and instrument activity
 keep individually valid From and To values while a range is inverted (#628).
 Their requests use `transactionRequestFilters` to omit the inverted pair.
