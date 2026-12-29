@@ -41,10 +41,8 @@ func correctRate(t *testing.T, service *PricingService, rate PriceObservation, v
 	impact, err := service.PreviewPriceImpact(ctx, rate.ID)
 	require.NoError(t, err)
 	corrected, err := service.CorrectPrice(ctx, CorrectPriceInput{
-		ManualPriceInput: ManualPriceInput{
-			OwnerUserID: 1, BaseCommodityID: rate.BaseCommodityID, QuoteCommodityID: rate.QuoteCommodityID, ValuationDate: rate.ValuationDate,
-			PriceValue: value, PriceScale: scale, BaseQuantityValue: "1", Reason: "corrected rate",
-		},
+		OwnerUserID: 1, BaseCommodityID: rate.BaseCommodityID, QuoteCommodityID: rate.QuoteCommodityID, ValuationDate: rate.ValuationDate,
+		PriceValue: value, PriceScale: scale, BaseQuantityValue: "1", Reason: "corrected rate",
 		ObservationID: rate.ID, ExpectedImpact: impact.Token,
 	})
 	require.NoError(t, err)

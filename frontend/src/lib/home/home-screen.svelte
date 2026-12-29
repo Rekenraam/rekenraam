@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { homeQueryOptions } from '#lib/api/home.ts';
   import { useAttention } from '#lib/attention/context.ts';
@@ -115,8 +116,9 @@
 
   {#if home && !home.empty_book && !homeQuery.isError && !status.hidden}
     <!-- Without a headline (cash lacks a rate too) the status line is the heading. -->
+    <!-- The nowrap span keeps the arrow beside the last word: a line may break next to an icon even after a no-break space. -->
     <svelte:element this={headline ? 'p' : 'h2'} class="mt-1 text-lg font-normal leading-8 text-muted sm:text-xl" data-testid="home-status">
-      <a href={status.lead.href} class="underline-offset-4 hover:underline {status.tone === 'failed' ? 'text-danger' : status.tone === 'attention' ? 'text-foreground' : ''}">{status.lead.text}{#if !status.more}&nbsp;→{/if}</a>{#if status.more}<span aria-hidden="true"> · </span><a href={status.more.href} aria-label={status.more.label} class="whitespace-nowrap underline-offset-4 hover:underline">{status.more.text}&nbsp;→</a>{/if}
+      <a href={status.lead.href} class="underline-offset-4 hover:underline {status.tone === 'failed' ? 'text-danger' : status.tone === 'attention' ? 'text-foreground' : ''}">{status.lead.text}{#if !status.more}<span class="whitespace-nowrap">&nbsp;<ArrowRight size="0.9em" aria-hidden="true" class="inline align-[-0.1em]" /></span>{/if}</a>{#if status.more}<span aria-hidden="true"> · </span><a href={status.more.href} aria-label={status.more.label} class="whitespace-nowrap underline-offset-4 hover:underline">{status.more.text}&nbsp;<ArrowRight size="0.9em" aria-hidden="true" class="inline align-[-0.1em]" /></a>{/if}
     </svelte:element>
   {/if}
 </section>

@@ -10,8 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"rekenraam/backend/internal/db"
 )
@@ -294,7 +293,7 @@ func (s *ImportService) StartCommitWorker(ctx context.Context, logger *slog.Logg
 	if logger == nil {
 		logger = slog.Default()
 	}
-	workerID := uuid.NewString()
+	workerID := uuid.NewV4().String()
 	go func() {
 		defer close(done)
 		s.runDueImportCommits(ctx, logger, workerID)
