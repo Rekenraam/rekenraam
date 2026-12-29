@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // replacedIDLatestPrices is how many of a replaced ID's prices are listed; the
@@ -32,9 +33,15 @@ func instrumentIdentifierSQL(key string) string {
 	return `COALESCE(TRIM(CASE WHEN json_type(iiv.identifiers_json,'$.` + key + `')='text' THEN json_extract(iiv.identifiers_json,'$.` + key + `') END),'')`
 }
 
+// QuoteRefreshStoreOperation is the audit operation of every price the quote
+// refresh stores, and of no other price.
+const QuoteRefreshStoreOperation = "pricing.quote_refresh.store"
+
 // refreshedQuoteSQL holds for a live price that the quote refresh stored,
-// whatever else shares its series.
-const refreshedQuoteSQL = `(po.voided_at IS NULL AND po.provider_observation_id GLOB 'quote:*' AND NOT ` + ownerPriceSQL + `)`
+// whatever else shares its series. Only the audit event says so: the source,
+// both provider IDs and the flags are all accepted from an API caller.
+const refreshedQuoteSQL = `(po.voided_at IS NULL AND EXISTS (
+  SELECT 1 FROM audit_events ae WHERE ae.id=po.created_audit_event_id AND ae.operation='` + QuoteRefreshStoreOperation + `'))`
 
 // ReplacedIDPricesRecord is the live prices the quote refresh stored for an
 // instrument under one provider ID that is no longer the instrument's.
@@ -199,7 +206,7 @@ func (r *PricingRepository) VoidReplacedIDPrices(ctx context.Context, params Voi
 }
 
 // ReplacedIDPriceInUseRecord is a pair that is valued with a replaced ID's
-// price although the source has a quote for its current ID.
+// price although the source has a usable quote for its current ID.
 type ReplacedIDPriceInUseRecord struct {
 	BaseCommodityID, QuoteCommodityID, SourceID int64
 	ProviderSeriesID, ValuationDate             string
@@ -213,7 +220,7 @@ func (r *PricingRepository) ReplacedIDPricesInUse(ctx context.Context, bookID in
 		return nil, fmt.Errorf("begin replaced ID prices in use: %w", err)
 	}
 	defer rollbackTx(ctx, tx)
-	replaced, pairs, err := replacedIDSeriesTx(ctx, tx, bookID)
+	replaced, pairs, err := replacedIDSeriesTx(ctx, tx, bookID, boundary)
 	if err != nil || len(pairs) == 0 {
 		return nil, err
 	}
@@ -242,9 +249,9 @@ func (r *PricingRepository) ReplacedIDPricesInUse(ctx context.Context, bookID in
 	return used, nil
 }
 
-// replacedIDSeriesTx returns the series of replaced IDs that still have a live
-// quote, by series ID, for pairs the current ID has been quoted for too.
-func replacedIDSeriesTx(ctx context.Context, tx *sql.Tx, bookID int64) (map[int64]ReplacedIDPriceInUseRecord, [][2]int64, error) {
+// replacedIDSeriesTx returns the series of replaced IDs that have a usable
+// quote, by series ID, for pairs the current ID has a usable quote for too.
+func replacedIDSeriesTx(ctx context.Context, tx *sql.Tx, bookID int64, boundary ObservationBoundary) (map[int64]ReplacedIDPriceInUseRecord, [][2]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT ps.id, ps.base_commodity_id, ps.quote_commodity_id, ps.source_id, ps.provider_series_id
  FROM investment_instruments ii
  JOIN `+CurrentReferenceVersions(ctx, "investment_instrument")+` iiv ON iiv.instrument_id=ii.id
@@ -253,8 +260,8 @@ func replacedIDSeriesTx(ctx context.Context, tx *sql.Tx, bookID int64) (map[int6
  JOIN price_series own ON own.book_id=ps.book_id AND own.base_commodity_id=ps.base_commodity_id AND own.quote_commodity_id=ps.quote_commodity_id AND own.source_id=ps.source_id
   AND own.provider_series_id=`+currentProviderIDSQL+`
  WHERE ii.book_id=? AND ps.provider_series_id <> own.provider_series_id
-  AND EXISTS (SELECT 1 FROM price_observations po WHERE po.book_id=ps.book_id AND po.base_commodity_id=ps.base_commodity_id AND po.quote_commodity_id=ps.quote_commodity_id
-   AND po.quote_type=ps.quote_type AND po.adjustment_basis=ps.adjustment_basis AND po.series_id=ps.id AND `+refreshedQuoteSQL+`)`, bookID)
+  AND `+usableRefreshedQuoteSQL("ps")+` AND `+usableRefreshedQuoteSQL("own"),
+		bookID, boundary.AsOf, boundary.RecordedAt, boundary.AsOf, boundary.RecordedAt)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list replaced ID series: %w", err)
 	}
@@ -274,6 +281,16 @@ func replacedIDSeriesTx(ctx context.Context, tx *sql.Tx, bookID int64) (map[int6
 		return nil, nil, fmt.Errorf("read replaced ID series: %w", err)
 	}
 	return replaced, pairs, nil
+}
+
+// usableRefreshedQuoteSQL holds for a price series with a refreshed quote that a
+// valuation may use at the boundary given by its two parameters: the as-of date
+// and the recorded-at cutoff.
+func usableRefreshedQuoteSQL(series string) string {
+	return strings.ReplaceAll(`EXISTS (SELECT 1 FROM price_observations po JOIN commodities c ON c.id=po.base_commodity_id
+   WHERE po.book_id=$s.book_id AND po.base_commodity_id=$s.base_commodity_id AND po.quote_commodity_id=$s.quote_commodity_id
+    AND po.quote_type=$s.quote_type AND po.adjustment_basis=$s.adjustment_basis AND po.series_id=$s.id AND `+refreshedQuoteSQL+`
+    AND `+compatibleObservationSQL(rawSecurityQuotes)+` AND po.valuation_date<=? AND julianday(po.recorded_at)<=julianday(?))`, "$s", series)
 }
 
 // requireCurrentProviderIDTx refuses a downloaded quote whose ID the owner

@@ -216,7 +216,7 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 	if err != nil {
 		return PriceObservation{}, false, err
 	}
-	record, skipped, err := s.repository.StoreProviderQuote(storeCtx, db.CreatePriceObservationParams{BookID: BookID, ActorUserID: ownerID, OriginType: "internal", Operation: "pricing.quote_refresh.store", Spec: spec, CreatedAt: now.Format(time.RFC3339), ChangeReason: "refreshed instrument quote"}, fact.ProviderObservationID)
+	record, skipped, err := s.repository.StoreProviderQuote(storeCtx, db.CreatePriceObservationParams{BookID: BookID, ActorUserID: ownerID, OriginType: "internal", Operation: db.QuoteRefreshStoreOperation, Spec: spec, CreatedAt: now.Format(time.RFC3339), ChangeReason: "refreshed instrument quote"}, fact.ProviderObservationID)
 	if err != nil {
 		return PriceObservation{}, false, err
 	}

@@ -97,9 +97,13 @@ answer: kept prices stay listed in the editor. `POST
 /api/v1/pricing/replaced-ids/void` withdraws one ID's prices, and those
 calculated from them, under one reason and audit event. It takes the token of
 the set the owner saw and refuses a changed set, or an ID that is the current
-one again. Prices the owner entered and trade prices are never part of it.
+one again. The audit event of the refresh identifies its prices: the source and
+both provider IDs are accepted from an API caller too, so a price added with
+them stays, like those the owner entered and trade prices.
 Source health names the ID and date while valuations use such a price although
-the current ID has been quoted; that is not a failure. A quote whose ID changed
+the current ID has a usable quote; that is not a failure. A save answers with
+the identifiers it replaced (`previous_identifiers`), because the editor may
+have been opened before another change. A quote whose ID changed
 during its download is not stored, and the work item is retried with the new
 ID. A changed exchange with the same Twelve Data symbol is not noticed, because
 the series does not record the exchange.

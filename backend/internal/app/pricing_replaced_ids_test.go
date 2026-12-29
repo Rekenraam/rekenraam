@@ -147,6 +147,34 @@ func TestKeptReplacedIDPricesStayInUseUntilTheNewIDHasALaterQuote(t *testing.T) 
 	assert.Len(t, f.replaced(coin), 1, "kept prices can still be withdrawn later")
 }
 
+// The notice compares two quotes, so it needs one that can value the holding.
+func TestReplacedIDPriceIsNotReportedWithoutAUsableQuoteOfTheCurrentID(t *testing.T) {
+	t.Parallel()
+	f := newQuoteSeriesFixture(t)
+	ctx := context.Background()
+	coin := f.coin("CRYPTO-ETH", "bitcoin")
+	f.coins = coinAnswer(quoteTimeJun12, quoteTimeJun11)
+	f.refresh()
+	f.useCoin(coin, "ethereum")
+
+	var coingecko int64
+	require.NoError(t, f.database.QueryRow(`SELECT id FROM market_data_sources WHERE code='coingecko'`).Scan(&coingecko))
+	_, err := f.service.CreatePrice(ctx, PriceObservationInput{OwnerUserID: 1, BaseCommodityID: coin.CommodityID, QuoteCommodityID: f.eurCommodityID, SourceID: &coingecko, ProviderSeriesID: "ethereum", ProviderObservationID: "quote:entered",
+		QuoteType: "spot_mid", AdjustmentBasis: "raw", PriceValue: 1, BaseQuantityValue: 1, ValuationDate: "2026-06-10", MetadataJSON: "{}", DerivationJSON: "{}", SeriesMetadataJSON: "{}"})
+	require.NoError(t, err)
+	assert.Nil(t, f.priceInUseFromReplacedID(coin), "a price added under the current ID is not its quote")
+
+	f.refresh()
+	require.NotNil(t, f.priceInUseFromReplacedID(coin))
+	var quoteID int64
+	require.NoError(t, f.database.QueryRow(`SELECT po.id FROM price_observations po JOIN price_series ps ON ps.id=po.series_id WHERE ps.provider_series_id='ethereum' AND po.price_value=3000`).Scan(&quoteID))
+	_, err = f.service.VoidPrice(ctx, VoidPriceInput{OwnerUserID: 1, ObservationID: quoteID, VoidReason: "rejected"})
+	require.NoError(t, err)
+
+	require.Equal(t, int64(65000), f.valued(coin.CommodityID, f.eurCommodityID))
+	assert.Nil(t, f.priceInUseFromReplacedID(coin), "the only quote of the current ID is voided")
+}
+
 // A price calculated from a withdrawn quote carries the same wrong number.
 func TestVoidReplacedIDPricesIncludesPricesCalculatedFromThem(t *testing.T) {
 	t.Parallel()
@@ -171,7 +199,9 @@ func TestVoidReplacedIDPricesIncludesPricesCalculatedFromThem(t *testing.T) {
 }
 
 // The owner's own price, a trade price and another source's price share the
-// pair and dates with the replaced ID's quote.
+// pair and dates with the replaced ID's quote. So does a price sent to the API
+// with the source, the ID and an observation ID like a refresh's own: only the
+// audit event says who stored it.
 func TestReplacedIDPricesLeaveEveryOtherPriceAlone(t *testing.T) {
 	t.Parallel()
 	f := newQuoteSeriesFixture(t)
@@ -186,7 +216,7 @@ func TestReplacedIDPricesLeaveEveryOtherPriceAlone(t *testing.T) {
 	override.QuoteType, override.SourceID, override.ProviderSeriesID, override.ProviderObservationID = "valuation_override", &coingecko, "bitcoin", "quote:override"
 	trade.QuoteType, trade.AdjustmentBasis = "trade_implied", "not_applicable"
 	otherSource.QuoteType, otherSource.SourceID, otherSource.ProviderSeriesID, otherSource.ProviderObservationID = "spot_mid", &yahoo, "ETH-EUR", "yahoo:1"
-	ownProviderPrice.QuoteType, ownProviderPrice.SourceID, ownProviderPrice.ProviderSeriesID, ownProviderPrice.ProviderObservationID = "spot_mid", &coingecko, "bitcoin", "entered:1"
+	ownProviderPrice.QuoteType, ownProviderPrice.SourceID, ownProviderPrice.ProviderSeriesID, ownProviderPrice.ProviderObservationID = "spot_mid", &coingecko, "bitcoin", "quote:external-daily-close"
 	for _, input := range []PriceObservationInput{manual, override, trade, otherSource, ownProviderPrice} {
 		_, err := f.service.CreatePrice(ctx, input)
 		require.NoError(t, err)

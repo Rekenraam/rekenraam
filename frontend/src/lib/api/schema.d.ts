@@ -33948,6 +33948,10 @@ export interface components {
             identifiers: {
                 [key: string]: unknown;
             };
+            /** @description Only in the answer to a PATCH. The identifiers that this change replaced, which can differ from the ones the caller last read. */
+            previous_identifiers?: {
+                [key: string]: unknown;
+            };
             metadata: {
                 [key: string]: unknown;
             };

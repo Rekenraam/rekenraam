@@ -32,9 +32,11 @@ type investmentInstrumentResponse struct {
 	PriceScale         int             `json:"price_scale"`
 	Status             string          `json:"status"`
 	Identifiers        json.RawMessage `json:"identifiers"`
-	Metadata           json.RawMessage `json:"metadata"`
-	CreatedAt          string          `json:"created_at"`
-	UpdatedAt          string          `json:"updated_at"`
+	// PreviousIdentifiers is only in the answer to an update.
+	PreviousIdentifiers json.RawMessage `json:"previous_identifiers,omitempty"`
+	Metadata            json.RawMessage `json:"metadata"`
+	CreatedAt           string          `json:"created_at"`
+	UpdatedAt           string          `json:"updated_at"`
 }
 
 type investmentInstrumentsResponse struct {
@@ -2350,7 +2352,7 @@ func toInvestmentWriteOffInput(owner app.Owner, r *http.Request, request investm
 }
 
 func toInvestmentInstrumentResponse(instrument app.InvestmentInstrument) investmentInstrumentResponse {
-	return investmentInstrumentResponse{ID: instrument.ID, BookID: instrument.BookID, CommodityID: instrument.CommodityID, CommodityCode: instrument.CommodityCode, InstrumentType: instrument.InstrumentType, DisplayName: instrument.DisplayName, Symbol: instrument.Symbol, ExchangeCode: instrument.ExchangeCode, MIC: instrument.MIC, Issuer: instrument.Issuer, CountryCode: instrument.CountryCode, QuoteCommodityID: instrument.QuoteCommodityID, TradingCommodityID: instrument.TradingCommodityID, QuantityScale: instrument.QuantityScale, PriceScale: instrument.PriceScale, Status: instrument.Status, Identifiers: json.RawMessage(instrument.IdentifiersJSON), Metadata: json.RawMessage(instrument.MetadataJSON), CreatedAt: instrument.CreatedAt, UpdatedAt: instrument.UpdatedAt}
+	return investmentInstrumentResponse{ID: instrument.ID, BookID: instrument.BookID, CommodityID: instrument.CommodityID, CommodityCode: instrument.CommodityCode, InstrumentType: instrument.InstrumentType, DisplayName: instrument.DisplayName, Symbol: instrument.Symbol, ExchangeCode: instrument.ExchangeCode, MIC: instrument.MIC, Issuer: instrument.Issuer, CountryCode: instrument.CountryCode, QuoteCommodityID: instrument.QuoteCommodityID, TradingCommodityID: instrument.TradingCommodityID, QuantityScale: instrument.QuantityScale, PriceScale: instrument.PriceScale, Status: instrument.Status, Identifiers: json.RawMessage(instrument.IdentifiersJSON), PreviousIdentifiers: json.RawMessage(instrument.PreviousIdentifiersJSON), Metadata: json.RawMessage(instrument.MetadataJSON), CreatedAt: instrument.CreatedAt, UpdatedAt: instrument.UpdatedAt}
 }
 
 func toInvestmentInstrumentResponses(instruments []app.InvestmentInstrument) []investmentInstrumentResponse {

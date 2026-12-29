@@ -75,6 +75,8 @@ type InvestmentInstrumentRecord struct {
 	PriceScale         int
 	IdentifiersJSON    string
 	MetadataJSON       string
+	// PreviousIdentifiersJSON is what an update replaced; empty otherwise.
+	PreviousIdentifiersJSON string
 }
 
 type InvestmentInstrumentSpec struct {
@@ -868,6 +870,7 @@ func (r *InvestmentRepository) UpdateInstrument(ctx context.Context, params Upda
 		return InvestmentInstrumentRecord{}, fmt.Errorf("commit update investment instrument: %w", err)
 	}
 	committed = true
+	record.PreviousIdentifiersJSON = current.IdentifiersJSON
 	return record, nil
 }
 

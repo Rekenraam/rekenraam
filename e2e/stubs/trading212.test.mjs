@@ -155,3 +155,17 @@ test('an outage answers 503 for its key only', { timeout: 20_000 }, async (t) =>
   assert.equal(await summary('down-key'), 503);
   assert.equal(await summary('up-key'), 200);
 });
+
+test('a quote is served as its spec registered it', { timeout: 20_000 }, async (t) => {
+  const { baseURL } = await startStub(t);
+  const seed = (symbol, body) => fetch(`${baseURL}/__control/quotes/${symbol}`, { method: 'PUT', body: JSON.stringify(body) });
+  const series = (symbol) => fetch(`${baseURL}/market-data/time_series?symbol=${symbol}&mic_code=XNAS`);
+  assert.equal((await series('E2EQUOTE1')).status, 404);
+  assert.equal((await seed('E2EQUOTE1', { date: '2026-01-02', close: '650' })).status, 400);
+  assert.equal((await seed('E2EQUOTE1', { date: '2026-01-02', close: '650', currency: 'USD' })).status, 204);
+  assert.deepEqual(await (await series('E2EQUOTE1')).json(), {
+    status: 'ok', meta: { symbol: 'E2EQUOTE1', currency: 'USD', mic_code: 'XNAS', exchange_timezone: 'America/New_York' },
+    values: [{ datetime: '2026-01-02', close: '650' }]
+  });
+  assert.equal((await series('E2EQUOTE2')).status, 404);
+});

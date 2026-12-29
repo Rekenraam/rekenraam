@@ -63,7 +63,9 @@
         ...(selected?.id ? { effective_from: ownerToday() } : {})
       }, csrfToken);
       await invalidateInvestmentReads(client); success = true;
-      await replacedPrices?.ask(replacedIDs(before, selected.identifiers));
+      // The save may have replaced a newer ID than the one this editor opened
+      // with, and a repeated save whose first answer was lost replaces nothing.
+      await replacedPrices?.ask([...replacedIDs(selected.previous_identifiers, selected.identifiers), ...replacedIDs(before, selected.identifiers)]);
     } catch (err) { error = err; } finally { pending = false; }
   }
   function date(value: string) { return new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }).format(parseISO(value)); }

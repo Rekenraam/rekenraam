@@ -94,6 +94,10 @@ InvestmentInstrumentResponse:
     identifiers:
       type: object
       additionalProperties: true
+    previous_identifiers:
+      type: object
+      additionalProperties: true
+      description: Only in the answer to a PATCH. The identifiers that this change replaced, which can differ from the ones the caller last read.
     metadata:
       type: object
       additionalProperties: true

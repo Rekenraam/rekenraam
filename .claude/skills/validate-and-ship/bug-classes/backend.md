@@ -553,3 +553,18 @@ find-or-create with two records that differ in one key column at a time, as
 `TestPriceSeriesPairKeyMigration` does, and through the real caller
 (`TestQuoteRefreshPricesOneCoinInTwoCurrencies`,
 `TestQuoteRefreshPricesBothCoinsAfterSwappedIDsAreCorrected`).
+
+## 114. A caller-supplied field used as proof of origin
+
+A bulk command picked its rows by a marker that its own producer writes but that
+the public API accepts as well. Withdrawing the prices of a replaced provider ID
+took every `quote:` observation ID for a refreshed quote, so it also voided a
+price added through `POST /api/v1/pricing/prices` with such an ID
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)). Source, provider IDs
+and flags are all input. The audit event is not: select on its operation, with
+the producer and the reader sharing one constant
+(`QuoteRefreshStoreOperation`). The tests hid it by adding their "refreshed"
+prices through the API. Seed them through the producer, and put a caller's row
+that carries every marker beside them
+(`TestReplacedIDPricesLeaveEveryOtherPriceAlone`,
+`TestReplacedIDPrices_ListedReportedAndVoidedOverHTTP`).
