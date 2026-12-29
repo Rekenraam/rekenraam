@@ -771,8 +771,8 @@ glibc symbol ceiling, Go build info, Node/pnpm/compiler/libc versions, runner
 image and build-input hashes. Retain the artifacts and hosted run evidence
 outside the workflow's 14-day Actions retention when accepting a candidate.
 
-Install the pinned Cosign 3.1.4 from its
-[official release](https://github.com/sigstore/cosign/releases/tag/v3.1.4).
+Install the pinned Cosign 3.1.7 from its
+[official release](https://github.com/sigstore/cosign/releases/tag/v3.1.7).
 Verify before extracting or running a downloaded executable:
 
 ```sh
