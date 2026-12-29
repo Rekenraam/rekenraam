@@ -177,9 +177,6 @@ func TestInstrumentWritesUseThePinnedOwnerDay(t *testing.T) {
 	onPinnedDay, err := f.investmentService.Instrument(db.WithReferenceDate(ctx, pinnedTestDay), instrument.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", onPinnedDay.DisplayName)
-	// Only the answer to an update says what it replaced.
-	assert.Equal(t, "{}", renamed.PreviousIdentifiersJSON)
-	renamed.PreviousIdentifiersJSON = ""
 	assert.Equal(t, onPinnedDay, renamed)
 }
 

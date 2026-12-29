@@ -76,9 +76,9 @@ type InvestmentInstrument struct {
 	MetadataJSON       string
 	CreatedAt          string
 	UpdatedAt          string
-	// PreviousIdentifiersJSON is what an update replaced, read in its own
-	// transaction: the caller may have edited an older state. Empty otherwise.
-	PreviousIdentifiersJSON string
+	// ReplacedProviderIDs are the quote IDs an update replaced, read in its
+	// own transaction. Only the answer to an update has them.
+	ReplacedProviderIDs []ReplacedProviderID
 }
 
 type InvestmentInstrumentInput struct {
@@ -3200,27 +3200,27 @@ func validatePostedInvestmentStatus(status string) error {
 
 func toInvestmentInstrument(record db.InvestmentInstrumentRecord) InvestmentInstrument {
 	return InvestmentInstrument{
-		ID:                      record.ID,
-		BookID:                  record.BookID,
-		CommodityID:             record.CommodityID,
-		CommodityCode:           record.CommodityCode,
-		InstrumentType:          record.InstrumentType,
-		DisplayName:             record.DisplayName,
-		Symbol:                  nullableString(record.Symbol),
-		ExchangeCode:            nullableString(record.ExchangeCode),
-		MIC:                     nullableString(record.MIC),
-		Issuer:                  nullableString(record.Issuer),
-		CountryCode:             nullableString(record.CountryCode),
-		QuoteCommodityID:        nullInt64Ptr(record.QuoteCommodityID),
-		TradingCommodityID:      nullInt64Ptr(record.TradingCommodityID),
-		QuantityScale:           record.QuantityScale,
-		PriceScale:              record.PriceScale,
-		Status:                  record.Status,
-		IdentifiersJSON:         record.IdentifiersJSON,
-		MetadataJSON:            record.MetadataJSON,
-		CreatedAt:               record.CreatedAt,
-		UpdatedAt:               record.RecordedAt,
-		PreviousIdentifiersJSON: record.PreviousIdentifiersJSON,
+		ID:                  record.ID,
+		BookID:              record.BookID,
+		CommodityID:         record.CommodityID,
+		CommodityCode:       record.CommodityCode,
+		InstrumentType:      record.InstrumentType,
+		DisplayName:         record.DisplayName,
+		Symbol:              nullableString(record.Symbol),
+		ExchangeCode:        nullableString(record.ExchangeCode),
+		MIC:                 nullableString(record.MIC),
+		Issuer:              nullableString(record.Issuer),
+		CountryCode:         nullableString(record.CountryCode),
+		QuoteCommodityID:    nullInt64Ptr(record.QuoteCommodityID),
+		TradingCommodityID:  nullInt64Ptr(record.TradingCommodityID),
+		QuantityScale:       record.QuantityScale,
+		PriceScale:          record.PriceScale,
+		Status:              record.Status,
+		IdentifiersJSON:     record.IdentifiersJSON,
+		MetadataJSON:        record.MetadataJSON,
+		CreatedAt:           record.CreatedAt,
+		UpdatedAt:           record.RecordedAt,
+		ReplacedProviderIDs: record.ReplacedProviderIDs,
 	}
 }
 

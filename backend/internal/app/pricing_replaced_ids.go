@@ -9,6 +9,8 @@ import (
 	"rekenraam/backend/internal/db"
 )
 
+type ReplacedProviderID = db.ReplacedProviderID
+
 // ReplacedIDPrices is the live prices a quote refresh stored for an instrument
 // under a provider ID the owner has since replaced or cleared. They stay in
 // use until the owner withdraws them: an ID also changes when a provider

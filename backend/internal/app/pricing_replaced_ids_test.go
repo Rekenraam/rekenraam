@@ -322,6 +322,7 @@ func TestQuoteRefreshUsesTheLastOfRepeatedIdentifiers(t *testing.T) {
 	for name, identifiers := range map[string]string{
 		"last one counts":     `{"coingecko_id":"bitcoin","coingecko_id":"ethereum"}`,
 		"surrounding space":   "{\"coingecko_id\":\"\\tethereum\\n\"}",
+		"next line character": "{\"coingecko_id\":\"\u0085ethereum\u0085\"}",
 		"escaped member name": `{"coingecko_id":"bitcoin","coingecko\u005fid":"ethereum"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -331,7 +332,8 @@ func TestQuoteRefreshUsesTheLastOfRepeatedIdentifiers(t *testing.T) {
 			f.refresh()
 			assert.Equal(t, int64(3000), f.valued(coin.CommodityID, f.eurCommodityID))
 			assert.Empty(t, f.replaced(coin))
-			f.useCoin(coin, "bitcoin")
+			// The editor finds the prices to ask about by what the save says it replaced.
+			assert.Equal(t, []ReplacedProviderID{{Identifier: "coingecko_id", ProviderSeriesID: "ethereum"}}, f.useCoin(coin, "bitcoin"))
 			require.Len(t, f.replaced(coin), 1)
 			assert.Equal(t, "ethereum", f.replaced(coin)[0].ProviderSeriesID)
 		})

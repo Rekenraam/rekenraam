@@ -94,10 +94,23 @@ InvestmentInstrumentResponse:
     identifiers:
       type: object
       additionalProperties: true
-    previous_identifiers:
-      type: object
-      additionalProperties: true
-      description: Only in the answer to a PATCH. The identifiers that this change replaced, which can differ from the ones the caller last read.
+    replaced_provider_ids:
+      type: array
+      description: >-
+        Only in the answer to a PATCH that changed or cleared a provider ID
+        quotes are fetched with. The IDs it replaced, as the quote refresh reads
+        them; they can differ from the ones the caller last read.
+      items:
+        type: object
+        required:
+          - identifier
+          - provider_series_id
+        properties:
+          identifier:
+            type: string
+            enum: [coingecko_id, twelve_data_symbol, yahoo_symbol]
+          provider_series_id:
+            type: string
     metadata:
       type: object
       additionalProperties: true

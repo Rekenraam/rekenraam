@@ -77,13 +77,14 @@ func (f *quoteSeriesFixture) assign(source string, baseID, quoteID int64) {
 	require.NoError(f.t, err)
 }
 
-func (f *quoteSeriesFixture) useCoin(instrument InvestmentInstrument, id string) {
+func (f *quoteSeriesFixture) useCoin(instrument InvestmentInstrument, id string) []ReplacedProviderID {
 	f.t.Helper()
-	_, err := f.investmentSvc.UpdateInstrument(context.Background(), InvestmentInstrumentInput{
+	saved, err := f.investmentSvc.UpdateInstrument(context.Background(), InvestmentInstrumentInput{
 		OwnerUserID: 1, OriginType: "browser_api", InstrumentID: instrument.ID, InstrumentType: "crypto", DisplayName: instrument.DisplayName,
 		QuantityScale: 8, PriceScale: 8, EffectiveFrom: "2026-06-12", QuoteIdentifiers: map[string]string{"coingecko_id": id},
 	})
 	require.NoError(f.t, err)
+	return saved.ReplacedProviderIDs
 }
 
 // refresh runs every assigned pair through the worker a minute later and

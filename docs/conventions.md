@@ -639,6 +639,15 @@ cash and reinvested dividends, return of capital, cash in lieu, split, share
 exchange, cash-and-stock merger, spin-off, internal and external transfers) and
 `POST /api/v1/pricing/manual` and `POST /api/v1/imports/{batch_id}/commit`.
 
+The instrument update (`PATCH /api/v1/investments/instruments/{instrument_id}`)
+is keyed for its answer, not its record: only that answer says which provider
+IDs the save replaced ([#379](https://github.com/Rekenraam/rekenraam/issues/379)).
+Unlike a create, an edit may follow an unanswered one, so when the form changed
+the editor first settles the earlier save and then makes the new one
+(`InstrumentEdits`). It repeats an edit under a new key when the key expired or
+the answer was never stored: that is harmless, and only the question about the
+earlier prices is lost, which the editor still lists.
+
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger
 record. Its key is stored by the run's audit event, so a retry after a lost

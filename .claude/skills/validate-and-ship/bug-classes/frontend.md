@@ -714,3 +714,18 @@ review: a Discard sent from the list, a status retry whose late answer put an
 older selection back, and a second button (*Return*) that opened the record from
 an earlier read. List every way to open the record, not only every write. Named checks: `session-queue.test.ts` and the
 *waits for* and *status retry* cases in `reconciliation-open-sessions.spec.ts`.
+
+## 115. A one-time follow-up that depends on one answer
+
+After a save that changed a provider ID, the instrument editor asks whether to
+keep the prices stored under the old one. Only the answer to that save names the
+IDs it replaced, and three review rounds of PR 388 found ways to lose or misdirect
+the question ([#379](https://github.com/Rekenraam/rekenraam/issues/379)): the
+editor compared with the values it had opened with, a retry after a lost answer
+replaced nothing, a list it did not need was still loading, the read after the
+save failed and the cached one was used, and one refused withdrawal dropped the
+questions behind it. When a step follows once from a write, take what it is about
+from the server's answer, repeat the write under its request key so that answer
+cannot be lost, and keep the open items until each one is decided. Named checks:
+`instrument-edits.test.ts` and *survives a lost answer, a failed read and a
+withdrawal elsewhere* in `replaced-provider-id.spec.ts`.

@@ -45,6 +45,20 @@ func quoteProviderID(provider, identifiersJSON string) string {
 	return strings.TrimSpace(id)
 }
 
+// ReplacedProviderID is a provider ID that an update of an instrument changed
+// or cleared, as quoteProviderID reads it.
+type ReplacedProviderID struct{ Identifier, ProviderSeriesID string }
+
+func replacedProviderIDs(previousJSON, currentJSON string) []ReplacedProviderID {
+	var replaced []ReplacedProviderID
+	for _, provider := range slices.Sorted(maps.Keys(quoteIdentifiers)) {
+		if id := quoteProviderID(provider, previousJSON); id != "" && id != quoteProviderID(provider, currentJSON) {
+			replaced = append(replaced, ReplacedProviderID{Identifier: quoteIdentifiers[provider], ProviderSeriesID: id})
+		}
+	}
+	return replaced
+}
+
 // QuoteRefreshStoreOperation is the audit operation of every price the quote
 // refresh stores, and of no other price.
 const QuoteRefreshStoreOperation = "pricing.quote_refresh.store"

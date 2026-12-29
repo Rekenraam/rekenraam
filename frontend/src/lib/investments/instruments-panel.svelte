@@ -11,8 +11,7 @@
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import ReplacedIDPrices from '#lib/pricing/replaced-id-prices.svelte';
-  import { replacedIDs, type UnansweredSaves } from '#lib/pricing/replaced-ids.ts';
-  import { saveOutcomeUnknown } from '#lib/api/request-key.ts';
+  import { InstrumentEdits } from '#lib/investments/instrument-edits.ts';
   import { parseISO } from 'date-fns';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -32,7 +31,7 @@
   });
   let selected = $state<Instrument | null>(null);
   let replacedPrices = $state<ReturnType<typeof ReplacedIDPrices>>();
-  let unanswered: UnansweredSaves | undefined;
+  let edits = new InstrumentEdits();
   let editing = $state(false);
   let name = $state(''); let code = $state(''); let symbol = $state('');
   let kind = $state<InstrumentType>('crypto'); let scale = $state(24); let quote = $state(0);
@@ -44,7 +43,7 @@
   const instruments = $derived(instrumentsQuery.data?.instruments ?? []);
   const sources = $derived((sourcesQuery.data?.sources ?? []).filter(s => s.status === 'active' && ['coingecko','yahoo_finance','twelve_data'].includes(s.code)));
   function start(instrument: Instrument | null) {
-    selected = instrument; unanswered = undefined; editing = true; error = undefined; success = false;
+    selected = instrument; edits = new InstrumentEdits(); editing = true; error = undefined; success = false;
     name = instrument?.display_name ?? ''; code = instrument?.commodity_code ?? ''; symbol = instrument?.symbol ?? '';
     kind = (instrument?.instrument_type as InstrumentType) ?? 'crypto'; scale = instrument?.quantity_scale ?? 24;
     quote = instrument?.quote_commodity_id ?? 0; mic = instrument?.mic ?? '';
@@ -54,21 +53,20 @@
   }
   async function save() {
     pending = true; error = undefined; success = false;
-    const quoteIDs = { coingecko_id: coingecko.trim(), yahoo_symbol: yahoo.trim(), twelve_data_symbol: twelve.trim(), massive_symbol: massive.trim().toUpperCase() };
+    const id = selected?.id ?? null;
+    const entry = {
+      commodity_code: code, display_name: name, symbol, instrument_type: kind, quantity_scale: scale,
+      price_scale: selected?.price_scale ?? 12, quote_commodity_id: quote || undefined, mic,
+      quote_identifiers: { coingecko_id: coingecko.trim(), yahoo_symbol: yahoo.trim(), twelve_data_symbol: twelve.trim(), massive_symbol: massive.trim().toUpperCase() },
+      exchange_code: selected?.exchange_code, issuer: selected?.issuer, country_code: selected?.country_code,
+      trading_commodity_id: selected?.trading_commodity_id
+    };
+    const body = id === null ? entry : { ...entry, effective_from: ownerToday() };
     try {
-      const saved = await saveInstrument(selected?.id ?? null, {
-        commodity_code: code, display_name: name, symbol, instrument_type: kind, quantity_scale: scale,
-        price_scale: selected?.price_scale ?? 12, quote_commodity_id: quote || undefined, mic,
-        quote_identifiers: quoteIDs,
-        exchange_code: selected?.exchange_code, issuer: selected?.issuer, country_code: selected?.country_code,
-        trading_commodity_id: selected?.trading_commodity_id,
-        ...(selected?.id ? { effective_from: ownerToday() } : {})
-      }, csrfToken).catch((failure: unknown) => {
-        if (selected && saveOutcomeUnknown(failure)) unanswered = { before: selected.identifiers, sent: [...(unanswered?.sent ?? []), quoteIDs] };
-        throw failure;
-      });
-      const replaced = replacedIDs(saved.previous_identifiers, saved.identifiers, unanswered);
-      selected = saved; unanswered = undefined;
+      const { instrument, replaced } = id === null
+        ? { instrument: await saveInstrument(null, body, csrfToken), replaced: [] }
+        : await edits.save(entry, (requestKey) => saveInstrument(id, body, csrfToken, requestKey));
+      selected = instrument;
       await invalidateInvestmentReads(client); success = true;
       await replacedPrices?.ask(replaced);
     } catch (err) { error = err; } finally { pending = false; }

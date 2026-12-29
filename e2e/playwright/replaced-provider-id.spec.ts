@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/owned-book';
 import { apiJSON } from './support/api';
 import { expectNoAccessibilityViolations } from './support/a11y';
@@ -7,16 +8,14 @@ import { setProviderQuote } from './support/provider-quotes';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-// https://github.com/Rekenraam/rekenraam/issues/379
-test('correcting a provider ID asks what to do with the prices stored under the old one', async ({ page }) => {
+/** An instrument whose quotes the app fetches with `symbol`, and its editor. */
+async function quotedInstrument(page: Page, code: string, symbol: string) {
   const { csrfToken, currencyID } = await readyForLedger(page);
   const { currencies } = await apiJSON<{ currencies: Array<{ id: number; code: string }> }>(page, 'GET', '/api/v1/currencies');
   const currency = currencies.find((item) => item.id === currencyID)!.code;
-  const code = `E2EQUOTE${Date.now()}`;
-  const [rightID, wrongID, lastID] = [`${code}A`, `${code}B`, `${code}C`];
   const stored = { commodity_code: code, display_name: 'Quoted company', symbol: 'QC', mic: 'XNAS', instrument_type: 'stock', quantity_scale: 0, price_scale: 2, quote_commodity_id: currencyID };
   const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
-    ...stored, quote_identifiers: { twelve_data_symbol: wrongID }
+    ...stored, quote_identifiers: { twelve_data_symbol: symbol }
   });
   const { sources } = await apiJSON<{ sources: Array<{ id: number; code: string }> }>(page, 'GET', '/api/v1/pricing/sources');
   const sourceID = sources.find((source) => source.code === 'twelve_data')!.id;
@@ -35,15 +34,6 @@ test('correcting a provider ID asks what to do with the prices stored under the 
       return (await prices()).some((price) => price.valuation_date === date);
     }).toBe(true);
   };
-  await refresh(wrongID, -5, '640');
-  await refresh(wrongID, -3, '650');
-
-  // The question must not depend on the list of sources, so it stays away.
-  let answerSources = () => {};
-  const sourcesAnswered = new Promise<void>((resolve) => { answerSources = resolve; });
-  await page.route('**/api/v1/pricing/sources', async (route) => { await sourcesAnswered; await route.continue(); });
-  await page.goto('/app/investments/instruments');
-  await page.getByRole('button', { name: `Quoted company (${code})` }).click();
   const form = page.getByRole('form', { name: 'Edit instrument', exact: true });
   const providerID = form.getByLabel('Twelve Data', { exact: false });
   const save = async () => {
@@ -55,6 +45,40 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   const question = (id: string) => page.getByRole('dialog', { name: `Keep the prices from ${id}?` });
   const keep = (id: string) => question(id).getByRole('button', { name: 'Keep prices' });
 
+  /** A save that is made while its answer is lost. */
+  const loseSave = async () => {
+    const patch = `**/api/v1/investments/instruments/${instrument.id}`;
+    await page.route(patch, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fetch();
+      return route.abort();
+    });
+    await form.getByRole('button', { name: 'Save instrument' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'connect' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.unroute(patch);
+  };
+  /** Another window changes the ID; this editor keeps showing the old one. */
+  const changeElsewhere = async (symbol: string) => {
+    await apiJSON(page, 'PATCH', `/api/v1/investments/instruments/${instrument.id}`, csrfToken, { ...stored, quote_identifiers: { twelve_data_symbol: symbol } });
+  };
+  return { csrfToken, instrument, sourceID, prices, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep };
+}
+
+// https://github.com/Rekenraam/rekenraam/issues/379
+test('correcting a provider ID asks what to do with the prices stored under the old one', async ({ page }) => {
+  const code = `E2EQUOTE${Date.now()}`;
+  const [rightID, wrongID, lastID] = [`${code}A`, `${code}B`, `${code}C`];
+  const { prices, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep } = await quotedInstrument(page, code, wrongID);
+  await refresh(wrongID, -5, '640');
+  await refresh(wrongID, -3, '650');
+
+  // The question must not depend on the list of sources, so it stays away.
+  let answerSources = () => {};
+  const sourcesAnswered = new Promise<void>((resolve) => { answerSources = resolve; });
+  await page.route('**/api/v1/pricing/sources', async (route) => { await sourcesAnswered; await route.continue(); });
+  await page.goto('/app/investments/instruments');
+  await page.getByRole('button', { name: `Quoted company (${code})` }).click();
   await form.getByLabel('Symbol', { exact: true }).fill('QC2');
   await save();
   await expect(form.getByRole('button', { name: 'Save instrument' })).toBeEnabled();
@@ -62,16 +86,7 @@ test('correcting a provider ID asks what to do with the prices stored under the 
 
   // This save is made but its answer is lost, so the next one replaces nothing.
   await providerID.fill(rightID);
-  const patch = `**/api/v1/investments/instruments/${instrument.id}`;
-  await page.route(patch, async (route) => {
-    if (route.request().method() !== 'PATCH') return route.fallback();
-    await route.fetch();
-    return route.abort();
-  });
-  await form.getByRole('button', { name: 'Save instrument' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.unroute(patch);
+  await loseSave();
   await save();
   await expect(question(wrongID)).toContainText('Twelve Data stored 2 prices under this ID');
   await expect(question(wrongID)).toContainText('650');
@@ -97,7 +112,7 @@ test('correcting a provider ID asks what to do with the prices stored under the 
 
   // Another window changes the ID while this editor still shows the right one:
   // the save replaces that ID, so only its prices are asked about.
-  await apiJSON(page, 'PATCH', `/api/v1/investments/instruments/${instrument.id}`, csrfToken, { ...stored, quote_identifiers: { twelve_data_symbol: wrongID } });
+  await changeElsewhere(wrongID);
   await refresh(wrongID, -2, '660');
   await expect(providerID).toHaveValue(rightID);
   await providerID.fill(lastID);
@@ -106,4 +121,48 @@ test('correcting a provider ID asks what to do with the prices stored under the 
   await keep(wrongID).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(earlier.getByRole('listitem')).toHaveText([new RegExp(rightID), new RegExp(wrongID)]);
+});
+
+// The question is asked once, right after the save, so it has to survive what
+// can go wrong between the save and the answer.
+test('the question about earlier prices survives a lost answer, a failed read and a withdrawal elsewhere', async ({ page }) => {
+  const code = `E2EQUOTE${Date.now()}`;
+  const [firstID, otherID, lastID] = [`${code}A`, `${code}B`, `${code}C`];
+  const { csrfToken, instrument, sourceID, refresh, providerID, save, loseSave, changeElsewhere, question, keep } = await quotedInstrument(page, code, firstID);
+  await refresh(firstID, -5, '640');
+  await page.goto('/app/investments/instruments');
+  await page.getByRole('button', { name: `Quoted company (${code})` }).click();
+
+  const read = '**/api/v1/pricing/replaced-ids?*';
+  await page.route(read, (route) => route.fulfill({ status: 503, json: { error: { code: 'INTERNAL_ERROR', message: 'unavailable' } } }));
+  await providerID.fill(lastID);
+  await save();
+  const earlier = page.getByRole('region', { name: 'Prices from earlier provider IDs' });
+  const retry = earlier.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The lost save replaces the other window's ID, which this editor never saw.
+  await changeElsewhere(otherID);
+  await refresh(otherID, -3, '30');
+  await loseSave();
+  await save();
+  await expect(retry).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.unroute(read);
+  await retry.click();
+  await expect(question(firstID)).toBeVisible();
+  const { replaced_ids } = await apiJSON<{ replaced_ids: Array<{ provider_series_id: string; token: string }> }>(page, 'GET', `/api/v1/pricing/replaced-ids?commodity_id=${instrument.commodity_id}`);
+  await apiJSON(page, 'POST', '/api/v1/pricing/replaced-ids/void', csrfToken, {
+    commodity_id: instrument.commodity_id, source_id: sourceID, provider_series_id: firstID, void_reason: 'Wrong company',
+    expected_impact: replaced_ids.find((group) => group.provider_series_id === firstID)!.token
+  });
+  await question(firstID).getByRole('button', { name: 'Withdraw prices' }).click();
+  await expect(question(otherID)).toContainText(`No prices from ${firstID} are left to withdraw.`);
+  await expect(question(otherID).getByRole('alert')).toBeVisible();
+  await expectNoAccessibilityViolations(page, 'next replaced provider ID question');
+  await keep(otherID).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(earlier.getByRole('listitem')).toHaveText([new RegExp(otherID)]);
 });

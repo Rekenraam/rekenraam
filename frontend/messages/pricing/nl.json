@@ -201,6 +201,8 @@
       }
     }
   ],
+  "quotes_replaced_retry": "Opnieuw proberen",
+  "quotes_replaced_gone": "Er zijn geen koersen van {id} meer om in te trekken.",
   "quotes_replaced_in_use": "Gewaardeerd met de koers van {date} van de eerdere ID {id}. Een nieuwere koers voor de huidige ID vervangt deze.",
   "quotes_csv": "Crypto-CSV",
   "quotes_csv_help": "Kies de cryptorekening en geldrekening. Upload UTF-8-CSV met komma’s en de onderstaande kolommen. Datums gebruiken YYYY-MM-DD; side is BUY of SELL; quantity en amount zijn positief met een decimale punt. Gebruik een unieke external_ref per transactie. Amount is de nettoafrekening; kosten worden niet afgeleid.",

@@ -220,7 +220,7 @@ func RegisterRoutesWithAuth(mux *http.ServeMux, logger *slog.Logger, services Se
 	mux.HandleFunc("GET /api/v1/investments/instruments", listInvestmentInstruments(logger, services.Auth, services.Investment))
 	mux.HandleFunc("POST /api/v1/investments/instruments", createInvestmentInstrument(logger, services.Auth, services.Investment, options))
 	mux.HandleFunc("GET /api/v1/investments/instruments/{instrument_id}", readInvestmentInstrument(logger, services.Auth, services.Investment))
-	mux.HandleFunc("PATCH /api/v1/investments/instruments/{instrument_id}", updateInvestmentInstrument(logger, services.Auth, services.Investment, options))
+	mux.HandleFunc("PATCH /api/v1/investments/instruments/{instrument_id}", withRequestKey(services.RequestKey, updateInvestmentInstrument(logger, services.Auth, services.Investment, options)))
 	mux.HandleFunc("POST /api/v1/investments/holding-accounts", createHoldingAccount(logger, services.Auth, services.Investment, options))
 	mux.HandleFunc("GET /api/v1/investments/positions", listInvestmentPositions(logger, services.Auth, services.Investment))
 	mux.HandleFunc("GET /api/v1/investments/lots", listInvestmentLots(logger, services.Auth, services.Investment))

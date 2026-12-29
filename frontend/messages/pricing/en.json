@@ -201,6 +201,8 @@
       }
     }
   ],
+  "quotes_replaced_retry": "Try again",
+  "quotes_replaced_gone": "No prices from {id} are left to withdraw.",
   "quotes_replaced_in_use": "Valued with the price of {date} from the earlier ID {id}. A newer quote for the current ID replaces it.",
   "quotes_csv": "Crypto CSV",
   "quotes_csv_help": "Choose the crypto holding and cash account. Upload UTF-8 comma CSV with the columns below. Dates use YYYY-MM-DD; side is BUY or SELL; quantity and cash amount are positive dot-decimal magnitudes. Use a unique external_ref for every trade. Amount is net settlement; no fee breakdown is inferred.",

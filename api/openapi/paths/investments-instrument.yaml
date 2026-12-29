@@ -34,6 +34,7 @@ patch:
   summary: Update an investment instrument
   parameters:
     - $ref: "../openapi.yaml#/components/parameters/InstrumentID"
+    - $ref: "../openapi.yaml#/components/parameters/IdempotencyKey"
     - in: header
       name: X-CSRF-Token
       required: true
@@ -87,6 +88,17 @@ patch:
             $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
     "404":
       description: Instrument not found
+      headers:
+        X-Request-ID:
+          $ref: "../openapi.yaml#/components/headers/XRequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ErrorResponse"
+    "409":
+      description: >-
+        INVESTMENT_INSTRUMENT_VERSION_BACKDATED (the date is before a later change of the instrument),
+        IDEMPOTENCY_KEY_REUSED (the Idempotency-Key was already used for a different request) or IDEMPOTENCY_KEY_RESULT_UNAVAILABLE (a request with this key was recorded but its result is not stored). None writes anything.
       headers:
         X-Request-ID:
           $ref: "../openapi.yaml#/components/headers/XRequestID"
