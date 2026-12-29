@@ -412,8 +412,10 @@ book had a second version. The price response was the last to name only a
 version ([#380](https://github.com/Rekenraam/rekenraam/issues/380)), so its
 details screen could show a number but not open the trade. Named regressions:
 `TestBundleRowsJoinTheLedgerAfterAVersionThatChangesNoFact`,
-`TestTradePriceNamesItsTradeAfterAVersionThatChangesNoFact` and the guards
+`TestTradePriceNamesItsTradeAfterAVersionThatChangesNoFact`,
+`TestPriceHistoryNamesTheTradeOnlyForATradePrice` and the guards
 `TestEveryBundleFileThatNamesAVersionHasAStableKey` and
-`TestEverySchemaThatNamesATransactionVersionNamesTheTransaction`. In a fresh
+`TestEverySchemaThatNamesATransactionVersionNamesTheTransaction`, which takes a
+bare `version_id` for a transaction's unless its schema is listed. In a fresh
 fixture every version id equals its transaction id, so give an earlier
 transaction a second version first, or either id passes for the other.

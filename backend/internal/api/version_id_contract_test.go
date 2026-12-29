@@ -13,19 +13,46 @@ import (
 // out the transaction's own id (bug class 111,
 // https://github.com/Rekenraam/rekenraam/issues/380).
 
-// lonelyTransactionVersions lists, by path in the document, each property that
-// names a transaction version without the transaction beside it. An expected_
+// ownVersion lists the schemas whose bare version_id is a version of the record
+// itself, found by its own id. Every other bare version_id is taken for a
+// transaction's, so a new schema is checked until it is listed here.
+var ownVersion = map[string]bool{
+	"accounts.yaml.AccountResponse":         true,
+	"transactions.yaml.TransactionResponse": true,
+}
+
+// transactionBeside gives the property that must stand beside a property that
+// names transaction versions, or "" for one that names none. An expected_
 // property is the reverse: the version a client sends back to be compared.
+func transactionBeside(schema, property string) string {
+	switch {
+	case strings.HasPrefix(property, "expected_"):
+		return ""
+	case property == "version_id" && ownVersion[schema]:
+		return "id"
+	case property == "version_id":
+		return "transaction_id"
+	case strings.HasSuffix(property, "transaction_version_id"):
+		return strings.TrimSuffix(property, "version_id") + "id"
+	case strings.HasSuffix(property, "transaction_version_ids"):
+		return strings.TrimSuffix(property, "version_ids") + "ids"
+	}
+	return ""
+}
+
+// lonelyTransactionVersions lists, by path in the document, each property that
+// names a transaction version without the transaction beside it.
 func lonelyTransactionVersions(node any, path string) (named int, lonely []string) {
 	switch node := node.(type) {
 	case map[string]any:
 		if properties, ok := node["properties"].(map[string]any); ok {
 			for name := range properties {
-				if !strings.HasSuffix(name, "transaction_version_id") || strings.HasPrefix(name, "expected_") {
+				want := transactionBeside(path, name)
+				if want == "" {
 					continue
 				}
 				named++
-				if _, beside := properties[strings.TrimSuffix(name, "version_id")+"id"]; !beside {
+				if _, beside := properties[want]; !beside {
 					lonely = append(lonely, path+"."+name)
 				}
 			}
@@ -58,7 +85,13 @@ func TestEverySchemaThatNamesATransactionVersionNamesTheTransaction(t *testing.T
 	}
 	require.NotZero(t, total, "the guard reads no version id at all")
 
-	alone := map[string]any{"Price": map[string]any{"properties": map[string]any{"source_transaction_version_id": nil, "transaction_id": nil}}}
-	_, lonely := lonelyTransactionVersions(alone, "spec")
-	require.Equal(t, []string{"spec.Price.source_transaction_version_id"}, lonely, "another transaction's id does not count")
+	for _, properties := range []map[string]any{
+		{"source_transaction_version_id": nil, "transaction_id": nil},
+		{"related_transaction_version_ids": nil, "related_transaction_id": nil},
+		{"version_id": nil, "id": nil},
+	} {
+		named, lonely := lonelyTransactionVersions(map[string]any{"properties": properties}, "spec.New")
+		require.Equal(t, 1, named)
+		require.Lenf(t, lonely, 1, "%v names a version without its transaction", properties)
+	}
 }

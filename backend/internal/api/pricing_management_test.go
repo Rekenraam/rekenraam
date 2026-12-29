@@ -290,6 +290,12 @@ func TestPriceHistoryNamesTheTradeOnlyForATradePrice(t *testing.T) {
 	f := bootstrapInvestmentAPITest(t, handler)
 	instrument := createInstrumentForSession(t, handler, f, "SRC")
 	holding := createHoldingAccountForSession(t, handler, f, instrument.ID)
+	// Until an earlier transaction has a second version, the trade's id and its
+	// version id are equal and either passes for the other.
+	earlier := createTransactionForSession(t, handler, f.sessionCookie, f.csrfToken, balancedBody("2026-01-05",
+		posting(f.cashAccount.ID, 1000, 2, f.commodityID), posting(f.incomeAccount.ID, -1000, 2, f.commodityID)), http.StatusCreated)
+	doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/accounts/"+itoa(f.cashAccount.ID)+"/postings/reconciliation-status",
+		map[string]any{"posting_version_ids": []int64{earlier.JournalEntries[0].Postings[0].ID}, "status": "cleared", "cleared_on": "2026-01-06"}, http.StatusOK)
 	var bought struct {
 		Transaction transactionResponse `json:"transaction"`
 	}
@@ -297,6 +303,7 @@ func TestPriceHistoryNamesTheTradeOnlyForATradePrice(t *testing.T) {
 		tradeRequestBody(f, holding.ID, instrument.CommodityID, "2", 4000), http.StatusCreated)
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &bought))
 	require.NotZero(t, bought.Transaction.ID)
+	require.NotEqual(t, bought.Transaction.ID, bought.Transaction.VersionID)
 	doPricingRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/pricing/manual", manualPriceRequest{
 		BaseCommodityID: instrument.CommodityID, QuoteCommodityID: f.commodityID, ValuationDate: "2026-02-01",
 		PriceValue: "25", PriceScale: 0, BaseQuantityValue: "1", Reason: "statement"}, http.StatusCreated)
@@ -311,7 +318,7 @@ func TestPriceHistoryNamesTheTradeOnlyForATradePrice(t *testing.T) {
 	for _, price := range history.Prices {
 		if string(price["quote_type"]) == `"trade_implied"` {
 			assert.JSONEq(t, itoa(bought.Transaction.ID), string(price["source_transaction_id"]))
-			assert.Contains(t, price, "source_transaction_version_id")
+			assert.JSONEq(t, itoa(bought.Transaction.VersionID), string(price["source_transaction_version_id"]))
 			continue
 		}
 		assert.JSONEq(t, `"manual"`, string(price["quote_type"]))
