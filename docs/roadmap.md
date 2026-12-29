@@ -82,7 +82,7 @@ from step 5, then step 6. The rest of step 5 waits for the household run
    ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). Owner, 2026-12-29.
 5. **The `v0.1.0` tag, then the rest of the UI overhaul.** The tag needs the
    household run, pinned accounts with the Reset Home rules and the main journey
-   ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), any other slice the run shows is needed, and a
+   at realistic book size ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), any other slice the run shows is needed, and a
    [check of the final candidate](#before-the-v010-tag). It does not wait for the
    whole overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)). The other slices follow the tag, in the order of
    [their own section](#current-product-initiative--ui-overhaul). This changes the
@@ -444,8 +444,9 @@ Accepted gate issues carry the
 - Complete the actual owner household dry run, including import, entry,
   reconciliation, reports, export, backup and tested restore ([#10](https://github.com/Rekenraam/rekenraam/issues/10)).
   Synthetic automated acceptance does not substitute for that dry run.
-- Deliver pinned accounts, the Reset Home rules and the main journey ([#19](https://github.com/Rekenraam/rekenraam/issues/19)), and
-  any other UI slice the household run shows is needed. The rest
+- Deliver pinned accounts, the Reset Home rules and the main journey ([#19](https://github.com/Rekenraam/rekenraam/issues/19)):
+  Home → register → entry → reconciliation, at realistic book size, on desktop,
+  phone and keyboard. Deliver any other UI slice the household run shows is needed. The rest
   of the UI overhaul ([#18](https://github.com/Rekenraam/rekenraam/issues/18)) does not hold the tag (owner, 2026-12-29).
 - Check the final candidate when it differs from the build used in the household
   run, and record the exact artifact tested. First upgrade a copy restored from
