@@ -507,6 +507,25 @@ not, so check both. `TestPerTransactionClausesReadOnlyTheirOwnPostings` requires
 every such lookup to go through its own entry or version; add a new clause
 there.
 
+A plain join over a set of items has the same choice to make, and costs items
+times postings ([#385](https://github.com/Rekenraam/rekenraam/issues/385)):
+`JOIN posting_versions pv ON pv.transaction_version_id = d.transaction_version_id
+AND pv.commodity_id = d.cost_commodity_id` took `posting_versions_commodity_idx`,
+so 1,000 disposals took 4.7 s and 1,000 imported dividends 6.6 s of every Home
+load. When a join names the owning version, put a unary `+` on every other
+indexed column of the same table. An `AUTOMATIC ... INDEX` step on
+`posting_versions` is the same fault: SQLite read the whole table to build it.
+`FROM page JOIN investment_operations o` lost its page too, and scanned every
+operation; `page CROSS JOIN` keeps it. A correlated `SELECT MIN(id) ... WHERE
+owner_id = i.id` with no index on `owner_id` is a bare `SEARCH alias` step in
+the plan: it walks the table from the first row for every item. Look the row up
+by an indexed column that identifies it as well. Grouping the whole table once
+also ends the walk, but then every book pays for that scan, also one with no
+such items (review of
+[#390](https://github.com/Rekenraam/rekenraam/pull/390)).
+`TestPerItemReadsUseOnlyTheirOwnPostings` pins these; add a new per-item read
+there.
+
 ## 104. A failed row read passing for a complete one
 
 `rows.Next()` returns false at the end and on an error, and on an error it
