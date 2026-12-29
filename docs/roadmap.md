@@ -75,8 +75,10 @@ from step 5, then step 6. The rest of step 5 waits for the household run
    - Table changes: [#343](https://github.com/Rekenraam/rekenraam/issues/343), and any CHECK move accepted under [#46](https://github.com/Rekenraam/rekenraam/issues/46).
 3. **Wrong values and lost changes:** [#379](https://github.com/Rekenraam/rekenraam/issues/379) first, then [#63](https://github.com/Rekenraam/rekenraam/issues/63), [#103](https://github.com/Rekenraam/rekenraam/issues/103),
    [#219](https://github.com/Rekenraam/rekenraam/issues/219), [#82](https://github.com/Rekenraam/rekenraam/issues/82) and [#303](https://github.com/Rekenraam/rekenraam/issues/303).
-4. **Release path:** collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)), a signed candidate
-   ([#8](https://github.com/Rekenraam/rekenraam/issues/8)), then the household run ([#10](https://github.com/Rekenraam/rekenraam/issues/10)). The owner's image decision
+4. **Release path:** the container image built from the candidate binary
+   ([#47](https://github.com/Rekenraam/rekenraam/issues/47)), which can start at any time; collapse and re-freeze ([#199](https://github.com/Rekenraam/rekenraam/issues/199)); a
+   signed candidate ([#8](https://github.com/Rekenraam/rekenraam/issues/8)); then the household run with Compose
+   ([#10](https://github.com/Rekenraam/rekenraam/issues/10); owner, 2026-12-29). The owner's image decision
    ([#11](https://github.com/Rekenraam/rekenraam/issues/11)) can be made at any time before the tag.
 5. **The `v0.1.0` tag, then the rest of the UI overhaul.** The tag needs the
    household run, pinned accounts with the Reset Home rules and the main journey
@@ -135,11 +137,12 @@ The items below give the detail behind the release and maintenance steps.
    CHECK-change procedure
    [#46](https://github.com/Rekenraam/rekenraam/issues/46) is preparation for
    after the re-freeze and blocks nothing. [#45](https://github.com/Rekenraam/rekenraam/issues/45) also
-   proposes a container image built from the candidate binary
-   [#47](https://github.com/Rekenraam/rekenraam/issues/47), which the dry
-   run can use, and published to GHCR at the release cut
-   [#48](https://github.com/Rekenraam/rekenraam/issues/48). The container
-   publication decision is still open.
+   covers the container image. The household runs Compose (owner, 2026-12-29), so
+   the image built from the candidate binary
+   ([#47](https://github.com/Rekenraam/rekenraam/issues/47)) is required before
+   the dry run. Publishing it to GHCR at the release cut
+   ([#48](https://github.com/Rekenraam/rekenraam/issues/48)) is still an open
+   decision.
 2. **Track the remaining bounded maintenance follow-ups.**
 
    - [#14](https://github.com/Rekenraam/rekenraam/issues/14), P3:
@@ -423,9 +426,9 @@ candidate needs fresh evidence for its actual baseline.
   `migrationsFrozen` in `backend/migrations/freeze_test.go` and take a new
   upgrade seed from the frozen baseline.
 - Install a signed candidate built at or after the re-freeze commit. The
-  household database must upgrade in place through `v0.1.0`. If the household
-  runs Compose, [#47](https://github.com/Rekenraam/rekenraam/issues/47) comes first: until then the Dockerfile compiles its own
-  binary, not the signed one.
+  household database must upgrade in place through `v0.1.0`. The household
+  runs Compose, so install the image from [#47](https://github.com/Rekenraam/rekenraam/issues/47): the development Dockerfile
+  compiles its own binary, not the signed one.
 - Verify the backup and restore workflow on the intended deployment before
   entering real data. Note any wording problems you meet under [#1](https://github.com/Rekenraam/rekenraam/issues/1);
   the native review itself comes after `v0.1.0`.
