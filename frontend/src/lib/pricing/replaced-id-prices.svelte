@@ -48,12 +48,17 @@
     checking = true;
     try {
       await refreshReads(client, options.queryKey);
-      const current = latestGroups();
+      const current = await latestGroups();
       if (current) { gone = null; next(current); }
     } finally { checking = false; }
   }
-  /** The groups as last read, or null when the latest read failed. */
-  function latestGroups() {
+  /**
+   * The groups as last read, or null when the latest read failed. The page may
+   * refresh them again meanwhile, when a provider's health changes. That
+   * answer is waited for: until it is here, the older one counts as outdated.
+   */
+  async function latestGroups() {
+    while (client.getQueryState(options.queryKey)?.fetchStatus === 'fetching') await client.fetchQuery(options).catch(() => undefined);
     const state = client.getQueryState<{ replaced_ids: ReplacedIDPrices[] }>(options.queryKey);
     return state?.status === 'success' && !state.isInvalidated ? state.data?.replaced_ids ?? [] : null;
   }
@@ -67,9 +72,9 @@
     reason = m.quotes_replaced_reason_default({ id: group.provider_series_id }).slice(0, 500);
   }
   /** The owner answered about these prices, or none are left: on to the next ID. */
-  function decided(group: ReplacedIDPrices) {
+  function decided(group: ReplacedIDPrices, current: ReplacedIDPrices[] | null = null) {
     undecided = undecided.filter((item) => !isOf(item, group));
-    next(latestGroups() ?? groups);
+    next(current ?? groups);
   }
   function keep() {
     if (!reviewing) return;
@@ -83,17 +88,17 @@
     try {
       const result = await withdrawReplacedIDPrices(instrument.commodity_id, group, reason, csrfToken);
       await refreshValuations();
-      decided(group);
+      decided(group, await latestGroups());
       withdrawn = result.voided_count;
     } catch (failure) {
       // The set may have changed, or the answer to a withdrawal that was made
       // may have been lost: show what is there now, here and in valuations.
       // The error stays, in the dialog or, with its ID, after it.
       await refreshValuations();
-      const current = latestGroups();
+      const current = await latestGroups();
       const left = current ? current.find((item) => item.source_id === group.source_id && item.provider_series_id === group.provider_series_id) : group;
       if (left) { reviewing = left; error = failure; }
-      else { decided(group); gone = { id: group.provider_series_id, error: failure }; }
+      else { decided(group, current); gone = { id: group.provider_series_id, error: failure }; }
     } finally { pending = false; }
   }
   /** Every read a withdrawal changes, this list included. */
