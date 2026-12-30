@@ -202,6 +202,8 @@ type pricingSourceHealthResponse struct {
 	LastError        string `json:"last_error,omitempty"`
 	UpdatedAt        string `json:"updated_at"`
 	Status           string `json:"status"`
+	// ReplacedIDPrice is set while a price of an earlier provider ID is in use.
+	ReplacedIDPrice *replacedIDPriceInUseResponse `json:"replaced_id_price,omitempty"`
 }
 
 type pricingBackgroundWorkResponse struct {
@@ -643,7 +645,11 @@ func toPricingRefreshRunResponses(runs []app.PricingRefreshRun) []pricingRefresh
 func toPricingSourceHealthResponses(sources []app.PricingSourceHealth) []pricingSourceHealthResponse {
 	responses := make([]pricingSourceHealthResponse, 0, len(sources))
 	for _, source := range sources {
-		responses = append(responses, pricingSourceHealthResponse{ID: source.ID, BookID: source.BookID, CommodityID: source.CommodityID, QuoteCommodityID: source.QuoteCommodityID, SourceID: source.SourceID, LastSuccessDate: source.LastSuccessDate, LastAttemptAt: source.LastAttemptAt, LastError: source.LastError, UpdatedAt: source.UpdatedAt, Status: source.Status})
+		response := pricingSourceHealthResponse{ID: source.ID, BookID: source.BookID, CommodityID: source.CommodityID, QuoteCommodityID: source.QuoteCommodityID, SourceID: source.SourceID, LastSuccessDate: source.LastSuccessDate, LastAttemptAt: source.LastAttemptAt, LastError: source.LastError, UpdatedAt: source.UpdatedAt, Status: source.Status}
+		if used := source.ReplacedIDPrice; used != nil {
+			response.ReplacedIDPrice = &replacedIDPriceInUseResponse{ProviderSeriesID: used.ProviderSeriesID, ValuationDate: used.ValuationDate}
+		}
+		responses = append(responses, response)
 	}
 	return responses
 }

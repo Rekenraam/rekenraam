@@ -83,9 +83,37 @@ date, so a provider that goes back to an earlier value appends that value again
 before the quote in use is out of date and stores nothing, also when it revises
 that earlier moment: storing it would put it in the newer quote's place. This
 compares quotes of one provider ID only, so a corrected ID replaces the old ID's
-quote for the same date. Prices the old ID stored for other dates stay in use
-until the owner voids them: one with a later date still values the holding
+quote for the same date.
+
+Prices the old ID stored for other dates stay in use, and one with a later date
+still values the holding. Only the owner knows whether the ID was wrong or the
+provider renamed it, so the app never drops them by itself: each time a saved
+instrument changes or clears an ID that has stored prices, the editor asks
+whether to keep or withdraw them
 ([#379](https://github.com/Rekenraam/rekenraam/issues/379)).
+`GET /api/v1/pricing/replaced-ids` works the set out from the live quotes whose
+series has another ID than the instrument has now, so nothing records the
+answer: kept prices stay listed in the editor. `POST
+/api/v1/pricing/replaced-ids/void` withdraws one ID's prices, and those
+calculated from them, under one reason and audit event. It takes the token of
+the set the owner saw and refuses a changed set, or an ID that is the current
+one again. The audit event of the refresh identifies its prices: the source and
+both provider IDs are accepted from an API caller too, so a price added with
+them stays, like those the owner entered and trade prices.
+Source health names the ID and date while valuations use such a price although
+the current ID has a usable quote; that is not a failure. A save answers with
+the IDs it replaced (`replaced_provider_ids`), because the editor may have been
+opened before another change. Only that answer names them, so each save has a
+request key and the next one names the keys that got no answer
+(`earlier_request_keys`): its own answer then covers those, no earlier save is
+sent again, and one that arrives late is refused. The question waits, with a retry, while the prices cannot be read. One Go function
+(`quoteProviderID`) reads the ID for the download, that answer and every
+comparison: a stored identifiers object may repeat a name, and then the last
+one counts. A quote whose ID changed
+during its download is not stored, and the work item is retried with the new
+ID. A changed exchange with the same Twelve Data symbol is not noticed, because
+the series does not record the exchange.
+
 One provider ID can serve several pairs of a source: a coin quoted in two
 currencies, a symbol on two exchanges, or an ID moved between instruments. Each
 pair has its own price series

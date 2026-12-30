@@ -319,6 +319,10 @@ paths:
     $ref: "./paths/pricing-prices.yaml"
   /api/v1/pricing/prices/{price_id}/void:
     $ref: "./paths/pricing-price-void.yaml"
+  /api/v1/pricing/replaced-ids:
+    $ref: "./paths/pricing-replaced-ids.yaml"
+  /api/v1/pricing/replaced-ids/void:
+    $ref: "./paths/pricing-replaced-ids-void.yaml"
   /api/v1/pricing/sources:
     $ref: "./paths/pricing-sources.yaml"
   /api/v1/pricing/policy:
@@ -713,9 +717,10 @@ components:
       name: Idempotency-Key
       required: false
       description: >-
-        Request key for a create (#660). A client generates one key per entry
-        and sends the same key with every retry of it, so a create whose
-        response was lost is not recorded twice. The server stores the key in
+        Request key for a create (#660), or for an update that a later request
+        can name to learn what it did. A client generates one key per entry
+        and sends the same key with every retry of it, so a write whose
+        response was lost is not made twice. The server stores the key in
         the same database transaction as the record it creates. A repeat with
         the same key and the same request (the same method, request path and
         byte-identical body) writes nothing and returns the stored status and body with the
@@ -730,8 +735,8 @@ components:
         the response from the record it created (an import commit start
         answers with its run). A request that failed stored
         nothing, so the key can be sent again with a corrected body. Keys are
-        kept for at least seven days. Omitted, every request creates a new
-        record. Sending the header to an operation that does not declare it is
+        kept for at least seven days. Omitted, every request is a new
+        write. Sending the header to an operation that does not declare it is
         refused with 400 VALIDATION_FAILED.
       schema:
         type: string
@@ -1301,6 +1306,16 @@ components:
       $ref: "./components/schemas/pricing.yaml#/PriceObservationVoidRequest"
     PriceObservationVoidResponse:
       $ref: "./components/schemas/pricing.yaml#/PriceObservationVoidResponse"
+    ReplacedIDPricesResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesResponse"
+    ReplacedIDPricesListResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesListResponse"
+    ReplacedIDPricesVoidRequest:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesVoidRequest"
+    ReplacedIDPricesVoidResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPricesVoidResponse"
+    ReplacedIDPriceInUseResponse:
+      $ref: "./components/schemas/pricing.yaml#/ReplacedIDPriceInUseResponse"
     MarketDataSourceResponse:
       $ref: "./components/schemas/pricing.yaml#/MarketDataSourceResponse"
     MarketDataSourcesResponse:

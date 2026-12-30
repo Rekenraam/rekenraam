@@ -32,9 +32,11 @@ type investmentInstrumentResponse struct {
 	PriceScale         int             `json:"price_scale"`
 	Status             string          `json:"status"`
 	Identifiers        json.RawMessage `json:"identifiers"`
-	Metadata           json.RawMessage `json:"metadata"`
-	CreatedAt          string          `json:"created_at"`
-	UpdatedAt          string          `json:"updated_at"`
+	// ReplacedProviderIDs is only in the answer to an update that replaced any.
+	ReplacedProviderIDs []replacedProviderIDResponse `json:"replaced_provider_ids,omitempty"`
+	Metadata            json.RawMessage              `json:"metadata"`
+	CreatedAt           string                       `json:"created_at"`
+	UpdatedAt           string                       `json:"updated_at"`
 }
 
 type investmentInstrumentsResponse struct {
@@ -60,6 +62,7 @@ type investmentInstrumentRequest struct {
 	Metadata           json.RawMessage   `json:"metadata"`
 	EffectiveFrom      string            `json:"effective_from"`
 	ChangeReason       string            `json:"change_reason"`
+	EarlierRequestKeys []string          `json:"earlier_request_keys,omitempty"`
 }
 
 type holdingAccountRequest struct {
@@ -2261,6 +2264,7 @@ func toInvestmentInstrumentInput(owner app.Owner, r *http.Request, request inves
 		CountryCode: request.CountryCode, QuoteCommodityID: request.QuoteCommodityID, TradingCommodityID: request.TradingCommodityID,
 		QuantityScale: request.QuantityScale, PriceScale: request.PriceScale, IdentifiersJSON: string(request.Identifiers), QuoteIdentifiers: request.QuoteIdentifiers,
 		MetadataJSON: string(request.Metadata), EffectiveFrom: request.EffectiveFrom, ChangeReason: request.ChangeReason,
+		EarlierRequestKeys: request.EarlierRequestKeys,
 	}
 }
 
@@ -2350,7 +2354,20 @@ func toInvestmentWriteOffInput(owner app.Owner, r *http.Request, request investm
 }
 
 func toInvestmentInstrumentResponse(instrument app.InvestmentInstrument) investmentInstrumentResponse {
-	return investmentInstrumentResponse{ID: instrument.ID, BookID: instrument.BookID, CommodityID: instrument.CommodityID, CommodityCode: instrument.CommodityCode, InstrumentType: instrument.InstrumentType, DisplayName: instrument.DisplayName, Symbol: instrument.Symbol, ExchangeCode: instrument.ExchangeCode, MIC: instrument.MIC, Issuer: instrument.Issuer, CountryCode: instrument.CountryCode, QuoteCommodityID: instrument.QuoteCommodityID, TradingCommodityID: instrument.TradingCommodityID, QuantityScale: instrument.QuantityScale, PriceScale: instrument.PriceScale, Status: instrument.Status, Identifiers: json.RawMessage(instrument.IdentifiersJSON), Metadata: json.RawMessage(instrument.MetadataJSON), CreatedAt: instrument.CreatedAt, UpdatedAt: instrument.UpdatedAt}
+	return investmentInstrumentResponse{ID: instrument.ID, BookID: instrument.BookID, CommodityID: instrument.CommodityID, CommodityCode: instrument.CommodityCode, InstrumentType: instrument.InstrumentType, DisplayName: instrument.DisplayName, Symbol: instrument.Symbol, ExchangeCode: instrument.ExchangeCode, MIC: instrument.MIC, Issuer: instrument.Issuer, CountryCode: instrument.CountryCode, QuoteCommodityID: instrument.QuoteCommodityID, TradingCommodityID: instrument.TradingCommodityID, QuantityScale: instrument.QuantityScale, PriceScale: instrument.PriceScale, Status: instrument.Status, Identifiers: json.RawMessage(instrument.IdentifiersJSON), ReplacedProviderIDs: toReplacedProviderIDResponses(instrument.ReplacedProviderIDs), Metadata: json.RawMessage(instrument.MetadataJSON), CreatedAt: instrument.CreatedAt, UpdatedAt: instrument.UpdatedAt}
+}
+
+type replacedProviderIDResponse struct {
+	Identifier       string `json:"identifier"`
+	ProviderSeriesID string `json:"provider_series_id"`
+}
+
+func toReplacedProviderIDResponses(replaced []app.ReplacedProviderID) []replacedProviderIDResponse {
+	var responses []replacedProviderIDResponse
+	for _, id := range replaced {
+		responses = append(responses, replacedProviderIDResponse(id))
+	}
+	return responses
 }
 
 func toInvestmentInstrumentResponses(instruments []app.InvestmentInstrument) []investmentInstrumentResponse {

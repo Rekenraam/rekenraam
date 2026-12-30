@@ -307,6 +307,8 @@ func TestPricingEndpoints_RequireAuthentication(t *testing.T) {
 		{"prices", http.MethodGet, "/api/v1/pricing/prices"},
 		{"create price", http.MethodPost, "/api/v1/pricing/prices"},
 		{"void price", http.MethodPost, "/api/v1/pricing/prices/1/void"},
+		{"replaced ids", http.MethodGet, "/api/v1/pricing/replaced-ids?commodity_id=1"},
+		{"void replaced ids", http.MethodPost, "/api/v1/pricing/replaced-ids/void"},
 		{"policy", http.MethodGet, "/api/v1/pricing/policy"},
 		{"save policy", http.MethodPut, "/api/v1/pricing/policy"},
 		{"source assignments", http.MethodGet, "/api/v1/pricing/source-assignments"},

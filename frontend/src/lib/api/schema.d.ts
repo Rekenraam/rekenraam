@@ -9498,7 +9498,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -11896,7 +11896,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -14369,7 +14369,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -14915,6 +14915,187 @@ export interface paths {
                     };
                 };
                 /** @description Price observation is already voided, the expected impact is stale, or its derived observations go deeper than the maximum cascade depth and nothing was voided */
+                409: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                413: components["responses"]["JSONBodyTooLarge"];
+                /** @description Internal server error */
+                500: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/replaced-ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List prices stored under an instrument's earlier provider IDs
+         * @description Live prices that quote refreshes stored for the instrument under a provider ID it no longer has at that source, one entry per source and ID. They stay in use for valuations until the owner withdraws them, because an ID also changes when a provider renames a symbol. Prices the owner entered, trade prices and prices of the current ID are never listed.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The commodity of the instrument. */
+                    commodity_id: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Prices per earlier provider ID; empty when there are none */
+                200: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplacedIDPricesListResponse"];
+                    };
+                };
+                /** @description Missing or invalid commodity id */
+                400: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Prices calculated from these go deeper than the maximum cascade depth */
+                409: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Internal server error */
+                500: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/replaced-ids/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void every price of one earlier provider ID
+         * @description Voids the prices that the list returned for one source and earlier provider ID, and every price calculated from them, in one transaction with one reason and one audit event. Refused with 409 PRICE_IMPACT_STALE, voiding nothing, when the set is no longer the one the token stands for: prices were added or voided, or the ID is the instrument's current one again.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Session-bound CSRF token for authenticated mutating requests. */
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplacedIDPricesVoidRequest"];
+                };
+            };
+            responses: {
+                /** @description The prices were voided */
+                200: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReplacedIDPricesVoidResponse"];
+                    };
+                };
+                /** @description Invalid input or missing void reason */
+                400: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication is required */
+                401: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CSRF validation failed */
+                403: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The prices changed since they were listed; nothing was voided */
                 409: {
                     headers: {
                         "X-Request-ID": components["headers"]["XRequestID"];
@@ -16003,6 +16184,8 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
                 };
@@ -16059,6 +16242,16 @@ export interface paths {
                 };
                 /** @description Instrument not found */
                 404: {
+                    headers: {
+                        "X-Request-ID": components["headers"]["XRequestID"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description INVESTMENT_INSTRUMENT_VERSION_BACKDATED (the date is before a later change of the instrument), IDEMPOTENCY_KEY_REUSED (the Idempotency-Key was already used for a different request) or IDEMPOTENCY_KEY_RESULT_UNAVAILABLE (a request with this key was recorded but its result is not stored). None writes anything. */
+                409: {
                     headers: {
                         "X-Request-ID": components["headers"]["XRequestID"];
                         [name: string]: unknown;
@@ -16845,7 +17038,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -16942,7 +17135,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -17744,7 +17937,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -17919,7 +18112,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -18186,7 +18379,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -18350,7 +18543,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -18594,7 +18787,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -19376,7 +19569,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -19549,7 +19742,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -19786,7 +19979,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -19977,7 +20170,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -20168,7 +20361,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -20359,7 +20552,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     "X-CSRF-Token": string;
                 };
@@ -25889,7 +26082,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -26159,7 +26352,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -26251,7 +26444,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -26586,7 +26779,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header: {
-                    /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+                    /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                     /** @description Session-bound CSRF token for authenticated mutating requests. */
                     "X-CSRF-Token": string;
@@ -31913,6 +32106,51 @@ export interface components {
             /** @description The voided observation first, followed by every other row of the same provider quote and value, and every observation triangulated from them, that the void also retired. */
             prices: components["schemas"]["PriceObservationResponse"][];
         };
+        ReplacedIDPricesResponse: {
+            /** Format: int64 */
+            source_id: number;
+            source_name: string;
+            /**
+             * @description Which of the instrument's identifiers held the provider ID.
+             * @enum {string}
+             */
+            identifier: "coingecko_id" | "twelve_data_symbol" | "yahoo_symbol";
+            /** @description The provider ID the prices were fetched with. */
+            provider_series_id: string;
+            price_count: number;
+            /** @description The prices and every price calculated from them; what a withdrawal voids. */
+            affected_count: number;
+            /** Format: date */
+            first_valuation_date: string;
+            /** Format: date */
+            last_valuation_date: string;
+            /** @description The most recent prices by valuation date, at most five. */
+            latest_prices: components["schemas"]["PriceObservationResponse"][];
+            /** @description Stands for exactly this set of prices; send it as expected_impact. */
+            token: string;
+        };
+        ReplacedIDPricesListResponse: {
+            replaced_ids: components["schemas"]["ReplacedIDPricesResponse"][];
+        };
+        ReplacedIDPricesVoidRequest: {
+            /** Format: int64 */
+            commodity_id: number;
+            /** Format: int64 */
+            source_id: number;
+            provider_series_id: string;
+            expected_impact: string;
+            void_reason: string;
+        };
+        ReplacedIDPricesVoidResponse: {
+            /** @description The withdrawn prices, calculated ones included. */
+            voided_count: number;
+        };
+        /** @description Set while valuations use a price of this earlier provider ID although the source has quoted the instrument's current ID too. Worked out when read; it is not a failure and does not change status. */
+        ReplacedIDPriceInUseResponse: {
+            provider_series_id: string;
+            /** Format: date */
+            valuation_date: string;
+        };
         MarketDataSourceResponse: {
             /** Format: int64 */
             id: number;
@@ -32073,6 +32311,7 @@ export interface components {
             updated_at: string;
             /** @enum {string} */
             status: "ok" | "error" | "never_run";
+            replaced_id_price?: components["schemas"]["ReplacedIDPriceInUseResponse"];
         };
         PricingSourceHealthListResponse: {
             sources: components["schemas"]["PricingSourceHealthResponse"][];
@@ -33735,6 +33974,12 @@ export interface components {
             identifiers: {
                 [key: string]: unknown;
             };
+            /** @description Only in the answer to a PATCH that changed or cleared a provider ID quotes are fetched with, or that names an earlier one that did (earlier_request_keys). The IDs they replaced, as the quote refresh reads them; they can differ from the ones the caller last read. */
+            replaced_provider_ids?: {
+                /** @enum {string} */
+                identifier: "coingecko_id" | "twelve_data_symbol" | "yahoo_symbol";
+                provider_series_id: string;
+            }[];
             metadata: {
                 [key: string]: unknown;
             };
@@ -33783,6 +34028,8 @@ export interface components {
              */
             effective_from?: string;
             change_reason?: string;
+            /** @description On PATCH, the Idempotency-Key of each earlier PATCH of this instrument whose answer the client did not get. The IDs that those replaced are added to replaced_provider_ids. A key that recorded nothing adds none, and a PATCH that arrives under it later is refused with IDEMPOTENCY_KEY_REUSED, so it cannot overwrite this one. None of them is applied again. Ignored on create. */
+            earlier_request_keys?: string[];
         };
         HoldingAccountRequest: {
             /** Format: int64 */
@@ -37350,7 +37597,7 @@ export interface components {
         };
     };
     parameters: {
-        /** @description Request key for a create (#660). A client generates one key per entry and sends the same key with every retry of it, so a create whose response was lost is not recorded twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request creates a new record. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
+        /** @description Request key for a create (#660), or for an update that a later request can name to learn what it did. A client generates one key per entry and sends the same key with every retry of it, so a write whose response was lost is not made twice. The server stores the key in the same database transaction as the record it creates. A repeat with the same key and the same request (the same method, request path and byte-identical body) writes nothing and returns the stored status and body with the header Idempotent-Replayed: true. The same key with a different path or body, including the same JSON reordered or reformatted, returns 409 IDEMPOTENCY_KEY_REUSED. A keyed body must be exactly one JSON value in which no object names a member twice, compared case-insensitively as the endpoint decoder matches field names; otherwise 400 VALIDATION_FAILED before anything is read or written. A key whose write committed but whose response was never stored returns 409 IDEMPOTENCY_KEY_RESULT_UNAVAILABLE, except where the route rebuilds the response from the record it created (an import commit start answers with its run). A request that failed stored nothing, so the key can be sent again with a corrected body. Keys are kept for at least seven days. Omitted, every request is a new write. Sending the header to an operation that does not declare it is refused with 400 VALIDATION_FAILED. */
         IdempotencyKey: string;
         InstitutionID: number;
         AccountID: number;

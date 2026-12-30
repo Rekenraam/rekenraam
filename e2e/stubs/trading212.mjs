@@ -25,6 +25,8 @@ const accounts = new Map();
 const dividendFetches = new Map();
 const dividendDates = new Map();
 const splitDates = new Map();
+/** @type {Map<string, { date: string, close: string, currency: string }>} */
+const quotes = new Map();
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -78,6 +80,16 @@ const server = createServer(async (req, res) => {
       return send(res, 204);
     }
 
+    const quoteControl = url.pathname.match(/^\/__control\/quotes\/(E2EQUOTE[A-Z0-9]+)$/);
+    if (quoteControl && req.method === 'PUT') {
+      const { date, close, currency } = await readJSON(req);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !/^\d+(\.\d+)?$/.test(close ?? '') || !/^[A-Z]{3}$/.test(currency ?? '')) {
+        return send(res, 400, { error: 'invalid quote fixture' });
+      }
+      quotes.set(quoteControl[1], { date, close, currency });
+      return send(res, 204);
+    }
+
     const splitControl = url.pathname.match(/^\/__control\/splits\/(E2ESPLIT[A-Z0-9]+)$/);
     if (splitControl && req.method === 'PUT') {
       const { execution_date: date } = await readJSON(req);
@@ -115,6 +127,18 @@ const server = createServer(async (req, res) => {
       return send(res, 200, {
         meta: { symbol, currency: 'USD', mic_code: url.searchParams.get('mic_code') ?? '', exchange_timezone: 'America/New_York' },
         dividends: [{ ex_date: exDate, amount }]
+      });
+    }
+
+    // Twelve Data GET /time_series (#379): a registered E2EQUOTE symbol has
+    // the one daily close its spec gave it.
+    if (req.method === 'GET' && url.pathname === '/market-data/time_series') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      const quote = quotes.get(symbol);
+      if (!quote) return send(res, 404, { error: 'not found' });
+      return send(res, 200, {
+        status: 'ok', meta: { symbol, currency: quote.currency, mic_code: url.searchParams.get('mic_code') ?? '', exchange_timezone: 'America/New_York' },
+        values: [{ datetime: quote.date, close: quote.close }]
       });
     }
 

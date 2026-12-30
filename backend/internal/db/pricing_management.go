@@ -240,38 +240,9 @@ func priceImpactTx(ctx context.Context, tx *sql.Tx, bookID, rootID int64) (Price
 	if err != nil {
 		return PriceImpactRecord{}, err
 	}
-	voidedIDs := append([]int64{rootID}, repeated...)
-	frontier := slices.Clone(voidedIDs)
-	seen := map[int64]bool{}
-	for _, id := range voidedIDs {
-		seen[id] = true
-	}
-	// depth is the derivation level of the observations `next` collects: the
-	// target is level 0 and observations derived directly from it are level 1.
-	// The walk runs until the frontier empties, so a cycle terminates on `seen`
-	// rather than on the depth bound; only genuinely deeper-than-bound graphs
-	// abort. A chain of exactly maxVoidCascadeDepth levels is voided in full.
-	for depth := 1; len(frontier) > 0; depth++ {
-		var next []int64
-		for _, observationID := range frontier {
-			derived, err := activeDerivedObservationIDsTx(ctx, tx, bookID, observationID)
-			if err != nil {
-				return PriceImpactRecord{}, err
-			}
-			for _, derivedID := range derived {
-				if seen[derivedID] {
-					continue
-				}
-				seen[derivedID] = true
-				next = append(next, derivedID)
-			}
-		}
-		if len(next) > 0 && depth > maxVoidCascadeDepth {
-			return PriceImpactRecord{}, fmt.Errorf("%w: observation %d in book %d has derived observations beyond %d levels",
-				ErrPriceVoidCascadeTooDeep, rootID, bookID, maxVoidCascadeDepth)
-		}
-		voidedIDs = append(voidedIDs, next...)
-		frontier = next
+	voidedIDs, err := voidCascadeIDsTx(ctx, tx, bookID, append([]int64{rootID}, repeated...))
+	if err != nil {
+		return PriceImpactRecord{}, err
 	}
 
 	result := PriceImpactRecord{Prices: make([]PriceObservationRecord, 0, len(voidedIDs))}
@@ -289,6 +260,42 @@ func priceImpactTx(ctx context.Context, tx *sql.Tx, bookID, rootID int64) (Price
 	digest := sha256.Sum256(payload)
 	result.Token = hex.EncodeToString(digest[:])
 	return result, nil
+}
+
+// voidCascadeIDsTx returns the given live observations followed by every live
+// observation derived from them, which a void retires with them.
+func voidCascadeIDsTx(ctx context.Context, tx *sql.Tx, bookID int64, roots []int64) ([]int64, error) {
+	voidedIDs := slices.Clone(roots)
+	frontier := roots
+	seen := map[int64]bool{}
+	for _, id := range roots {
+		seen[id] = true
+	}
+	// depth is the derivation level of the observations `next` collects: a
+	// root is level 0 and observations derived directly from it are level 1.
+	// The walk runs until the frontier empties, so a cycle terminates on `seen`
+	// rather than on the depth bound; only genuinely deeper-than-bound graphs
+	// abort. A chain of exactly maxVoidCascadeDepth levels is voided in full.
+	for depth := 1; len(frontier) > 0; depth++ {
+		derived, err := activeDerivedObservationIDsTx(ctx, tx, bookID, frontier)
+		if err != nil {
+			return nil, err
+		}
+		var next []int64
+		for _, id := range derived {
+			if !seen[id] {
+				seen[id] = true
+				next = append(next, id)
+			}
+		}
+		if len(next) > 0 && depth > maxVoidCascadeDepth {
+			return nil, fmt.Errorf("%w: observation %d in book %d has derived observations beyond %d levels",
+				ErrPriceVoidCascadeTooDeep, roots[0], bookID, maxVoidCascadeDepth)
+		}
+		voidedIDs = append(voidedIDs, next...)
+		frontier = next
+	}
+	return voidedIDs, nil
 }
 
 func (r *PricingRepository) PriceImpact(ctx context.Context, bookID, rootID int64) (PriceImpactRecord, error) {

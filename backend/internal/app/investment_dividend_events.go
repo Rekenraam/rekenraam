@@ -171,12 +171,7 @@ func (s *PricingService) stageDividendEvents(ctx context.Context, target db.Quot
 	if !ok {
 		return marketdata.ErrUnsupportedPair
 	}
-	var identifiers map[string]json.RawMessage
-	if json.Unmarshal([]byte(target.IdentifiersJSON), &identifiers) != nil {
-		return marketdata.ErrUnsupportedPair
-	}
-	var symbol string
-	_ = json.Unmarshal(identifiers["twelve_data_symbol"], &symbol)
+	symbol := target.ProviderInstrumentID
 	if symbol == "" || target.MIC == "" {
 		return fmt.Errorf("%w: explicit provider symbol and market are required", marketdata.ErrUnsupportedPair)
 	}

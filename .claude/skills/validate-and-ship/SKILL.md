@@ -119,6 +119,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 102 — A join the planner drives from the whole book instead of the page's rows
 - 104 — A failed row read passing for a complete one
 - 112 — A unique index narrower than the lookup in front of it
+- 114 — A caller-supplied field used as proof of origin
 
 **Auth, sessions and secrets** — `bug-classes/auth-security.md`
 
@@ -180,6 +181,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 107 — A provider fixture written from the adapter
 - 108 — A woken worker that stops before its queue is empty
 - 110 — A download that is larger than the provider's rate limit
+- 113 — A download stored under a setting changed while it ran
 
 **Frontend** — `bug-classes/frontend.md`
 

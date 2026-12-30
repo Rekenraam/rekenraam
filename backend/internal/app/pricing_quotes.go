@@ -175,13 +175,7 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 	if !ok {
 		return PriceObservation{}, false, marketdata.ErrUnsupportedPair
 	}
-	var identifiers map[string]json.RawMessage
-	if json.Unmarshal([]byte(target.IdentifiersJSON), &identifiers) != nil {
-		return PriceObservation{}, false, marketdata.ErrUnsupportedPair
-	}
-	key := map[string]string{"coingecko": "coingecko_id", "twelve_data": "twelve_data_symbol", "yahoo_finance": "yahoo_symbol"}[target.ProviderKey]
-	var identity string
-	_ = json.Unmarshal(identifiers[key], &identity)
+	identity := target.ProviderInstrumentID
 	if identity == "" {
 		return PriceObservation{}, false, fmt.Errorf("%w: explicit provider identifier is required", marketdata.ErrUnsupportedPair)
 	}
@@ -218,7 +212,11 @@ func (s *PricingService) fetchAndStoreQuote(ctx context.Context, target db.Quote
 	if err != nil {
 		return PriceObservation{}, false, err
 	}
-	record, skipped, err := s.repository.StoreProviderQuote(ctx, db.CreatePriceObservationParams{BookID: BookID, ActorUserID: ownerID, OriginType: "internal", Operation: "pricing.quote_refresh.store", Spec: spec, CreatedAt: now.Format(time.RFC3339), ChangeReason: "refreshed instrument quote"}, fact.ProviderObservationID)
+	storeCtx, err := s.settings.referenceContext(ctx, s.now())
+	if err != nil {
+		return PriceObservation{}, false, err
+	}
+	record, skipped, err := s.repository.StoreProviderQuote(storeCtx, db.CreatePriceObservationParams{BookID: BookID, ActorUserID: ownerID, OriginType: "internal", Operation: db.QuoteRefreshStoreOperation, Spec: spec, CreatedAt: now.Format(time.RFC3339), ChangeReason: "refreshed instrument quote"}, fact.ProviderObservationID)
 	if err != nil {
 		return PriceObservation{}, false, err
 	}

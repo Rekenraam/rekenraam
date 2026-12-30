@@ -201,6 +201,10 @@ type PricingSourceHealth struct {
 	LastError        string
 	UpdatedAt        string
 	Status           string
+	// ReplacedIDPrice is set while the pair is valued with a price from a
+	// provider ID the instrument no longer has, although the source has a
+	// quote for the current one.
+	ReplacedIDPrice *ReplacedIDPriceInUse
 }
 
 type PricingService struct {
@@ -531,6 +535,10 @@ func (s *PricingService) SourceHealth(ctx context.Context) ([]PricingSourceHealt
 	if err != nil {
 		return nil, fmt.Errorf("list pricing source health: %w", err)
 	}
+	replaced, err := s.replacedIDPricesInUse(ctx)
+	if err != nil {
+		return nil, err
+	}
 	health := make([]PricingSourceHealth, 0, len(records))
 	for _, record := range records {
 		status := "ok"
@@ -550,6 +558,7 @@ func (s *PricingService) SourceHealth(ctx context.Context) ([]PricingSourceHealt
 			LastError:        nullableString(record.LastError),
 			UpdatedAt:        record.UpdatedAt,
 			Status:           status,
+			ReplacedIDPrice:  replaced[[3]int64{record.BaseCommodityID, record.QuoteCommodityID, record.SourceID}],
 		})
 	}
 	return health, nil

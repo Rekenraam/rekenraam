@@ -75,6 +75,8 @@ type InvestmentInstrumentRecord struct {
 	PriceScale         int
 	IdentifiersJSON    string
 	MetadataJSON       string
+	// ReplacedProviderIDs is what an update replaced; empty otherwise.
+	ReplacedProviderIDs []ReplacedProviderID
 }
 
 type InvestmentInstrumentSpec struct {
@@ -122,6 +124,9 @@ type UpdateInvestmentInstrumentParams struct {
 	RecordedAt         string
 	EffectiveFrom      string
 	ChangeReason       string
+	// EarlierRequestKeys name earlier updates to report on. One that has not
+	// arrived yet is refused when it does.
+	EarlierRequestKeys []string
 }
 
 type CostBasisProfileRecord struct {
@@ -862,6 +867,13 @@ func (r *InvestmentRepository) UpdateInstrument(ctx context.Context, params Upda
 	}
 	record, err := investmentInstrumentByIDTx(ctx, tx, params.BookID, params.InstrumentID)
 	if err != nil {
+		return InvestmentInstrumentRecord{}, err
+	}
+	record.ReplacedProviderIDs, err = replacedProviderIDsTx(ctx, tx, params.BookID, params.InstrumentID, auditEventID, params.EarlierRequestKeys)
+	if err != nil {
+		return InvestmentInstrumentRecord{}, err
+	}
+	if err := supersedeRequestKeysTx(ctx, tx, params.BookID, params.EarlierRequestKeys, auditEventID, params.RecordedAt); err != nil {
 		return InvestmentInstrumentRecord{}, err
 	}
 	if err := tx.Commit(); err != nil {

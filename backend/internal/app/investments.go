@@ -76,6 +76,9 @@ type InvestmentInstrument struct {
 	MetadataJSON       string
 	CreatedAt          string
 	UpdatedAt          string
+	// ReplacedProviderIDs are the quote IDs an update, and the earlier ones it
+	// named, replaced, read in its own transaction. Only the answer to an update has them.
+	ReplacedProviderIDs []ReplacedProviderID
 }
 
 type InvestmentInstrumentInput struct {
@@ -103,6 +106,9 @@ type InvestmentInstrumentInput struct {
 	MetadataJSON       string
 	EffectiveFrom      string
 	ChangeReason       string
+	// EarlierRequestKeys are the keys of earlier updates whose answer the
+	// caller did not get: what they replaced is part of this answer.
+	EarlierRequestKeys []string
 }
 
 type HoldingAccountInput struct {
@@ -997,6 +1003,9 @@ func (s *InvestmentService) DeleteUnusedHoldingAccountForImport(ctx context.Cont
 	return nil
 }
 
+// maxEarlierRequestKeys bounds the updates one update can ask about.
+const maxEarlierRequestKeys = 20
+
 func (s *InvestmentService) UpdateInstrument(ctx context.Context, input InvestmentInstrumentInput) (InvestmentInstrument, error) {
 	ctx, referenceErr := s.settings.referenceContext(ctx, s.now())
 	if referenceErr != nil {
@@ -1050,7 +1059,16 @@ func (s *InvestmentService) UpdateInstrument(ctx context.Context, input Investme
 	if err != nil {
 		return InvestmentInstrument{}, err
 	}
+	if len(input.EarlierRequestKeys) > maxEarlierRequestKeys {
+		return InvestmentInstrument{}, ValidationError{Message: fmt.Sprintf("at most %d earlier request keys", maxEarlierRequestKeys)}
+	}
+	for _, key := range input.EarlierRequestKeys {
+		if ValidateRequestKey(key) != nil {
+			return InvestmentInstrument{}, ValidationError{Message: "an earlier request key is not a valid Idempotency-Key"}
+		}
+	}
 	record, err := s.repository.UpdateInstrument(ctx, db.UpdateInvestmentInstrumentParams{
+		EarlierRequestKeys: input.EarlierRequestKeys,
 		BookID:             BookID,
 		InstrumentID:       input.InstrumentID,
 		ChangedByUserID:    input.OwnerUserID,
@@ -3197,26 +3215,27 @@ func validatePostedInvestmentStatus(status string) error {
 
 func toInvestmentInstrument(record db.InvestmentInstrumentRecord) InvestmentInstrument {
 	return InvestmentInstrument{
-		ID:                 record.ID,
-		BookID:             record.BookID,
-		CommodityID:        record.CommodityID,
-		CommodityCode:      record.CommodityCode,
-		InstrumentType:     record.InstrumentType,
-		DisplayName:        record.DisplayName,
-		Symbol:             nullableString(record.Symbol),
-		ExchangeCode:       nullableString(record.ExchangeCode),
-		MIC:                nullableString(record.MIC),
-		Issuer:             nullableString(record.Issuer),
-		CountryCode:        nullableString(record.CountryCode),
-		QuoteCommodityID:   nullInt64Ptr(record.QuoteCommodityID),
-		TradingCommodityID: nullInt64Ptr(record.TradingCommodityID),
-		QuantityScale:      record.QuantityScale,
-		PriceScale:         record.PriceScale,
-		Status:             record.Status,
-		IdentifiersJSON:    record.IdentifiersJSON,
-		MetadataJSON:       record.MetadataJSON,
-		CreatedAt:          record.CreatedAt,
-		UpdatedAt:          record.RecordedAt,
+		ID:                  record.ID,
+		BookID:              record.BookID,
+		CommodityID:         record.CommodityID,
+		CommodityCode:       record.CommodityCode,
+		InstrumentType:      record.InstrumentType,
+		DisplayName:         record.DisplayName,
+		Symbol:              nullableString(record.Symbol),
+		ExchangeCode:        nullableString(record.ExchangeCode),
+		MIC:                 nullableString(record.MIC),
+		Issuer:              nullableString(record.Issuer),
+		CountryCode:         nullableString(record.CountryCode),
+		QuoteCommodityID:    nullInt64Ptr(record.QuoteCommodityID),
+		TradingCommodityID:  nullInt64Ptr(record.TradingCommodityID),
+		QuantityScale:       record.QuantityScale,
+		PriceScale:          record.PriceScale,
+		Status:              record.Status,
+		IdentifiersJSON:     record.IdentifiersJSON,
+		MetadataJSON:        record.MetadataJSON,
+		CreatedAt:           record.CreatedAt,
+		UpdatedAt:           record.RecordedAt,
+		ReplacedProviderIDs: record.ReplacedProviderIDs,
 	}
 }
 

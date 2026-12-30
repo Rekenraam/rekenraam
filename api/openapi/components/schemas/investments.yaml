@@ -94,6 +94,24 @@ InvestmentInstrumentResponse:
     identifiers:
       type: object
       additionalProperties: true
+    replaced_provider_ids:
+      type: array
+      description: >-
+        Only in the answer to a PATCH that changed or cleared a provider ID
+        quotes are fetched with, or that names an earlier one that did
+        (earlier_request_keys). The IDs they replaced, as the quote refresh reads
+        them; they can differ from the ones the caller last read.
+      items:
+        type: object
+        required:
+          - identifier
+          - provider_series_id
+        properties:
+          identifier:
+            type: string
+            enum: [coingecko_id, twelve_data_symbol, yahoo_symbol]
+          provider_series_id:
+            type: string
     metadata:
       type: object
       additionalProperties: true
@@ -175,6 +193,20 @@ InvestmentInstrumentRequest:
         malformed or future value is still rejected with VALIDATION_FAILED.
     change_reason:
       type: string
+    earlier_request_keys:
+      type: array
+      maxItems: 20
+      description: >-
+        On PATCH, the Idempotency-Key of each earlier PATCH of this instrument
+        whose answer the client did not get. The IDs that those replaced are
+        added to replaced_provider_ids. A key that recorded nothing adds none,
+        and a PATCH that arrives under it later is refused with
+        IDEMPOTENCY_KEY_REUSED, so it cannot overwrite this one. None of them is
+        applied again. Ignored on create.
+      items:
+        type: string
+        minLength: 1
+        maxLength: 128
 
 HoldingAccountRequest:
   type: object

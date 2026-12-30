@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -817,17 +818,21 @@ func cascadeVoidReason(reason string, sourceObservationID int64, derived bool) s
 }
 
 // activeDerivedObservationIDsTx finds not-yet-voided observations derived
-// directly from observationID, through the dependency index (#104).
-func activeDerivedObservationIDsTx(ctx context.Context, tx *sql.Tx, bookID int64, observationID int64) ([]int64, error) {
+// directly from any of the given ones, through the dependency index (#104).
+func activeDerivedObservationIDsTx(ctx context.Context, tx *sql.Tx, bookID int64, sourceIDs []int64) ([]int64, error) {
+	sources, err := json.Marshal(sourceIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode price sources: %w", err)
+	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT dependency.observation_id
 		FROM price_observation_dependencies dependency
 		JOIN price_observations derived ON derived.id = dependency.observation_id
 		WHERE dependency.book_id = ?
-			AND dependency.source_observation_id = ?
+			AND dependency.source_observation_id IN (SELECT value FROM json_each(?))
 			AND derived.voided_at IS NULL
 		ORDER BY dependency.observation_id
-	`, bookID, observationID)
+	`, bookID, string(sources))
 	if err != nil {
 		return nil, fmt.Errorf("list derived price observations: %w", err)
 	}

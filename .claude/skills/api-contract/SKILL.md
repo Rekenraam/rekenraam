@@ -101,7 +101,9 @@ are generated, never hand-written.
   `withRequestKey`, OpenAPI declares the `IdempotencyKey` parameter and
   documents its 409 codes, and `TestRequestKeyRoutesMatchTheContract` keeps
   both lists equal. The key is stored by the write's audit event in its own
-  transaction; see `docs/conventions.md` → *Create Request Keys*.
+  transaction; see `docs/conventions.md` → *Create Request Keys*. An update
+  whose answer cannot be read again, such as what it replaced, takes one too,
+  but is never resent: a later update names its key (`earlier_request_keys`).
 
 ## Validation
 

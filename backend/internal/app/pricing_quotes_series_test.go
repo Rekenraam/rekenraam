@@ -25,13 +25,23 @@ type quoteSeriesFixture struct {
 	service *PricingService
 	usdID   int64
 	now     time.Time
+	// coins is CoinGecko's answer; each coin's price is dated by its own
+	// last_updated_at.
+	coins string
+	// onFetch runs while a quote is being downloaded.
+	onFetch func()
 }
 
 func newQuoteSeriesFixture(t *testing.T) *quoteSeriesFixture {
 	t.Helper()
 	invest := newInvestTestFixture(t)
+	f := &quoteSeriesFixture{investTestFixture: invest, t: t, now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC),
+		coins: `{"bitcoin":{"eur":65000,"usd":70000,"last_updated_at":1781265600},"ethereum":{"eur":3000,"usd":3300,"last_updated_at":1781265600}}`}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := `{"bitcoin":{"eur":65000,"usd":70000,"last_updated_at":1781265600},"ethereum":{"eur":3000,"usd":3300,"last_updated_at":1781265600}}`
+		if f.onFetch != nil {
+			f.onFetch()
+		}
+		body := f.coins
 		switch r.URL.Query().Get("mic_code") {
 		case "XAMS":
 			body = `{"status":"ok","meta":{"symbol":"ASML","currency":"EUR","mic_code":"XAMS","exchange_timezone":"Europe/Amsterdam"},"values":[{"datetime":"2026-06-11","close":"600"}]}`
@@ -41,7 +51,7 @@ func newQuoteSeriesFixture(t *testing.T) *quoteSeriesFixture {
 		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(server.Close)
-	f := &quoteSeriesFixture{investTestFixture: invest, t: t, usdID: seedTestCurrencyCommodity(t, invest.database, "USD"), now: time.Date(2026, 6, 12, 12, 10, 0, 0, time.UTC)}
+	f.usdID = seedTestCurrencyCommodity(t, invest.database, "USD")
 	f.service = NewPricingService(db.NewPricingRepository(invest.database), marketdata.NewRegistry(
 		marketdata.NewCoinGeckoProvider(server.Client(), server.URL, "secret"), marketdata.NewTwelveDataProvider(server.Client(), server.URL, "secret")))
 	f.service.SetNowForTest(func() time.Time { return f.now })
@@ -67,13 +77,14 @@ func (f *quoteSeriesFixture) assign(source string, baseID, quoteID int64) {
 	require.NoError(f.t, err)
 }
 
-func (f *quoteSeriesFixture) useCoin(instrument InvestmentInstrument, id string) {
+func (f *quoteSeriesFixture) useCoin(instrument InvestmentInstrument, id string) []ReplacedProviderID {
 	f.t.Helper()
-	_, err := f.investmentSvc.UpdateInstrument(context.Background(), InvestmentInstrumentInput{
+	saved, err := f.investmentSvc.UpdateInstrument(context.Background(), InvestmentInstrumentInput{
 		OwnerUserID: 1, OriginType: "browser_api", InstrumentID: instrument.ID, InstrumentType: "crypto", DisplayName: instrument.DisplayName,
 		QuantityScale: 8, PriceScale: 8, EffectiveFrom: "2026-06-12", QuoteIdentifiers: map[string]string{"coingecko_id": id},
 	})
 	require.NoError(f.t, err)
+	return saved.ReplacedProviderIDs
 }
 
 // refresh runs every assigned pair through the worker a minute later and
@@ -141,9 +152,8 @@ func TestQuoteRefreshPricesOneSymbolOnTwoExchanges(t *testing.T) {
 	assert.Equal(t, int64(700), f.valued(nasdaq.CommodityID, f.usdID))
 }
 
-// Both coins are quoted on the same date here. A later price of the wrong ID
-// stays in use until it is voided
-// (https://github.com/Rekenraam/rekenraam/issues/379).
+// Both coins are quoted on the same date here. pricing_replaced_ids_test.go
+// covers a wrong ID whose price has a later date.
 func TestQuoteRefreshPricesBothCoinsAfterSwappedIDsAreCorrected(t *testing.T) {
 	t.Parallel()
 	f := newQuoteSeriesFixture(t)

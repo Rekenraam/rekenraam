@@ -14,6 +14,7 @@ export type PriceHistory = components['schemas']['PriceHistoryResponse'];
 export type ManualPriceRequest = components['schemas']['ManualPriceRequest'];
 export type CorrectPriceRequest = components['schemas']['CorrectPriceRequest'];
 export type PriceObservation = components['schemas']['PriceObservationResponse'];
+export type ReplacedIDPrices = components['schemas']['ReplacedIDPricesResponse'];
 export const priceManagementQueryKey = ['api', 'pricing', 'management'] as const;
 
 async function pricingRequest<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
@@ -60,6 +61,20 @@ export function withdrawPrice(id: number, reason: string, expectedImpact: string
   return pricingRequest(apiClient.POST('/api/v1/pricing/prices/{price_id}/void', {
     params: { path: { price_id: id }, header: { 'X-CSRF-Token': csrfToken } },
     body: { void_reason: reason, change_reason: reason, expected_impact: expectedImpact }
+  }));
+}
+/** Prices that quote refreshes stored under provider IDs the instrument no longer has. */
+export function replacedIDPricesQueryOptions(commodityID: number) {
+  return {
+    queryKey: [...priceManagementQueryKey, 'replaced-ids', commodityID],
+    queryFn: () => pricingRequest(apiClient.GET('/api/v1/pricing/replaced-ids', { params: { query: { commodity_id: commodityID } } })),
+    staleTime: 0
+  };
+}
+export function withdrawReplacedIDPrices(commodityID: number, prices: ReplacedIDPrices, reason: string, csrfToken: string) {
+  return pricingRequest(apiClient.POST('/api/v1/pricing/replaced-ids/void', {
+    params: { header: { 'X-CSRF-Token': csrfToken } },
+    body: { commodity_id: commodityID, source_id: prices.source_id, provider_series_id: prices.provider_series_id, expected_impact: prices.token, void_reason: reason }
   }));
 }
 export async function invalidatePriceReads(client: QueryClient) {

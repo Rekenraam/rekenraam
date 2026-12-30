@@ -639,6 +639,20 @@ cash and reinvested dividends, return of capital, cash in lieu, split, share
 exchange, cash-and-stock merger, spin-off, internal and external transfers) and
 `POST /api/v1/pricing/manual` and `POST /api/v1/imports/{batch_id}/commit`.
 
+The instrument update (`PATCH /api/v1/investments/instruments/{instrument_id}`)
+takes a key so that a later one can ask what it did: only the answer to a save
+says which provider IDs it replaced
+([#379](https://github.com/Rekenraam/rekenraam/issues/379)). An edit is not
+retried like a create. The owner may have changed the form because the
+unanswered save was wrong, so it is never sent again: each save has its own key
+and names the unanswered ones in `earlier_request_keys` (`InstrumentEdits`). The
+server reads what those replaced from the versions their keys' audit events
+wrote, which works from the moment they commit. It takes the keys that recorded
+nothing in the same transaction (`supersedeRequestKeysTx`), so an unanswered
+save that arrives late is refused instead of overwriting the newer one. The app
+shell keeps the unanswered keys per instrument, so opening another one or
+leaving the page does not lose them; a page reload does, as for every form.
+
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger
 record. Its key is stored by the run's audit event, so a retry after a lost
