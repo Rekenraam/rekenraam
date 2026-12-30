@@ -105,11 +105,12 @@
   <Panel>
     <h2 class="text-lg font-semibold">{m.quotes_instruments()}</h2>
     <p class="mt-2 text-sm text-muted">{m.quotes_scope()}</p>
-    <button type="button" onclick={() => start(null)} class="mt-4 min-h-11 rounded-(--radius-control) bg-accent px-4 text-sm font-semibold text-accent-foreground">{m.quotes_add_instrument()}</button>
+    <!-- The answer to a request in progress belongs to the open instrument. -->
+    <button type="button" onclick={() => start(null)} disabled={pending} class="mt-4 min-h-11 rounded-(--radius-control) bg-accent px-4 text-sm font-semibold text-accent-foreground disabled:opacity-50">{m.quotes_add_instrument()}</button>
     {#if instrumentsQuery.isPending}<p role="status" class="mt-3">{m.investments_loading()}</p>
     {:else if instrumentsQuery.isError}<APIFormError error={instrumentsQuery.error} />
     {:else if instruments.length === 0}<p class="mt-3 text-sm text-muted">{m.quotes_empty()}</p>
-    {:else}<ul class="mt-4 space-y-2">{#each instruments as instrument}<li class="flex flex-wrap items-center gap-x-4"><button type="button" onclick={() => start(instrument)} class="min-h-11 text-left font-semibold underline underline-offset-4">{instrument.display_name} ({instrument.commodity_code})</button><a href={`/app/investments/instruments/${instrument.commodity_id}`} aria-label={m.investments_instrument_view_open_aria({ name: instrument.display_name })} class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{m.investments_instrument_view_open()}</a></li>{/each}</ul>{/if}
+    {:else}<ul class="mt-4 space-y-2">{#each instruments as instrument}<li class="flex flex-wrap items-center gap-x-4"><button type="button" onclick={() => start(instrument)} disabled={pending} class="min-h-11 text-left font-semibold underline underline-offset-4 disabled:opacity-50">{instrument.display_name} ({instrument.commodity_code})</button><a href={`/app/investments/instruments/${instrument.commodity_id}`} aria-label={m.investments_instrument_view_open_aria({ name: instrument.display_name })} class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{m.investments_instrument_view_open()}</a></li>{/each}</ul>{/if}
   </Panel>
   {#if editing}
   <Panel>
