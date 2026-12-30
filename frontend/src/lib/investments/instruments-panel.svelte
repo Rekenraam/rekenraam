@@ -11,7 +11,7 @@
   import { invalidateInvestmentReads } from '#lib/investments/invalidate.ts';
   import { useOwnerToday } from '#lib/dates/owner-date-context.ts';
   import ReplacedIDPrices from '#lib/pricing/replaced-id-prices.svelte';
-  import { InstrumentEdits } from '#lib/investments/instrument-edits.ts';
+  import { useInstrumentEdits } from '#lib/investments/instrument-edits.ts';
   import { parseISO } from 'date-fns';
   import { m } from '#lib/paraglide/messages.js';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -31,7 +31,7 @@
   });
   let selected = $state<Instrument | null>(null);
   let replacedPrices = $state<ReturnType<typeof ReplacedIDPrices>>();
-  let edits = new InstrumentEdits();
+  const edits = useInstrumentEdits();
   let editing = $state(false);
   let name = $state(''); let code = $state(''); let symbol = $state('');
   let kind = $state<InstrumentType>('crypto'); let scale = $state(24); let quote = $state(0);
@@ -43,7 +43,7 @@
   const instruments = $derived(instrumentsQuery.data?.instruments ?? []);
   const sources = $derived((sourcesQuery.data?.sources ?? []).filter(s => s.status === 'active' && ['coingecko','yahoo_finance','twelve_data'].includes(s.code)));
   function start(instrument: Instrument | null) {
-    selected = instrument; edits = new InstrumentEdits(); editing = true; error = undefined; success = false;
+    selected = instrument; editing = true; error = undefined; success = false;
     name = instrument?.display_name ?? ''; code = instrument?.commodity_code ?? ''; symbol = instrument?.symbol ?? '';
     kind = (instrument?.instrument_type as InstrumentType) ?? 'crypto'; scale = instrument?.quantity_scale ?? 24;
     quote = instrument?.quote_commodity_id ?? 0; mic = instrument?.mic ?? '';
@@ -64,7 +64,7 @@
     try {
       const saved = id === null
         ? await saveInstrument(null, body, csrfToken)
-        : await edits.save((requestKey, earlier) => saveInstrument(id, { ...body, effective_from: ownerToday(), earlier_request_keys: earlier }, csrfToken, requestKey));
+        : await edits.save(id, (requestKey, earlier) => saveInstrument(id, { ...body, effective_from: ownerToday(), earlier_request_keys: earlier }, csrfToken, requestKey));
       selected = saved;
       await invalidateInvestmentReads(client); success = true;
       await replacedPrices?.ask(saved.replaced_provider_ids ?? []);

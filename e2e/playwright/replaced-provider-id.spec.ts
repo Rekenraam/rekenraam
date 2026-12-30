@@ -45,24 +45,35 @@ async function quotedInstrument(page: Page, code: string, symbol: string) {
   const question = (id: string) => page.getByRole('dialog', { name: `Keep the prices from ${id}?` });
   const keep = (id: string) => question(id).getByRole('button', { name: 'Keep prices' });
 
+  const open = page.getByRole('button', { name: `Quoted company (${code})` });
   /** A save that gets no answer, whether it was made or never arrived. */
   const loseSave = async (made = true) => {
     const patch = `**/api/v1/investments/instruments/${instrument.id}`;
+    let lose = () => {};
+    const lost = new Promise<void>((resolve) => { lose = resolve; });
+    const sent = page.waitForRequest((request) => request.method() === 'PATCH');
     await page.route(patch, async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       if (made) await route.fetch();
+      await lost;
       return route.abort();
     });
     await form.getByRole('button', { name: 'Save instrument' }).click();
+    // Its answer belongs to this instrument, so no other can be opened yet.
+    await expect(open).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Add instrument', exact: true })).toBeDisabled();
+    lose();
     await expect(page.getByRole('alert').filter({ hasText: 'connect' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.unroute(patch);
+    const request = await sent;
+    return { headers: await request.allHeaders(), data: request.postData()! };
   };
   /** Another window changes the ID; this editor keeps showing the old one. */
   const changeElsewhere = async (symbol: string) => {
     await apiJSON(page, 'PATCH', `/api/v1/investments/instruments/${instrument.id}`, csrfToken, { ...stored, quote_identifiers: { twelve_data_symbol: symbol } });
   };
-  return { csrfToken, instrument, sourceID, prices, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep };
+  return { csrfToken, instrument, sourceID, prices, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep, open };
 }
 
 // https://github.com/Rekenraam/rekenraam/issues/379
@@ -128,15 +139,15 @@ test('correcting a provider ID asks what to do with the prices stored under the 
 test('the question about earlier prices survives a lost answer, a failed read and a withdrawal elsewhere', async ({ page }) => {
   const code = `E2EQUOTE${Date.now()}`;
   const [firstID, otherID, lastID] = [`${code}A`, `${code}B`, `${code}C`];
-  const { csrfToken, instrument, sourceID, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep } = await quotedInstrument(page, code, firstID);
+  const { csrfToken, instrument, sourceID, refresh, form, providerID, save, loseSave, changeElsewhere, question, keep, open } = await quotedInstrument(page, code, firstID);
   await refresh(firstID, -5, '640');
   await page.goto('/app/investments/instruments');
-  await page.getByRole('button', { name: `Quoted company (${code})` }).click();
+  await open.click();
 
-  // A save that never arrived is not made later: the owner corrected the ID,
+  // A save that has not arrived is not made later: the owner corrected the ID,
   // and the corrected form is refused.
   await providerID.fill(otherID);
-  await loseSave(false);
+  const delayed = await loseSave(false);
   await providerID.fill(lastID);
   const name = form.getByLabel('Name', { exact: true });
   await name.fill(' ');
@@ -144,7 +155,13 @@ test('the question about earlier prices survives a lost answer, a failed read an
   await expect(page.getByRole('alert')).toContainText('check the highlighted values');
   const { identifiers } = await apiJSON<{ identifiers: Record<string, string> }>(page, 'GET', `/api/v1/investments/instruments/${instrument.id}`);
   expect(identifiers.twelve_data_symbol).toBe(firstID);
-  await name.fill('Quoted company');
+
+  // The owner leaves the page, comes back and saves the instrument again.
+  await page.getByRole('link', { name: 'View activity for Quoted company' }).click();
+  await page.waitForURL(`**/app/investments/instruments/${instrument.commodity_id}`);
+  await page.goBack();
+  await open.click();
+  await expect(providerID).toHaveValue(firstID);
 
   const read = '**/api/v1/pricing/replaced-ids?*';
   await page.route(read, (route) => route.fulfill({ status: 503, json: { error: { code: 'INTERNAL_ERROR', message: 'unavailable' } } }));
@@ -154,6 +171,10 @@ test('the question about earlier prices survives a lost answer, a failed read an
   const retry = earlier.getByRole('button', { name: 'Try again' });
   await expect(retry).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Only now the first save arrives. It must not undo the newer one.
+  const late = await page.request.fetch(`/api/v1/investments/instruments/${instrument.id}`, { method: 'PATCH', headers: delayed.headers, data: delayed.data });
+  expect(late.status()).toBe(409);
 
   // The lost save replaces the other window's ID, which this editor never saw.
   await changeElsewhere(otherID);
@@ -171,9 +192,21 @@ test('the question about earlier prices survives a lost answer, a failed read an
     commodity_id: instrument.commodity_id, source_id: sourceID, provider_series_id: firstID, void_reason: 'Wrong company',
     expected_impact: replaced_ids.find((group) => group.provider_series_id === firstID)!.token
   });
+  // The provider's health changes right after the list is read again, and the
+  // page then refreshes the list once more. The dialog waits for that answer.
+  const health = '**/api/v1/pricing/source-health';
+  const reread = page.waitForResponse((response) => response.url().includes('/api/v1/pricing/replaced-ids?'));
+  await page.route(health, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { sources: Array<{ updated_at: string }> };
+    await reread;
+    for (const source of body.sources) source.updated_at = new Date().toISOString();
+    await route.fulfill({ response, json: body });
+  });
   await question(firstID).getByRole('button', { name: 'Withdraw prices' }).click();
   await expect(question(otherID)).toContainText(`No prices from ${firstID} are left to withdraw.`);
   await expect(question(otherID).getByRole('alert')).toBeVisible();
+  await page.unroute(health);
   await expectNoAccessibilityViolations(page, 'next replaced provider ID question');
   await keep(otherID).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

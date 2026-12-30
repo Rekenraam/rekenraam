@@ -21,6 +21,7 @@
   import { searchCatalogQueryKey } from '#lib/api/search.ts';
   import { applyCategoryWrite } from '#lib/categories/category-cache.ts';
   import { CashInLieuEntries, provideCashInLieuEntries } from '#lib/investments/cash-in-lieu-entries.ts';
+  import { InstrumentEdits, provideInstrumentEdits } from '#lib/investments/instrument-edits.ts';
   import { provideAttention } from '#lib/attention/context.ts';
   import { attentionSummary, sourceBadge } from '#lib/attention/model.ts';
   import { getLocale } from '#lib/paraglide/runtime.js';
@@ -50,6 +51,9 @@
 
   // Unanswered cash-in-lieu saves outlive the tab or detail they began in (#84).
   provideCashInLieuEntries(new CashInLieuEntries());
+  // So do unanswered instrument saves
+  // (https://github.com/Rekenraam/rekenraam/issues/379).
+  provideInstrumentEdits(new InstrumentEdits());
 
   let logoutError = $state<unknown>(undefined);
   let logoutPending = $state(false);

@@ -649,7 +649,9 @@ and names the unanswered ones in `earlier_request_keys` (`InstrumentEdits`). The
 server reads what those replaced from the versions their keys' audit events
 wrote, which works from the moment they commit. It takes the keys that recorded
 nothing in the same transaction (`supersedeRequestKeysTx`), so an unanswered
-save that arrives late is refused instead of overwriting the newer one.
+save that arrives late is refused instead of overwriting the newer one. The app
+shell keeps the unanswered keys per instrument, so opening another one or
+leaving the page does not lose them; a page reload does, as for every form.
 
 The import commit start ([#154](https://github.com/Rekenraam/rekenraam/issues/154))
 is keyed the same way, but what it creates is a commit run, not a ledger
