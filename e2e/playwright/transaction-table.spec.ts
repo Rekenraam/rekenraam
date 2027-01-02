@@ -110,6 +110,37 @@ test('focus stays on the same transaction when a refresh puts a new one above it
   await expect(row(page, `Entry-3 ${s.suffix}`)).toBeFocused();
 });
 
+test('the selected row is the one holding focus, however focus got there', async ({ page }) => {
+  const s = await seed(page, 3);
+  await page.goto(s.path);
+  await expect(rows(page)).toHaveCount(3);
+  const expectSelected = async (name: string) => {
+    await expect(selected(page)).toHaveCount(1);
+    await expect(selected(page)).toContainText(`${name} ${s.suffix}`);
+  };
+  await expect(selected(page)).toHaveCount(0);
+
+  await rows(page).first().focus();
+  await expectSelected('Entry-3');
+  await page.keyboard.press('ArrowDown');
+  await expectSelected('Entry-2');
+
+  // Tab leaves the row's last control for the next row; Shift+Tab goes back to
+  // that control, whose row is then the selected one.
+  const lastControl = row(page, `Entry-2 ${s.suffix}`).getByRole('button').last();
+  await lastControl.focus();
+  await page.keyboard.press('Tab');
+  await expect(row(page, `Entry-1 ${s.suffix}`)).toBeFocused();
+  await expectSelected('Entry-1');
+  await page.keyboard.press('Shift+Tab');
+  await expect(lastControl).toBeFocused();
+  await expectSelected('Entry-2');
+
+  await row(page, `Entry-3 ${s.suffix}`).getByRole('cell').first().click();
+  await expect(row(page, `Entry-3 ${s.suffix}`)).toBeFocused();
+  await expectSelected('Entry-3');
+});
+
 test('further pages load on scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 400 });
   const s = await seed(page, 24);
