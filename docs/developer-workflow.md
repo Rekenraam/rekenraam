@@ -1485,9 +1485,11 @@ Workflow conventions:
   through the code-scanning analyses API at the same time.
 - Dependabot version updates are configured in `.github/dependabot.yml` for
   GitHub Actions, the backend Go module, the root pnpm workspace, and the
-  Docker runtime image. The root npm entry updates `frontend/package.json`
-  together with `pnpm-lock.yaml`; a separate `/frontend` entry creates PRs
-  whose manifests fail CI's frozen install.
+  Docker runtime image. The root npm entry updates the workspace packages'
+  manifests (`frontend/package.json`, `e2e/package.json` and
+  `tools/openapi-types/package.json`) together with `pnpm-lock.yaml`; a
+  separate `/frontend` entry creates PRs whose manifests fail CI's frozen
+  install.
 - `ci.yml` runs one full validation per context (#383): each push to `main`,
   each pull request update (GitHub's `refs/pull/N/merge` merge context) and
   each `workflow_dispatch`. A push to any other branch runs nothing on its own;
@@ -1555,8 +1557,8 @@ Successful exact hits skip saving. Save and restore steps log actual keys,
 paths, source commit, cache sizes and transfer durations; the job summary also
 records the primary and matched restore keys.
 
-The source digest covers backend, frontend, API, shared scripts, workspace
-manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
+The source digest covers backend, frontend, API, `tools`, shared scripts,
+workspace manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
 from the git object IDs of those paths in the checked-out commit (#415), so it
 is instant and never sees installs or generated output; `hashFiles` over the
 same trees once exceeded Actions' fixed 120 s expression limit and failed the

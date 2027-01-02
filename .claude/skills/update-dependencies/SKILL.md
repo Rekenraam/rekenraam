@@ -46,12 +46,15 @@ they get rechecked.
 
 ## 2. Update
 
-- **npm**: `pnpm -r --include-workspace-root update --latest`. Hold a package
-  back with `'!<name>'`. Update pnpm itself with `corepack use pnpm@latest`,
-  and keep the `packageManager` pin in `e2e/package.json` identical to the
-  root one. Put `typescript` in `tools/openapi-types/package.json` back to 6.x
-  afterwards: `--latest` moves it too, and the generator cannot run on 7
-  (`docs/developer-workflow.md`). The same goes for a Dependabot bump there.
+- **npm**: `pnpm -r --include-workspace-root update --latest '!typescript-6'`.
+  Hold any other package back with `'!<name>'`. Update pnpm itself with
+  `corepack use pnpm@latest`, and keep the `packageManager` pin in
+  `e2e/package.json` identical to the root one. Two pins stay on TypeScript
+  6.x, because their users need the compiler API that 7 removed
+  (`docs/developer-workflow.md`): the `typescript-6` alias in
+  `frontend/package.json`, which the command above holds back, and
+  `typescript` in `tools/openapi-types/package.json`, which `--latest` moves
+  and you put back afterwards. Refuse a Dependabot bump of either to 7.
 - **Go modules**: from `backend/`, `go get -u ./... && go mod tidy`.
 - **Go toolchain**: when `backend/go.mod` moves to a new Go release, never
   judge formatting with a hand-run `gofmt`. Run `./scripts/test-backend.sh`;
