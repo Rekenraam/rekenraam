@@ -2,7 +2,8 @@ import { openInvestmentActivity } from './support/investment-entry';
 import { expect, test } from './support/fixtures';
 import { apiExactText, apiJSON, csrfTokenFor, exactJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 
 /**
  * T-148: a return of capital is recorded on a phone-sized screen, previewing
@@ -11,12 +12,6 @@ import { todayISO } from './support/dates';
  */
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-function daysFromTodayISO(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return todayISO(date);
-}
 
 test('a return of capital beyond the basis previews its excess, then is reversed on mobile', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);
@@ -71,6 +66,7 @@ test('a return of capital beyond the basis previews its excess, then is reversed
   const receipt = transactions.transactions.find((transaction) => transaction.transaction_date === daysFromTodayISO(-5));
   expect(receipt).toBeTruthy();
   await page.getByRole('link', { name: 'Gains', exact: true }).click();
+  await showGainsFrom(page, openedOn);
   const summary = page.getByRole('region', { name: 'Return-of-capital results' });
   const card = summary.getByRole('article').filter({ hasText: name });
   await expect(card).toContainText('3.00');
@@ -96,6 +92,7 @@ test('a return of capital beyond the basis previews its excess, then is reversed
   }).toBe(true);
   await page.goto('/app/investments');
   await page.getByRole('link', { name: 'Gains', exact: true }).click();
+  await showGainsFrom(page, openedOn);
   // The region renders a loading panel first; wait for its loaded state (empty
   // or listing other receipts) before checking this one is gone.
   const results = page.getByRole('region', { name: 'Return-of-capital results' });
