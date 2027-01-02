@@ -128,8 +128,12 @@ Gains, Returns, Allocation and Reports open on the year to date; Budgets, Home
 and the section overviews on the current month. A spec that dates a fixture
 before today chooses a period that covers it: in the URL where the page reads
 one, otherwise with `showGainsFrom` (`support/gains-period.ts`), again after
-every visit. Date a fixture today when its date does not matter. Named checks:
-the specs that call `showGainsFrom`, its own `gains-period.spec.ts`, and the
-figures `route-sweep.spec.ts` requires on Gains, Returns, Allocation and
-Budgets. Require a figure wherever a period is chosen: the sweep first opened
+every visit. Home and the section overviews take no period at all, so a book
+with fixed dates leaves them empty: seed today's activity with
+`seedCurrentMonth` (`support/current-month.ts`), as the route sweep does, and
+leave the reference book's own dates alone. Date a fixture today when its date
+does not matter. Named checks: the specs that call `showGainsFrom`, its own
+`gains-period.spec.ts`, and the figures `route-sweep.spec.ts` requires on Gains,
+Returns, Allocation, Budgets, Home and the Planning and Reports overviews.
+Require a figure wherever a period is chosen: the sweep first opened
 Budgets on a month the book has nothing in, and nothing failed.

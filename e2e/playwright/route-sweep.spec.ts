@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, repoRoot, test as base, type Locator, type Page } from './support/fixtures';
 import { seedReferenceBook } from './support/reference-book';
+import { seedCurrentMonth } from './support/current-month';
 import { accessibilityViolations, type AxeViolation } from './support/a11y';
 import { ensureBrowserSession } from './support/session';
 import { showGainsFrom } from './support/gains-period';
@@ -15,6 +16,7 @@ const test = base.extend<object, { routeBook: Map<string, number> }>({
   routeBook: [async ({ browser, backend }, use) => {
     const page = await browser.newPage({ baseURL: backend.url });
     const { ids } = await seedReferenceBook(page);
+    await seedCurrentMonth(page, ids);
     await apiJSON(page, 'POST', '/api/v1/payees', await csrfTokenFor(page), { name: 'Reference payee' });
     await page.close();
     await use(ids);
@@ -44,15 +46,23 @@ type Route = {
   data: boolean;
   inlineErrors?: true;
   /**
-   * For a page that opens on a period: where one of the book's figures is
-   * shown in the period `path` chooses, and that figure (#402).
+   * For a page that opens on a period: where the book's figures are shown in
+   * the period `path` chooses, and those figures (#402). Home and the section
+   * overviews take no period; theirs come from `seedCurrentMonth`.
    */
-  figure?: { at: (page: Page) => Locator; text: string };
+  figures?: Array<{ at: (page: Page) => Locator; text: string }>;
 };
 
 const routes: Route[] = [
   { name: 'review', route: '/app/review', path: () => '/app/review', data: true },
-  { name: 'home', route: '/app', path: () => '/app', data: true },
+  { name: 'home', route: '/app', path: () => '/app', data: true,
+    figures: [
+      { at: (page) => page.getByTestId('home-headline'), text: '$12,632' },
+      { at: (page) => page.getByTestId('home-widget-spending'), text: '$195' },
+      { at: (page) => page.getByTestId('home-widget-budgets'), text: '€103 left' },
+      { at: (page) => page.getByTestId('home-widget-recurring'), text: 'This month rent' },
+      { at: (page) => page.getByTestId('explore-widget-cashflow'), text: '$2,880' }
+    ] },
   { name: 'ledger overview', route: '/app/ledger', path: () => '/app/ledger', data: true },
   { name: 'account register', route: '/app/ledger/accounts/[id]/register', path: (ids) => `/app/ledger/accounts/${ids.get('checking')}/register`, data: true },
   { name: 'categories', route: '/app/ledger/categories', path: () => '/app/ledger/categories', data: true },
@@ -66,17 +76,23 @@ const routes: Route[] = [
   { name: 'instrument', route: '/app/investments/instruments/[id]', path: (ids) => `/app/investments/instruments/${ids.get('REF')}`, data: true },
   { name: 'income coverage', route: '/app/investments/income', path: () => '/app/investments/income', data: true },
   { name: 'allocation', route: '/app/investments/allocation', path: () => '/app/investments/allocation?from=2026-01-01&to=2026-03-31', data: true,
-    figure: { at: (page) => page.getByTestId('allocation-table').getByRole('row').filter({ hasText: 'Reference Corp' }), text: '945.00' } },
+    figures: [{ at: (page) => page.getByTestId('allocation-table').getByRole('row').filter({ hasText: 'Reference Corp' }), text: '945.00' }] },
   { name: 'returns', route: '/app/investments/returns', path: () => '/app/investments/returns?from=2026-01-01&to=2026-03-31', data: true,
-    figure: { at: (page) => page.getByTestId('returns-closing'), text: '705.00' } },
+    figures: [{ at: (page) => page.getByTestId('returns-closing'), text: '705.00' }] },
   { name: 'gains', route: '/app/investments/gains', path: () => '/app/investments/gains', data: true },
   { name: 'prices', route: '/app/investments/prices', path: () => '/app/investments/prices', data: true },
-  { name: 'planning overview', route: '/app/planning', path: () => '/app/planning', data: true },
+  { name: 'planning overview', route: '/app/planning', path: () => '/app/planning', data: true,
+    figures: [{ at: (page) => page.getByTestId('planning-overview'), text: 'EUR 103.25' }] },
   { name: 'budgets', route: '/app/planning/budgets', path: () => '/app/planning/budgets?month=2026-01', data: true,
-    figure: { at: (page) => page.locator('main form').filter({ hasText: 'Ref groceries' }), text: '€135.00' } },
+    figures: [{ at: (page) => page.locator('main form').filter({ hasText: 'Ref groceries' }), text: '€135.00' }] },
   { name: 'recurring', route: '/app/planning/recurring', path: () => '/app/planning/recurring', data: true },
   { name: 'forecast', route: '/app/planning/forecast', path: () => '/app/planning/forecast', data: true },
-  { name: 'reports overview', route: '/app/reports', path: () => '/app/reports', data: true },
+  { name: 'reports overview', route: '/app/reports', path: () => '/app/reports', data: true,
+    figures: [
+      { at: (page) => page.getByTestId('reports-overview'), text: 'USD 195.00' },
+      { at: (page) => page.getByTestId('reports-overview'), text: 'USD 2,879.88' },
+      { at: (page) => page.getByTestId('reports-overview'), text: 'USD 12,632.00' }
+    ] },
   { name: 'spending', route: '/app/reports/spending', path: () => `/app/reports/spending?${reportRange}`, data: true },
   { name: 'cashflow', route: '/app/reports/cashflow', path: () => `/app/reports/cashflow?${reportRange}`, data: true },
   { name: 'net worth', route: '/app/reports/net-worth', path: () => `/app/reports/net-worth?${reportRange}`, data: true },
@@ -173,12 +189,12 @@ test.describe('route sweep (#278)', () => {
   test('pages that open on a period show the figures of the book (#402)', async ({ page, routeBook: ids }) => {
     await ensureBrowserSession(page);
     for (const route of routes) {
-      const { figure } = route;
-      if (!figure) continue;
+      const { figures } = route;
+      if (!figures) continue;
       await test.step(route.name, async () => {
         await page.goto(route.path(ids));
         await settle(page, route.path(ids));
-        await expect(figure.at(page)).toContainText(figure.text);
+        for (const { at, text } of figures) await expect(at(page)).toContainText(text);
       });
     }
   });
