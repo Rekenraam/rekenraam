@@ -101,7 +101,7 @@
   const transactionDay = (tx: TransactionResponse) => tx.transaction_date;
 
   function neighbor(tx: TransactionResponse, direction: ReorderDirection) {
-    // The table hands back a proxy of the row, so find it by identity, not reference.
+    // A refresh replaces the row objects, so find the row by id, not reference.
     return sameDayNeighbor(rows, rows.findIndex((row) => row.id === tx.id), direction, transactionDay);
   }
 
