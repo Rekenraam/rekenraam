@@ -1,9 +1,10 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
-import { expect, repoRoot, test as base, type Page } from './support/fixtures';
+import { expect, repoRoot, test as base, type Locator, type Page } from './support/fixtures';
 import { seedReferenceBook } from './support/reference-book';
 import { accessibilityViolations, type AxeViolation } from './support/a11y';
 import { ensureBrowserSession } from './support/session';
+import { showGainsFrom } from './support/gains-period';
 import { observePageRequests, waitForPageReady } from './support/page-readiness';
 import { allLocales } from './support/locales';
 import { apiJSON, csrfTokenFor } from './support/api';
@@ -42,6 +43,11 @@ type Route = {
   path: (ids: Map<string, number>) => string;
   data: boolean;
   inlineErrors?: true;
+  /**
+   * For a page that opens on a period: where one of the book's figures is
+   * shown in the period `path` chooses, and that figure (#402).
+   */
+  figure?: { at: (page: Page) => Locator; text: string };
 };
 
 const routes: Route[] = [
@@ -59,12 +65,15 @@ const routes: Route[] = [
   { name: 'instruments', route: '/app/investments/instruments', path: () => '/app/investments/instruments', data: true },
   { name: 'instrument', route: '/app/investments/instruments/[id]', path: (ids) => `/app/investments/instruments/${ids.get('REF')}`, data: true },
   { name: 'income coverage', route: '/app/investments/income', path: () => '/app/investments/income', data: true },
-  { name: 'allocation', route: '/app/investments/allocation', path: () => '/app/investments/allocation', data: true },
-  { name: 'returns', route: '/app/investments/returns', path: () => '/app/investments/returns', data: true },
+  { name: 'allocation', route: '/app/investments/allocation', path: () => '/app/investments/allocation?from=2026-01-01&to=2026-03-31', data: true,
+    figure: { at: (page) => page.getByTestId('allocation-table').getByRole('row').filter({ hasText: 'Reference Corp' }), text: '945.00' } },
+  { name: 'returns', route: '/app/investments/returns', path: () => '/app/investments/returns?from=2026-01-01&to=2026-03-31', data: true,
+    figure: { at: (page) => page.getByTestId('returns-closing'), text: '705.00' } },
   { name: 'gains', route: '/app/investments/gains', path: () => '/app/investments/gains', data: true },
   { name: 'prices', route: '/app/investments/prices', path: () => '/app/investments/prices', data: true },
   { name: 'planning overview', route: '/app/planning', path: () => '/app/planning', data: true },
-  { name: 'budgets', route: '/app/planning/budgets', path: () => '/app/planning/budgets', data: true },
+  { name: 'budgets', route: '/app/planning/budgets', path: () => '/app/planning/budgets?month=2026-01', data: true,
+    figure: { at: (page) => page.locator('main form').filter({ hasText: 'Ref groceries' }), text: '€135.00' } },
   { name: 'recurring', route: '/app/planning/recurring', path: () => '/app/planning/recurring', data: true },
   { name: 'forecast', route: '/app/planning/forecast', path: () => '/app/planning/forecast', data: true },
   { name: 'reports overview', route: '/app/reports', path: () => '/app/reports', data: true },
@@ -114,6 +123,12 @@ async function settle(page: Page, path: string) {
     await expect(page.getByRole('heading', { name: /Reference Corp/ })).toBeVisible();
     await expect(page.locator('main').getByRole('searchbox')).toBeVisible();
   }
+  // #402: the page opens on the current year, and the book's sales are in 2026.
+  // Its period is not in the URL, so it is chosen here.
+  if (path === '/app/investments/gains') {
+    await showGainsFrom(page, '2026-01-01');
+    await expect(page.getByRole('row').filter({ hasText: '2026-02-23' }).first()).toBeVisible();
+  }
   await waitForPageReady(page);
 }
 
@@ -152,6 +167,21 @@ test.describe('route sweep (#278)', () => {
   // suite does not wait on one file. Each worker seeds its own book.
   test.describe.configure({ mode: 'parallel' });
   test.beforeEach(async ({ page }) => { observePageRequests(page); });
+
+  // Without this, a period the book has nothing in would leave every audit
+  // below looking at an empty page. Gains is checked on each visit (`settle`).
+  test('pages that open on a period show the figures of the book (#402)', async ({ page, routeBook: ids }) => {
+    await ensureBrowserSession(page);
+    for (const route of routes) {
+      const { figure } = route;
+      if (!figure) continue;
+      await test.step(route.name, async () => {
+        await page.goto(route.path(ids));
+        await settle(page, route.path(ids));
+        await expect(figure.at(page)).toContainText(figure.text);
+      });
+    }
+  });
 
   for (const theme of ['light', 'dark'] as const) {
     test(`every route passes axe and fits the phone in the ${theme} theme`, async ({ page, routeBook: ids }) => {

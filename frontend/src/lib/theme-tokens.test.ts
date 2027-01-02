@@ -2,7 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'svelte/compiler';
-import ts from 'typescript';
+// TypeScript 7 has no compiler API under `typescript`; see docs/developer-workflow.md.
+import ts from 'typescript-6';
 import { describe, expect, it } from 'vitest';
 
 /**

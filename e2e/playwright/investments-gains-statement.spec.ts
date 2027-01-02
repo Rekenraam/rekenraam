@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { apiJSON } from './support/api';
 import { ensureCurrency, readyForLedger } from './support/ledger';
 import { daysFromTodayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -130,6 +131,7 @@ test.describe('period statement', () => {
       await page.evaluate((value) => localStorage.setItem('PARAGLIDE_LOCALE', value), locale);
       await page.goto('/app/investments');
       await page.getByRole('link', { name: tab, exact: true }).click();
+      await showGainsFrom(page, openedOn);
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
       await expect(page.getByTestId('gains-statement-row').first()).toBeVisible();
     });

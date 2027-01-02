@@ -80,3 +80,16 @@ place. This project has **no component-test harness** (no `testing-library`,
 no `jsdom`; vitest runs plain `.ts` only), so the validation has to be
 extracted to a module first. That is a feature, not an obstacle — it is the
 same reason G-02 existed.
+
+## 117. A fixed "future" date that the calendar reaches
+
+An API test sent `2027-01-01` and expected it to be refused as a future date.
+It ran on the real clock, so from that day the create was accepted, correctly,
+and the required `Backend Tests` check failed for every pull request
+([#405](https://github.com/Rekenraam/rekenraam/issues/405)). Its service-level
+twin uses the same date and still passes, because its fixture sets the clock.
+A test that needs a future date and runs on the real clock uses `2099-01-01`;
+one that needs a date near today sets the service clock or derives the date
+from the real day (class 82). To look for others, run the suite with both Go's
+and SQLite's clock moved some years ahead. Named check:
+`TestCreateInvestmentInstrument_ValidatesIgnoredEffectiveFrom`.

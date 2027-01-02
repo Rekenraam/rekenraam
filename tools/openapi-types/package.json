@@ -1,0 +1,13 @@
+{
+  "name": "rekenraam-openapi-types",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../../api/openapi/openapi.yaml -o ../../frontend/src/lib/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3"
+  }
+}

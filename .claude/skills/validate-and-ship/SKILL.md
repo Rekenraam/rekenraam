@@ -93,6 +93,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 11 — Builder-output tests that never reach the real consumer
 - 13 — A duplicated helper is only as fixed as its least-visited copy
 - 14 — Consolidation that silently widens what is accepted
+- 117 — A fixed "future" date that the calendar reaches
 
 **Backend, SQLite and API contract** — `bug-classes/backend.md`
 
@@ -226,6 +227,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 67 — A spec finding its own entry by scanning a shared list page
 - 68 — A book-wide self-check read in a shared worker book
 - 96 — Numeric fixture suffixes under fuzzy search
+- 116 — A past-dated fixture on a page that opens on the current year
 
 A new bug class takes the next free number and lands in the same change as its
 fix: the entry goes in the matching area file (what shipped, the rule, the

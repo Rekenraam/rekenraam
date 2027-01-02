@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const [prepared, scanner, output] = process.argv.slice(2);
 assert(prepared && scanner && output, 'expected prepared source, scanner, output JSON');
 const require = createRequire(new URL('../../../frontend/package.json', import.meta.url));
-const ts = require('typescript');
+const ts = require('typescript-6');
 const root = mkdtempSync(join(tmpdir(), 'rekenraam-layer-controls-'));
 mkdirSync(join(root,'source'),{recursive:true});
 const samples = {
@@ -66,7 +66,7 @@ const dates=['2026-02-28','2026-02-29','2026-02-31','2026-04-31','2024-02-29','2
   calendarValid:isCalendarDate(date)}));
 assert.deepEqual(dates.map(d=>d.forecastAccepts),[true,true,true,true,true,false]);
 assert.deepEqual(dates.map(d=>d.calendarValid),[true,false,false,false,true,false]);
-writeFileSync(output,JSON.stringify({ref:manifest.ref,typescript:require('typescript/package.json').version,
+writeFileSync(output,JSON.stringify({ref:manifest.ref,typescript:require('typescript-6/package.json').version,
   svelte:require('svelte/package.json').version,synthetic:{tsAndSvelteAliasedQueries:2,apiCalls:4,numericIncludingTemplate:2,
   arithmeticOperators:1,repeatedComponents:1,realTransportCalls:2,commentStringTransportCalls:0,loopContexts:true},forecastCalendarProbe:dates},null,2)+'\n');
 console.log('Frontend AST sensitivity and forecast calendar mismatch: confirmed');

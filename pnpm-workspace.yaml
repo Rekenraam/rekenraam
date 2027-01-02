@@ -1,3 +1,4 @@
 packages:
   - frontend
   - e2e
+  - tools/openapi-types
