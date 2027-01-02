@@ -2609,7 +2609,7 @@ InvestmentCorrectionDividendTerms:
     cash_account_id: { type: integer, format: int64 }
     cash_commodity_id: { type: integer, format: int64 }
     income_account_id: { type: integer, format: int64 }
-    amount_value: { type: string, description: Gross dividend coefficient, or tax magnitude when withholding_only is true. }
+    amount_value: { type: string, description: "Gross dividend coefficient, or tax magnitude when withholding_only is true." }
     amount_scale: { type: integer }
     withholding_account_id: { type: integer, format: int64 }
     withholding_value: { type: string, description: Withheld amount coefficient. }

@@ -298,7 +298,7 @@ TransferSide:
   properties:
     account_id: {type: integer, format: int64}
     commodity_id: {type: integer, format: int64}
-    quantity_value: {type: string, description: Signed, as stored; what the account's statement shows.}
+    quantity_value: {type: string, description: "Signed, as stored; what the account's statement shows."}
     quantity_scale: {type: integer}
     posted_on: {type: string, format: date}
     line_key: {type: string}

@@ -32471,7 +32471,7 @@ export interface components {
             account_id: number;
             /** Format: int64 */
             commodity_id: number;
-            /** @description Signed */
+            /** @description Signed, as stored; what the account's statement shows. */
             quantity_value: string;
             quantity_scale: number;
             /** Format: date */
@@ -35598,7 +35598,7 @@ export interface components {
             cash_commodity_id: number;
             /** Format: int64 */
             income_account_id?: number;
-            /** @description Gross dividend coefficient */
+            /** @description Gross dividend coefficient, or tax magnitude when withholding_only is true. */
             amount_value: string;
             amount_scale: number;
             /** Format: int64 */
