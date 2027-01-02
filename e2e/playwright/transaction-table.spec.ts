@@ -32,6 +32,7 @@ async function seed(page: Page, count: number) {
 
 const rows = (page: Page) => page.locator('[data-table-row]');
 const row = (page: Page, text: string) => rows(page).filter({ hasText: text });
+const selected = (page: Page) => page.locator('[data-table-row][aria-selected="true"]');
 const detail = (page: Page) => page.getByRole('complementary', { name: 'Actions' });
 
 /** Serves the list in pages of `limit`, so a few entries fill several pages. */
@@ -100,6 +101,9 @@ test('focus stays on the same transaction when a refresh puts a new one above it
   await expect(approve).toHaveCount(0);
   await expect(rows(page).first()).toContainText(`Entry-4 ${s.suffix}`);
   await expect(focused).toBeFocused();
+  // The row announced as selected is the focused one, not its old position.
+  await expect(selected(page)).toHaveCount(1);
+  await expect(selected(page)).toContainText(`Entry-2 ${s.suffix}`);
 
   // The next arrow key starts from where the row is now.
   await page.keyboard.press('ArrowUp');

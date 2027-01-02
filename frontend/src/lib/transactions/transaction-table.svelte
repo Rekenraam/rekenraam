@@ -52,7 +52,8 @@
   const markerGroups = $derived(markersByRowIndex(markers, rows.length));
 
   let container: HTMLDivElement | undefined = $state();
-  let focusedRowIndex = $state(-1);
+  // By id, so a refresh that moves the row moves its selected state too.
+  let focusedRowID = $state<string>();
 
   // IntersectionObserver for infinite scroll — never fires while a fetch is in flight.
   const loadMoreWhenVisible: Attachment<HTMLElement> = (sentinel) => {
@@ -74,12 +75,10 @@
     if (e.target !== e.currentTarget) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      focusedRowIndex = Math.min(index + 1, rows.length - 1);
-      focusRow(focusedRowIndex);
+      focusRow(Math.min(index + 1, rows.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      focusedRowIndex = Math.max(index - 1, 0);
-      focusRow(focusedRowIndex);
+      focusRow(Math.max(index - 1, 0));
     } else if (e.key === 'Enter' && onRowClick) {
       e.preventDefault();
       onRowClick(row);
@@ -87,6 +86,7 @@
   }
 
   function focusRow(index: number) {
+    focusedRowID = rowId(rows[index]);
     const rowEls = container?.querySelectorAll<HTMLElement>('[data-table-row]');
     rowEls?.[index]?.focus();
   }
@@ -189,7 +189,7 @@
             <tr
               data-table-row
               tabindex={isClickable ? 0 : undefined}
-              aria-selected={focusedRowIndex === i}
+              aria-selected={focusedRowID === rowId(row)}
               class={`border-b border-border/50 outline-none transition-colors ${isClickable ? 'cursor-pointer hover:bg-row-hover focus:bg-row-hover' : ''}`}
               onclick={() => onRowClick?.(row)}
               onkeydown={(e) => handleRowKeydown(e, i, row)}
