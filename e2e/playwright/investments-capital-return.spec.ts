@@ -2,7 +2,7 @@ import { openInvestmentActivity } from './support/investment-entry';
 import { expect, test } from './support/fixtures';
 import { apiExactText, apiJSON, csrfTokenFor, exactJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO } from './support/dates';
 
 /**
  * T-148: a return of capital is recorded on a phone-sized screen, previewing
@@ -11,12 +11,6 @@ import { todayISO } from './support/dates';
  */
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-function daysFromTodayISO(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return todayISO(date);
-}
 
 test('a return of capital beyond the basis previews its excess, then is reversed on mobile', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);

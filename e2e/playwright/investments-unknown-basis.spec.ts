@@ -3,7 +3,7 @@ import { expect, test, type Page } from './support/fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO, todayISO } from './support/dates';
 
 /**
  * T-145: holdings arrive from another broker without a stated cost basis. On
@@ -12,12 +12,6 @@ import { todayISO } from './support/dates';
  */
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-function daysFromTodayISO(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return todayISO(date);
-}
 
 test('an unknown-basis transfer in leaves a later sale gain unresolved', async ({ page }) => {
   const { csrfToken, currencyID } = await readyForLedger(page);

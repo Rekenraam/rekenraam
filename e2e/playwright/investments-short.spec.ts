@@ -2,7 +2,7 @@ import { openInvestmentActivity } from './support/investment-entry';
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO } from './support/dates';
 import { expectNoAccessibilityViolations } from './support/a11y';
 
 /**
@@ -13,12 +13,6 @@ import { expectNoAccessibilityViolations } from './support/a11y';
  */
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-function daysFromTodayISO(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return todayISO(date);
-}
 
 async function setup(page: Page) {
   const { csrfToken, currencyID } = await readyForLedger(page);
