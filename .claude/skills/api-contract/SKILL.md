@@ -30,7 +30,9 @@ are generated, never hand-written.
    ```sh
    pnpm --dir frontend run openapi:generate
    ```
-   (also runs automatically inside `dev`, `check`, `build`).
+   (also runs automatically inside `dev`, `check`, `build`). The repository's
+   own generator, `frontend/scripts/openapi-types.ts`, refuses a keyword it
+   does not know. Fix a typo in the spec; add a real keyword to the script.
 5. Implement the handler (see `backend-slice` skill).
 6. Frontend consumes types from the generated file only:
    ```ts

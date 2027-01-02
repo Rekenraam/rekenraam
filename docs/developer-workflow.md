@@ -990,16 +990,10 @@ pnpm test:release-preflight
 - The frontend runs **TypeScript 7.1**. `svelte-check` reads Svelte files through
   `@sveltejs/ts-content-mapper`, named under `contentMappers` in
   `frontend/tsconfig.json`; without that entry the check fails.
-- **TypeScript 6.0 stays installed in two places**, because TypeScript 7 removed
-  the compiler API they use. `openapi-typescript` runs from its own workspace
-  package, `tools/openapi-types`, with its own TypeScript; upstream is archived
-  and no release for TypeScript 7 will come
-  ([#399](https://github.com/Rekenraam/rekenraam/issues/399) picks a successor).
-  The tests that read syntax trees
-  (`icon-imports.test.ts`, `theme-tokens.test.ts`) import the `typescript-6`
-  alias. The generator still declares `typescript: ^5.x`, a tested exception. On
-  a bump of either TypeScript or the generator, run `./scripts/test-frontend.sh`
-  and `pnpm build`, and check that `schema.d.ts` is unchanged.
+- **TypeScript 6.0 stays installed as `typescript-6`**, because TypeScript 7
+  removed the compiler API. Only the tests that read syntax trees
+  (`icon-imports.test.ts`, `theme-tokens.test.ts`) and two saved audit scripts
+  under `docs/reviews/fixtures/` import it.
 - Frontend message catalogs live in `frontend/messages/`, split by domain as `frontend/messages/<domain>/<locale>.json`. Keep message IDs flat and prefixed by domain or screen intent instead of using one growing locale file or deep nested objects. Generated Paraglide output lives in `frontend/src/lib/paraglide/`. Regenerate the typed message layer with `pnpm --dir frontend run paraglide:compile` when changing catalog structure outside the normal `dev`, `check`, or `build` scripts.
 - Shipping locales are `en, nl, ru`, listed in `frontend/project.inlang/settings.json`. All configured message directories compile into the single `m` namespace, so **a key must be unique across all configured domains** — which file it lives in is grouping, not namespacing.
 - Add each new message to the maintained locales (`en`, `nl`, `ru`) in the
@@ -1014,7 +1008,7 @@ pnpm test:release-preflight
 - **Locale resolution is configured in two places that must agree**: `strategy` in `frontend/vite.config.ts` and the `--strategy` flag on the `paraglide:compile` script in `frontend/package.json`. Both list `localStorage`, `preferredLanguage`, `baseLocale` — the CLI flag is variadic, so the names are space-separated there, not comma-separated. If they drift, the plugin's compile usually wins and hides the mistake — until something skips it and the app silently ships English only.
 - Run `pnpm --dir frontend run catalogs:check` to compare maintained and partial catalogs against the Inlang base locale, including keys, placeholders, nonempty values and shared-namespace collisions. Frontend dev/check/build and the shared frontend/CI gate run it automatically. Catalog parity does not establish native terminology approval; use the [review packet](reviews/localization-native-review-2026-10-13.md) for [#1](https://github.com/Rekenraam/rekenraam/issues/1). `e2e/playwright/language.spec.ts` covers the switcher end to end and deliberately asserts strings from both the app and settings catalogs, since a missing file would otherwise show up only as English on half a screen.
 - Multi-state Svelte routes should stay thin route entrypoints. Move reusable workflow UI and route-specific helpers into feature folders under `frontend/src/lib/`, as with `frontend/src/lib/install-gate/`.
-- Frontend OpenAPI types are generated from `api/openapi/openapi.yaml` into `frontend/src/lib/api/schema.d.ts`. The root OpenAPI file is only the entrypoint: keep top-level metadata, global components, and `$ref` registrations there rather than inline path or schema bodies.
+- Frontend OpenAPI types are generated from `api/openapi/openapi.yaml` into `frontend/src/lib/api/schema.d.ts` by `frontend/scripts/openapi-types.ts`. It stops with the file and the word when it meets an OpenAPI keyword it does not know; that is either a typo in the spec, such as an unquoted comma in a `{ description: … }`, or a keyword to add to the script. The root OpenAPI file is only the entrypoint: keep top-level metadata, global components, and `$ref` registrations there rather than inline path or schema bodies.
 - Add new API endpoints by creating or extending a path item under `api/openapi/paths/`, then referencing that file from `api/openapi/openapi.yaml` under `paths`. Keep each path item focused on one route pattern such as `institutions.yaml` or `institution-versions.yaml`.
 - Add or extend schema groups under `api/openapi/components/schemas/`, then expose individual schemas through the root `components.schemas` map. Path files should reference shared schemas through `../openapi.yaml#/components/schemas/...`; schema group files should reference siblings through `../../openapi.yaml#/components/schemas/...`.
 - Regenerate frontend types with `pnpm --dir frontend run openapi:generate` when changing the contract outside the normal `dev`, `check`, or `build` scripts.
@@ -1486,10 +1480,9 @@ Workflow conventions:
 - Dependabot version updates are configured in `.github/dependabot.yml` for
   GitHub Actions, the backend Go module, the root pnpm workspace, and the
   Docker runtime image. The root npm entry updates the workspace packages'
-  manifests (`frontend/package.json`, `e2e/package.json` and
-  `tools/openapi-types/package.json`) together with `pnpm-lock.yaml`; a
-  separate `/frontend` entry creates PRs whose manifests fail CI's frozen
-  install.
+  manifests (`frontend/package.json` and `e2e/package.json`) together with
+  `pnpm-lock.yaml`; a separate `/frontend` entry creates PRs whose manifests
+  fail CI's frozen install.
 - `ci.yml` runs one full validation per context (#383): each push to `main`,
   each pull request update (GitHub's `refs/pull/N/merge` merge context) and
   each `workflow_dispatch`. A push to any other branch runs nothing on its own;
@@ -1557,8 +1550,8 @@ Successful exact hits skip saving. Save and restore steps log actual keys,
 paths, source commit, cache sizes and transfer durations; the job summary also
 records the primary and matched restore keys.
 
-The source digest covers backend, frontend, API, `tools`, shared scripts,
-workspace manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
+The source digest covers backend, frontend, API, shared scripts, workspace
+manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
 from the git object IDs of those paths in the checked-out commit (#415), so it
 is instant and never sees installs or generated output; `hashFiles` over the
 same trees once exceeded Actions' fixed 120 s expression limit and failed the
