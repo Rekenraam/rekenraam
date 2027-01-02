@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO } from './support/dates';
 import { showGainsFrom } from './support/gains-period';
 import { scopedDomTrace } from '../trace-options';
 import { translationLocales } from './support/locales';
@@ -17,7 +17,6 @@ test.use({
   // E2E_FULL_TRACE=1 upgrades every spec, including this one, to a full trace.
   trace: scopedDomTrace
 });
-function ago(days: number) { const date = new Date(); date.setDate(date.getDate() - days); return todayISO(date); }
 
 for (const locale of translationLocales) {
   const settings = JSON.parse(readFileSync(new URL(`../../frontend/messages/settings/${locale}.json`, import.meta.url), 'utf8'));
@@ -26,20 +25,20 @@ for (const locale of translationLocales) {
     const suffix = `rc${locale}${Date.now()}`;
     const cash = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/accounts', csrfToken, {
       name: suffix, account_class: 'asset', account_kind: 'brokerage_cash', default_commodity_id: currencyID,
-      allows_postings: true, opened_on: ago(60), effective_from: ago(60)
+      allows_postings: true, opened_on: daysFromTodayISO(-60), effective_from: daysFromTodayISO(-60)
     });
     const instrument = await apiJSON<{ id: number; commodity_id: number }>(page, 'POST', '/api/v1/investments/instruments', csrfToken, {
       commodity_code: suffix.toUpperCase(), instrument_type: 'stock', display_name: suffix, symbol: suffix.toUpperCase(),
-      quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 3, price_scale: 2, effective_from: ago(60)
+      quote_commodity_id: currencyID, trading_commodity_id: currencyID, quantity_scale: 3, price_scale: 2, effective_from: daysFromTodayISO(-60)
     });
     const holding = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
-      instrument_id: instrument.id, name: `Holding ${suffix}`, opened_on: ago(60), effective_from: ago(60)
+      instrument_id: instrument.id, name: `Holding ${suffix}`, opened_on: daysFromTodayISO(-60), effective_from: daysFromTodayISO(-60)
     });
-    const terms = { transaction_date: ago(40), commodity_id: instrument.commodity_id, holding_account_id: holding.id,
+    const terms = { transaction_date: daysFromTodayISO(-40), commodity_id: instrument.commodity_id, holding_account_id: holding.id,
       cash_account_id: cash.id, quantity_value: '1', quantity_scale: 0, cash_amount_value: '700', cash_amount_scale: 2, cash_commodity_id: currencyID };
     const buy = await apiJSON<{ transaction: { id: number } }>(page, 'POST', '/api/v1/investments/buy', csrfToken, terms);
     const receiptTerms = { holding_account_id: holding.id, commodity_id: instrument.commodity_id, cash_account_id: cash.id, currency_id: currencyID,
-      effective_on: ago(30), payment_on: ago(20), amount_value: '1000', amount_scale: 2, source_evidence: { reference: suffix, precise: '9007199254740993' } };
+      effective_on: daysFromTodayISO(-30), payment_on: daysFromTodayISO(-20), amount_value: '1000', amount_scale: 2, source_evidence: { reference: suffix, precise: '9007199254740993' } };
     const receipt = await apiJSON<{ transaction: { id: number } }>(page, 'POST', '/api/v1/investments/return-of-capital', csrfToken, receiptTerms);
     await page.evaluate((value) => localStorage.setItem('PARAGLIDE_LOCALE', value), locale);
     await page.goto(`/app/ledger/transactions?transaction_id=${receipt.transaction.id}`);
@@ -70,7 +69,7 @@ for (const locale of translationLocales) {
     await expect(history.getByRole('article').filter({ hasText: settings.investments_roc_current })).toContainText(settings.investments_roc_no_excess);
     await page.goto('/app/investments');
     await page.getByRole('link', { name: settings.investments_tab_gains, exact: true }).click();
-    await showGainsFrom(page, ago(60));
+    await showGainsFrom(page, daysFromTodayISO(-60));
     const summary = page.getByRole('region', { name: settings.investments_roc_summary_title });
     await expect(summary.getByRole('article').filter({ hasText: suffix })).toHaveCount(1);
     await expect(summary.getByRole('article').filter({ hasText: suffix })).toContainText(settings.investments_roc_no_excess);
@@ -96,16 +95,16 @@ for (const locale of translationLocales) {
     await expect(history).not.toContainText(settings.investments_roc_current);
 
     const unknown = await apiJSON<{ id: number }>(page, 'POST', '/api/v1/investments/holding-accounts', csrfToken, {
-      instrument_id: instrument.id, name: `Unknown ${suffix}`, opened_on: ago(60), effective_from: ago(60)
+      instrument_id: instrument.id, name: `Unknown ${suffix}`, opened_on: daysFromTodayISO(-60), effective_from: daysFromTodayISO(-60)
     });
     await apiJSON(page, 'POST', '/api/v1/investments/transfers/external/in', csrfToken, {
-      effective_on: ago(40), holding_account_id: unknown.id, commodity_id: instrument.commodity_id,
+      effective_on: daysFromTodayISO(-40), holding_account_id: unknown.id, commodity_id: instrument.commodity_id,
       quantity_value: '2', quantity_scale: 0, cost_commodity_id: currencyID, basis_knowledge: 'unknown'
     });
     await apiJSON(page, 'POST', '/api/v1/investments/return-of-capital', csrfToken, { ...receiptTerms, holding_account_id: unknown.id });
     await page.goto('/app/investments');
     await page.getByRole('link', { name: settings.investments_tab_gains, exact: true }).click();
-    await showGainsFrom(page, ago(60));
+    await showGainsFrom(page, daysFromTodayISO(-60));
     const unknownCard = summary.getByRole('article').filter({ hasText: `Unknown ${suffix}` });
     await expect(unknownCard).toContainText(settings.investments_roc_unresolved);
     await expect(summary.getByRole('article').filter({ hasText: `Holding ${suffix}` })).toHaveCount(0);
