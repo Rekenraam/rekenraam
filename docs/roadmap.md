@@ -196,11 +196,6 @@ The items below give the detail behind the release and maintenance steps.
    Use the [review packet](reviews/localization-native-review-2026-10-13.md)
    for each shipped non-English locale. Spanish, French and German stay in
    source until each is complete and reviewed.
-   The TypeScript 7 upgrade
-   ([#2](https://github.com/Rekenraam/rekenraam/issues/2)) still waits for
-   `openapi-typescript`: on 2026-12-27 its latest release, 7.13.0, accepts only
-   TypeScript 5. `svelte-check` 4.8.2 now accepts 7.1. Recheck when considering
-   the upgrade.
 
 ### Current product initiative — UI overhaul
 

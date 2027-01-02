@@ -35,7 +35,7 @@ workload_prefix="$dependency_prefix$GO_CACHE_WORKLOAD-"
 # 120 s expression limit. It changes exactly when a listed input's committed
 # content, name or mode changes; generated output and installs never count.
 # GO_CACHE_SOURCE overrides it (tests); GO_CACHE_SOURCE_REPO picks the repo.
-source_inputs=(backend frontend api scripts package.json pnpm-lock.yaml pnpm-workspace.yaml
+source_inputs=(backend frontend api tools scripts package.json pnpm-lock.yaml pnpm-workspace.yaml
   .github/actions/setup-go-cache .github/workflows/ci.yml)
 source_fingerprint() {
   local repo="${GO_CACHE_SOURCE_REPO:-$ROOT}" path id
