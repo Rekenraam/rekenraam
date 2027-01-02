@@ -215,9 +215,6 @@ importers:
       '@tanstack/svelte-query':
         specifier: 6.4.14
         version: 6.4.14(svelte@5.63.0)
-      '@tanstack/svelte-table':
-        specifier: 9.3.8
-        version: 9.3.8(svelte@5.63.0)
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
@@ -893,28 +890,10 @@ packages:
   '@tanstack/query-core@5.108.11':
     resolution: {integrity: sha512-+sNEl9tmsH9Zb2uQYH72ykLzINthofxFpaJP0F4vXpER7ok+EDXeJDq4bv50rMEpADd/RsTWuVkFecUOmnfbhQ==}
 
-  '@tanstack/store@0.11.3':
-    resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==}
-
   '@tanstack/svelte-query@6.4.14':
     resolution: {integrity: sha512-nYUJ/A5RsilURZNOilIalJOiAad7HRVy55N9HRgNg9h0K/DNyf3HXhVNUJnTDeWT0ilWTM7Z3tVK6Xs4idDr3A==}
     peerDependencies:
       svelte: ^5.25.0
-
-  '@tanstack/svelte-store@0.12.4':
-    resolution: {integrity: sha512-WVEI3u8452msPICA6FNzs2hhcTG0XTZDdh9HvxCoIecR1aNMiYNIVKnb4SiGJWhRSK6Fv2kSn08/x1tBCuHa2w==}
-    peerDependencies:
-      svelte: ^5.0.0
-
-  '@tanstack/svelte-table@9.3.8':
-    resolution: {integrity: sha512-JiPrdK1/bnxocY4vfKR/Yds+vZVmW/SnGU6ly62/keG8c33Gkx1lv+9UB0pp1jHoGxi5WGvhylvgPPyRwqP/ug==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      svelte: ^5.0.0
-
-  '@tanstack/table-core@9.3.8':
-    resolution: {integrity: sha512-+6gvQJKRrKdoxXqwCxM1SLsLtH+BnwhcyqrPWlsIxnoqufhPPTgN2TwDm3acYBhZbSNv6zs8eM+5PfAXNVMplA==}
-    engines: {node: '>=20'}
 
   '@tybys/wasm-util@0.11.3':
     resolution: {integrity: sha512-XH2aTATkLWMdOSvCl33Ntplqo75WQThGtsY1Qo7Fw7tMVh4HimC06fVYlZnErRZbBUNvmK5caxo3CZJxyHTsiQ==}
@@ -2328,27 +2307,10 @@ snapshots:
 
   '@tanstack/query-core@5.108.11': {}
 
-  '@tanstack/store@0.11.3': {}
-
   '@tanstack/svelte-query@6.4.14(svelte@5.63.0)':
     dependencies:
       '@tanstack/query-core': 5.108.11
       svelte: 5.63.0
-
-  '@tanstack/svelte-store@0.12.4(svelte@5.63.0)':
-    dependencies:
-      '@tanstack/store': 0.11.3
-      svelte: 5.63.0
-
-  '@tanstack/svelte-table@9.3.8(svelte@5.63.0)':
-    dependencies:
-      '@tanstack/svelte-store': 0.12.4(svelte@5.63.0)
-      '@tanstack/table-core': 9.3.8
-      svelte: 5.63.0
-
-  '@tanstack/table-core@9.3.8':
-    dependencies:
-      '@tanstack/store': 0.11.3
 
   '@tybys/wasm-util@0.11.3':
     optional: true

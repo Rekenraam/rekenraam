@@ -138,7 +138,7 @@
   const rowKey = (entry: AccountRegisterEntryResponse) => String(entry.posting.posting_line_id);
 
   function neighbor(entry: AccountRegisterEntryResponse, direction: ReorderDirection) {
-    // The table hands back a proxy of the row, so find it by identity, not reference.
+    // A refresh replaces the row objects, so find the row by id, not reference.
     return sameDayNeighbor(rows, rows.findIndex((row) => rowKey(row) === rowKey(entry)), direction, entryDay);
   }
 

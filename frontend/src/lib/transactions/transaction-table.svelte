@@ -1,16 +1,10 @@
 <script lang="ts" generics="R extends Record<string, any>, M extends { key: string; beforeIndex: number }">
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { createTable, FlexRender, renderSnippet } from '@tanstack/svelte-table';
-  import type { DisplayColumnDef } from '@tanstack/svelte-table';
   import StatePanel from '#lib/components/state-panel.svelte';
   import { m } from '#lib/paraglide/messages.js';
   import { markersByRowIndex } from './register-statements.ts';
-  import {
-    transactionTableFeatures,
-    type Column,
-    type TransactionTableFeatures
-  } from './transaction-table-types';
+  import type { Column, ColumnPriority } from './transaction-table-types.ts';
 
   let {
     rows,
@@ -31,11 +25,10 @@
     rows: R[];
     columns: Column<R>[];
     /**
-     * Stable identity for a row. Supply it whenever the row carries a server
-     * ID — without it TanStack falls back to the array index, so rows that
-     * shift position across refetches reuse each other's DOM and focus.
+     * Stable identity for a row, from its server ID. Rows are keyed on it, so
+     * a row that shifts position across refetches keeps its DOM and focus.
      */
-    rowId?: (row: R) => string;
+    rowId: (row: R) => string;
     isLoading?: boolean;
     isFetchingNextPage?: boolean;
     hasNextPage?: boolean;
@@ -58,35 +51,10 @@
 
   const markerGroups = $derived(markersByRowIndex(markers, rows.length));
 
-  const columnDefs = $derived(
-    columns.map(
-      (col): DisplayColumnDef<TransactionTableFeatures, R> => ({
-        id: col.key,
-        header: col.header,
-        meta: { width: col.width, align: col.align, priority: col.priority },
-        cell: (ctx) => renderSnippet(col.cell, ctx.row.original)
-      })
-    )
-  );
-
-  // Getters (not snapshots) so the adapter's $effect.pre re-reads current
-  // runes before the DOM renders.
-  const table = createTable<TransactionTableFeatures, R>({
-    features: transactionTableFeatures,
-    get columns() {
-      return columnDefs;
-    },
-    get data() {
-      return rows;
-    },
-    // Undefined falls back to TanStack's index-based row ids.
-    get getRowId() {
-      return rowId;
-    }
-  });
-
   let container: HTMLDivElement | undefined = $state();
-  let focusedRowIndex = $state(-1);
+  // The row that focus last entered, by arrow key, Tab or click. By id, so a
+  // refresh that moves the row moves its selected state too.
+  let focusedRowID = $state<string>();
 
   // IntersectionObserver for infinite scroll — never fires while a fetch is in flight.
   const loadMoreWhenVisible: Attachment<HTMLElement> = (sentinel) => {
@@ -108,12 +76,10 @@
     if (e.target !== e.currentTarget) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      focusedRowIndex = Math.min(index + 1, rows.length - 1);
-      focusRow(focusedRowIndex);
+      focusRow(Math.min(index + 1, rows.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      focusedRowIndex = Math.max(index - 1, 0);
-      focusRow(focusedRowIndex);
+      focusRow(Math.max(index - 1, 0));
     } else if (e.key === 'Enter' && onRowClick) {
       e.preventDefault();
       onRowClick(row);
@@ -125,18 +91,18 @@
     rowEls?.[index]?.focus();
   }
 
-  const PRIORITY_CLASSES: Record<number, string> = {
+  const PRIORITY_CLASSES: Record<ColumnPriority, string> = {
     1: '',
     2: 'hidden min-[600px]:table-cell',
     3: 'hidden min-[900px]:table-cell'
   };
 
-  function priorityClass(meta: { priority?: number } | undefined) {
-    return PRIORITY_CLASSES[meta?.priority ?? 1];
+  function priorityClass(column: Column<R>) {
+    return PRIORITY_CLASSES[column.priority ?? 1];
   }
 
-  function alignClass(meta: { align?: string } | undefined) {
-    return meta?.align === 'right' ? 'text-right' : 'text-left';
+  function alignClass(column: Column<R>) {
+    return column.align === 'right' ? 'text-right' : 'text-left';
   }
 </script>
 
@@ -154,21 +120,16 @@
 
 {#snippet headerRow(skeleton: boolean)}
   <thead>
-    {#each table.getHeaderGroups() as group (group.id)}
-      <tr class="sticky top-0 z-10 border-b border-border bg-surface">
-        {#each group.headers as header (header.id)}
-          {const meta = $derived(header.column.columnDef.meta)}
-          <th
-            class={`px-3 py-2.5 text-xs font-semibold uppercase tracking-widest text-muted ${skeleton ? 'text-left' : alignClass(meta)} ${priorityClass(meta)}`}
-            style={meta?.width ? `width: ${meta.width}` : undefined}
-          >
-            {#if !header.isPlaceholder}
-              <FlexRender {header} />
-            {/if}
-          </th>
-        {/each}
-      </tr>
-    {/each}
+    <tr class="sticky top-0 z-10 border-b border-border bg-surface">
+      {#each columns as column (column.key)}
+        <th
+          class={`px-3 py-2.5 text-xs font-semibold uppercase tracking-widest text-muted ${skeleton ? 'text-left' : alignClass(column)} ${priorityClass(column)}`}
+          style={column.width ? `width: ${column.width}` : undefined}
+        >
+          {column.header}
+        </th>
+      {/each}
+    </tr>
   </thead>
 {/snippet}
 
@@ -181,8 +142,8 @@
         <tbody>
           {#each { length: 6 } as _, i (i)}
             <tr class="border-b border-border/50">
-              {#each table.getAllColumns() as col (col.id)}
-                <td class={`px-3 py-3 ${priorityClass(col.columnDef.meta)}`}>
+              {#each columns as column (column.key)}
+                <td class={`px-3 py-3 ${priorityClass(column)}`}>
                   <div class="h-4 animate-pulse rounded bg-surface-strong"></div>
                 </td>
               {/each}
@@ -214,7 +175,7 @@
       <table class="w-full border-collapse text-sm">
         {@render headerRow(false)}
         <tbody>
-          {#each table.getRowModel().rows as row, i (row.id)}
+          {#each rows as row, i (rowId(row))}
             {const isClickable = $derived(!!onRowClick)}
             {@render markerRows(i)}
             <!--
@@ -228,15 +189,15 @@
             <tr
               data-table-row
               tabindex={isClickable ? 0 : undefined}
-              aria-selected={focusedRowIndex === i}
+              aria-selected={focusedRowID === rowId(row)}
               class={`border-b border-border/50 outline-none transition-colors ${isClickable ? 'cursor-pointer hover:bg-row-hover focus:bg-row-hover' : ''}`}
-              onclick={() => onRowClick?.(row.original)}
-              onkeydown={(e) => handleRowKeydown(e, i, row.original)}
+              onclick={() => onRowClick?.(row)}
+              onfocusin={() => { focusedRowID = rowId(row); }}
+              onkeydown={(e) => handleRowKeydown(e, i, row)}
             >
-              {#each row.getAllCells() as cell (cell.id)}
-                {const meta = $derived(cell.column.columnDef.meta)}
-                <td class={`px-3 py-3 ${alignClass(meta)} ${priorityClass(meta)}`}>
-                  <FlexRender {cell} />
+              {#each columns as column (column.key)}
+                <td class={`px-3 py-3 ${alignClass(column)} ${priorityClass(column)}`}>
+                  {@render column.cell(row)}
                 </td>
               {/each}
             </tr>
