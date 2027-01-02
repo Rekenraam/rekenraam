@@ -985,9 +985,21 @@ pnpm test:release-preflight
   server holds its lock, preserves the previous database as a whole file set,
   installs atomically).
 - Frontend code lives in `frontend/`; SvelteKit builds static output that is copied into `backend/internal/web/dist/` for the single binary.
-- Frontend foundation libraries are pinned in `frontend/package.json`: Tailwind CSS, Bits UI, shadcn-svelte, Paraglide JS, `@tanstack/svelte-query`, `@tanstack/svelte-table`, `openapi-typescript`, `openapi-fetch`, `date-fns`, and MiniSearch. Add TanStack Virtual only when a concrete screen needs it.
+- Frontend foundation libraries are pinned in `frontend/package.json`: Tailwind CSS, Bits UI, shadcn-svelte, Paraglide JS, `@tanstack/svelte-query`, `@tanstack/svelte-table`, `openapi-fetch`, `date-fns`, and MiniSearch. Add TanStack Virtual only when a concrete screen needs it.
 - Money parsing, editable prefills and exact arithmetic belong to `frontend/src/lib/money/amount.ts`; read-only display belongs to `frontend/src/lib/money/format.ts` (`formatQuantity`). These use strings/BigInt and `Intl.NumberFormat`, with no money-formatting dependency. Use `date-fns` for date manipulation and `Intl.DateTimeFormat` for final locale-aware date display. See [the formatting conventions](conventions.md#frontend-conventions) and the frontend-screen skill.
-- The frontend runs **TypeScript 6.0** as a deliberate, tested exception: `openapi-typescript` 7.13 still declares `peerDependencies.typescript: ^5.x`, but schema generation, `pnpm --dir frontend run check` and the build pass on 6.0 with unchanged generated output. Re-run those three checks on every TypeScript or generator bump, and fall back to the newest 5.x if generation breaks. TypeScript 7 still breaks the schema generator; that upgrade stays tracked as T-48 [#2](https://github.com/Rekenraam/rekenraam/issues/2), which the 6.0 upgrade does not close.
+- The frontend runs **TypeScript 7.1**. `svelte-check` reads Svelte files through
+  `@sveltejs/ts-content-mapper`, named under `contentMappers` in
+  `frontend/tsconfig.json`; without that entry the check fails.
+- **TypeScript 6.0 stays installed in two places**, because TypeScript 7 removed
+  the compiler API they use. `openapi-typescript` runs from its own workspace
+  package, `tools/openapi-types`, with its own TypeScript; upstream is archived
+  and no release for TypeScript 7 will come
+  ([#399](https://github.com/Rekenraam/rekenraam/issues/399) picks a successor).
+  The tests that read syntax trees
+  (`icon-imports.test.ts`, `theme-tokens.test.ts`) import the `typescript-6`
+  alias. The generator still declares `typescript: ^5.x`, a tested exception. On
+  a bump of either TypeScript or the generator, run `./scripts/test-frontend.sh`
+  and `pnpm build`, and check that `schema.d.ts` is unchanged.
 - Frontend message catalogs live in `frontend/messages/`, split by domain as `frontend/messages/<domain>/<locale>.json`. Keep message IDs flat and prefixed by domain or screen intent instead of using one growing locale file or deep nested objects. Generated Paraglide output lives in `frontend/src/lib/paraglide/`. Regenerate the typed message layer with `pnpm --dir frontend run paraglide:compile` when changing catalog structure outside the normal `dev`, `check`, or `build` scripts.
 - Shipping locales are `en, nl, ru`, listed in `frontend/project.inlang/settings.json`. All configured message directories compile into the single `m` namespace, so **a key must be unique across all configured domains** — which file it lives in is grouping, not namespacing.
 - Add each new message to the maintained locales (`en`, `nl`, `ru`) in the
@@ -1473,9 +1485,11 @@ Workflow conventions:
   through the code-scanning analyses API at the same time.
 - Dependabot version updates are configured in `.github/dependabot.yml` for
   GitHub Actions, the backend Go module, the root pnpm workspace, and the
-  Docker runtime image. The root npm entry updates `frontend/package.json`
-  together with `pnpm-lock.yaml`; a separate `/frontend` entry creates PRs
-  whose manifests fail CI's frozen install.
+  Docker runtime image. The root npm entry updates the workspace packages'
+  manifests (`frontend/package.json`, `e2e/package.json` and
+  `tools/openapi-types/package.json`) together with `pnpm-lock.yaml`; a
+  separate `/frontend` entry creates PRs whose manifests fail CI's frozen
+  install.
 - `ci.yml` runs one full validation per context (#383): each push to `main`,
   each pull request update (GitHub's `refs/pull/N/merge` merge context) and
   each `workflow_dispatch`. A push to any other branch runs nothing on its own;
@@ -1543,8 +1557,8 @@ Successful exact hits skip saving. Save and restore steps log actual keys,
 paths, source commit, cache sizes and transfer durations; the job summary also
 records the primary and matched restore keys.
 
-The source digest covers backend, frontend, API, shared scripts, workspace
-manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
+The source digest covers backend, frontend, API, `tools`, shared scripts,
+workspace manifests/lockfile and CI cache configuration. `scripts/ci-go-cache.sh` takes it
 from the git object IDs of those paths in the checked-out commit (#415), so it
 is instant and never sees installs or generated output; `hashFiles` over the
 same trees once exceeded Actions' fixed 120 s expression limit and failed the

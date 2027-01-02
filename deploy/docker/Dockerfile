@@ -4,6 +4,7 @@ WORKDIR /src
 RUN npm install --global corepack@0.37.0 && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY frontend/package.json ./frontend/package.json
+COPY tools/openapi-types/package.json ./tools/openapi-types/package.json
 RUN pnpm install --filter ./frontend... --frozen-lockfile
 COPY frontend ./frontend
 COPY api ./api

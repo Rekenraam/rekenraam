@@ -237,6 +237,7 @@ the remaining release gates are documented in
 |---|---|
 | `backend/` | Go server, services, SQLite migrations, tests |
 | `frontend/` | SvelteKit app, compiled for embedding |
+| `tools/openapi-types/` | Generates the frontend's API types from the OpenAPI spec |
 | `website/` | Public project website, built separately as static HTML |
 | `api/` | OpenAPI contract and Bruno requests |
 | `e2e/` | Playwright browser journeys |

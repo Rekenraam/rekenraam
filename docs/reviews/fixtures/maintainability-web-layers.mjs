@@ -8,7 +8,7 @@ import { join, posix } from 'node:path';
 const [prepared, output] = process.argv.slice(2);
 assert(prepared && output, 'expected prepared input directory and output JSON');
 const require = createRequire(new URL('../../../frontend/package.json', import.meta.url));
-const ts = require('typescript');
+const ts = require('typescript-6');
 const { parse } = require('svelte/compiler');
 const manifest = JSON.parse(readFileSync(join(prepared, 'manifest.json'), 'utf8'));
 const sites = [], components = [];
