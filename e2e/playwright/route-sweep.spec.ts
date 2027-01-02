@@ -247,8 +247,9 @@ test.describe('route sweep (#278)', () => {
             if (node.parentElement?.closest('input, textarea, select, script, style')) continue;
             const text = node.textContent?.trim() ?? '';
             if (text.includes('••••')) masks++;
-            // Read-only money cells and SVG labels must not retain decimal digits.
-            if (node.parentElement?.closest('.tabular-nums, .font-mono, svg') && /\d[,.]\d{2}/.test(text) && !text.includes('%')) leaks.push(text);
+            // Read-only money cells and SVG labels must not retain decimal
+            // digits, nor an amount Home rounds to whole units beside its symbol.
+            if (node.parentElement?.closest('.tabular-nums, .font-mono, svg') && /\d[,.]\d{2}|[$€]\s?\d/.test(text) && !text.includes('%')) leaks.push(text);
           }
           return { leaks, masks };
         });
