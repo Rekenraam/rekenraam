@@ -121,6 +121,8 @@ by these results.
 Prepare fixed inputs with the [slice-2 tool](fixtures/maintainability-clones.py)
 and installed, frozen frontend dependencies. It extracts original Go/TS/Svelte
 files from Git; generated projections are not substituted for template parsing.
+The two web scripts load TypeScript 6.0.3, the version this audit used, through
+the frontend's `typescript-6` alias, because TypeScript 7 has no compiler API.
 
 ```sh
 python3 docs/reviews/fixtures/maintainability-clones.py \
