@@ -3,6 +3,7 @@ import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
 import { daysFromTodayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 import { expectNoAccessibilityViolations } from './support/a11y';
 
 /**
@@ -81,6 +82,7 @@ test('a short sale is opened and covered on mobile with its result shown first',
   await expect(page.getByRole('button', { name: new RegExp(s.name) })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Gains', exact: true }).click();
+  await showGainsFrom(page, daysFromTodayISO(-60));
   const realized = page.getByRole('row').filter({ hasText: s.name });
   await expect(realized.getByTestId('position-side-short')).toBeVisible();
   await expect(realized).toContainText('30.00');

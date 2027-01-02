@@ -113,3 +113,21 @@ fixtures *ZETA* and *BETA* (PR for [#19](https://github.com/Rekenraam/rekenraam/
 its own random word. Assert within an exact group name where you can. Named
 checks: `category-switcher.spec.ts` and `instrument-switcher.spec.ts` under
 `--repeat-each=5 --workers=1`.
+
+## 116. A past-dated fixture on a page that opens on the current year
+
+Eight journeys recorded sales and receipts some days before today and read them
+on Gains, which opens on the current calendar year. In the first days of January
+those dates are in the previous year: the page correctly left them out and the
+`app` suite went red for every pull request ([#402](https://github.com/Rekenraam/rekenraam/issues/402)).
+The quiet half of the same gap is worse. A check that a record is *gone* passes
+on the empty default period, and the route sweep kept passing while it audited a
+Gains page without the reference book's 2026 sales.
+
+Gains, Returns, Allocation and Reports open on the year to date; Budgets, Home
+and the section overviews on the current month. A spec that dates a fixture
+before today chooses a period that covers it: in the URL where the page reads
+one, otherwise with `showGainsFrom` (`support/gains-period.ts`), again after
+every visit. Date a fixture today when its date does not matter. Named checks:
+the specs that call `showGainsFrom`, and the 2026 sale `route-sweep.spec.ts`
+requires before it audits Gains.

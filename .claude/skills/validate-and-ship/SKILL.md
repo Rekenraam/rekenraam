@@ -225,6 +225,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 67 — A spec finding its own entry by scanning a shared list page
 - 68 — A book-wide self-check read in a shared worker book
 - 96 — Numeric fixture suffixes under fuzzy search
+- 116 — A past-dated fixture on a page that opens on the current year
 
 A new bug class takes the next free number and lands in the same change as its
 fix: the entry goes in the matching area file (what shipped, the rule, the

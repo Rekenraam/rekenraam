@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
 import { todayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 import { scopedDomTrace } from '../trace-options';
 import { translationLocales } from './support/locales';
 
@@ -69,6 +70,7 @@ for (const locale of translationLocales) {
     await expect(history.getByRole('article').filter({ hasText: settings.investments_roc_current })).toContainText(settings.investments_roc_no_excess);
     await page.goto('/app/investments');
     await page.getByRole('link', { name: settings.investments_tab_gains, exact: true }).click();
+    await showGainsFrom(page, ago(60));
     const summary = page.getByRole('region', { name: settings.investments_roc_summary_title });
     await expect(summary.getByRole('article').filter({ hasText: suffix })).toHaveCount(1);
     await expect(summary.getByRole('article').filter({ hasText: suffix })).toContainText(settings.investments_roc_no_excess);
@@ -103,6 +105,7 @@ for (const locale of translationLocales) {
     await apiJSON(page, 'POST', '/api/v1/investments/return-of-capital', csrfToken, { ...receiptTerms, holding_account_id: unknown.id });
     await page.goto('/app/investments');
     await page.getByRole('link', { name: settings.investments_tab_gains, exact: true }).click();
+    await showGainsFrom(page, ago(60));
     const unknownCard = summary.getByRole('article').filter({ hasText: `Unknown ${suffix}` });
     await expect(unknownCard).toContainText(settings.investments_roc_unresolved);
     await expect(summary.getByRole('article').filter({ hasText: `Holding ${suffix}` })).toHaveCount(0);

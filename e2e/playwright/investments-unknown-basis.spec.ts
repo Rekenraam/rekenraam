@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { apiJSON } from './support/api';
 import { readyForLedger } from './support/ledger';
 import { daysFromTodayISO, todayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 
 /**
  * T-145: holdings arrive from another broker without a stated cost basis. On
@@ -52,6 +53,7 @@ test('an unknown-basis transfer in leaves a later sale gain unresolved', async (
   });
 
   await page.getByRole('link', { name: 'Gains', exact: true }).click();
+  await showGainsFrom(page, openedOn);
   const realized = page.getByRole('row').filter({ hasText: name });
   await expect(realized.filter({ hasText: 'Unresolved — cost basis unknown' })).toHaveCount(1);
   await expect(page.getByText(/Unresolved: 1 with unknown cost basis/)).toBeVisible();
