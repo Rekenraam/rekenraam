@@ -1,19 +1,14 @@
 import { expect, test, type Page } from './support/fixtures';
 import { apiJSON } from './support/api';
 import { ensureCurrency, readyForLedger } from './support/ledger';
-import { todayISO } from './support/dates';
+import { daysFromTodayISO, todayISO } from './support/dates';
+import { showGainsFrom } from './support/gains-period';
 
 /**
  * T-115: a posted cash dividend or reinvested dividend is corrected from the
  * transaction detail. The Go tests pin the ledger contract; these prove the
  * user can reach, review and complete each correction, including on a phone.
  */
-
-function daysFromTodayISO(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return todayISO(date);
-}
 
 type Setup = { csrfToken: string; currencyID: number; cashID: number; incomeID: number; suffix: string };
 
@@ -226,6 +221,7 @@ test.describe('on a phone', () => {
       .filter({ hasText: daysFromTodayISO(-10) });
     await page.goto('/app/investments');
     await page.getByRole('link', { name: 'Gains', exact: true }).click();
+    await showGainsFrom(page, openedOn);
     await expect(saleRow).toContainText('140.00');
     await clientNavigate(page, `/app/ledger/transactions?transaction_id=${reinvestment.transaction.id}`);
     await page.getByRole('button', { name: 'Correct reinvested dividend…' }).click();
@@ -250,6 +246,7 @@ test.describe('on a phone', () => {
     }).toEqual(['9000']);
     await clientNavigate(page, '/app/investments');
     await page.getByRole('link', { name: 'Gains', exact: true }).click();
+    await showGainsFrom(page, openedOn);
     await expect(saleRow).toContainText('90.00');
     await expect(saleRow).not.toContainText('140.00');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
