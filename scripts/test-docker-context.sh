@@ -6,14 +6,12 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 private_paths=(backend/var/backups/private.sqlite backend/.env frontend/.env.local
-  frontend/node_modules/private/index.js
-  tools/openapi-types/node_modules/private/index.js frontend/build/old.html
+  frontend/node_modules/private/index.js frontend/build/old.html
   frontend/.svelte-kit/generated.js backend/internal/web/dist/old.html
   .git/config .archive/private.txt dist/rekenraam)
 source_paths=(package.json pnpm-lock.yaml pnpm-workspace.yaml backend/go.mod
   backend/cmd/rekenraam/main.go frontend/src/routes/+page.svelte
-  frontend/static/robots.txt api/openapi/openapi.yaml
-  tools/openapi-types/package.json scripts/native-sqlite-env.sh)
+  frontend/static/robots.txt api/openapi/openapi.yaml scripts/native-sqlite-env.sh)
 for path in "${private_paths[@]}" "${source_paths[@]}"; do
   mkdir -p "$WORK/context/$(dirname "$path")"
   printf 'synthetic audit sentinel\n' > "$WORK/context/$path"

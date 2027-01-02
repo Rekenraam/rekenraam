@@ -7,7 +7,7 @@
         "#lib/*": "./src/lib/*"
     },
     "scripts": {
-        "openapi:generate": "pnpm --dir ../tools/openapi-types run generate",
+        "openapi:generate": "node scripts/openapi-types.ts",
         "paraglide:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy localStorage preferredLanguage baseLocale --emit-ts-declarations",
         "dev": "pnpm run catalogs:check && pnpm run openapi:generate && vite --port 1888 --strictPort",
         "build": "pnpm run catalogs:check && pnpm run openapi:generate && pnpm run paraglide:compile && vite build",
@@ -31,7 +31,7 @@
         "@vitest/ui": "5.1.2",
         "bits-ui": "2.24.4",
         "clsx": "2.1.1",
-        "rekenraam-openapi-types": "workspace:*",
+        "js-yaml": "5.6.2",
         "shadcn-svelte": "1.8.2",
         "svelte": "5.63.0",
         "svelte-check": "4.8.2",

@@ -7,9 +7,6 @@
 !frontend/**
 !api/
 !api/**
-!tools/
-!tools/openapi-types/
-!tools/openapi-types/package.json
 !backend/
 !backend/**
 !scripts/
