@@ -1030,7 +1030,7 @@ func TestCreateInvestmentInstrument_ValidatesIgnoredEffectiveFrom(t *testing.T) 
 
 	res := doInvestmentRequest(t, handler, f.sessionCookie, f.csrfToken, http.MethodPost, "/api/v1/investments/instruments", investmentInstrumentRequest{
 		CommodityCode: "CREATE-DATE", InstrumentType: "stock", DisplayName: "Create date",
-		QuantityScale: 6, PriceScale: 4, EffectiveFrom: "2027-01-01",
+		QuantityScale: 6, PriceScale: 4, EffectiveFrom: "2099-01-01",
 		Identifiers: json.RawMessage(`{}`), Metadata: json.RawMessage(`{}`),
 	}, http.StatusBadRequest)
 	var body errorResponse

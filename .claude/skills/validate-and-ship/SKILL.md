@@ -93,6 +93,7 @@ item 31"); they are not an order and are never reused. To read one entry:
 - 11 — Builder-output tests that never reach the real consumer
 - 13 — A duplicated helper is only as fixed as its least-visited copy
 - 14 — Consolidation that silently widens what is accepted
+- 117 — A fixed "future" date that the calendar reaches
 
 **Backend, SQLite and API contract** — `bug-classes/backend.md`
 
