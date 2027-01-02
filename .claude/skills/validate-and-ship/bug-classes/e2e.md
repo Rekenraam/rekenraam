@@ -129,5 +129,7 @@ and the section overviews on the current month. A spec that dates a fixture
 before today chooses a period that covers it: in the URL where the page reads
 one, otherwise with `showGainsFrom` (`support/gains-period.ts`), again after
 every visit. Date a fixture today when its date does not matter. Named checks:
-the specs that call `showGainsFrom`, and the 2026 sale `route-sweep.spec.ts`
-requires before it audits Gains.
+the specs that call `showGainsFrom`, its own `gains-period.spec.ts`, and the
+figures `route-sweep.spec.ts` requires on Gains, Returns, Allocation and
+Budgets. Require a figure wherever a period is chosen: the sweep first opened
+Budgets on a month the book has nothing in, and nothing failed.
